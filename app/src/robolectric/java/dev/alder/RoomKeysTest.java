@@ -24,6 +24,7 @@ abstract class RoomActivityFixture extends RoomPlaybackFixture {
     protected PlayerActivity screen;
     protected boolean playing;
     protected boolean buffering;
+    protected androidx.media3.common.Format video;
     protected final List<Long> seeks = new ArrayList<>();
     protected int refused;
     protected long position, runningFrom;
@@ -38,6 +39,7 @@ abstract class RoomActivityFixture extends RoomPlaybackFixture {
                     case "getCurrentPosition": case "getBufferedPosition": return runningFrom > 0 ? now() - runningFrom : position;
                     case "isCurrentMediaItemLive": return false;
                     case "stop": stops++; playing = false; break;
+                    case "getVideoFormat": return video;
                     case "getDuration": return 80000L;
                     case "getPlaybackParameters": return androidx.media3.common.PlaybackParameters.DEFAULT;
                     case "getPlaybackState": return buffering ? Player.STATE_BUFFERING : Player.STATE_READY;
@@ -84,6 +86,28 @@ abstract class RoomActivityFixture extends RoomPlaybackFixture {
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk=29, application=Application.class)
 public class RoomKeysTest extends RoomActivityFixture {
+    @Test public void onlyTheHostsCurrentPausedDecoderCanSupplyTiming() {
+        Stream plain = new Stream("Plain", "", "fixture", java.util.Map.of(), 0, null, null, null);
+        PlaybackSource chosen = new PlaybackSource(plain, null);
+        Opened source = new Opened("fixture", java.util.Map.of(), null, 8000, () -> Unit.INSTANCE);
+        setField(screen, "sources", List.of(chosen));
+        setField(screen, "openedFor", chosen);
+        setField(screen, "opened", source);
+        assertNull(screen.roomHostTiming$app(source));
+        video = new androidx.media3.common.Format.Builder().setFrameRate(24000f / 1001).build();
+        assertEquals(new RoomTiming(80000, 23976), screen.roomHostTiming$app(source));
+        buffering = true;
+        assertNull(screen.roomHostTiming$app(source));
+        buffering = false;
+        playing = true;
+        assertNull(screen.roomHostTiming$app(source));
+        playing = false;
+        setField(screen, "opened", null);
+        assertNull(screen.roomHostTiming$app(source));
+        assertEquals(0, stops);
+        assertTrue(seeks.isEmpty());
+    }
+
     @Test public void guestCannotSeekAndCanPauseAndResumeOncePerPress() {
         bind(2);
         for (int code : List.of(KEYCODE_DPAD_LEFT, KEYCODE_DPAD_RIGHT, KEYCODE_MEDIA_FAST_FORWARD,
