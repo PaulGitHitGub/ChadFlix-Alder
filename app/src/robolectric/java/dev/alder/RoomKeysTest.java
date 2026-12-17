@@ -137,6 +137,27 @@ public class RoomKeysTest extends RoomActivityFixture {
         assertFalse(playing);
     }
 
+    @Test public void playBeforeScrubSettleCommitsOneTargetThenStopCancelsRestart() throws Exception {
+        bind(1);
+        state(3, "paused", 1, 1);
+        for (int i = 1; i <= 12; ++i) setField(screen, "scrubTo", 1000L * i);
+        press(KEYCODE_MEDIA_PLAY, true);
+        assertEquals(1, sent("SEEK").size());
+        assertEquals(12000, sent("SEEK").get(0).getInt("media"));
+        assertTrue(sent("PLAY").isEmpty());
+        timeline(4, "paused", "seek", 12000, 1, 1, 1, now()+1000, "watching", true);
+        assertEquals(1, sent("PLAY").size());
+        assertEquals(4, sent("PLAY").get(0).getInt("rev"));
+        timeline(5, "hold", "play", 12000, 1, 1, 1, now()+1000, "watching", true);
+        tick(60);
+        assertEquals(List.of(12000L), seeks);
+        assertFalse(playing);
+        press(KEYCODE_MEDIA_STOP, false);
+        assertTrue(getRoom().getClosed());
+        tick(5000);
+        assertFalse(playing);
+    }
+
     @Test public void hostCommandsCommitOnceAndTermChangeDiscardsScrub() throws Exception {
         RoomPlayback playback = bind(1);
         press(KEYCODE_MEDIA_PAUSE, false);

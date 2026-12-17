@@ -27,7 +27,7 @@ function overLimit(seat, m, now, ready) {
   if (m.type === "STATUS") return limited(seat, "status", 4, now);
   if (m.type === "READY") return limited(seat, "toggles", 2, now) && (m.value || !ready);
   if (transport.has(m.type))
-    return limited(seat, "controls", 2, now) && (m.type !== "PAUSE" || limited(seat, "pauses", 1, now));
+    return (m.type !== "PAUSE" || limited(seat, "pauses", 1, now)) && limited(seat, "controls", 2, now);
   return limited(seat, "admin", 2, now);
 }
 

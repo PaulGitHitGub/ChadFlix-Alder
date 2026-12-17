@@ -2503,6 +2503,12 @@ class PlayerActivity : Screen() {
 
     private fun roomKey(room: RoomPlayback, event: KeyEvent): Boolean {
         val first = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && !event.isCanceled
+        if (first && scrubTo >= 0 && room.controls?.mode == "paused" &&
+            (event.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY || event.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
+                event.keyCode == KeyEvent.KEYCODE_HEADSETHOOK)) {
+            main.removeCallbacks(seekTask)
+            seekTask.run()
+        }
         when (event.keyCode) {
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK -> if (first) room.toggle()
             KeyEvent.KEYCODE_MEDIA_PLAY -> if (first) room.play()

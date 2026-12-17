@@ -39,6 +39,7 @@ internal class RoomPlayback(
     private var term = 0L
     private var intent = ""
     private var commandId = 0L
+    private var playAfterSeek = false
     private var report = ""
     private var stallId = 0L
     private var stallAt = 0L
@@ -83,6 +84,7 @@ internal class RoomPlayback(
         deck.discardScrub()
         revision = 0
         barrierMedia = -1L
+        playAfterSeek = false
         if (controls != null) {
             controls = null
             changed(null)
@@ -151,6 +153,7 @@ internal class RoomPlayback(
     fun rejected(id: Long) {
         if (id == commandId && (intent == "SEEK" || intent == "SKIP")) refusedSeek = id
         if (id == commandId) {
+            playAfterSeek = false
             intent = ""
             mediaChanged()
         }
@@ -177,7 +180,13 @@ internal class RoomPlayback(
     private fun transport(type: String, target: Long = 0): Long? {
         val v = current() ?: return null
         val c = controls ?: return null
-        if (v.rev != c.rev || v.term != c.term || (intent.isNotEmpty() && (type != "PAUSE" || intent == type))) return null
+        if (v.rev != c.rev || v.term != c.term) return null
+        if (type == "PAUSE") playAfterSeek = false
+        if (intent.isNotEmpty() && (type != "PAUSE" || intent == type)) {
+            if (type == "PLAY" && c.mode == "paused" && (intent == "SEEK" || intent == "SKIP"))
+                playAfterSeek = true
+            return null
+        }
         val id = when (type) {
             "SEEK", "SKIP" -> {
                 if (!allowSeek()) return null
@@ -227,7 +236,10 @@ internal class RoomPlayback(
         val fresh = revision != v.rev
         val explicitSeek = cause == "seek" || cause == "skip"
         delay = Long.MAX_VALUE
+        val resumeSeek = playAfterSeek && fresh && term == v.term && mode == "paused" && explicitSeek &&
+            v.isHost && state.getLong("actor") == v.member
         if (fresh || term != v.term) {
+            playAfterSeek = false
             deck.discardScrub()
             term = v.term
             intent = ""
@@ -284,6 +296,7 @@ internal class RoomPlayback(
             controls = next
             changed(next)
         }
+        if (resumeSeek && controls === next) play()
     }
 
     private fun apply(v: RoomSession.Snapshot, now: Long, running: Boolean, hold: Boolean, lead: Long, force: Boolean) {

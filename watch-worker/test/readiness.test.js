@@ -88,6 +88,21 @@ test("sole waiting guest can prepare without disrupting start, then join without
   assert.equal(rows(h.ws)[1][2], "watching");
 });
 
+test("Pause, a coalesced host seek and immediate Play fit the same second", async t => {
+  const { w, h, guest } = await screening(t);
+  w.tick(3000);
+  await h.ws.sendFrame("PAUSE", { id: 2, g: 1, rev: 2 });
+  await h.ws.sendFrame("SEEK", { id: 3, g: 1, rev: 3, term: 1, media: 12345 });
+  await h.ws.sendFrame("PLAY", { id: 4, g: 1, rev: 4 });
+  assert.equal(guest.last("STATE").mode, "hold");
+  await status(h.ws, 5, "buffered");
+  assert.equal(guest.last("STATE").mode, "hold");
+  await status(guest, 3, "buffered");
+  assert.deepEqual(h.ws.last("STATE"), guest.last("STATE"));
+  assert.equal(guest.last("STATE").media, 12345);
+  assert.equal(guest.last("STATE").at, Date.now() + 500);
+});
+
 test("an included catching guest gets the same bounded landing window", async t => {
   const { w, h, guest } = await screening(t);
   w.tick(3000);
