@@ -106,7 +106,7 @@ internal class RoomPairTest : RoomFixture() {
     @Test fun cancelAndRevokeStillWorkBetweenTitleAndSnapshot() {
         check()
         val shown = pair.state
-        link.receive("TITLE", """"movie":"tt1234568","g":2,"duration":80000,"salt":"${value(6)}","check":"${value(7,32)}"""")
+        link.receive("TITLE", """"movie":"tt1234568","g":2,"duration":80000,"fpsMilli":23976""")
         assertNull(room.snapshot)
         pair.approve(shown)
         assertEquals(Page.CHECK, page)

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import worker, { Directory, Room } from "../src/index.js";
-import { digest, frame, nonce } from "../src/wire.js";
+import { frame, nonce } from "../src/wire.js";
 
 // In-memory adapters for the two Worker-only WebSocket APIs and Durable Object input gates.
 // All requests go to fetch handlers in this process. No listener or external fetch.
@@ -52,7 +52,7 @@ function namespace(Type, env) {
   };
 }
 
-export const title = async (duration = 7200000) => ({ movie: "tt1234567", duration, salt: nonce(), check: await digest(nonce()) });
+export const title = (duration = 7200000) => ({ movie: "tt1234567", duration, fpsMilli: 23976 });
 export function world(t) {
   let now = Date.UTC(2026, 11, 16);
   t.mock.method(Date, "now", () => now);
@@ -91,7 +91,7 @@ export function world(t) {
   }
   async function host(ip, duration) {
     const open = await create(ip);
-    const ws = await attach(open, { name: "Alex", ...await title(duration) });
+    const ws = await attach(open, { name: "Alex", ...title(duration) });
     return { route: open.route, ws, get code() { return ws.last("INVITATION").code; } };
   }
   return { env, request, post, create, join, resume, socket, attach, host, tick: ms => { now += ms; } };

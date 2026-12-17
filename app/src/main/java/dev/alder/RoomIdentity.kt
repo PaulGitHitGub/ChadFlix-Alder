@@ -4,6 +4,7 @@ import java.io.IOException
 import java.net.URL
 import java.nio.ByteBuffer
 import java.security.MessageDigest
+import java.security.SecureRandom
 import java.util.Base64
 import kotlin.math.abs
 
@@ -16,7 +17,15 @@ internal data class RoomIdentity private constructor(val movie: String, val hash
         return digest("WT1A", movie, salt, file.putInt(index).array())
     }
 
-    class Fingerprint(val check: String, val first: ByteArray) // Reuse first in MkvChapters.fetch for this prepare only.
+    class Fingerprint(val check: String, val head: MkvChapters.Block, val tail: MkvChapters.Block) {
+        val first get() = head.bytes
+    }
+
+    // Exact identities stay on this TV. Reuse timing only for an already measured local copy.
+    class Copy(val movie: String, val row: Stream, val timing: RoomTiming, val first: ByteArray,
+               val salt: ByteArray, val check: String, val torrent: String?)
+
+    class Selection(val copy: Copy? = null, val unreadable: Boolean = false)
 
     companion object {
         private val imdb = Regex("tt[0-9]{7,10}")
@@ -38,18 +47,66 @@ internal data class RoomIdentity private constructor(val movie: String, val hash
             return Base64.getUrlEncoder().withoutPadding().encodeToString(sha.digest())
         }
 
-        // Already in normal playable order. Opening a row needs its own consent, never prefetch.
-        fun guestCandidates(rows: List<Stream>) = rows.asSequence()
-            .filter { it.isVideo && StreamsResolver.notUncached(it) }.take(3)
+        // There is no trusted direct-file flag in Stream. A file extension proves nothing
+        // about an add-on resolver. Automatic opens require an explicit positive cache tag.
+        fun guestCandidates(rows: List<Stream>) = rows.asSequence().filter {
+            it.isVideo && it.opensAtOnce && it.debrid?.cached == true
+        }.take(5)
 
-        /** F1 for one selected seekable movie, off the player thread. Supply the actual opened
-         * link, even for a torrent. Repeat on refresh/reconnect. Null means Can't Verify. */
+        /** Ordered by the TV. Read a second time only if the first attempt was inconclusive. */
+        fun select(rows: List<Stream>, host: RoomTiming?, stopped: () -> Boolean,
+                   probe: (Stream) -> Copy?): Selection {
+            var best: Copy? = null
+            var unreadable = false
+            for (row in guestCandidates(rows)) {
+                if (best != null && row.height <= best.row.height) continue
+                if (stopped()) return Selection(best, true)
+                fun read() = runCatching { probe(row) }.getOrNull()
+                val copy = read() ?: if (!stopped()) read() else null
+                if (copy == null) unreadable = true
+                else if (host == null || host.matches(copy.timing)) best = copy
+            }
+            return Selection(best, unreadable)
+        }
+
+        fun pick(movie: String, rows: List<Stream>, expectedMs: Long, host: RoomTiming?,
+                 previous: Copy?, canceled: () -> Boolean): Selection {
+            val began = System.nanoTime()
+            fun stopped() = canceled() || System.nanoTime() - began >= 30_000_000_000L
+            return select(rows, host, ::stopped) { row ->
+                inspect(movie, row, URL(row.url), row.headers, expectedMs, previous, ::stopped)
+            }
+        }
+
+        /** Off main. For native playback pass only the engine-confirmed row and its opened link. */
+        fun inspect(movie: String, row: Stream, link: URL, headers: Map<String, String>, expectedMs: Long,
+                    previous: Copy?, canceled: () -> Boolean): Copy? {
+            if (canceled()) return null
+            val salt = previous?.salt ?: ByteArray(16).also { SecureRandom().nextBytes(it) }
+            val torrent = candidate(movie, row)?.check(salt)
+            if (torrent != null && previous != null && torrent == previous.torrent) {
+                return Copy(movie, row, previous.timing, previous.first, salt, previous.check, torrent)
+            }
+            val file = fingerprint(movie, salt, link, headers, canceled) ?: return null
+            val head = file.head
+            val timing = if (file.check == previous?.check) previous.timing else try {
+                RoomTiming.read(file.first, head.total) { start ->
+                    if (start == head.total - MkvChapters.BUFFER_SIZE) file.tail.bytes
+                    else MkvChapters.range(link, start, headers, true, canceled, head.resolved)
+                        ?.takeIf { it.total == head.total && it.etag == head.etag }?.bytes
+                } ?: return null
+            } catch (_: IOException) { return null }
+            if (placeholderClip(timing.duration, false, expectedMs, row.debrid != null)) return null
+            return Copy(movie, row, timing, file.first, salt, file.check, torrent)
+        }
+
+        fun playable(local: Long, host: Long, expectedMs: Long, debrid: Boolean, asHls: Boolean) =
+            !asHls && local > 0 && host > 0 && abs(local - host) <= 1000 &&
+                !placeholderClip(local, false, expectedMs, debrid)
+
         fun fingerprint(movie: String, salt: ByteArray, url: URL, headers: Map<String, String>,
-                        durationMs: Long, hostMs: Long, expectedMs: Long, debrid: Boolean,
-                        asHls: Boolean, canceled: () -> Boolean): Fingerprint? {
-            if (!imdb.matches(movie) || salt.size != 16 || asHls || url.path.endsWith(".m3u8", true) ||
-                durationMs <= 0 || hostMs <= 0 || abs(durationMs - hostMs) > 1000 ||
-                placeholderClip(durationMs, false, expectedMs, debrid)) return null
+                        canceled: () -> Boolean): Fingerprint? {
+            if (!imdb.matches(movie) || salt.size != 16 || url.path.endsWith(".m3u8", true)) return null
             return try {
                 val first = MkvChapters.range(url, 0, headers, true, canceled) ?: return null
                 val prefix = String(first.bytes, 0, 32, Charsets.UTF_8)
@@ -58,7 +115,7 @@ internal data class RoomIdentity private constructor(val movie: String, val hash
                     canceled, pinned = first.resolved) ?: return null
                 if (canceled() || tail.total != first.total || tail.etag != first.etag) return null
                 val size = ByteBuffer.allocate(8).putLong(first.total).array()
-                Fingerprint(digest("WT1F", movie, salt, size, first.bytes, tail.bytes), first.bytes)
+                Fingerprint(digest("WT1F", movie, salt, size, first.bytes, tail.bytes), first, tail)
             } catch (_: IOException) {
                 null
             }

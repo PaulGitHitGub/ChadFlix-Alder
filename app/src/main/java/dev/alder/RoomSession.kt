@@ -6,6 +6,7 @@ import android.os.Looper
 import android.os.SystemClock
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.Executor
 import kotlin.random.Random
 
 /** One foreground owner. All state transitions, including callbacks from OkHttp, run on the main loop. */
@@ -58,7 +59,7 @@ internal class RoomSession(
         }
     }
 
-    private enum class Step { IDLE, OPEN, UPGRADE, WELCOME, SYNC, ONLINE, RETRY, BACKGROUND, CLOSED }
+    private enum class Step { IDLE, OPEN, UPGRADE, WELCOME, SYNC, ONLINE, RETRY, BACKGROUND, ENDING, CLOSED }
 
     var snapshot: Snapshot? = null
         private set
@@ -68,6 +69,8 @@ internal class RoomSession(
             field = value
             social.sync(value)
         }
+    var checkFailed = false
+        private set
     var playback: RoomPlayback? = null
     var exit: RoomExit? = null
     val closed get() = step == Step.CLOSED
@@ -80,6 +83,7 @@ internal class RoomSession(
     private var observer: Listener? = listener
     private var step = Step.IDLE
     @Volatile private var epoch = 0L
+    @Volatile private var matchId = 0L
     private var link: RoomLink? = null
     private var attach = emptyArray<Pair<String, Any>>()
     private var proof = ""
@@ -106,12 +110,12 @@ internal class RoomSession(
     private var refresh = 0L
     private var retryingRefresh = false
 
-    fun host(name: String, movie: String, duration: Long, salt: String, check: String) {
+    fun host(name: String, movie: String, timing: RoomTiming) {
         if (step != Step.IDLE) return
         if (!RoomWire.validName(name)) return finish("badName")
-        if (!RoomWire.validFile(movie, duration, salt, check)) return finish("invalid")
-        begin(RoomWire.encode("CREATE"), arrayOf("name" to name, "movie" to movie, "duration" to duration,
-            "salt" to salt, "check" to check))
+        if (!RoomWire.validFile(movie, timing)) return finish("invalid")
+        begin(RoomWire.encode("CREATE"), arrayOf("name" to name, "movie" to movie, "duration" to timing.duration,
+            "fpsMilli" to timing.fpsMilli))
     }
 
     fun join(name: String, code: String) {
@@ -130,7 +134,7 @@ internal class RoomSession(
     fun later(delay: Long, action: () -> Unit) {
         if (step == Step.CLOSED || step == Step.BACKGROUND) return
         val current = epoch
-        loop.post(delay) { if (current == epoch) action() }
+        loop.post(delay) { if (current == epoch && step != Step.ENDING) action() }
     }
 
     private fun open(body: String) {
@@ -170,6 +174,10 @@ internal class RoomSession(
         val m = RoomWire.decode(text) ?: return finish("invalid")
         val type = m.getString("type")
         if (type == "CLOSED") return finish(m.getString("reason"))
+        if (step == Step.ENDING) {
+            if (type == "ERROR" && m.optLong("id") == nextId) finish("unavailable")
+            return
+        }
         if (type == "ERROR") {
             val reason = m.getString("reason")
             if (!m.has("id")) {
@@ -243,6 +251,8 @@ internal class RoomSession(
                 state = null
                 if (g != next) {
                     g = next
+                    matchId++
+                    checkFailed = false
                     snapshot = null
                     lobby = null
                     playback?.detach()
@@ -336,6 +346,7 @@ internal class RoomSession(
         lobby = RoomLobby(view.g, view.rev, view.term, view.seq, view.seats, view.state.getString("mode"),
             seconds, cancelled, if (readyId != 0L) lobby?.pendingReady else null, change)
         change = null
+        if (view.isHost || lobby!!.you.ready || lobby!!.mode == "finished") checkFailed = false
         playback?.sync()
         exit?.refresh()
         if (seconds > 0) later(left - (seconds - 1) * 1000L) {
@@ -436,6 +447,7 @@ internal class RoomSession(
     }
 
     private fun lost(reason: String) {
+        if (step == Step.ENDING) return finish("unavailable")
         if (resume.isEmpty()) return finish(reason)
         reset(false)
         val now = loop.now()
@@ -453,6 +465,7 @@ internal class RoomSession(
 
     // Home closes the link without a voluntary departure. No retry jobs while hidden.
     fun background() {
+        if (step == Step.ENDING) return finish("unavailable")
         if (step == Step.CLOSED || step == Step.BACKGROUND) return
         if (resume.isEmpty()) return leave()
         if (deadline == 0L) deadline = loop.now() + 30000
@@ -477,6 +490,8 @@ internal class RoomSession(
 
     private fun reset(leave: Boolean) {
         ++epoch
+        matchId++
+        checkFailed = false
         playback?.detach()
         loop.clear()
         pair.reset()
@@ -499,20 +514,70 @@ internal class RoomSession(
         attach = emptyArray()
     }
 
-    fun leave() = finish("left", true)
-
-    fun end(shown: RoomLobby) {
-        if (shown !== lobby || !shown.you.host || step != Step.ONLINE) return
-        val sent = link?.send(RoomWire.encode("END", "id" to nextId, "term" to shown.term, "g" to shown.g)) == true
-        if (sent) finish("left", flush = true) else finish("unavailable")
+    fun cancelGuestMatch() {
+        matchId++
+        checkFailed = false
     }
 
-    private fun finish(reason: String, leave: Boolean = false, retryMs: Long = 0, flush: Boolean = false) {
+    /** Start once with the full ranked result. A canceled or stale search must never evict a seat. */
+    @JvmOverloads fun matchGuest(view: Snapshot, rows: List<Stream>, expectedMs: Long, previous: RoomIdentity.Copy?,
+                   executor: Executor = Screen.pool, incomplete: Boolean = false, prepare: (RoomIdentity.Copy) -> Unit) {
+        fun current(): Boolean {
+            val now = snapshot ?: return false
+            return now.clock === view.clock && now.g == view.g && !now.isHost &&
+                lobby?.mode != "finished" && lobby?.you?.ready == false
+        }
+        if (!current()) return
+        val movie = view.title.getString("movie")
+        val hostTiming = RoomTiming(view.title.getLong("duration"), view.title.getInt("fpsMilli"))
+        val id = ++matchId
+        checkFailed = false
+        executor.execute {
+            val result = runCatching {
+                RoomIdentity.pick(movie, rows, expectedMs, hostTiming, previous) { matchId != id }
+            }.getOrElse { RoomIdentity.Selection(unreadable = true) }
+            if (id == matchId) loop.post(0) {
+                if (id != matchId || !current()) return@post
+                val seat = lobby ?: return@post
+                when {
+                    result.copy != null -> prepare(result.copy)
+                    !incomplete && !result.unreadable -> finish("noMatch", leave = true)
+                    // The caller retains this exact paused decoder across a mid-film reconnect.
+                    seat.inProgress && seat.you.included && previous?.movie == movie &&
+                        hostTiming.matches(previous.timing) -> prepare(previous)
+                    else -> {
+                        checkFailed = true
+                        observer?.changed(this)
+                    }
+                }
+            }
+        }
+    }
+
+    fun leave() = finish("left", true)
+
+    fun end(shown: RoomLobby): Boolean {
+        if (shown !== lobby || !shown.you.host || step != Step.ONLINE) return false
+        if (link?.send(RoomWire.encode("END", "id" to nextId, "term" to shown.term, "g" to shown.g)) != true) {
+            finish("unavailable")
+            return false
+        }
+        step = Step.ENDING
+        snapshot = null
+        lobby = null
+        playback?.detach()
+        // Only CLOSED ended proves delivery. Back and Stop still close immediately.
+        loop.post(2000) { if (step == Step.ENDING) finish("timeout") }
+        return true
+    }
+
+    private fun finish(reason: String, leave: Boolean = false, retryMs: Long = 0) {
         if (step == Step.CLOSED) return
         val sent = leave && step in Step.WELCOME..Step.ONLINE &&
             link?.send(RoomWire.encode("LEAVE", "id" to nextId)) == true
+        val ending = step == Step.ENDING
         step = Step.CLOSED
-        reset(sent || flush)
+        reset(sent || ending)
         route = ""
         resume = ""
         member = 0

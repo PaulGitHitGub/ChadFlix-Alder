@@ -57,9 +57,7 @@ internal class RoomMoviePicker(
         private set
     private var job: Future<*>? = null
     private var command: Long? = null
-    private var duration = 0L
-    private var salt = ""
-    private var check = ""
+    private lateinit var timing: RoomTiming
 
     fun valid(lobby: RoomLobby) = lobby.you.host && lobby.mode == "finished" &&
         from.lobby?.let { it.g == lobby.g && it.rev == lobby.rev && it.term == lobby.term } == true
@@ -141,18 +139,16 @@ internal class RoomMoviePicker(
         show(opening.copy(step = Step.FAILED))
     }
 
-    fun prepared(opening: State, duration: Long, salt: String, check: String) {
+    fun prepared(opening: State, timing: RoomTiming) {
         if (!current(opening) || opening.step != Step.PREPARING) return
-        if (!RoomWire.validFile(opening.movie!!.id, duration, salt, check)) return failed(opening)
-        this.duration = duration
-        this.salt = salt
-        this.check = check
+        if (!RoomWire.validFile(opening.movie!!.id, timing)) return failed(opening)
+        this.timing = timing
         show(opening.copy(step = Step.CONFIRM))
     }
 
     fun confirm(shown: State) {
         if (!current(shown) || shown.step != Step.CONFIRM) return
-        command = owner.chooseMovie(from, shown.movie!!.id, duration, salt, check) ?: return
+        command = owner.chooseMovie(from, shown.movie!!.id, timing) ?: return
         show(shown.copy(step = Step.SENDING))
     }
 
@@ -194,8 +190,8 @@ internal class RoomMoviePicker(
     fun close(title: JSONObject?): Boolean {
         job?.cancel(true)
         if (title != null && command != null && title.getLong("g") == from.lobby!!.g + 1 &&
-            title.getString("movie") == state.movie!!.id && title.getLong("duration") == duration &&
-            title.getString("salt") == salt && title.getString("check") == check) return true
+            title.getString("movie") == state.movie!!.id && title.getLong("duration") == timing.duration &&
+            title.getInt("fpsMilli") == timing.fpsMilli) return true
         if (state.step == Step.PREPARING || state.step == Step.CONFIRM || state.step == Step.SENDING) discard()
         return false
     }

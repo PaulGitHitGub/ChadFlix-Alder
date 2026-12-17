@@ -5,8 +5,8 @@ import { world, title } from "../test-support/world.js";
 import { frame, nonce, parse } from "../src/wire.js";
 
 const origin = "https://test.invalid";
-async function setup(t) {
-  const w = world(t), h = await w.host(), tv = h.ws;
+async function setup(t, duration) {
+  const w = world(t), h = await w.host(undefined, duration), tv = h.ws;
   w.env.PAIR = { limit: () => ({ success: true }) };
   const guest = await w.attach(await w.join(h.code), { name: "Jo" });
   const post = async (m, headers) => (await w.request("pair", {
@@ -182,11 +182,15 @@ test("expiry at the exact original deadline wins over approval, heartbeat cannot
 });
 
 test("phone survives object sleep and a title change, never receives TV state or powers", async t => {
-  const { w, tv, pair } = await setup(t);
+  const { w, tv, guest, pair } = await setup(t, 12000);
   const phone = await pair();
+  w.tick(1100);
+  await guest.sendFrame("STATUS", { id: 1, g: 1, rev: 1, phase: "fileReady", rtt: 40 });
+  await guest.sendFrame("READY", { id: 2, g: 1, rev: 1, value: true });
+  await tv.sendFrame("START", { id: 3, g: 1, rev: 1, term: 1, seq: tv.last("PEOPLE").seq, exclude: [] });
   w.tick(15000);
   tv.object.restart();
-  await tv.sendFrame("SET_TITLE", { id: 3, term: 1, g: 1, rev: 1, ...await title() });
+  await tv.sendFrame("SET_TITLE", { id: 4, term: 1, g: 1, rev: 3, ...title() });
   assert.equal(tv.last("TITLE").g, 2);
   await phone.sendFrame("PING", { a: 9 });
   assert.equal(phone.last("PONG").rev, 0);

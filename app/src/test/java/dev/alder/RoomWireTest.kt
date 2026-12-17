@@ -25,6 +25,14 @@ class RoomWireTest {
         assertNull(RoomWire.decode("""{"v":1,"type":"CHAT","text":"fixture"}"""))
     }
 
+    @Test fun titleRequiresMilliFpsAndRejectsFileIdentifiers() {
+        val title = """{"v":1,"type":"TITLE","g":1,"movie":"tt1234567","duration":7200000,"fpsMilli":23976}"""
+        assertNotNull(RoomWire.decode(title))
+        for (bad in listOf("0", "1000001", "23.976", "\"23976\"", "23976,\"check\":0", "23976,\"url\":0"))
+            assertNull(RoomWire.decode(title.replace("23976", bad)))
+        assertNull(RoomWire.decode(title.replace(",\"fpsMilli\":23976", "")))
+    }
+
     @Test fun sharedCommandsRoundTrip() {
         val rows = JSONArray(javaClass.getResourceAsStream("/room-wire.json")!!.bufferedReader().use { it.readText() })
         for (i in 0 until rows.length()) {

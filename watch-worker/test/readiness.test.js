@@ -42,7 +42,7 @@ test("only the confirmed exact waiting set can start, including a held seat", as
   const first = await add(w, h), second = await add(w, h), third = await add(w, h);
   await status(first, 1, "fileReady");
   await ready(first, 2);
-  await status(second, 1, "unavailable");
+  await status(second, 1, "loading");
   const seq = host.last("PEOPLE").seq;
   await third.lose();
   let id = 0;
@@ -88,6 +88,20 @@ test("sole waiting guest can prepare without disrupting start, then join without
   assert.equal(rows(h.ws)[1][2], "watching");
 });
 
+test("silent guest stays included but no longer holds up a host seek", async t => {
+  const { w, h, guest } = await screening(t);
+  w.tick(3000);
+  await status(guest, 3, "catching");
+  assert.deepEqual(rows(h.ws)[1].slice(2), ["catching", true, true]);
+  await h.ws.sendFrame("SEEK", { id: 2, g: 1, rev: 2, term: 1, media: 5000 });
+  assert.equal(h.ws.last("STATE").mode, "hold");
+  await status(h.ws, 3, "buffered");
+  assert.equal(h.ws.last("STATE").mode, "running");
+  assert.ok(h.ws.last("STATE").at - Date.now() <= 1500);
+  await status(guest, 4, "watching");
+  assert.deepEqual(rows(h.ws)[1].slice(2), ["watching", true, true]);
+});
+
 test("late arrival at cutoff needs a current Ready and catches up at the paused position", async t => {
   const { w, h } = await screening(t);
   w.tick(3000);
@@ -113,7 +127,7 @@ for (const change of ["arrival", "disconnect", "leave", "remove", "file loss", "
       case "disconnect": await guest.lose(); break;
       case "leave": await guest.sendFrame("LEAVE", { id: 3 }); break;
       case "remove": await h.ws.sendFrame("REMOVE", { id: 2, term: 1, member: 2 }); break;
-      case "file loss": await status(guest, 3, "unavailable", 1); break;
+      case "file loss": await status(guest, 3, "loading", 1); break;
       case "Not Ready": await ready(guest, 3, false, 1); break;
       case "host cancel": await h.ws.sendFrame("CANCEL_START", { id: 2, g: 1, rev: 2, term: 1 }); break;
     }

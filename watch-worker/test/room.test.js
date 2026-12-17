@@ -24,7 +24,7 @@ test("four ASCII digits, no membership before ATTACH, exactly one last seat", as
   const guest = guests.find(g => !g.closed);
   assert.deepEqual(guest.frames.map(m => m.type), ["WELCOME", "TITLE", "HOST", "PEOPLE", "STATE"]);
   assert.deepEqual(guest.last("PEOPLE").members.at(-1).slice(2), ["joined", false, false]);
-  assert.equal(guest.last("TITLE").check, h.ws.last("TITLE").check);
+  assert.deepEqual(guest.last("TITLE"), frame("TITLE", { g: 1, ...title() }));
 });
 
 test("bound single-use grants, replacement invalidates old codes and unspent opens", async t => {
@@ -142,14 +142,15 @@ test("ten pending joins leave a separate resume grant and socket for every seat"
   assert.equal(sockets[0].last("PEOPLE").members.length, 6);
 });
 
-test("invalid file checks, salt, IDs and names cannot create a seat or invite", async t => {
+test("invalid rates, private check fields, IDs and names cannot create a seat or invite", async t => {
   for (const invalid of [{ check: "a".repeat(42) }, { check: "z".repeat(43) }, { salt: "A".repeat(21) },
+    { fpsMilli: 0 }, { fpsMilli: 1000001 }, { fpsMilli: "23976" }, { fpsMilli: 23.976 },
     { duration: -1 }, { movie: "tt123" }, { name: "Host" }, { name: "a\u202eb" }, { name: "界".repeat(22) }]) {
-    const m = frame("ATTACH", { proof: nonce(), ...await title(), name: "Test", ...invalid });
+    const m = frame("ATTACH", { proof: nonce(), ...title(), name: "Test", ...invalid });
     assert.equal(parse(JSON.stringify(m), "attach").type, "ERROR");
   }
   const w = world(t);
-  const ws = await w.attach(await w.create(), { name: "Alex", ...await title(), check: "short" });
+  const ws = await w.attach(await w.create(), { name: "Alex", ...title(), check: "short" });
   assert.deepEqual(ws.frames.map(m => m.type), ["ERROR"]);
   assert.ok(ws.closed);
 });
@@ -197,7 +198,7 @@ test("two live rooms per address including reservations, even after the hourly c
   const w = world(t), host = await w.host("2001:db8::1");
   const opens = await Promise.all([w.create("2001:db8::2"), w.create("2001:db8::3")]);
   assert.equal(opens.filter(o => o.reason === "busy").length, 1);
-  await w.attach(opens.find(o => o.type === "OPEN"), { name: "Jo", ...await title() });
+  await w.attach(opens.find(o => o.type === "OPEN"), { name: "Jo", ...title() });
   w.tick(3600000);
   w.env.DIRECTORY.objects.get("v1").restart();
   assert.equal((await w.create("2001:db8::4")).retryMs, 5 * 3600000);
@@ -259,7 +260,7 @@ test("attachments recover after eviction, no plaintext credentials in storage, n
   await guest.lose();
   const open = await w.resume(h, guest);
   const durable = JSON.stringify([...h.ws.object.db, ...w.env.DIRECTORY.objects.get("v1").db]);
-  for (const value of [JSON.stringify(h.code), h.ws.last("WELCOME").resume, open.proof, h.ws.last("TITLE").check, "Alex", "tt1234567"])
+  for (const value of [JSON.stringify(h.code), h.ws.last("WELCOME").resume, open.proof, "Alex", "tt1234567"])
     assert.ok(!durable.includes(value));
   h.ws.object.restart();
   w.env.DIRECTORY.objects.get("v1").restart();
@@ -401,7 +402,7 @@ test("bounded pending sockets, expired creation, missing attachments and reused 
 
 test("six long names and probe data fit recovery attachments, no database write per warm probe", async t => {
   const w = world(t), open = await w.create(), name = "😀".repeat(16);
-  const host = await w.attach(open, { name, ...await title() });
+  const host = await w.attach(open, { name, ...title() });
   const seats = [host];
   for (let i = 0; i < 5; i++) seats.push(await w.attach(await w.join(host.last("INVITATION").code), { name }));
   const put = t.mock.method(host.object.ctx.storage, "put");
@@ -476,7 +477,7 @@ test("grant role mismatch, stale host term, unauthenticated traffic and server b
   assert.ok(pending.closed);
   assert.deepEqual(pending.frames.map(m => m.type), ["ERROR"]);
   const open = await w.join(h.code);
-  const bad = await w.attach(open, { name: "Guest", ...await title() });
+  const bad = await w.attach(open, { name: "Guest", ...title() });
   assert.equal(bad.last("ERROR").reason, "forbidden");
   assert.equal((await w.socket(open)).reason, "expired");
   await h.ws.sendFrame("END", { id: 1, term: 2, g: 1 });

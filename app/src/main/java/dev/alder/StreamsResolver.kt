@@ -144,7 +144,8 @@ object StreamsResolver {
         mainHandler: Handler = Handler(Looper.getMainLooper()),
         onPreferredReady: (List<PlaybackSource>) -> Unit,
         onReady: (List<PlaybackSource>) -> Unit,
-        onFallback: () -> Unit
+        onFallback: () -> Unit,
+        onRanked: ((List<Stream>, Boolean) -> Unit)? = null
     ): Cancellable {
         val key = authKey ?: run {
             mainHandler.post(onFallback)
@@ -187,6 +188,7 @@ object StreamsResolver {
 
             val answers = arrayOfNulls<List<Stream>>(addons.size)
 
+            var incomplete = false
             fun tryStart(allowGaps: Boolean = false) {
                 if (canceled || started) return
                 val pending = answers.any { it == null }
@@ -222,7 +224,13 @@ object StreamsResolver {
                     mainHandler.post {
                         if (canceled) return@post
                         answers[i] = filterUncached(streamsResult.getOrNull()?.playable.orEmpty())
-                        if (answers.all { it != null }) {
+                        if (onRanked != null) {
+                            // Room matching needs the complete list, including ranks beyond the solo playback queue.
+                            incomplete = incomplete || streamsResult.isFailure
+                            if (answers.all { it != null }) {
+                                onRanked(rank(context, readyStreams(answers, true).filter(eligible), videoId, metaId, maxHeight), incomplete)
+                            }
+                        } else if (answers.all { it != null }) {
                             tryStart(allowGaps = true)
                         } else {
                             tryStart(allowGaps = false)

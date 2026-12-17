@@ -165,7 +165,7 @@ internal class RoomSocialTest : RoomPlaybackFixture() {
         link.grant()
         link.welcome(2)
         // The one-person lobby fixture would mean Pat actually left. Resume with both seats.
-        link.receive("TITLE", """"movie":"tt1234567","g":1,"duration":80000,"salt":"${value(6)}","check":"${value(7,32)}"""")
+        link.receive("TITLE", """"movie":"tt1234567","g":1,"duration":80000,"fpsMilli":23976""")
         timeline(2, "running", "play", phase = "joined", included = false)
         repeat(5) { if (it > 0) tick(150); link.pong(2) }
         timeline(3, "running", "play")

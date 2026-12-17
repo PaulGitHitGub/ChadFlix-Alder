@@ -61,7 +61,7 @@ public class RoomMoviePickerTest extends RoomActivityFixture {
 
     private RoomMoviePicker.State prepare() {
         RoomMoviePicker.State opening = picker.prepare(view());
-        picker.prepared(opening, 80000, value(8, 16), value(9, 32));
+        picker.prepared(opening, new RoomTiming(80000, 23976));
         assertEquals(CONFIRM, view().getStep());
         return view();
     }
@@ -113,7 +113,7 @@ public class RoomMoviePickerTest extends RoomActivityFixture {
         var opening = picker.prepare(view());
         back();
         assertEquals(2, stops);
-        picker.prepared(opening, 80000, value(8, 16), value(9, 32));
+        picker.prepared(opening, new RoomTiming(80000, 23976));
         assertEquals(SOURCES, view().getStep());
         var confirmation = prepare();
         back();
@@ -137,7 +137,7 @@ public class RoomMoviePickerTest extends RoomActivityFixture {
         assertEquals(FAILED, view().getStep());
         assertEquals(2, stops);
         picker.prepare(view());
-        picker.prepared(opening, 80000, value(8, 16), value(9, 32));
+        picker.prepared(opening, new RoomTiming(80000, 23976));
         assertEquals(PREPARING, view().getStep());
         press(KEYCODE_MEDIA_STOP, true);
         assertEquals(3, stops);
@@ -166,8 +166,7 @@ public class RoomMoviePickerTest extends RoomActivityFixture {
         picker.confirm(prepare());
         tick(3000);
         assertEquals(1, sent("SNAPSHOT").size());
-        getLink().receive("TITLE", "\"movie\":\"tt1234567\",\"g\":1,\"duration\":80000,\"salt\":\"" +
-            value(6, 16) + "\",\"check\":\"" + value(7, 32) + "\"");
+        getLink().receive("TITLE", "\"movie\":\"tt1234567\",\"g\":1,\"duration\":80000,\"fpsMilli\":23976");
         getLink().receive("HOST", "\"member\":1,\"previous\":1,\"term\":1,\"until\":0");
         getLink().receive("PEOPLE", "\"g\":1,\"seq\":4,\"members\":[[1,\"Jo\",\"fileReady\",true,false]]");
         getLink().receive("STATE", "\"g\":1,\"rev\":3,\"mode\":\"finished\",\"media\":80000,\"at\":0,\"until\":600000,\"cause\":\"finish\",\"actor\":1");
@@ -177,8 +176,7 @@ public class RoomMoviePickerTest extends RoomActivityFixture {
     }
 
     private void acceptTitle() {
-        getLink().receive("TITLE", "\"movie\":\"tt1234568\",\"g\":2,\"duration\":80000,\"salt\":\"" +
-            value(8, 16) + "\",\"check\":\"" + value(9, 32) + "\"");
+        getLink().receive("TITLE", "\"movie\":\"tt1234568\",\"g\":2,\"duration\":80000,\"fpsMilli\":23976");
         getLink().receive("HOST", "\"member\":1,\"previous\":1,\"term\":1,\"until\":0");
         getLink().receive("PEOPLE", "\"g\":2,\"seq\":4,\"members\":[[1,\"Jo\",\"fileReady\",true,false]]");
         getLink().receive("STATE", "\"g\":2,\"rev\":4,\"mode\":\"lobby\",\"media\":0,\"at\":0,\"until\":610000,\"cause\":\"title\",\"actor\":1");
@@ -212,7 +210,7 @@ public class RoomMoviePickerTest extends RoomActivityFixture {
 
     @Test public void exactRuntimeIncludesTheCountdownBeforeSending() throws Exception {
         choose();
-        picker.prepared(picker.prepare(view()), 995000, value(8, 16), value(9, 32));
+        picker.prepared(picker.prepare(view()), new RoomTiming(995000, 23976));
         picker.confirm(view());
         assertTrue(exit.getState().getTooLong() && exit.getState().getFinished());
         assertTrue(sent("SET_TITLE").isEmpty());

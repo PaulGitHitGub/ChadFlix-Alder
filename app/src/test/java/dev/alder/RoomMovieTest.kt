@@ -50,7 +50,7 @@ internal class RoomMovieTest : RoomPlaybackFixture() {
         val exit = finish()
         val previous = exit.state
         room.command("STATUS", "g" to 1, "rev" to 3, "phase" to "finished", "rtt" to 0)
-        link.receive("TITLE", """"movie":"tt1234568","g":2,"duration":90000,"salt":"${value(8)}","check":"${value(9,32)}"""")
+        link.receive("TITLE", """"movie":"tt1234568","g":2,"duration":90000,"fpsMilli":23976""")
         assertNull(room.lobby)
         link.receive("STATE", """"g":1,"rev":3,"mode":"finished","media":80000,"at":0,"until":600000,"cause":"finish","actor":1""")
         link.receive("HOST", """"member":1,"term":2,"previous":1,"until":0""")
@@ -69,7 +69,7 @@ internal class RoomMovieTest : RoomPlaybackFixture() {
         assertEquals(1000000L, room.expiresAt)
         assertEquals("0042", room.invitation)
         assertEquals(1, discarded)
-        assertNull(exit.chooseMovie(previous, "tt1234568", 90000, value(8), value(9,32)))
+        assertNull(exit.chooseMovie(previous, "tt1234568", RoomTiming(90000, 23976)))
     }
 
     @Test fun aReplacementOfTheSameMovieIsLabelledOnce() {
@@ -86,7 +86,7 @@ internal class RoomMovieTest : RoomPlaybackFixture() {
         link.grant()
         link.welcome()
         fun snapshot(g: Int, phase: String) {
-            link.receive("TITLE", """"movie":"tt123456$g","g":$g,"duration":80000,"salt":"${value(g)}","check":"${value(g,32)}"""")
+            link.receive("TITLE", """"movie":"tt123456$g","g":$g,"duration":80000,"fpsMilli":23976""")
             link.receive("HOST", """"member":2,"term":1,"previous":2,"until":0""")
             link.receive("PEOPLE", """"g":$g,"seq":$g,"members":[[1,"Jo","$phase",false,false],[2,"Pat","fileReady",true,false]]""")
             val mode = if (g == 1) "finished" else "lobby"

@@ -10,6 +10,7 @@
   {"type":"SEEK","v":1,"id":5,"term":1,"g":2,"rev":4,"media":7000},
   {"type":"PAUSE","v":1,"id":6,"g":2,"rev":4},
   {"type":"REACT","v":1,"id":7,"emoji":5},
+  {"type":"SET_TITLE","v":1,"id":7,"term":1,"g":2,"rev":4,"movie":"tt1234567","duration":7200000,"fpsMilli":23976},
   {"type":"END","v":1,"id":7,"term":1,"g":2},
   {"type":"LEAVE","v":1,"id":8}
 ]

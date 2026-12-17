@@ -32,6 +32,11 @@ export default {
       const address = h.get("CF-Connecting-IP") ?? "unknown";
       const ip = await digest(addressGroup(address));
       if (!(await env.EDGE.limit({ key: ip })).success) return json(error("throttled"));
+      // Read-only drain proof for the exact stopped version. No roster, count or switch on HTTP.
+      if (request.method === "GET" && url.pathname === "/drained" && env.ALLOW_CREATES === "false" &&
+          env.RELEASE?.id && h.get("If-Match") === env.RELEASE.id) {
+        return json(await directory(env, "drained", { version: env.RELEASE.id }));
+      }
       if (request.method === "POST" && (url.pathname === "/open" || url.pathname === "/pair") &&
           h.get("Content-Type")?.split(";")[0].trim().toLowerCase() === "application/json") {
         if (phone && !(await env.PAIR.limit({ key: ip })).success) return json(error("throttled", undefined, 60000));

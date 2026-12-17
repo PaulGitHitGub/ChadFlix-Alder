@@ -43,7 +43,7 @@ public class RoomAdapterTest extends RoomActivityFixture {
                 return next;
             }, listener, "https://fixture.invalid");
             return session;
-        }, (movie, stream, view, player, done) -> {
+        }, (movie, stream, room, view, player, done) -> {
             complete = done;
             return () -> cancelled++;
         });
@@ -67,7 +67,7 @@ public class RoomAdapterTest extends RoomActivityFixture {
         ExoPlayer decoder = getField(screen, "player");
         return new RoomFile(film, source("First"), new Opened("", Map.of(), null, 8000,
             () -> { released++; return Unit.INSTANCE; }), decoder, new DialogueAudioProcessor(), null, true,
-            80000, value(6,16), value(7,32));
+            new RoomTiming(80000, 23976), null);
     }
 
     private void handshake(boolean host) {
@@ -228,8 +228,7 @@ public class RoomAdapterTest extends RoomActivityFixture {
         adapter.join("0042");
         handshake(false);
         Function1<? super RoomFile, Unit> earlier = complete;
-        getLink().receive("TITLE", "\"movie\":\"tt1234568\",\"g\":2,\"duration\":90000,\"salt\":\"" + value(8,16)
-            + "\",\"check\":\"" + value(9,32) + "\"");
+        getLink().receive("TITLE", "\"movie\":\"tt1234568\",\"g\":2,\"duration\":90000,\"fpsMilli\":23976");
         assertNull(ui.getState().getRef());
         assertEquals(1, cancelled);
         getLink().receive("HOST", "\"member\":2,\"term\":1,\"previous\":2,\"until\":0");
@@ -249,19 +248,44 @@ public class RoomAdapterTest extends RoomActivityFixture {
         handshake(false);
         Function1<? super RoomFile, Unit> first = complete;
         first.invoke(null);
-        assertEquals(MatchFault.UNAVAILABLE, ui.getState().getFault());
-        assertEquals(List.of("checking","unavailable"), phases());
-        button("retry").performClick();
+        assertTrue(ShadowDialog.getLatestDialog().isShowing());
+        assertEquals(List.of("checking","loading"), phases());
+        ShadowDialog.getLatestDialog().getCurrentFocus().performClick();
         assertNotSame(first, complete);
         complete.invoke(prepared());
         roster(false,"fileReady",false,5);
-        assertNull(ui.getState().getFault());
+        assertFalse(ui.getState().getNoMatch());
         getLink().receive("CLOSED", "\"reason\":\"removed\"");
         assertNull(ui.getState());
         assertEquals(RoomStep.REMOVED, ui.getStep());
         assertEquals(JoinRoomActivity.class.getName(),
             shadowOf(lobby.get()).getNextStartedActivity().getComponent().getClassName());
         assertEquals(1,released);
+    }
+
+    @Test public void startGoesWithReadyGuestsAndExcludesOnlyWaitingSeats() throws Exception {
+        host();
+        getLink().receive("PEOPLE", "\"g\":1,\"seq\":5,\"members\":[[1,\"Jo\",\"fileReady\",true,false],[2,\"Ready\",\"fileReady\",true,false],[3,\"Late\",\"checking\",false,false]]");
+        getLink().receive("STATE", "\"g\":1,\"rev\":1,\"mode\":\"lobby\",\"at\":0,\"media\":0,\"until\":80000,\"actor\":1,\"cause\":\"create\"");
+        button("start").performClick();
+        assertEquals("[3]", sent("START").get(0).getJSONArray("exclude").toString());
+    }
+
+    @Test public void conclusiveMissDropsSeatBeforeShowingTheGuestOnlyCard() {
+        adapter.join("0042");
+        handshake(false);
+        session.matchGuest(session.getSnapshot(),List.of(),0L,null,Runnable::run, copy -> {
+            fail("Unexpected copy");
+            return Unit.INSTANCE;
+        });
+        tick(1);
+        assertTrue(session.getClosed());
+        assertTrue(ui.getState().getNoMatch());
+        assertNull(ui.getState().getRef());
+        assertTrue(ShadowDialog.getLatestDialog().isShowing());
+        ShadowDialog.getLatestDialog().cancel();
+        assertNull(ui.getState());
+        assertTrue(lobby.get().isFinishing());
     }
 
     @Test public void busyReleasesDecoderAndRetryDoesAFreshOpen() {
@@ -285,7 +309,7 @@ public class RoomAdapterTest extends RoomActivityFixture {
         ui.setActions(null);
         ui.setAvailable(false);
         RoomAdapter.Companion.install(app);
-        RoomDemo.INSTANCE.install(app);
+        RoomDemoKt.installRoomDemo(app);
         assertFalse(ui.getAvailable());
         assertNull(ui.getActions());
         ActivityController<PlayerActivity> abandoned = Robolectric.buildActivity(PlayerActivity.class,
@@ -343,15 +367,14 @@ public class RoomAdapterTest extends RoomActivityFixture {
         getLink().receive("STATE", "\"g\":1,\"rev\":3,\"mode\":\"finished\",\"media\":80000,\"at\":0,\"until\":600000,\"actor\":1,\"cause\":\"finish\"");
         assertFalse(playing);
         assertEquals(1,released);
-        getLink().receive("TITLE", "\"movie\":\"tt1234568\",\"g\":2,\"duration\":90000,\"salt\":\"" + value(8,16)
-            + "\",\"check\":\"" + value(9,32) + "\"");
+        getLink().receive("TITLE", "\"movie\":\"tt1234568\",\"g\":2,\"duration\":90000,\"fpsMilli\":23976");
         getLink().receive("HOST", "\"member\":2,\"term\":2,\"previous\":1,\"until\":0");
         getLink().receive("PEOPLE", "\"g\":2,\"seq\":5,\"members\":[[1,\"Jo\",\"joined\",false,false],[2,\"Jo\",\"fileReady\",true,false]]");
         getLink().receive("STATE", "\"g\":2,\"rev\":4,\"mode\":\"lobby\",\"at\":0,\"media\":0,\"until\":80000,\"actor\":2,\"cause\":\"title\"");
         RoomMovie second = new RoomMovie("tt1234568","Two",null,List.of(),null,null);
         RoomFile fresh = new RoomFile(second, source("Second"), new Opened("",Map.of(),null,8000,
             () -> { released++; return Unit.INSTANCE; }), getField(screen,"player"),new DialogueAudioProcessor(),null,
-            false,90000,value(8,16),value(9,32));
+            false,new RoomTiming(90000, 23976), null);
         complete.invoke(fresh);
         assertNull(session.getPlayback());
         assertTrue(sent("READY").isEmpty());

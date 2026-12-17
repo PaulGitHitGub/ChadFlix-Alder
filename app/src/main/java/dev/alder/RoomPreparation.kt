@@ -11,18 +11,15 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import java.net.URL
-import java.security.SecureRandom
-import java.util.Base64
 
 /** Kept in memory only. Ownership of the paused player and opened source moves to PlayerActivity once. */
-internal class RoomFile(
+internal data class RoomFile(
     val movie: RoomMovie, val source: PlaybackSource, val opened: Opened, val decoder: ExoPlayer,
     val processor: DialogueAudioProcessor, val renderer: OffsettableTextRenderer?, val ownsDecoder: Boolean,
-    val duration: Long, val salt: String, val check: String
+    val timing: RoomTiming, val copy: RoomIdentity.Copy?
 ) {
     fun matches(view: RoomSession.Snapshot?) = view != null && movie.id == view.title.getString("movie") &&
-        kotlin.math.abs(duration - view.title.getLong("duration")) <= 1000 &&
-        salt == view.title.getString("salt") && check == view.title.getString("check")
+        timing.matches(RoomTiming(view.title.getLong("duration"), view.title.getInt("fpsMilli")))
 
     fun close() {
         if (ownsDecoder) decoder.release() else decoder.stop()
@@ -30,18 +27,17 @@ internal class RoomFile(
     }
 }
 
-/** One lookup and up to three sequential opens. No second decoder when a film is rechecked in the player. */
+/** One ranked lookup, header checks and a single paused open. No second decoder when a film is rechecked in the player. */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal class RoomPreparation(
     private val app: Context, private var movie: RoomMovie, private val selected: Stream?,
-    private val view: RoomSession.Snapshot?, private val owner: PlayerActivity?, private val done: (RoomFile?) -> Unit
+    private val session: RoomSession?, private val view: RoomSession.Snapshot?,
+    private val owner: PlayerActivity?, private val done: (RoomFile?) -> Unit
 ) : Cancellable {
     private val main = Handler(app.mainLooper)
-    private val salt = view?.title?.getString("salt")?.let { Base64.getUrlDecoder().decode(it) }
-        ?: ByteArray(16).also { SecureRandom().nextBytes(it) }
+    private var chosen: RoomIdentity.Copy? = null
+    private val previous = owner?.retainedRoomFile()?.takeIf { it.matches(view) }
     private var lookup: Cancellable? = null
-    private var rows = emptyList<Stream>()
-    @Volatile private var index = -1
     @Volatile private var stopped = false
     private var decoder: ExoPlayer? = null
     private var output: ImageReader? = null
@@ -51,13 +47,12 @@ internal class RoomPreparation(
     private var renderer: OffsettableTextRenderer? = null
     private val lookupDeadline = Runnable { if (lookup != null) finish(null) }
     private val deadline = Runnable { finish(null) }
-    private val timeout = Runnable { next() }
+    private val timeout = Runnable { finish(null) }
 
     fun begin() {
         main.postDelayed(deadline, 60000)
         if (selected != null) {
-            rows = listOf(selected)
-            main.post { next() }
+            main.post { open(selected) }
             return
         }
         val key = Profiles.active(app)?.authKey
@@ -72,14 +67,28 @@ internal class RoomPreparation(
             }
         }
         main.postDelayed(lookupDeadline, 30000)
-        lookup = StreamsResolver.resolve(app, "movie", id, id, key, onPreferredReady = {}, onReady = { best ->
-            if (!stopped) {
+        lookup = StreamsResolver.resolve(app, "movie", id, id, key, onPreferredReady = {}, onReady = {},
+            onFallback = { finish(null) }, onRanked = ranked@{ rows, incomplete ->
+                if (stopped || view == null || session == null) return@ranked
                 lookup = null
-                rows = RoomIdentity.guestCandidates(best.map { it.stream }.distinct()).toList()
-                next()
-            }
-        }, onFallback = { finish(null) })
+                if (view.isHost) {
+                    val row = previous?.source?.stream ?: RoomIdentity.guestCandidates(rows).firstOrNull()
+                    if (row == null) finish(null) else open(row)
+                    return@ranked
+                }
+                session.matchGuest(view, rows.distinct(), expected(), previous?.copy, incomplete = incomplete) { copy ->
+                    if (!stopped) {
+                        if (previous != null && previous.copy === copy) finish(previous.copy(ownsDecoder = false))
+                        else {
+                            chosen = copy
+                            open(copy.row)
+                        }
+                    }
+                }
+            })
     }
+
+    private fun expected() = movie.facts.maxOfOrNull { HomeStyle.runtimeMs(it) } ?: 0L
 
     private fun releaseAttempt() {
         main.removeCallbacks(timeout)
@@ -93,18 +102,15 @@ internal class RoomPreparation(
         opened = null
     }
 
-    private fun next() {
+    private fun open(row: Stream) {
         if (stopped) return
-        val ticket = ++index
-        releaseAttempt()
-        val row = rows.getOrNull(index) ?: return finish(null)
-        val stale = { stopped || ticket != index }
+        val stale = { stopped }
         Screen.pool.execute {
             if (stale()) return@execute
             val link = runCatching { row.open(app, canceled = stale) }.getOrNull()
             main.post {
                 if (closeStaleOpen(link, stale())) return@post
-                if (link == null) return@post next()
+                if (link == null) return@post finish(null)
                 opened = link
                 try {
                     val player = decoder ?: makePlayer().also { decoder = it }
@@ -115,7 +121,7 @@ internal class RoomPreparation(
                         var frame = false
                         var checking = false
                         override fun onPlayerError(error: PlaybackException) {
-                            main.post { if (!stale()) next() }
+                            main.post { if (!stale()) finish(null) }
                         }
                         override fun onRenderedFirstFrame() { frame = true; verify() }
                         override fun onPlaybackStateChanged(state: Int) = verify()
@@ -126,23 +132,24 @@ internal class RoomPreparation(
                             main.removeCallbacks(timeout)
                             val duration = player.duration
                             if (!player.isCurrentMediaItemSeekable || player.isCurrentMediaItemLive || player.playWhenReady) {
-                                main.post { if (!stale()) next() }
+                                main.post { if (!stale()) finish(null) }
                                 return
                             }
-                            val expected = movie.facts.maxOfOrNull { HomeStyle.runtimeMs(it) } ?: 0L
+                            val expected = expected()
                             val hostDuration = view?.title?.getLong("duration") ?: duration
                             val id = movie.id
                             Screen.pool.execute {
-                                val check = runCatching {
-                                    RoomIdentity.fingerprint(id, salt, URL(link.url), link.headers, duration, hostDuration,
-                                        expected, row.debrid != null, false, stale)?.check
+                                val evidence = runCatching {
+                                    RoomIdentity.inspect(id, row, URL(link.url), link.headers, expected, chosen ?: previous?.copy, stale)
                                 }.getOrNull()
                                 main.post complete@{
                                     if (stale()) return@complete
-                                    if (check == null || view != null && view.title.getString("check") != check ||
-                                        player.playbackState != Player.STATE_READY) return@complete next()
+                                    if (evidence == null || chosen?.timing?.matches(evidence.timing) == false ||
+                                        !RoomIdentity.playable(duration, hostDuration, expected, row.debrid != null, false) ||
+                                        kotlin.math.abs(duration - evidence.timing.duration) > 1000 ||
+                                        player.playbackState != Player.STATE_READY) return@complete finish(null)
                                     finish(RoomFile(movie, PlaybackSource(row), link, player, processor, renderer,
-                                        owner == null, duration, Base64.getUrlEncoder().withoutPadding().encodeToString(salt), check))
+                                        owner == null, evidence.timing, evidence))
                                 }
                             }
                         }
@@ -150,7 +157,7 @@ internal class RoomPreparation(
                     main.postDelayed(timeout, link.startWait ?: 12000L)
                     player.setMediaSource(source)
                     player.prepare()
-                } catch (_: Exception) { next() }
+                } catch (_: Exception) { finish(null) }
             }
         }
     }
@@ -175,6 +182,7 @@ internal class RoomPreparation(
         main.removeCallbacks(lookupDeadline)
         main.removeCallbacks(deadline)
         lookup?.cancel()
+        session?.cancelGuestMatch()
         releaseAttempt()
         if (owner == null) decoder?.release()
         output?.close()

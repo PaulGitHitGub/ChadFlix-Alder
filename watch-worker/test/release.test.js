@@ -1,0 +1,143 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import test from "node:test";
+import { options, release } from "../release.js";
+import { world } from "../test-support/world.js";
+
+const id = n => "00000000-0000-0000-0000-" + String(n).padStart(12, "0");
+const args = ["--sha256", "a".repeat(64), "--from", id(1)];
+const opts = (...extra) => options("install", [...args, ...extra]);
+
+test("empty proof checks both gates, the exact version, live rooms and reservations without writing", async t => {
+  const w = world(t);
+  const h = await w.host();
+  const db = w.env.DIRECTORY.objects.get("v1").db;
+  w.env.RELEASE = { id: id(1) };
+  const probe = async (v = id(1)) => {
+    const r = await w.request("drained", { headers: { "If-Match": v } });
+    assert.equal(r.headers.get("cache-control"), "no-store");
+    return r.json();
+  };
+  assert.equal((await probe()).type, "ERROR");
+  w.env.ALLOW_CREATES = "false";
+  assert.equal((await w.create("other")).reason, "busy");
+  assert.equal((await w.join(h.code)).type, "OPEN");
+  assert.equal((await probe(id(2))).type, "ERROR");
+  const before = structuredClone(db);
+  assert.deepEqual(await probe(), { drained: false });
+  assert.deepEqual(db, before);
+  await h.ws.sendFrame("END", { id: 1, term: 1, g: 1 });
+  assert.deepEqual(await probe(), { drained: true });
+  w.env.ALLOW_CREATES = "true";
+  await w.create("other");
+  w.env.ALLOW_CREATES = "false";
+  assert.deepEqual(await probe(), { drained: false });
+  w.tick(10000);
+  assert.deepEqual(await probe(), { drained: true });
+});
+
+test("staging by default, production requires a terminal, explicit bounds and rollback destination", () => {
+  assert.equal(opts().name, "chadflix-watch-staging");
+  assert.equal(opts("--production").name, "chadflix-watch");
+  for (const extra of [["--env", "production"], ["--stop", "--enable"], ["--wait", "0"], ["--wait", "21721"]])
+    assert.throws(() => opts(...extra));
+  assert.throws(() => options("rollback", args));
+  for (const script of ["install", "rollback"]) {
+    const run = a => spawnSync("./" + script + ".sh", a, { cwd: new URL("../", import.meta.url),
+      encoding: "utf8", timeout: 8000 });
+    const check = run(["--check"]);
+    assert.equal(check.status, 0);
+    const a = ["--sha256", check.stdout.trim().split(" ").at(-1), "--from", id(1), "--production"];
+    if (script === "rollback") a.push("--to", id(2));
+    assert.match(run(a).stderr, /requires a terminal/);
+  }
+});
+
+// Stub only Wrangler's metadata surface. A generated value never enters this fixture.
+function operator({ first = false, split = false, gateCode = "old", legacy = false, missing = false } = {}) {
+  const events = [];
+  let active = first ? null : id(1), lookup = !(first || missing);
+  function cli(cmd, action, param, ...rest) {
+    if (cmd === "deployments") return { id: id(9), versions: [{ version_id: active, percentage: split ? 60 : 100 }] };
+    if (cmd === "versions" && action === "view") {
+      const bindings = [{ name: "ALLOW_CREATES", type: "plain_text", text: String([id(1), id(5)].includes(param)) },
+        ...["ROOM", "DIRECTORY"].map(name => ({ name, type: "durable_object_namespace" }))];
+      if (lookup) bindings.push({ name: "LOOKUP_SECRET", type: "secret_text" });
+      if (!legacy || param !== id(2)) bindings.push({ name: "RELEASE", type: "version_metadata" });
+      return { id: param, resources: { bindings, script: { etag: param === id(2) ? gateCode :
+        param === id(1) ? "old" : "new" } } };
+    }
+    if (cmd === "secret" && action === "list") return !active ? null : lookup ? [{ name: "LOOKUP_SECRET" }] : [];
+    if (cmd === "secret" && action === "put") {
+      assert.ok(!lookup && param === "LOOKUP_SECRET");
+      events.push("put");
+      lookup = true;
+    } else if (cmd === "rollback") {
+      events.push("restore " + action.slice(-1));
+      active = action;
+    } else if (cmd === "deploy") {
+      assert.equal(param, "ALLOW_CREATES:false");
+      events.push("deploy closed");
+      return active = id(4);
+    } else if (cmd === "versions" && action === "upload") {
+      assert.equal(rest[0], "ALLOW_CREATES:true");
+      events.push("upload");
+      return id(5);
+    } else if (cmd === "versions" && action === "deploy") {
+      assert.equal(param, id(5) + "@100%");
+      events.push("enable");
+      active = id(5);
+    } else assert.fail("unexpected operation");
+  }
+  return { cli, events };
+}
+
+test("only a confirmed absent worker bootstraps, generator used once and never on lookup errors", async () => {
+  const o = options("install", ["--sha256", "a".repeat(64), "--from", "new", "--enable"]);
+  const { cli, events } = operator({ first: true });
+  await release(o, cli, async () => true);
+  assert.deepEqual(events, ["deploy closed", "put", "upload", "enable"]);
+  await assert.rejects(release(o, cli));
+  await assert.rejects(release(o, () => { throw Error(); }));
+  assert.equal(events.length, 4);
+});
+
+test("restore identical stopped code first, then drain before replacing, never rotate an existing secret", async () => {
+  const { cli, events } = operator();
+  let clock = 0;
+  await release(opts("--gate", id(2)), cli, async (_, v) => {
+    assert.equal(v, id(2));
+    events.push("check");
+    return clock > 0;
+  }, async ms => { clock += ms; }, () => clock);
+  assert.deepEqual(events, ["restore 2", "check", "check", "deploy closed"]);
+});
+
+test("a partial rollout, unexpected gate, failed proof or elapsed deadline cannot switch code", async () => {
+  for (const config of [{ split: true }, { gateCode: "wrong" }, { missing: true }]) {
+    const { cli, events } = operator(config);
+    await assert.rejects(release(opts("--gate", id(2)), cli, async () => true));
+    assert.deepEqual(events, []);
+  }
+  for (const legacy of [false, true]) {
+    const { cli, events } = operator({ legacy });
+    let clock = 0;
+    await assert.rejects(release(opts("--gate", id(2), "--wait", "2"), cli, async () => false,
+      async ms => { clock += ms; }, () => clock), /timed out/);
+    assert.deepEqual(events, ["restore 2"]);
+  }
+  const { cli, events } = operator();
+  await assert.rejects(release(opts("--gate", id(2)), cli, async () => { throw Error(); }));
+  assert.deepEqual(events, ["restore 2"]);
+});
+
+test("operator stop leaves the same code off and rollback restores only an explicit closed target", async () => {
+  const off = operator();
+  await release(opts("--gate", id(2), "--stop"), off.cli);
+  assert.deepEqual(off.events, ["restore 2"]);
+  const undo = operator();
+  const rollback = target => options("rollback", [...args, "--gate", id(2), "--to", id(target)]);
+  await assert.rejects(release(rollback(5), undo.cli, async () => true));
+  await release(rollback(3), undo.cli, async () => true);
+  assert.deepEqual(undo.events, ["restore 2", "restore 3"]);
+});

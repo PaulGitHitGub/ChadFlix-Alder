@@ -537,9 +537,10 @@ class PlayerActivity : Screen() {
     private val roomPlayback get() = roomExit?.session?.playback
 
     /** Claim the foreground session before preparation. Stop and destruction also cover partial startup. */
-    internal fun attachRoom(session: RoomSession): RoomExit {
-        roomExit?.let { check(it.session === session); return it }
-        check(!isFinishing && !isDestroyed)
+    internal fun attachRoom(session: RoomSession): RoomExit? {
+        if (isFinishing || isDestroyed) return null
+        roomExit?.let { return it.takeIf { it.session === session } }
+        if (session.closed || session.exit != null) return null
         return RoomExit(session, playable = {
             !paused && !stopped && !isFinishing && !isDestroyed && ::player.isInitialized &&
                 player.playbackState == Player.STATE_READY && player.currentPosition < player.duration
@@ -551,6 +552,7 @@ class PlayerActivity : Screen() {
             }
             main.removeCallbacks(startTimeout)
             pendingForegroundAction = null
+            boundRoomFile = null
             // Invalidate callbacks keyed by attempt identity without leaving a gap in the source list.
             sources = sources.map { it.copy() }
             resolvingStreams?.cancel()
@@ -563,6 +565,7 @@ class PlayerActivity : Screen() {
             prepared = false
         }, depart = { alone ->
             if (alone) {
+                boundRoomFile = null
                 intent.removeExtra(RoomAdapter.ENTRY)
                 roomExit = null
                 lastPosition = player.currentPosition
@@ -580,8 +583,14 @@ class PlayerActivity : Screen() {
         }).also { roomExit = it }
     }
 
+    private var boundRoomFile: RoomFile? = null
+    internal fun retainedRoomFile() = boundRoomFile?.takeIf {
+        opened === it.opened && player.playbackState == Player.STATE_READY && !player.playWhenReady
+    }
+
     internal fun roomDecoder(): ExoPlayer? {
         if (roomExit == null || stopped || isDestroyed || isFinishing) return null
+        boundRoomFile = null
         player.pause()
         player.stop()
         player.clearMediaItems()
@@ -619,6 +628,7 @@ class PlayerActivity : Screen() {
             if (movie.id == metaId && item == null)
                 item = result.getOrNull() ?: Library.newItem(movie.id, type, movie.title, null)
         }
+        boundRoomFile = file
         openedFor = file.source
         opened = file.opened
         started = true
@@ -632,7 +642,10 @@ class PlayerActivity : Screen() {
         if (paused || stopped || isFinishing || isDestroyed || !::player.isInitialized || player.playWhenReady ||
             exitPanel != null || session.lobby?.mode == "finished" || session.exit !== roomExit ||
             roomExit?.session?.let { it !== session } == true) return null
-        val exit = attachRoom(session)
+        if (!player.isCurrentMediaItemSeekable || player.isCurrentMediaItemLive ||
+            !RoomIdentity.playable(player.duration, view.title.getLong("duration"), expectedMs() ?: 0L,
+                debridSource, asHls)) return null
+        val exit = attachRoom(session) ?: return null
         roomPlayback?.detach()
         sources = listOf(source) // Continue Alone and stall recovery must use this film's verified source.
         at = 0
@@ -1000,6 +1013,7 @@ class PlayerActivity : Screen() {
             override fun onPlaybackStateChanged(state: Int) {
                 if (roomExit != null) {
                     if (state == Player.STATE_ENDED) roomPlayback?.ended() else roomPlayback?.mediaChanged()
+                    roomExit?.refresh()
                     return
                 }
                 traceExit("stateChanged $state")

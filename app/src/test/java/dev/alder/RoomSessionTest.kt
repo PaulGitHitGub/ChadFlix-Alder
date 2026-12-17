@@ -70,7 +70,7 @@ internal open class RoomFixture : RoomSession.Loop, RoomSession.Listener {
             receive("WELCOME", """"member":1,"resume":"${value(id + 4)}","until":1000000,"nextId":$id""")
         }
         fun view(g: Int = 1, rev: Int = 1) {
-            receive("TITLE", """"movie":"tt1234567","g":$g,"duration":80000,"salt":"${value(6)}","check":"${value(7,32)}"""")
+            receive("TITLE", """"movie":"tt1234567","g":$g,"duration":80000,"fpsMilli":23976""")
             receive("HOST", """"member":1,"term":1,"previous":1,"until":0""")
             receive("PEOPLE", """"g":$g,"seq":3,"members":[[1,"Jo","fileReady",true,false]]""")
             receive("STATE", """"g":$g,"rev":$rev,"mode":"lobby","at":0,"media":0,"until":80000,"actor":1,"cause":"create"""")
@@ -233,7 +233,7 @@ internal class RoomSessionTest : RoomFixture() {
         repeat(2) {
             link.grant()
             link.welcome()
-            link.receive("TITLE", """"movie":"tt1234567","g":1,"duration":80000,"salt":"${value(6)}","check":"${value(7,32)}"""")
+            link.receive("TITLE", """"movie":"tt1234567","g":1,"duration":80000,"fpsMilli":23976""")
             roster("$guest,$otherHost", 5 + it, host = 2, rev = 3, cause = "cancelStart")
             repeat(5) { i -> if (i > 0) tick(150); link.pong(3) }
             assertFalse(lobby.cancelled)
@@ -288,13 +288,80 @@ internal class RoomSessionTest : RoomFixture() {
         assertTrue(jobs.isEmpty())
     }
 
+    @Test fun noMatchIsLocalAndLeavesImmediatelyWithoutPublishingFileState() {
+        join()
+        link.online()
+        roster("""[1,"Jo","checking",false,false],$otherHost""", 4, host = 2)
+        room.matchGuest(room.snapshot!!, emptyList(), 0, null, { it.run() }) { fail() }
+        tick()
+        clean("noMatch")
+        assertEquals(listOf("LEAVE"), link.sent.filter { it.has("id") }.map { it.getString("type") })
+    }
+
+    @Test fun failedCheckKeepsTheSeatAndAllowsAnotherAttempt() {
+        join()
+        link.online()
+        roster("""[1,"Jo","checking",false,false],$otherHost""", 4, host = 2)
+        val invalid = Stream("[TB+] 1080p", "", "bad", emptyMap(), 0, null, null)
+        room.matchGuest(room.snapshot!!, listOf(invalid), 0, null, { it.run() }) { fail() }
+        tick()
+        assertTrue(room.checkFailed && closes.isEmpty() && !link.stopped)
+        assertFalse(link.sent.any { it.getString("type") == "LEAVE" })
+        room.matchGuest(room.snapshot!!, emptyList(), 0, null, { it.run() }) { fail() }
+        assertFalse(room.checkFailed)
+        tick()
+        clean("noMatch")
+    }
+
+    @Test fun readyDuringMatchCannotEvictTheGuest() {
+        join()
+        link.online()
+        roster("""[1,"Jo","checking",false,false],$otherHost""", 4, host = 2)
+        lateinit var delayed: Runnable
+        room.matchGuest(room.snapshot!!, emptyList(), 0, null, { delayed = it }) { fail() }
+        roster("$prepared,$otherHost", 5, host = 2)
+        delayed.run()
+        tick()
+        assertTrue(closes.isEmpty() && room.lobby!!.you.ready && !room.checkFailed)
+    }
+
+    @Test fun promotionDuringMatchCannotEvictTheNewHost() {
+        join()
+        link.online()
+        roster("""[1,"Jo","checking",false,false],$otherHost""", 4, host = 2)
+        lateinit var delayed: Runnable
+        room.matchGuest(room.snapshot!!, emptyList(), 0, null, { delayed = it }) { fail() }
+        roster("""[1,"Jo","checking",false,false],$otherHost""", 5)
+        delayed.run()
+        tick()
+        assertTrue(closes.isEmpty() && room.snapshot!!.isHost)
+    }
+
+    @Test fun slowFailedLookupCannotEvictTheNextGeneration() {
+        join()
+        link.online()
+        roster("""[1,"Jo","checking",false,false],$otherHost""", 4, host = 2)
+        val old = room.snapshot!!
+        lateinit var delayed: Runnable
+        room.matchGuest(old, emptyList(), 0, null, { delayed = it }) { fail() }
+        link.view(2, 2)
+        delayed.run()
+        room.matchGuest(old, emptyList(), 0, null, { it.run() }) { fail() }
+        tick()
+        assertTrue(closes.isEmpty())
+        assertEquals(2L, room.snapshot!!.g)
+    }
+
     @Test fun lazyCreateSingleSocketAndImmediateLeave() {
         tick(60000)
         assertTrue(links.isEmpty() && jobs.isEmpty())
-        room.host("Jo", "tt1234567", 80000, value(6), value(7, 32))
+        room.host("Jo", "tt1234567", RoomTiming(80000, 23976))
         assertEquals(2, link.request.length())
         link.online()
-        assertEquals("Jo", link.sent.first().getString("name"))
+        val attach = link.sent.first()
+        assertEquals("Jo", attach.getString("name"))
+        assertEquals(23976, attach.getInt("fpsMilli"))
+        assertEquals(setOf("v", "type", "proof", "movie", "name", "duration", "fpsMilli"), attach.keys().asSequence().toSet())
         link.receive("INVITATION", """"code":"0042","until":1000000""")
         assertEquals("0042", room.invitation)
         room.leave()
