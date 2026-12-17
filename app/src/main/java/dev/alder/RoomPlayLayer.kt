@@ -305,6 +305,7 @@ internal class RoomPlayLayer(
     private fun presenceWords(v: Viewer): String {
         val you = v.seat.you
         return when (v.presence) {
+            Presence.WAITING -> screen.getString(R.string.rp_waiting_for, v.seat.name)
             Presence.BUFFERING -> if (you) screen.getString(R.string.rp_buffering) else screen.getString(R.string.rp_name_buffering, v.seat.name)
             Presence.CATCHING_UP -> if (you) screen.getString(R.string.rp_catching_up) else screen.getString(R.string.rp_name_catching_up, v.seat.name)
             else -> if (you) screen.getString(R.string.room_reconnecting) else screen.getString(R.string.rp_name_reconnecting, v.seat.name)
@@ -738,6 +739,7 @@ internal class RoomPlayLayer(
     }
 
     private fun doingWords(v: Viewer) = screen.getString(when (v.presence) {
+        Presence.WAITING -> R.string.room_not_ready
         Presence.WATCHING -> R.string.rp_watching; Presence.BUFFERING -> R.string.rp_buffering
         Presence.CATCHING_UP -> R.string.rp_catching_up; Presence.RECONNECTING -> R.string.room_reconnecting
     })

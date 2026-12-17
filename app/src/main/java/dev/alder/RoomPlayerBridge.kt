@@ -75,8 +75,9 @@ internal class RoomPlayerBridge(
         val viewers = lobby.seats.map { row ->
             val presence = when {
                 row.phase == "reconnecting" -> Presence.RECONNECTING
+                !row.included -> Presence.WAITING
                 row.phase == "buffering" || c?.waitingFor?.member == row.member -> Presence.BUFFERING
-                row.phase != "watching" && row.phase != "fileReady" || row.you && c?.catching == true -> Presence.CATCHING_UP
+                !row.ready || row.phase != "watching" || row.you && c?.catching == true -> Presence.CATCHING_UP
                 else -> Presence.WATCHING
             }
             val seat = Seat(row.member.toString(), row.name, seatColor(row.member),

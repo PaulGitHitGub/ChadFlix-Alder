@@ -676,6 +676,19 @@ public class RoomAdapterTest extends RoomActivityFixture {
         return (RoomPlayerBridge)playUI.getActions();
     }
 
+    @Test public void lateSeatNeedsConsentAndDecoderSyncBeforeWatching() {
+        playFilm();
+        int seq = 5;
+        for (String phase : List.of("fileReady","catching","watching")) {
+            boolean included = !phase.equals("fileReady");
+            getLink().receive("PEOPLE","\"g\":1,\"seq\":"+ (++seq) +",\"members\":[[1,\"Jo\",\"watching\",true,true],[2,\"Pat\",\""+
+                phase+"\","+included+","+included+"]]");
+            getLink().receive("STATE","\"g\":1,\"rev\":5,\"mode\":\"running\",\"media\":0,\"at\":1000,\"until\":81000,\"actor\":1,\"cause\":\"play\"");
+            assertEquals(!included ? Presence.WAITING : phase.equals("catching") ? Presence.CATCHING_UP : Presence.WATCHING,
+                playUI.getState().getViewers().get(1).getPresence());
+        }
+    }
+
     @Test public void playerProjectsRealRemoteCommandsSocialAndPhoneApproval() throws Exception {
         RoomPlayerBridge actions = playFilm();
         actions.safe(true,true);

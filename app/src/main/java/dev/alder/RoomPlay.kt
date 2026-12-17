@@ -6,7 +6,7 @@ package dev.alder
  * [RoomState] and [RoomActions]. The room session fills [RoomPlayUi.state] while a room is open and sets it null when the room
  * is gone; while it is null nothing of this is built or runs in the player. Main thread only.
  */
-internal enum class Presence { WATCHING, BUFFERING, CATCHING_UP, RECONNECTING }
+internal enum class Presence { WATCHING, BUFFERING, CATCHING_UP, RECONNECTING, WAITING }
 
 /** One person in the movie: who they are (the lobby's own [Seat], in join order), how their TV is doing, and where in the movie
  *  it is when that is not in sync ([atMs], shown in People). */
