@@ -1002,7 +1002,7 @@
     <string name="room_join">Join Room</string>
     <string name="room_joining_as">Joining as</string>
     <string name="room_code_label">Room Code</string>
-    <string name="room_watch_together">Watch Together</string>
+    <string name="room_watch_together">Watch Party</string>
     <string name="room_host_movie">Host Movie</string>
     <string name="room_hosting_as">Hosting as</string>
     <string name="room_movie_copy">Everyone needs a copy of this movie.</string>
@@ -1038,7 +1038,7 @@
     <!-- Watch Together: the person menu, confirmations, file list and join/create errors -->
     <string name="room_retry">Retry</string>
     <string name="room_creating">Creating Room…</string>
-    <string name="room_unavailable">Watch Together Is Unavailable</string>
+    <string name="room_unavailable">Watch Party Is Unavailable</string>
     <string name="room_try_later">Try again later.</string>
     <string name="room_busy">Rooms Are Busy</string>
     <string name="room_update">Update Required</string>

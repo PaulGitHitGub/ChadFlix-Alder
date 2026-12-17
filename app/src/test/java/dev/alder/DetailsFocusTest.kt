@@ -130,6 +130,8 @@ class DetailsFocusTest {
 
     @Test
     fun titlePillsPutTrailerBeforeMoreEpisodes() {
+        assertEquals(listOf("Play", "Trailer", "Watch Party", "Sources"), titlePills("Play", "Trailer", "Sources", "Watch Party"))
+        assertEquals(listOf("Play", "Watch Party", "Sources"), titlePills("Play", null, "Sources", "Watch Party"))
         assertEquals(listOf("Play", "Trailer", "More Episodes"), titlePills("Play", "Trailer", "More Episodes"))
         assertEquals(listOf("Play", "More Episodes"), titlePills("Play", null, "More Episodes"))
         assertEquals(listOf("Play", "Trailer"), titlePills("Play", "Trailer", null)) // a film

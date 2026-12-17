@@ -997,7 +997,7 @@
     <string name="room_join">Raum Beitreten</string>
     <string name="room_joining_as">Beitritt als</string>
     <string name="room_code_label">Raumcode</string>
-    <string name="room_watch_together">Gemeinsam Schauen</string>
+    <string name="room_watch_together">Watchparty</string>
     <string name="room_host_movie">Film Hosten</string>
     <string name="room_hosting_as">Host ist</string>
     <string name="room_movie_copy">Alle brauchen eine Kopie dieses Films.</string>
@@ -1033,7 +1033,7 @@
     <!-- Watch Together: the person menu, confirmations, file list and join/create errors -->
     <string name="room_retry">Erneut Versuchen</string>
     <string name="room_creating">Raum wird erstellt…</string>
-    <string name="room_unavailable">Gemeinsam Schauen Ist Nicht Verfügbar</string>
+    <string name="room_unavailable">Watchparty ist nicht verfügbar</string>
     <string name="room_try_later">Versuche es später erneut.</string>
     <string name="room_busy">Räume Sind Ausgelastet</string>
     <string name="room_update">Update Erforderlich</string>

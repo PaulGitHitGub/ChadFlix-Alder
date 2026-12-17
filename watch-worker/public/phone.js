@@ -85,7 +85,7 @@
     window.close();
   };
   $("share").onclick = () => {
-    if (!stopped) navigator.share({ title: "Watch Together", text: "Room Code: " + $("code").textContent }).catch(() => {});
+    if (!stopped) navigator.share({ title: "Watch Party", text: "Room Code: " + $("code").textContent }).catch(() => {});
   };
   $("retry").onclick = () => {
     $("retryHint").textContent = "Select Try Again on your TV and scan the new code.";

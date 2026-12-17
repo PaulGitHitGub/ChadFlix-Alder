@@ -1005,7 +1005,7 @@
     <string name="room_join">Entra nella Stanza</string>
     <string name="room_joining_as">Entri come</string>
     <string name="room_code_label">Codice della Stanza</string>
-    <string name="room_watch_together">Guarda Insieme</string>
+    <string name="room_watch_together">Serata cinema</string>
     <string name="room_host_movie">Ospita il Film</string>
     <string name="room_hosting_as">Ospiti come</string>
     <string name="room_movie_copy">Tutti hanno bisogno di una copia di questo film.</string>
@@ -1041,7 +1041,7 @@
     <!-- Watch Together: the person menu, confirmations, file list and join/create errors -->
     <string name="room_retry">Riprova</string>
     <string name="room_creating">Creazione della stanza…</string>
-    <string name="room_unavailable">Guarda Insieme Non è Disponibile</string>
+    <string name="room_unavailable">Serata cinema non è disponibile</string>
     <string name="room_try_later">Riprova più tardi.</string>
     <string name="room_busy">Le Stanze Sono Occupate</string>
     <string name="room_update">Aggiornamento Necessario</string>

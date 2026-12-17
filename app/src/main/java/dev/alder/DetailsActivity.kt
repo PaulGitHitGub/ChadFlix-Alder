@@ -135,7 +135,7 @@ internal enum class HeroControlFocus {
     GUIDE,
     SIMILAR,
     TRAILER,
-    TOGETHER, // Watch Together, after Play
+    TOGETHER, // Watch Party, after Trailer
     START_OVER,
     LIST,
     WATCHLIST,
@@ -198,11 +198,11 @@ internal fun resolveHeroFocusTarget(
 }
 
 /**
- * The title page's word buttons, left to right: Play (or Resume), Watch Together, Trailer, then More Episodes (the owner's order). A
+ * The title page's word buttons, left to right: Play (or Resume), Trailer, Watch Party, then Sources or More Episodes. A
  * caught-up show leads with More Episodes in Play's place ([play] is then [guide]), so it stays first.
  */
 internal fun <T : Any> titlePills(play: T, trailer: T?, guide: T?, together: T? = null): List<T> =
-    listOfNotNull(play, together, trailer, guide).distinct()
+    listOfNotNull(play, trailer, together, guide).distinct()
 
 /** Only the Trailer button reorders IMDb streams. Previews share the original list from [orderTrailerStreams]. */
 internal fun titleTrailerStreams(streams: List<Stream>, quality: Int): List<Stream> =
@@ -463,7 +463,7 @@ class DetailsActivity : Screen() {
     private var similarButton: TextView? = null
     private lateinit var playButton: TextView
     private var trailerButton: TextView? = null
-    private var togetherButton: TextView? = null // Watch Together, after Play
+    private var togetherButton: TextView? = null // Watch Party, after Trailer
     private var startOverButton: TextView? = null
     private lateinit var infoOverlay: FrameLayout
     private var guideOpen = false
@@ -1056,8 +1056,12 @@ class DetailsActivity : Screen() {
         // ChadFlix (owner): the icons first, then Play and the text buttons side by side under them (a caught-up show leads with
         // More Episodes, its Up to Date line between the two rows), and the cast under those.
         if (unairedNext != null && episodic) guideButton?.let { playButton = it }
+        fun sourcesButton() = titleAction(getString(R.string.group_streams), rest = rest).apply {
+            setOnClickListener { openSources(metaId, startOver = false, pick = true) }
+            onCardHold { openSources(metaId, startOver = false) }
+        }
         // A film that can't be watched yet leads with Notify Me in Play's place (designs C and tbd-C); Sources follows unless it
-        // hasn't opened anywhere. A watchable film has no Notify Me button: Play, Trailer.
+        // hasn't opened anywhere. A watchable film has no Notify Me button.
         updateBell = null
         if (type == "movie" && awaiting && resumeAt == 0L) {
             val off = getString(R.string.notify_me)
@@ -1088,16 +1092,14 @@ class DetailsActivity : Screen() {
                 updateBell = { look(isFocused) }
                 setOnClickListener { watchTitle?.let { notifyToggle(it) } }
             }
-            guideButton = if (!withSources) null else titleAction(getString(R.string.group_streams), rest = rest).apply {
-                setOnClickListener { openSources(metaId, startOver = false, pick = true) }
-                onCardHold { openSources(metaId, startOver = false) }
-            }
+            guideButton = if (withSources) sourcesButton() else null
         }
-        // Watch Together: a released film with a public id, while the room service is wired in; Host Movie opens first.
+        // Watch Party: a released film with a public id, while the room service is wired in; Host Movie opens first.
         val together = if (!awaiting && canHost(type, metaId)) Profiles.active(this)?.let { me ->
             titleAction(getString(R.string.room_watch_together), rest = rest).apply { setOnClickListener { hostMovieCard(me) { RoomUi.movie = togetherMovie(); openSources(metaId, startOver = false, pick = true, together = true) } } }
         } else null
         togetherButton = together
+        if (together != null) guideButton = sourcesButton()
         val actions = titlePills(playButton, trailerButton, guideButton, together)
         val icons = listOfNotNull(startOver, listButton, watchlistButton, similarButton)
         icons.forEach { it.id = View.generateViewId() }

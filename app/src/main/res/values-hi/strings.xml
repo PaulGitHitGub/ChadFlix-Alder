@@ -997,7 +997,7 @@
     <string name="room_join">रूम से जुड़ें</string>
     <string name="room_joining_as">इस रूप में जुड़ रहे हैं</string>
     <string name="room_code_label">रूम कोड</string>
-    <string name="room_watch_together">साथ देखें</string>
+    <string name="room_watch_together">वॉच पार्टी</string>
     <string name="room_host_movie">फ़िल्म होस्ट करें</string>
     <string name="room_hosting_as">इस रूप में होस्ट कर रहे हैं</string>
     <string name="room_movie_copy">सभी को इस फ़िल्म की एक कॉपी चाहिए।</string>
@@ -1033,7 +1033,7 @@
     <!-- Watch Together: the person menu, confirmations, file list and join/create errors -->
     <string name="room_retry">फिर कोशिश करें</string>
     <string name="room_creating">रूम बनाया जा रहा है…</string>
-    <string name="room_unavailable">साथ देखना उपलब्ध नहीं है</string>
+    <string name="room_unavailable">वॉच पार्टी उपलब्ध नहीं है</string>
     <string name="room_try_later">बाद में फिर कोशिश करें।</string>
     <string name="room_busy">रूम व्यस्त हैं</string>
     <string name="room_update">अपडेट ज़रूरी है</string>

@@ -34,7 +34,7 @@ import static org.robolectric.Shadows.shadowOf;
 import static org.robolectric.util.ReflectionHelpers.*;
 
 /**
- * Watch Together's first screens at 1920 x 1080 with fixture data: Quick Settings' Join Room, the title page's Watch Together, Host
+ * Watch Party's first screens at 1920 x 1080 with fixture data: Quick Settings' Join Room, the title page's Watch Party, Host
  * Movie, Join Room, the lobby and its countdown. With -PvoiceFrames (a folder) each scene is saved under the reference's own
  * name (G2-join-partial.png ...); with -PvoiceArt (the design's refs/img folder) the title's backdrop and logo are the mock's.
  */
@@ -706,7 +706,7 @@ public class RoomScenesTest {
         return a;
     }
 
-    @Test public void titlePageOffersWatchTogetherAfterPlayAndOpensHostMovie() throws Exception {
+    @Test public void titlePageOffersWatchPartyAfterTrailerAndOpensHostMovie() throws Exception {
         profile("Maya", MAYA);
         DetailsActivity a = details();
         View root = a.getWindow().getDecorView();
@@ -714,8 +714,15 @@ public class RoomScenesTest {
         TextView together = getField(a, "togetherButton");
         assertNotNull(together);
         TextView play = getField(a, "playButton");
-        assertEquals("Watch Together", together.getText().toString());
-        assertTrue("after Play, before Trailer", together.getLeft() > play.getLeft() && together.getLeft() < ((View) getField(a, "trailerButton")).getLeft());
+        assertEquals("Watch Party", together.getText().toString());
+        TextView trailer = getField(a,"trailerButton");
+        TextView sources = getField(a,"guideButton");
+        assertEquals("Sources",sources.getText().toString());
+        assertTrue(play.getLeft() < trailer.getLeft() && trailer.getLeft() < together.getLeft() && together.getLeft() < sources.getLeft());
+        assertSame(trailer,play.focusSearch(View.FOCUS_RIGHT));
+        assertSame(together,trailer.focusSearch(View.FOCUS_RIGHT));
+        assertSame(sources,together.focusSearch(View.FOCUS_RIGHT));
+        assertSame(together,sources.focusSearch(View.FOCUS_LEFT));
         together.setFocusableInTouchMode(true);
         play.setFocusableInTouchMode(true);
         together.requestFocus();
@@ -739,9 +746,20 @@ public class RoomScenesTest {
         assertTrue(calls.isEmpty());
     }
 
+    @Test public void sourcesBesideWatchPartyOpensOrdinaryFileSelection() throws Exception {
+        DetailsActivity a = details();
+        ((View)getField(a,"guideButton")).performClick();
+        Intent list = shadowOf(a).getNextStartedActivity();
+        assertEquals(StreamsActivity.class.getName(),list.getComponent().getClassName());
+        assertTrue(list.getBooleanExtra("pick",false));
+        assertFalse(list.getBooleanExtra("together",false));
+    }
+
     @Test public void noWatchTogetherWhileTheRoomServiceIsOff() throws Exception {
         RoomUi.INSTANCE.setAvailable(false);
-        assertNull(getField(details(), "togetherButton"));
+        DetailsActivity a = details();
+        assertNull(getField(a, "togetherButton"));
+        assertNull(getField(a, "guideButton"));
     }
 
     // ---------------------------------------------------------------- slice 2: menus, confirmations, errors, the file list
@@ -1019,7 +1037,7 @@ public class RoomScenesTest {
             {"G2-error-full", RoomStep.FULL, "Room Full", "This room has six people.", "Back to Join Room", null},
             {"G2-error-removed", RoomStep.REMOVED, "You Were Removed", "The host removed you from this room.", "Back to Join Room", null},
             {"G2-error-limit", RoomStep.TOO_MANY, "Too Many Tries", "Try again in a few minutes.", "Back to Join Room", null},
-            {"G2-service-down", RoomStep.SERVICE_DOWN, "Watch Together Is Unavailable", "Try again later.", "Retry", "Cancel"},
+            {"G2-service-down", RoomStep.SERVICE_DOWN, "Watch Party Is Unavailable", "Try again later.", "Retry", "Cancel"},
         };
         for (Object[] c : cases) {
             calls.clear();
@@ -1221,7 +1239,7 @@ public class RoomScenesTest {
         Object[][] cases = {
             {"H4-checking", RoomStep.CHECKING, "Checking File…", "Cancel"},
             {"H4-creating", RoomStep.CREATING, "Creating Room…", "Cancel"},
-            {"H4-unavailable", RoomStep.UNAVAILABLE, "Watch Together Is Unavailable", "Retry"},
+            {"H4-unavailable", RoomStep.UNAVAILABLE, "Watch Party Is Unavailable", "Retry"},
             {"H4-busy", RoomStep.BUSY, "Rooms Are Busy", "Retry"},
         };
         for (Object[] c : cases) {

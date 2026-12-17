@@ -1089,7 +1089,7 @@
     <string name="room_join">الانضمام إلى الغرفة</string>
     <string name="room_joining_as">تنضم باسم</string>
     <string name="room_code_label">رمز الغرفة</string>
-    <string name="room_watch_together">المشاهدة معًا</string>
+    <string name="room_watch_together">حفلة المشاهدة</string>
     <string name="room_host_movie">استضافة فيلم</string>
     <string name="room_hosting_as">تستضيف باسم</string>
     <string name="room_movie_copy">يحتاج الجميع إلى نسخة من هذا الفيلم.</string>
@@ -1129,7 +1129,7 @@
     <!-- Watch Together: the person menu, confirmations, file list and join/create errors -->
     <string name="room_retry">إعادة المحاولة</string>
     <string name="room_creating">جارٍ إنشاء الغرفة…</string>
-    <string name="room_unavailable">المشاهدة معًا غير متاحة</string>
+    <string name="room_unavailable">حفلة المشاهدة غير متاحة</string>
     <string name="room_try_later">حاول مرة أخرى لاحقًا.</string>
     <string name="room_busy">الغرف مشغولة</string>
     <string name="room_update">التحديث مطلوب</string>
