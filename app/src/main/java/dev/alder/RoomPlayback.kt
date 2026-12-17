@@ -177,6 +177,8 @@ internal class RoomPlayback(
     }
 
     fun sync() {
+        if (session.playback !== this) return
+        if (session.exit?.asking == true) return silence()
         val v = current()
         if (v != null && !v.clock.ready) return
         val lobby = session.lobby

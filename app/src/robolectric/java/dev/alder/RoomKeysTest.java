@@ -20,20 +20,23 @@ import static android.view.KeyEvent.*;
 import static org.junit.Assert.*;
 import static org.robolectric.util.ReflectionHelpers.*;
 
-@RunWith(RobolectricTestRunner.class)
-@Config(sdk=29, application=Application.class)
-public class RoomKeysTest extends RoomPlaybackFixture {
-    private PlayerActivity screen;
-    private boolean playing;
-    private final List<Long> seeks = new ArrayList<>();
-    private int refused;
+abstract class RoomActivityFixture extends RoomPlaybackFixture {
+    protected PlayerActivity screen;
+    protected boolean playing;
+    protected final List<Long> seeks = new ArrayList<>();
+    protected int refused;
+    protected long position, runningFrom;
+    protected int stops;
 
     @Before public void decoder() {
-        screen = Robolectric.buildActivity(PlayerActivity.class, new Intent()).get();
+        screen = Robolectric.buildActivity(PlayerActivity.class, new Intent().putExtra("id", "tt1234567")
+            .putExtra("videoId", "tt1234567")).get();
         setField(screen, "player", Proxy.newProxyInstance(getClass().getClassLoader(), new Class[]{ExoPlayer.class},
             (proxy, method, args) -> {
                 switch (method.getName()) {
-                    case "getCurrentPosition": return 0L;
+                    case "getCurrentPosition": return runningFrom > 0 ? now() - runningFrom : position;
+                    case "isCurrentMediaItemLive": return false;
+                    case "stop": stops++; playing = false; break;
                     case "getDuration": return 80000L;
                     case "getPlaybackState": return Player.STATE_READY;
                     case "getPlaybackSuppressionReason": return Player.PLAYBACK_SUPPRESSION_REASON_NONE;
@@ -42,7 +45,7 @@ public class RoomKeysTest extends RoomPlaybackFixture {
                     case "setPlayWhenReady": playing = (Boolean) args[0]; break;
                     case "play": playing = true; break;
                     case "pause": playing = false; break;
-                    case "seekTo": seeks.add((Long) args[args.length - 1]); break;
+                    case "seekTo": position = (Long) args[args.length - 1]; seeks.add(position); break;
                 }
                 return null;
             }));
@@ -54,12 +57,12 @@ public class RoomKeysTest extends RoomPlaybackFixture {
         }
     }
 
-    private void state(int rev, String mode, int host, int term) {
+    protected void state(int rev, String mode, int host, int term) {
         timeline(rev, mode, mode.equals("running") ? "play" : "pause",
             0L, host, term, 2, now() + 1000, "watching", true);
     }
 
-    private RoomPlayback bind(int host) {
+    protected RoomPlayback bind(int host) {
         online();
         state(2, "running", host, 1);
         return screen.bindRoomPlayback$app(getRoom(), c -> {
@@ -68,12 +71,17 @@ public class RoomKeysTest extends RoomPlaybackFixture {
         });
     }
 
-    private void press(int code, boolean repeat) {
+    protected void press(int code, boolean repeat) {
         assertTrue(screen.dispatchKeyEvent(new KeyEvent(ACTION_DOWN, code)));
         if (repeat) assertTrue(screen.dispatchKeyEvent(new KeyEvent(0, 0, ACTION_DOWN, code, 1)));
         assertTrue(screen.dispatchKeyEvent(new KeyEvent(ACTION_UP, code)));
     }
 
+}
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk=29, application=Application.class)
+public class RoomKeysTest extends RoomActivityFixture {
     @Test public void guestCannotSeekAndCanPauseAndResumeOncePerPress() {
         bind(2);
         for (int code : List.of(KEYCODE_DPAD_LEFT, KEYCODE_DPAD_RIGHT, KEYCODE_MEDIA_FAST_FORWARD,
