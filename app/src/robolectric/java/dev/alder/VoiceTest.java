@@ -787,6 +787,45 @@ public class VoiceTest {
         }
     }
 
+    @Test public void emptyBarAndVanishingAiKeepLeftThroughTheCapsule() throws Exception {
+        for (boolean speech : new boolean[]{true, false}) {
+            if (speech) enableSpeech(); else shadowOf(app.getPackageManager()).removeResolveInfosForIntent(
+                new Intent(android.speech.RecognitionService.SERVICE_INTERFACE), "test.recognizer");
+            catalogs("movie", "series", "all"); // the AI button back for this pass
+            try (var regular = openSearch()) {
+                View keyboard = getField(activity, "keyboardButton");
+                View segment = getField(activity, "aiButton");
+                View avatar = getField(activity, "avatar");
+                View start = speech ? getField(activity, "voice") : keyboard;
+                LinearLayout nav = getField(activity, "nav");
+                // The last shown page's add-on removed: no names after the magnifier.
+                setField(activity, "availableTabs", List.of());
+                callInstanceMethod(activity, "updateNavTabs");
+                assertEquals(1, nav.getChildCount());
+                assertSame(start, focus());
+                if (speech) { press(KEYCODE_DPAD_LEFT); assertSame(segment, focus()); } // never trapped on Voice
+                else { press(KEYCODE_DPAD_RIGHT); assertSame(segment, focus()); }
+                press(KEYCODE_DPAD_LEFT);
+                assertSame(keyboard, focus());
+                press(KEYCODE_DPAD_LEFT);
+                assertSame(avatar, focus());
+                press(KEYCODE_DPAD_RIGHT);
+                assertSame(start, focus());
+                // The AI button goes while the remote is on it: Voice (Keyboard with no Voice), Left still to the avatar.
+                assertTrue(segment.requestFocus());
+                catalogs();
+                callInstanceMethod(activity, "updateAiButton");
+                assertEquals(View.GONE, segment.getVisibility());
+                assertSame(start, focus());
+                if (speech) { press(KEYCODE_DPAD_LEFT); assertSame(keyboard, focus()); }
+                press(KEYCODE_DPAD_LEFT);
+                assertSame(avatar, focus());
+                press(KEYCODE_DPAD_RIGHT);
+                assertSame(start, focus());
+            }
+        }
+    }
+
     @Test public void calendarViaSearchAndAskAiReusesTheOriginalCalendar() {
         var regular = Robolectric.buildActivity(SearchActivity.class, new Intent(app, SearchActivity.class)
             .putExtra("calendar", true)).create().get();

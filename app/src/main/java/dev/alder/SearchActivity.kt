@@ -578,8 +578,9 @@ class SearchActivity : ExploreScreen() {
             left.nextFocusRightId = right.id
             right.nextFocusLeftId = left.id
         }
-        // Into the capsule from the avatar or the first page's name: Voice (owner, 2026-12-16), Keyboard with no Voice.
-        (voice ?: keyboardButton).let { start -> avatar.nextFocusRightId = start.id; buttons.last().nextFocusLeftId = start.id }
+        // Into the capsule from the avatar or the first page's name (if any: never the capsule's own last button, which would
+        // trap Left on it): Voice (owner, 2026-12-16), Keyboard with no Voice.
+        (voice ?: keyboardButton).let { start -> avatar.nextFocusRightId = start.id; nav.getChildAt(1)?.nextFocusLeftId = start.id }
     }
 
     /**
