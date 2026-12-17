@@ -1,0 +1,260 @@
+package dev.alder
+
+import android.app.Dialog
+import android.os.Bundle
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.View
+import android.view.Window
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+
+/**
+ * The lobby, host's and guest's: the title, how many are Ready, the buttons that fit who you are, and the six places.
+ * Everything here is drawn from [RoomUi.state]; a start under way adds the countdown card over it.
+ */
+class LobbyActivity : Screen() {
+    private val redraw = { render() }
+    private val scene by lazy { ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP } }
+    private lateinit var count: TextView
+    private lateinit var sub: TextView
+    private lateinit var sub2: TextView
+    private lateinit var facts: LinearLayout
+    private lateinit var cert: TextView
+    private lateinit var factsText: TextView
+    private lateinit var titleText: TextView
+    private lateinit var logo: ImageView
+    private lateinit var pills: LinearLayout
+    private lateinit var codeLine: LinearLayout
+    private lateinit var codeLabel: TextView
+    private lateinit var codeText: TextView
+    private lateinit var seats: List<RoomSeat>
+    private lateinit var note: LinearLayout
+    private lateinit var noteWords: TextView
+    private var artShown: String? = null
+    private var logoShown: String? = null
+    private var shown: List<String> = emptyList() // the buttons' keys and words, to rebuild the row only when they change
+    private var counting: CountCard? = null
+    private var first = true
+
+    private class CountCard(val dialog: Dialog, val digit: TextView, val host: Boolean)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (RoomUi.state == null) return finish()
+        val root = FrameLayout(this).apply { clipChildren = false }
+        root.addView(text(R.string.room_watch_together, SMALL, color = TEXT_2).apply { includeFontPadding = false }, at(96, 51))
+        titleText = text("", SERIF_HERO, bold = true).apply { includeFontPadding = false; visibility = View.GONE }
+        root.addView(titleText, at(96, 120, 1100))
+        logo = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_START; visibility = View.GONE }
+        root.addView(logo, at(96, 84, 480, 136))
+        cert = text("", TAG_SP, bold = true, color = TEXT_2).apply {
+            includeFontPadding = false
+            background = rounded(0, 3).apply { setStroke(dp(1), 0x4DF3EEE6) }
+            gravity = Gravity.CENTER
+            minHeight = dp(16)
+            setPadding(dp(7), 0, dp(7), 0)
+        }
+        factsText = text("", SMALL, color = TEXT_2).apply { includeFontPadding = false }
+        facts = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(cert); addView(factsText)
+        }
+        root.addView(facts, at(96, 235))
+        count = text("", CODE, bold = true).apply { includeFontPadding = false }
+        sub = text("", BODY, color = TEXT_2).apply { includeFontPadding = false }
+        sub2 = text("", BODY, color = TEXT_3).apply { includeFontPadding = false }
+        root.addView(column(Gravity.START, count, sub.marginTop(3), sub2.marginTop(2)), at(96, 298))
+        pills = LinearLayout(this).apply { clipChildren = false }
+        root.addView(pills, at(96, 500, -2, 56))
+        codeLabel = text(R.string.room_code_label, SMALL, color = TEXT_3).apply { includeFontPadding = false }
+        codeText = text("", SMALL, bold = true, color = TEXT_2).apply { includeFontPadding = false }
+        codeLine = LinearLayout(this).apply { addView(codeLabel); addView(codeText, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6) }) }
+        root.addView(codeLine, at(96, 584))
+        val row = LinearLayout(this).apply { clipChildren = false; clipToPadding = false }
+        seats = List(RoomState.MAX_SEATS) { i ->
+            RoomSeat(this).also {
+                row.addView(it, LinearLayout.LayoutParams(dp(RoomSeat.WIDTH_DP), -2).apply { if (i > 0) marginStart = dp(6) })
+                // An open place asks the host to invite someone; a person's menu comes with the next slice.
+                it.setOnClickListener { if (RoomUi.state?.let { s -> s.isHost && i >= s.seats.size } == true) RoomUi.actions?.invitePeople() }
+            }
+        }
+        root.addView(row, at(78, 650))
+        noteWords = text(R.string.room_start_cancelled, SERIF_NAME, bold = true).apply { includeFontPadding = false }
+        val noteSub = text(R.string.room_waiting_everyone, SMALL, color = TEXT_2).apply { includeFontPadding = false }
+        note = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+            background = rounded(0xE60E0C0A.toInt(), 20).apply { setStroke(dp(1), GLASS_EDGE) }
+            setPadding(dp(17), 0, dp(17), 0)
+            addView(noteWords)
+            addView(noteSub, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(9) })
+        }
+        root.addView(note, FrameLayout.LayoutParams(-2, dp(40), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(26) })
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(BASE))
+        setContentView(FrameLayout(this).apply {
+            addView(scene, FrameLayout.LayoutParams(-1, -1))
+            addView(View(context).apply { background = scrim() }, FrameLayout.LayoutParams(-1, -1))
+            addView(root, FrameLayout.LayoutParams(-1, -1))
+        })
+        RoomUi.listen(redraw)
+        render()
+    }
+
+    override fun onDestroy() {
+        RoomUi.unlisten(redraw)
+        counting?.dialog?.dismiss()
+        super.onDestroy()
+    }
+
+    private fun render() {
+        if (isFinishing || isDestroyed) return
+        val s = RoomUi.state ?: return finish()
+        val me = s.you
+        if (s.art != artShown) { artShown = s.art; Images.load(s.art, scene, resources.displayMetrics.widthPixels, urgent = true) }
+        if (s.logo != logoShown || first) showTitle(s)
+        cert.text = s.cert ?: ""; cert.visibility = if (s.cert == null) View.GONE else View.VISIBLE
+        factsText.text = (if (s.cert == null) "" else "  •  ") + s.facts.joinToString("  •  ")
+        count.text = getString(R.string.room_ready_count, s.readyCount, s.seats.size)
+        val waiting = s.notReady.size
+        sub.text = when {
+            s.isHost -> when (s.startBlock) {
+                StartBlock.NOBODY -> getString(R.string.room_waiting_join)
+                StartBlock.CHECKING_YOUR_FILE -> getString(R.string.room_checking_file)
+                null -> getString(R.string.room_everyone_ready)
+                StartBlock.WAITING -> resources.getQuantityString(R.plurals.room_waiting_for, waiting, waiting)
+            }
+            me?.status == SeatStatus.READY -> getString(R.string.room_wait_host)
+            me?.status == SeatStatus.FILE_READY -> getString(R.string.room_press_ready)
+            else -> getString(R.string.room_checking_file)
+        }
+        // Every unready guest is named; they are all stuck whenever Start Without is on offer.
+        val stuck = if (s.canStartWithout) s.notReady.joinToString("   ·   ") { "${it.name} · ${statusLine(it)}" } else ""
+        sub2.text = stuck; sub2.visibility = if (stuck.isEmpty()) View.GONE else View.VISIBLE
+        codeLine.visibility = if (s.isHost) View.VISIBLE else View.GONE
+        codeText.text = s.code
+        buttons(s)
+        seats.forEachIndexed { i, seat -> seat.bind(s.seats.getOrNull(i), s.isHost); seat.visibility = View.VISIBLE }
+        note.visibility = if (s.cancelled) View.VISIBLE else View.GONE
+        countdown(s)
+        if (first) { first = false; startFocus(s) }
+    }
+
+    private fun statusLine(seat: Seat) = if (seat.status == SeatStatus.RECONNECTING)
+        getString(R.string.room_reconnecting) else getString(R.string.room_file_unavailable)
+
+    /** The logo when the title has one and it loads, else the title in words. */
+    private fun showTitle(s: RoomState) {
+        logoShown = s.logo
+        titleText.text = s.title
+        val words = { titleText.visibility = View.VISIBLE; logo.visibility = View.GONE }
+        if (s.logo == null) return words()
+        titleText.visibility = View.GONE
+        Images.load(s.logo, logo, Images.TITLE_LOGO_PX, urgent = true, look = Images.trimmedLogo, failed = words) { logo.visibility = View.VISIBLE }
+    }
+
+    /** The picture under the lobby: dark on the left where the words are, clearing to the right, and dark again toward the foot. */
+    private fun scrim(): android.graphics.drawable.Drawable {
+        fun ink(alpha: Float) = (alpha * 255).toInt() shl 24 or 0x0E0C0A
+        fun layer(across: Boolean, colors: IntArray, stops: FloatArray) = android.graphics.drawable.ShapeDrawable(android.graphics.drawable.shapes.RectShape()).apply {
+            shaderFactory = object : android.graphics.drawable.ShapeDrawable.ShaderFactory() {
+                override fun resize(width: Int, height: Int) = android.graphics.LinearGradient(
+                    0f, if (across) 0f else height.toFloat(), if (across) width.toFloat() else 0f, 0f, colors, stops, android.graphics.Shader.TileMode.CLAMP)
+            }
+        }
+        return android.graphics.drawable.LayerDrawable(arrayOf(
+            layer(true, intArrayOf(ink(.94f), ink(.86f), ink(.5f), ink(.12f)), floatArrayOf(0f, .34f, .54f, .76f)),
+            layer(false, intArrayOf(ink(.92f), ink(0f)), floatArrayOf(0f, .46f))))
+    }
+
+    private class Spec(val key: String, val label: String, val off: Boolean, val first: Boolean, val go: () -> Unit)
+
+    private fun specs(s: RoomState): List<Spec> {
+        val a = RoomUi.actions
+        val me = s.you
+        if (s.isHost) {
+            val gone = s.notReady.singleOrNull()?.name
+            return listOfNotNull(
+                Spec("start", getString(R.string.room_start_all), s.startBlock != null, true) { a?.start() },
+                if (s.canStartWithout) Spec("without", if (gone != null) getString(R.string.room_start_without, gone) else getString(R.string.room_start_without_them), false, false) { a?.startWithout() } else null,
+                Spec("invite", getString(R.string.room_invite), false, false) { a?.invitePeople() },
+                Spec("change", getString(R.string.room_choose_another), false, false) { a?.chooseAnotherFile() },
+                Spec("leave", getString(R.string.room_leave), false, false) { a?.leaveRoom() },
+                Spec("end", getString(R.string.room_end), false, false) { a?.endRoom() })
+        }
+        val ready = me?.status == SeatStatus.READY
+        return listOf(
+            Spec("ready", getString(if (ready) R.string.room_not_ready else R.string.room_ready),
+                s.updating || (me?.status != SeatStatus.FILE_READY && !ready), true) { a?.toggleReady() },
+            Spec("audio", getString(R.string.player_audio_subtitles), false, false) { a?.audioAndSubtitles() },
+            Spec("leave", getString(R.string.room_leave), false, false) { a?.leaveRoom() })
+    }
+
+    /** The buttons for who you are: rebuilt only when their set or words change, so the remote stays where it is. */
+    private fun buttons(s: RoomState) {
+        val want = specs(s)
+        val signature = want.map { it.key + it.label }
+        if (signature != shown) {
+            val keep = (pills.findFocus() as? RoomPill)?.tag
+            pills.removeAllViews()
+            for (spec in want) {
+                val pill = RoomPill(this, spec.label, 28, SMALL, 13, spec.first).apply { tag = spec.key }
+                pills.addView(pill, LinearLayout.LayoutParams(-2, dp(28)).apply { if (pills.childCount > 0) marginStart = dp(8) })
+                if (spec.key == keep) pill.requestFocus()
+            }
+            shown = signature
+        }
+        for (i in want.indices) (pills.getChildAt(i) as RoomPill).off = want[i].off
+        // The same keys, new actions (the wiring changed): the click reads the live list.
+        for (i in want.indices) pills.getChildAt(i).setOnClickListener { if (!(it as RoomPill).off) want[i].go() }
+    }
+
+    /** First focus, as drawn: the first person still short of Ready, else Start (or Invite People with nobody there); a guest, Ready. */
+    private fun startFocus(s: RoomState) {
+        if (!s.isHost) { pills.getChildAt(0).requestFocus(); return }
+        val waiting = s.notReady.firstOrNull()
+        val target = if (waiting != null) seats[s.seats.indexOf(waiting)]
+            else pills.findViewWithTag<View>(if (s.startBlock != null) "invite" else "start")
+        (target ?: pills.getChildAt(0)).requestFocus()
+    }
+
+    /** The 3, 2, 1 card over the lobby while a start is under way. A guest can still step back with Not Ready; the host, Cancel. */
+    private fun countdown(s: RoomState) {
+        val card = counting
+        if (s.seconds <= 0) { counting = null; card?.dialog?.dismiss(); return }
+        if (card != null && card.host == s.isHost) { card.digit.text = s.seconds.toString(); return }
+        card?.dialog?.dismiss()
+        val dialog = Dialog(this).apply { requestWindowFeature(Window.FEATURE_NO_TITLE) }
+        val digit = text(s.seconds.toString(), CODE, bold = true).apply { includeFontPadding = false }
+        val stop = RoomPill(this, getString(if (s.isHost) R.string.action_cancel else R.string.room_not_ready), BUTTON_H, SMALL * 1.1f, 16)
+            .apply { setOnClickListener { stopStart() } }
+        dialog.setContentView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            background = pickerSurface()
+            setPadding(dp(32), dp(28), dp(32), dp(24))
+            addView(text(R.string.room_starting, SERIF_TITLE, bold = true), LinearLayout.LayoutParams(-2, -2))
+            addView(digit, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
+            addView(stop, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(20) })
+        })
+        dialog.window?.apply {
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0))
+            setLayout(dp(380), -2)
+            setDimAmount(0.6f)
+        }
+        dialog.setOnCancelListener { stopStart() } // Back
+        dialog.show()
+        stop.requestFocus()
+        counting = CountCard(dialog, digit, s.isHost)
+    }
+
+    private fun stopStart() = if (counting?.host == true) RoomUi.actions?.cancelStart() else RoomUi.actions?.toggleReady()
+
+    /** Back leaves the room, as Leave Room does. */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACK && event.repeatCount == 0) { RoomUi.actions?.leaveRoom(); return true }
+        return super.onKeyDown(keyCode, event)
+    }
+}

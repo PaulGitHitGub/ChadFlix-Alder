@@ -1004,4 +1004,47 @@
         <item quantity="many">متوقع خلال %1$d شهرًا — لا مصدر غير مصوَّر بعد.</item>
         <item quantity="other">متوقع خلال %1$d شهر — لا مصدر غير مصوَّر بعد.</item>
     </plurals>
+    <!-- Watch Together: Join Room, the lobby and its countdown -->
+    <string name="room_join">الانضمام إلى الغرفة</string>
+    <string name="room_joining_as">تنضم باسم</string>
+    <string name="room_code_label">رمز الغرفة</string>
+    <string name="room_watch_together">المشاهدة معًا</string>
+    <string name="room_host_movie">استضافة فيلم</string>
+    <string name="room_hosting_as">تستضيف باسم</string>
+    <string name="room_same_file">يحتاج الجميع إلى الملف نفسه.</string>
+    <string name="room_choose_file">اختيار ملف</string>
+    <string name="room_open_seat">مقعد شاغر</string>
+    <string name="room_invite_someone">دعوة شخص</string>
+    <string name="room_ready_count">%1$d من %2$d جاهزون</string>
+    <string name="room_waiting_join">في انتظار انضمام أحد.</string>
+    <string name="room_everyone_ready">الجميع جاهزون.</string>
+    <string name="room_checking_file">جارٍ فحص الملف…</string>
+    <string name="room_wait_host">في انتظار بدء المضيف.</string>
+    <string name="room_press_ready">اضغط جاهز عندما تكون مستعدًا.</string>
+    <string name="room_start_all">البدء للجميع</string>
+    <string name="room_start_without">البدء بدون %1$s</string>
+    <string name="room_start_without_them">البدء بدونهم</string>
+    <string name="room_invite">دعوة أشخاص</string>
+    <string name="room_choose_another">اختيار ملف آخر</string>
+    <string name="room_leave">مغادرة الغرفة</string>
+    <string name="room_end">إنهاء الغرفة</string>
+    <string name="room_ready">جاهز</string>
+    <string name="room_not_ready">غير جاهز</string>
+    <string name="room_host">المضيف</string>
+    <string name="room_joined">انضم</string>
+    <string name="room_file_ready">الملف جاهز</string>
+    <string name="room_file_unavailable">الملف غير متاح</string>
+    <string name="room_reconnecting">إعادة الاتصال</string>
+    <string name="room_reconnecting_in">إعادة الاتصال %1$s</string>
+    <string name="room_starting">البدء معًا…</string>
+    <string name="room_start_cancelled">أُلغي البدء</string>
+    <string name="room_waiting_everyone">في انتظار أن يصبح الجميع جاهزين.</string>
+    <plurals name="room_waiting_for">
+        <item quantity="zero">في انتظار لا أحد</item>
+        <item quantity="one">في انتظار شخص واحد</item>
+        <item quantity="two">في انتظار شخصين</item>
+        <item quantity="few">في انتظار %1$d أشخاص</item>
+        <item quantity="many">في انتظار %1$d شخصًا</item>
+        <item quantity="other">في انتظار %1$d شخص</item>
+    </plurals>
 </resources>

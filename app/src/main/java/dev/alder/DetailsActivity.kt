@@ -197,10 +197,11 @@ internal fun resolveHeroFocusTarget(
 }
 
 /**
- * The title page's word buttons, left to right: Play (or Resume), Trailer, then More Episodes (the owner's order). A caught-up show leads
- * with More Episodes in Play's place ([play] is then [guide]), so it stays first.
+ * The title page's word buttons, left to right: Play (or Resume), Watch Together, Trailer, then More Episodes (the owner's order). A
+ * caught-up show leads with More Episodes in Play's place ([play] is then [guide]), so it stays first.
  */
-internal fun <T : Any> titlePills(play: T, trailer: T?, guide: T?): List<T> = listOfNotNull(play, trailer, guide).distinct()
+internal fun <T : Any> titlePills(play: T, trailer: T?, guide: T?, together: T? = null): List<T> =
+    listOfNotNull(play, together, trailer, guide).distinct()
 
 /** Only the Trailer button reorders IMDb streams. Previews share the original list from [orderTrailerStreams]. */
 internal fun titleTrailerStreams(streams: List<Stream>, quality: Int): List<Stream> =
@@ -461,6 +462,7 @@ class DetailsActivity : Screen() {
     private var similarButton: TextView? = null
     private lateinit var playButton: TextView
     private var trailerButton: TextView? = null
+    private var togetherButton: TextView? = null // Watch Together, after Play
     private var startOverButton: TextView? = null
     private lateinit var infoOverlay: FrameLayout
     private var guideOpen = false
@@ -763,6 +765,7 @@ class DetailsActivity : Screen() {
         castStripSlot = null
         plot = null
         trailerButton = null
+        togetherButton = null
         startOverButton = null
         hero.removeAllViews()
         endsLeftMs = 0L
@@ -1086,7 +1089,12 @@ class DetailsActivity : Screen() {
                 onCardHold { openSources(metaId, startOver = false) }
             }
         }
-        val actions = titlePills(playButton, trailerButton, guideButton)
+        // Watch Together: a released film with a public id, while the room service is wired in; Host Movie opens first.
+        val together = if (!awaiting && canHost(type, metaId)) Profiles.active(this)?.let { me ->
+            titleAction(getString(R.string.room_watch_together), rest = rest).apply { setOnClickListener { hostMovieCard(me) { RoomUi.actions?.chooseFile() } } }
+        } else null
+        togetherButton = together
+        val actions = titlePills(playButton, trailerButton, guideButton, together)
         val icons = listOfNotNull(startOver, listButton, watchlistButton, similarButton)
         icons.forEach { it.id = View.generateViewId() }
         rowWords = text("", SMALL, color = TEXT_2).onArt().apply {
@@ -2169,7 +2177,7 @@ class DetailsActivity : Screen() {
      */
     private fun linkCast() {
         if (!::playButton.isInitialized || castChips.isEmpty()) return
-        val pills = titlePills(playButton, trailerButton, guideButton)
+        val pills = titlePills(playButton, trailerButton, guideButton, togetherButton)
         val up = rememberedPill(pills, heroFocusView(HeroFocusState(upFrom)))
         castChips.forEach { it.nextFocusUpId = up.id }
         pills.forEach { it.nextFocusDownId = View.NO_ID }

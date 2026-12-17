@@ -1881,6 +1881,22 @@ class MainActivity : Screen() {
             setOnClickListener { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }
         }
         header.addView(settingsGear, FrameLayout.LayoutParams(dp(44), dp(32), Gravity.END or Gravity.CENTER_VERTICAL))
+        // Watch Together: Join Room, beside the gear; only while the room service is wired in.
+        joinRoom = if (!RoomUi.available) null else text(R.string.room_join, HomeStyle.TAB_SP).apply {
+            id = View.generateViewId()
+            gravity = Gravity.CENTER
+            isFocusable = true
+            minWidth = dp(104)
+            setPadding(dp(18), 0, dp(18), 0)
+            fun style(on: Boolean) {
+                background = if (on) HomeStyle.pill(HomeStyle.WHITE) else glass(16)
+                setTextColor(if (on) HomeStyle.BLACK else HomeStyle.WHITE)
+            }
+            style(false)
+            setOnFocusChangeListener { _, has -> style(has); if (has) styleNav() else main.post { styleNav() } } // as the gear's
+            setOnClickListener { startActivity(Intent(this@MainActivity, JoinRoomActivity::class.java)) }
+            header.addView(this, FrameLayout.LayoutParams(-2, dp(32), Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = dp(44 + 10) })
+        }
         val dot = View(this).apply {
             background = rounded(TUNGSTEN, 4)
             elevation = dp(4).toFloat()
@@ -1904,6 +1920,7 @@ class MainActivity : Screen() {
     private var lastAddons: List<Addon> = emptyList()
     private lateinit var navBar: LinearLayout
     private lateinit var settingsGear: ImageView
+    private var joinRoom: TextView? = null
 
     /** A page's name in the top bar; OK on it opens it, or goes down into it when it's already open. */
     private fun navItem(p: Page) = text(pageName(p), HomeStyle.TAB_SP).apply {
@@ -1977,13 +1994,15 @@ class MainActivity : Screen() {
         navItems[Page.HOME]?.visibility = if (page == Page.HOME || Settings.startTab(this) == "home") View.VISIBLE else View.GONE
         // Keep horizontal navigation in the header after tabs are hidden, revealed or reordered.
         val letterboxd = navItems.getValue(Page.LETTERBOXD)
-        var right: View = settingsGear
+        val edge: View = joinRoom ?: settingsGear // the last stop in the bar, after the names
+        joinRoom?.let { it.nextFocusRightId = settingsGear.id; settingsGear.nextFocusLeftId = it.id }
+        var right: View = edge
         for (i in navBar.childCount - 1 downTo 0) {
             val item = navBar.getChildAt(i)
             if (item.visibility != View.VISIBLE) continue
             if (item === letterboxd || item === navItems[Page.CALENDAR]) {
                 val id = if (item === letterboxd) "letterboxd" else "calendar"
-                val space = badgeGap(id, right === settingsGear, notifyCount > 0, friendBadge, item.paddingEnd)
+                val space = badgeGap(id, right === edge, notifyCount > 0, friendBadge, item.paddingEnd)
                 val params = item.layoutParams as LinearLayout.LayoutParams
                 if (params.marginEnd != space) {
                     params.marginEnd = space

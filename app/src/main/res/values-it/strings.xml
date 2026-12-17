@@ -928,4 +928,43 @@
         <item quantity="one">Atteso tra %1$d mese: ancora nessuna fonte non cam.</item>
         <item quantity="other">Atteso tra %1$d mesi: ancora nessuna fonte non cam.</item>
     </plurals>
+    <!-- Watch Together: Join Room, the lobby and its countdown -->
+    <string name="room_join">Entra nella Stanza</string>
+    <string name="room_joining_as">Entri come</string>
+    <string name="room_code_label">Codice della Stanza</string>
+    <string name="room_watch_together">Guarda Insieme</string>
+    <string name="room_host_movie">Ospita il Film</string>
+    <string name="room_hosting_as">Ospiti come</string>
+    <string name="room_same_file">Tutti hanno bisogno dello stesso file.</string>
+    <string name="room_choose_file">Scegli un File</string>
+    <string name="room_open_seat">Posto Libero</string>
+    <string name="room_invite_someone">Invita Qualcuno</string>
+    <string name="room_ready_count">%1$d su %2$d Pronti</string>
+    <string name="room_waiting_join">In attesa che qualcuno entri.</string>
+    <string name="room_everyone_ready">Tutti sono pronti.</string>
+    <string name="room_checking_file">Controllo del file…</string>
+    <string name="room_wait_host">In attesa che l’host inizi.</string>
+    <string name="room_press_ready">Premi Pronto quando sei a posto.</string>
+    <string name="room_start_all">Avvia per Tutti</string>
+    <string name="room_start_without">Avvia senza %1$s</string>
+    <string name="room_start_without_them">Avvia senza Di Loro</string>
+    <string name="room_invite">Invita Persone</string>
+    <string name="room_choose_another">Scegli un Altro File</string>
+    <string name="room_leave">Esci dalla Stanza</string>
+    <string name="room_end">Chiudi la Stanza</string>
+    <string name="room_ready">Pronto</string>
+    <string name="room_not_ready">Non Pronto</string>
+    <string name="room_host">Host</string>
+    <string name="room_joined">Entrato</string>
+    <string name="room_file_ready">File Pronto</string>
+    <string name="room_file_unavailable">File Non Disponibile</string>
+    <string name="room_reconnecting">Riconnessione</string>
+    <string name="room_reconnecting_in">Riconnessione %1$s</string>
+    <string name="room_starting">Avvio Insieme…</string>
+    <string name="room_start_cancelled">Avvio Annullato</string>
+    <string name="room_waiting_everyone">In attesa che tutti siano pronti.</string>
+    <plurals name="room_waiting_for">
+        <item quantity="one">In attesa di %1$d Persona</item>
+        <item quantity="other">In attesa di %1$d Persone</item>
+    </plurals>
 </resources>

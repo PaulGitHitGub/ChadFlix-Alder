@@ -1,0 +1,318 @@
+package dev.alder
+
+import android.animation.ValueAnimator
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.DashPathEffect
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.graphics.drawable.Drawable
+import android.app.Dialog
+import android.view.Gravity
+import android.view.View
+import android.view.Window
+import android.widget.FrameLayout
+import android.view.animation.LinearInterpolator
+import android.widget.LinearLayout
+import android.widget.TextView
+import kotlin.math.max
+
+/** Where a person's file stands, drawn as the ring round their circle. */
+internal enum class Ring { NONE, EMPTY, JOINED, FILE_READY, READY, CHECKING, AWAY, BAD }
+
+internal fun SeatStatus.ring() = when (this) {
+    SeatStatus.JOINED -> Ring.JOINED
+    SeatStatus.CHECKING -> Ring.CHECKING
+    SeatStatus.FILE_READY -> Ring.FILE_READY
+    SeatStatus.READY -> Ring.READY
+    SeatStatus.UNAVAILABLE -> Ring.BAD
+    SeatStatus.RECONNECTING -> Ring.AWAY
+}
+
+/**
+ * A person's circle: their initial on their colour, and a ring for where their file stands. Everything is sized by the
+ * view's width, so the lobby's 152 px circles and a name chip's 44 px ones are the same drawing. The two turning rings
+ * (checking, reconnecting) are one animator turning the canvas; nothing is allocated while drawing.
+ */
+internal class RoomFace(context: Context, private val bold: Typeface, private val plain: Typeface) : View(context) {
+    var letter = ""
+        set(value) { field = value; invalidate() }
+    var color = 0
+        set(value) { field = value; paints(); invalidate() }
+    var ring = Ring.NONE
+        set(value) { field = value; paints(); spin(); invalidate() }
+    /** The remote is on this person's seat: a white ring stands off the circle. */
+    var picked = false
+        set(value) { field = value; invalidate() }
+
+    // All the paints are set when the look changes (a state, a size), never while drawing.
+    private val disc = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val away = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = 0x99F3EEE6.toInt() }
+    private val focus = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Screen.TEXT; strokeWidth = 4f }
+    private val badge = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val cut = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Screen.BASE }
+    private val mark = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND; color = Screen.BASE
+    }
+    private val box = RectF()
+    private val tick = Path()
+    private var turn = 0f
+    private val turner = ValueAnimator.ofFloat(0f, 360f).apply {
+        repeatCount = ValueAnimator.INFINITE
+        interpolator = LinearInterpolator()
+        addUpdateListener { turn = it.animatedValue as Float; invalidate() }
+    }
+
+    private fun faded() = when (ring) { Ring.AWAY -> 0.38f; Ring.BAD -> 0.55f; else -> 1f }
+
+    private fun paints() {
+        disc.color = color; disc.alpha = (255 * faded()).toInt()
+        ink.typeface = if (ring == Ring.EMPTY) plain else bold
+        ink.color = if (ring == Ring.EMPTY) Screen.TEXT_3 else Screen.BASE
+        if (ring != Ring.EMPTY) ink.alpha = (255 * faded()).toInt()
+        line.color = when (ring) {
+            Ring.READY, Ring.CHECKING -> Screen.TUNGSTEN
+            Ring.FILE_READY -> Screen.TEXT_2
+            Ring.JOINED -> 0x38F3EEE6
+            Ring.EMPTY -> Screen.GLASS_EDGE
+            else -> HomeStyle.LIST_RED
+        }
+        line.strokeCap = if (ring == Ring.CHECKING) Paint.Cap.ROUND else Paint.Cap.BUTT
+        badge.color = if (ring == Ring.READY) Screen.TUNGSTEN else HomeStyle.LIST_RED
+    }
+
+    private fun spin() {
+        val turning = ring == Ring.CHECKING || ring == Ring.AWAY
+        if (!turning || !isAttachedToWindow || !ValueAnimator.areAnimatorsEnabled()) { turner.cancel(); return }
+        turner.duration = if (ring == Ring.CHECKING) 1100L else 8000L
+        if (!turner.isStarted) turner.start()
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        val whole = (2 * Math.PI * w * 0.47).toFloat()
+        away.pathEffect = DashPathEffect(floatArrayOf(whole * 0.105f, whole * 0.0617f), 0f)
+        val stroke = max(3f, w * 0.03f)
+        away.strokeWidth = stroke
+        line.strokeWidth = if (ring == Ring.EMPTY) 2f else stroke
+        ink.textSize = w * 0.42f
+        mark.strokeWidth = w * 0.28f * 0.1f
+    }
+
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); spin() }
+    override fun onDetachedFromWindow() { turner.cancel(); super.onDetachedFromWindow() }
+
+    override fun onDraw(canvas: Canvas) {
+        val s = width.toFloat()
+        if (s <= 0f) return
+        val c = s / 2
+        val inset = s * 0.075f
+        if (ring == Ring.EMPTY) {
+            line.strokeWidth = 2f
+            canvas.drawCircle(c, c, c - inset - 1f, line)
+        } else canvas.drawCircle(c, c, c - inset, disc)
+        canvas.drawText(if (ring == Ring.EMPTY) "+" else letter, c, c - (ink.ascent() + ink.descent()) / 2, ink)
+        drawRing(canvas, s, c)
+        if (picked) canvas.drawCircle(c, c, c + 8f, focus)
+        if (s >= 96f && (ring == Ring.READY || ring == Ring.BAD)) drawBadge(canvas, s)
+    }
+
+    private fun drawRing(canvas: Canvas, s: Float, c: Float) {
+        if (ring == Ring.NONE || ring == Ring.EMPTY) return
+        val r = s * 0.47f
+        line.strokeWidth = max(3f, s * 0.03f)
+        when (ring) {
+            Ring.CHECKING -> {
+                box.set(c - r, c - r, c + r, c + r)
+                canvas.drawArc(box, -90f + turn, 360f * 0.26f, false, line)
+            }
+            Ring.AWAY -> {
+                canvas.save()
+                canvas.rotate(-90f + turn, c, c)
+                canvas.drawCircle(c, c, r, away)
+                canvas.restore()
+            }
+            else -> canvas.drawCircle(c, c, r, line)
+        }
+    }
+
+    /** The tick (ready) or the "!" (file unavailable) on a disc at the circle's lower right, set off by a ring of the page's own dark. */
+    private fun drawBadge(canvas: Canvas, s: Float) {
+        val d = s * 0.28f
+        val cx = s - s * 0.03f - d / 2
+        canvas.drawCircle(cx, cx, d / 2 + 3f, cut)
+        canvas.drawCircle(cx, cx, d / 2, badge)
+        if (ring == Ring.READY) {
+            tick.rewind()
+            tick.moveTo(cx - d * 0.2f, cx + d * 0.01f)
+            tick.lineTo(cx - d * 0.05f, cx + d * 0.16f)
+            tick.lineTo(cx + d * 0.22f, cx - d * 0.15f)
+            canvas.drawPath(tick, mark)
+        } else {
+            val oldSize = ink.textSize; val oldColor = ink.color; val oldAlpha = ink.alpha
+            ink.textSize = s * 0.2f; ink.color = 0xFFFFFFFF.toInt()
+            canvas.drawText("!", cx, cx - (ink.ascent() + ink.descent()) / 2, ink)
+            ink.textSize = oldSize; ink.color = oldColor; ink.alpha = oldAlpha
+        }
+    }
+}
+
+/**
+ * A button of the room screens: glass at rest, white with dark words while the remote is on it ([titleAction]'s look).
+ * [first] is the screen's main action (the lighter glass Play has). [off] greys it: it can still be reached, and then it
+ * is ringed rather than filled, so a button that does nothing never looks pressed.
+ */
+internal class RoomPill(private val screen: Screen, label: String, private val heightDp: Int, sp: Float, sidePadDp: Int,
+                        private val first: Boolean = false) : TextView(screen) {
+    var off = false
+        set(value) { field = value; look(isFocused) }
+    private val rest by lazy { if (first) lit() else screen.glass(heightDp / 2) }
+    private val dim by lazy { screen.rounded(0x730E0C0A, heightDp / 2).apply { setStroke(screen.dp(1), Screen.GLASS_EDGE) } }
+    private val white by lazy { screen.rounded(HomeStyle.WHITE, heightDp / 2) }
+    private val ringed by lazy {
+        screen.rounded(0x24FFFFFF, heightDp / 2).apply { setStroke(screen.dp(2), Screen.TEXT) }
+    }
+
+    init {
+        screen.text(label, sp, bold = true, view = this)
+        isFocusable = true
+        gravity = Gravity.CENTER
+        maxLines = 1
+        minHeight = screen.dp(heightDp)
+        setPadding(screen.dp(sidePadDp), 0, screen.dp(sidePadDp), 0)
+        onFocusChangeListener = View.OnFocusChangeListener { _, has -> look(has) }
+        look(false)
+    }
+
+    private fun lit(): Drawable = screen.rounded(Screen.GLASS_HIGHLIGHT, heightDp / 2).apply {
+        setStroke(screen.dp(1), Screen.TEXT and 0x8CFFFFFF.toInt())
+    }
+
+    private fun look(has: Boolean) {
+        background = when { has && off -> ringed; has -> white; off -> dim; else -> rest }
+        setTextColor(when { has && off -> Screen.TEXT_2; has -> Screen.BASE; off -> Screen.TEXT_3; else -> Screen.TEXT })
+    }
+}
+
+/** One of the lobby's six places: the circle, the name, where their file stands, and who they are to you. Bound in place, never rebuilt. */
+internal class RoomSeat(private val screen: Screen) : LinearLayout(screen) {
+    val face = RoomFace(screen, screen.text("", Screen.SMALL, bold = true).typeface, screen.text("", Screen.SMALL).typeface)
+    private val name = screen.text("", Screen.BODY, bold = true).apply { setSingleLine(); includeFontPadding = false }
+    private val status = screen.text("", Screen.SMALL, color = Screen.TEXT_2).apply { setSingleLine(); includeFontPadding = false }
+    private val role = screen.text("", Screen.LABEL_SP, color = Screen.TEXT_3).apply { setSingleLine(); includeFontPadding = false }
+    private val lit = screen.rounded(Screen.ROW_FOCUSED, 10)
+
+    init {
+        orientation = VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+        clipChildren = false
+        clipToPadding = false // the focus ring stands off the circle, into the padding
+        setPadding(screen.dp(4), screen.dp(9), screen.dp(4), screen.dp(10))
+        addView(face, LayoutParams(screen.dp(FACE_DP), screen.dp(FACE_DP)))
+        addView(name, LayoutParams(-2, -2).apply { topMargin = screen.dp(9) })
+        addView(status, LayoutParams(-2, -2).apply { topMargin = screen.dp(3) })
+        addView(role, LayoutParams(-2, screen.dp(14)).apply { topMargin = screen.dp(4) })
+        onFocusChangeListener = View.OnFocusChangeListener { _, has -> background = if (has) lit else null; face.picked = has }
+    }
+
+    /** [seat] null: an open place, which only the host can reach (to invite someone into it). */
+    fun bind(seat: Seat?, host: Boolean) {
+        if (seat == null) {
+            face.ring = Ring.EMPTY; face.letter = ""
+            name.text = screen.getString(R.string.room_open_seat); name.setTextColor(Screen.TEXT_3)
+            status.text = if (host) screen.getString(R.string.room_invite_someone) else " "; status.setTextColor(Screen.TEXT_3)
+            role.text = ""
+            isFocusable = host
+            return
+        }
+        face.letter = seat.name.take(1).uppercase(); face.color = seat.color; face.ring = seat.status.ring()
+        name.text = seat.name; name.setTextColor(Screen.TEXT)
+        status.text = statusWord(seat)
+        status.setTextColor(when {
+            seat.status == SeatStatus.UNAVAILABLE -> HomeStyle.LIST_RED
+            seat.status == SeatStatus.READY && !seat.host -> Screen.TUNGSTEN
+            else -> Screen.TEXT_2
+        })
+        role.text = listOfNotNull(
+            screen.getString(R.string.room_host).takeIf { seat.host && seat.status != SeatStatus.READY },
+            screen.getString(R.string.lbx_you).takeIf { seat.you }).joinToString(" · ")
+        isFocusable = !seat.you // your own seat has nothing to open
+    }
+
+    private fun statusWord(seat: Seat) = when {
+        seat.status == SeatStatus.RECONNECTING && seat.holdSeconds != null ->
+            screen.getString(R.string.room_reconnecting_in, clockText(seat.holdSeconds))
+        seat.host && seat.status == SeatStatus.READY -> screen.getString(R.string.room_host)
+        else -> screen.getString(when (seat.status) {
+            SeatStatus.JOINED -> R.string.room_joined
+            SeatStatus.CHECKING -> R.string.room_checking_file
+            SeatStatus.FILE_READY -> R.string.room_file_ready
+            SeatStatus.READY -> R.string.room_ready
+            SeatStatus.UNAVAILABLE -> R.string.room_file_unavailable
+            SeatStatus.RECONNECTING -> R.string.room_reconnecting
+        })
+    }
+
+    companion object {
+        const val FACE_DP = 76 // the 152 px circle
+        const val WIDTH_DP = 118
+    }
+}
+
+/** A [RoomFace] set in this screen's Inter. */
+internal fun Screen.roomFace() = RoomFace(this, text("", Screen.SMALL, bold = true).typeface, text("", Screen.SMALL).typeface)
+
+/** "Joining as  Alex": a profile's circle and name on a glass chip (Join Room, Host Movie). */
+internal fun Screen.nameChip(label: String, profile: Profile): LinearLayout = LinearLayout(this).apply {
+    gravity = Gravity.CENTER_VERTICAL
+    background = glass(Screen.BUTTON_H / 2)
+    setPadding(dp(7), 0, dp(14), 0)
+    val face = roomFace().apply { letter = profile.name.take(1).uppercase(); color = profile.color }
+    addView(face, LinearLayout.LayoutParams(dp(22), dp(22)))
+    addView(text(label, Screen.SMALL * 1.1f, color = Screen.TEXT_3).apply { includeFontPadding = false },
+        LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(7) })
+    addView(text(profile.name, Screen.SMALL * 1.1f).apply { includeFontPadding = false },
+        LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(7) })
+    minimumHeight = dp(Screen.BUTTON_H)
+}
+
+/** Where a view sits on the 1920 x 1080 reference, in its px (the screens were drawn at one dp = two px). */
+internal fun Screen.at(x: Int, y: Int, w: Int = -2, h: Int = -2) =
+    FrameLayout.LayoutParams(if (w > 0) dp(w / 2) else w, if (h > 0) dp(h / 2) else h, Gravity.TOP or Gravity.START).apply {
+        leftMargin = dp(x / 2); topMargin = dp(y / 2)
+    }
+
+/**
+ * Host Movie: the card the title page's Watch Together opens first. The host's own name goes on the room, and everyone
+ * has to play the same file. Choose a File goes on to the file list; Cancel, or Back, closes it.
+ */
+internal fun Screen.hostMovieCard(profile: Profile, chooseFile: () -> Unit) {
+    val dialog = Dialog(this).apply { requestWindowFeature(Window.FEATURE_NO_TITLE) }
+    val choose = RoomPill(this, getString(R.string.room_choose_file), Screen.BUTTON_H, Screen.SMALL * 1.1f, 16)
+        .apply { setOnClickListener { dialog.dismiss(); chooseFile() } }
+    val cancel = RoomPill(this, getString(R.string.action_cancel), Screen.BUTTON_H, Screen.SMALL * 1.1f, 16)
+        .apply { setOnClickListener { dialog.dismiss() } }
+    val card = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+        background = pickerSurface()
+        setPadding(dp(32), dp(28), dp(32), dp(24))
+        addView(text(R.string.room_host_movie, Screen.SERIF_TITLE, bold = true), LinearLayout.LayoutParams(-2, -2))
+        addView(nameChip(getString(R.string.room_hosting_as), profile), LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(12) })
+        addView(text(R.string.room_same_file, Screen.BODY, color = Screen.TEXT_2), LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
+        addView(LinearLayout(context).apply {
+            addView(choose); addView(cancel, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
+        }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(20) })
+    }
+    dialog.setContentView(card)
+    dialog.window?.apply {
+        setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0))
+        setLayout(dp(380), -2)
+        setDimAmount(0.6f)
+    }
+    dialog.show()
+    choose.requestFocus()
+}

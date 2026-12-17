@@ -920,4 +920,43 @@
         <item quantity="one">%1$d महीने में अपेक्षित — अभी कोई नॉन-कैम सोर्स नहीं।</item>
         <item quantity="other">%1$d महीनों में अपेक्षित — अभी कोई नॉन-कैम सोर्स नहीं।</item>
     </plurals>
+    <!-- Watch Together: Join Room, the lobby and its countdown -->
+    <string name="room_join">रूम से जुड़ें</string>
+    <string name="room_joining_as">इस रूप में जुड़ रहे हैं</string>
+    <string name="room_code_label">रूम कोड</string>
+    <string name="room_watch_together">साथ देखें</string>
+    <string name="room_host_movie">फ़िल्म होस्ट करें</string>
+    <string name="room_hosting_as">इस रूप में होस्ट कर रहे हैं</string>
+    <string name="room_same_file">सभी को एक ही फ़ाइल चाहिए।</string>
+    <string name="room_choose_file">फ़ाइल चुनें</string>
+    <string name="room_open_seat">खाली सीट</string>
+    <string name="room_invite_someone">किसी को बुलाएं</string>
+    <string name="room_ready_count">%1$d में से %2$d तैयार</string>
+    <string name="room_waiting_join">किसी के जुड़ने का इंतज़ार है।</string>
+    <string name="room_everyone_ready">सब तैयार हैं।</string>
+    <string name="room_checking_file">फ़ाइल जाँची जा रही है…</string>
+    <string name="room_wait_host">होस्ट के शुरू करने का इंतज़ार है।</string>
+    <string name="room_press_ready">तैयार होने पर तैयार दबाएं।</string>
+    <string name="room_start_all">सबके लिए शुरू करें</string>
+    <string name="room_start_without">%1$s के बिना शुरू करें</string>
+    <string name="room_start_without_them">उनके बिना शुरू करें</string>
+    <string name="room_invite">लोगों को बुलाएं</string>
+    <string name="room_choose_another">दूसरी फ़ाइल चुनें</string>
+    <string name="room_leave">रूम छोड़ें</string>
+    <string name="room_end">रूम बंद करें</string>
+    <string name="room_ready">तैयार</string>
+    <string name="room_not_ready">तैयार नहीं</string>
+    <string name="room_host">होस्ट</string>
+    <string name="room_joined">जुड़ गए</string>
+    <string name="room_file_ready">फ़ाइल तैयार</string>
+    <string name="room_file_unavailable">फ़ाइल उपलब्ध नहीं</string>
+    <string name="room_reconnecting">फिर से जुड़ रहे हैं</string>
+    <string name="room_reconnecting_in">फिर से जुड़ रहे हैं %1$s</string>
+    <string name="room_starting">साथ शुरू हो रहा है…</string>
+    <string name="room_start_cancelled">शुरू रद्द हुआ</string>
+    <string name="room_waiting_everyone">सबके तैयार होने का इंतज़ार है।</string>
+    <plurals name="room_waiting_for">
+        <item quantity="one">%1$d व्यक्ति का इंतज़ार</item>
+        <item quantity="other">%1$d लोगों का इंतज़ार</item>
+    </plurals>
 </resources>

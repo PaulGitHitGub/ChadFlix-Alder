@@ -925,4 +925,43 @@
         <item quantity="one">Expected in %1$d month — no non-cam source found yet.</item>
         <item quantity="other">Expected in %1$d months — no non-cam source found yet.</item>
     </plurals>
+    <!-- Watch Together: Join Room, the lobby and its countdown -->
+    <string name="room_join">Join Room</string>
+    <string name="room_joining_as">Joining as</string>
+    <string name="room_code_label">Room Code</string>
+    <string name="room_watch_together">Watch Together</string>
+    <string name="room_host_movie">Host Movie</string>
+    <string name="room_hosting_as">Hosting as</string>
+    <string name="room_same_file">Everyone needs the same file.</string>
+    <string name="room_choose_file">Choose a File</string>
+    <string name="room_open_seat">Open Seat</string>
+    <string name="room_invite_someone">Invite Someone</string>
+    <string name="room_ready_count">%1$d of %2$d Ready</string>
+    <string name="room_waiting_join">Waiting for someone to join.</string>
+    <string name="room_everyone_ready">Everyone is ready.</string>
+    <string name="room_checking_file">Checking File…</string>
+    <string name="room_wait_host">Waiting for the host to start.</string>
+    <string name="room_press_ready">Press Ready when you’re set.</string>
+    <string name="room_start_all">Start for Everyone</string>
+    <string name="room_start_without">Start Without %1$s</string>
+    <string name="room_start_without_them">Start Without Them</string>
+    <string name="room_invite">Invite People</string>
+    <string name="room_choose_another">Choose Another File</string>
+    <string name="room_leave">Leave Room</string>
+    <string name="room_end">End Room</string>
+    <string name="room_ready">Ready</string>
+    <string name="room_not_ready">Not Ready</string>
+    <string name="room_host">Host</string>
+    <string name="room_joined">Joined</string>
+    <string name="room_file_ready">File Ready</string>
+    <string name="room_file_unavailable">File Unavailable</string>
+    <string name="room_reconnecting">Reconnecting</string>
+    <string name="room_reconnecting_in">Reconnecting %1$s</string>
+    <string name="room_starting">Starting Together…</string>
+    <string name="room_start_cancelled">Start Cancelled</string>
+    <string name="room_waiting_everyone">Waiting for everyone to be ready.</string>
+    <plurals name="room_waiting_for">
+        <item quantity="one">Waiting for %1$d Person</item>
+        <item quantity="other">Waiting for %1$d People</item>
+    </plurals>
 </resources>

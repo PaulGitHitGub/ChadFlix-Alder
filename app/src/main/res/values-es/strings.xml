@@ -928,4 +928,43 @@
         <item quantity="one">Se espera en %1$d mes; aún no hay fuente sin grabación en sala.</item>
         <item quantity="other">Se espera en %1$d meses; aún no hay fuente sin grabación en sala.</item>
     </plurals>
+    <!-- Watch Together: Join Room, the lobby and its countdown -->
+    <string name="room_join">Unirse a la Sala</string>
+    <string name="room_joining_as">Te unes como</string>
+    <string name="room_code_label">Código de la Sala</string>
+    <string name="room_watch_together">Ver Juntos</string>
+    <string name="room_host_movie">Organizar Película</string>
+    <string name="room_hosting_as">Organizas como</string>
+    <string name="room_same_file">Todos necesitan el mismo archivo.</string>
+    <string name="room_choose_file">Elegir un Archivo</string>
+    <string name="room_open_seat">Lugar Libre</string>
+    <string name="room_invite_someone">Invitar a Alguien</string>
+    <string name="room_ready_count">%1$d de %2$d Listos</string>
+    <string name="room_waiting_join">Esperando a que alguien se una.</string>
+    <string name="room_everyone_ready">Todos están listos.</string>
+    <string name="room_checking_file">Comprobando archivo…</string>
+    <string name="room_wait_host">Esperando a que el anfitrión empiece.</string>
+    <string name="room_press_ready">Pulsa Listo cuando estés preparado.</string>
+    <string name="room_start_all">Empezar para Todos</string>
+    <string name="room_start_without">Empezar sin %1$s</string>
+    <string name="room_start_without_them">Empezar sin Ellos</string>
+    <string name="room_invite">Invitar a Gente</string>
+    <string name="room_choose_another">Elegir Otro Archivo</string>
+    <string name="room_leave">Salir de la Sala</string>
+    <string name="room_end">Cerrar la Sala</string>
+    <string name="room_ready">Listo</string>
+    <string name="room_not_ready">No Listo</string>
+    <string name="room_host">Anfitrión</string>
+    <string name="room_joined">Se unió</string>
+    <string name="room_file_ready">Archivo Listo</string>
+    <string name="room_file_unavailable">Archivo No Disponible</string>
+    <string name="room_reconnecting">Reconectando</string>
+    <string name="room_reconnecting_in">Reconectando %1$s</string>
+    <string name="room_starting">Empezando Juntos…</string>
+    <string name="room_start_cancelled">Inicio Cancelado</string>
+    <string name="room_waiting_everyone">Esperando a que todos estén listos.</string>
+    <plurals name="room_waiting_for">
+        <item quantity="one">Esperando a %1$d Persona</item>
+        <item quantity="other">Esperando a %1$d Personas</item>
+    </plurals>
 </resources>

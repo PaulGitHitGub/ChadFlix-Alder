@@ -928,4 +928,43 @@
         <item quantity="one">Attendu dans %1$d mois — pas encore de source hors cam.</item>
         <item quantity="other">Attendu dans %1$d mois — pas encore de source hors cam.</item>
     </plurals>
+    <!-- Watch Together: Join Room, the lobby and its countdown -->
+    <string name="room_join">Rejoindre la Salle</string>
+    <string name="room_joining_as">Vous rejoignez en tant que</string>
+    <string name="room_code_label">Code de la Salle</string>
+    <string name="room_watch_together">Regarder Ensemble</string>
+    <string name="room_host_movie">Organiser le Film</string>
+    <string name="room_hosting_as">Vous organisez en tant que</string>
+    <string name="room_same_file">Tout le monde a besoin du même fichier.</string>
+    <string name="room_choose_file">Choisir un Fichier</string>
+    <string name="room_open_seat">Place Libre</string>
+    <string name="room_invite_someone">Inviter Quelqu’un</string>
+    <string name="room_ready_count">%1$d sur %2$d Prêts</string>
+    <string name="room_waiting_join">En attente de quelqu’un.</string>
+    <string name="room_everyone_ready">Tout le monde est prêt.</string>
+    <string name="room_checking_file">Vérification du fichier…</string>
+    <string name="room_wait_host">En attente du début par l’hôte.</string>
+    <string name="room_press_ready">Appuyez sur Prêt quand vous êtes prêt.</string>
+    <string name="room_start_all">Lancer pour Tous</string>
+    <string name="room_start_without">Lancer sans %1$s</string>
+    <string name="room_start_without_them">Lancer sans Eux</string>
+    <string name="room_invite">Inviter des Personnes</string>
+    <string name="room_choose_another">Choisir un Autre Fichier</string>
+    <string name="room_leave">Quitter la Salle</string>
+    <string name="room_end">Fermer la Salle</string>
+    <string name="room_ready">Prêt</string>
+    <string name="room_not_ready">Pas Prêt</string>
+    <string name="room_host">Hôte</string>
+    <string name="room_joined">Arrivé</string>
+    <string name="room_file_ready">Fichier Prêt</string>
+    <string name="room_file_unavailable">Fichier Indisponible</string>
+    <string name="room_reconnecting">Reconnexion</string>
+    <string name="room_reconnecting_in">Reconnexion %1$s</string>
+    <string name="room_starting">Démarrage Ensemble…</string>
+    <string name="room_start_cancelled">Lancement Annulé</string>
+    <string name="room_waiting_everyone">En attente que tout le monde soit prêt.</string>
+    <plurals name="room_waiting_for">
+        <item quantity="one">En attente de %1$d Personne</item>
+        <item quantity="other">En attente de %1$d Personnes</item>
+    </plurals>
 </resources>
