@@ -62,7 +62,8 @@ export function reduce(previous, { host, term, members, rosterChanged, rebind },
     t.interruptedSeek = mode === "paused" && t.state.mode === "hold" && t.state.cause !== "buffer";
     t.state = { g: t.state.g, rev: t.state.rev + 1, mode, media, at, until, cause, actor: by };
     const seats = cause === "buffer" ? watching : included;
-    t.barrier = mode === "hold" ? seats.map(member => ({ member, ready: false })) : null;
+    const pending = t.barrier?.filter(m => m.missing) ?? [];
+    t.barrier = mode === "hold" ? seats.map(member => ({ member, ready: false })).concat(pending) : null;
     t.wakeAt = until;
   }
   function release(by = 0) {
@@ -85,16 +86,16 @@ export function reduce(previous, { host, term, members, rosterChanged, rebind },
   if (rosterChanged && t.state.cause === "start" && now < t.state.at) commit("lobby", 0, "cancelStart", 0);
   if (rebind && (t.state.mode === "running" || t.state.cause === "buffer")) {
     commit("hold", position(t, now), "continue", rebind);
-    // A deployment can drop every socket. The first return must wait even if it
-    // finishes checking before its peers have reattached.
-    if (included.length === 1) for (const m of members) {
-      if (m.missing) t.barrier.push({ member: m.member, ready: false, missing: true });
-    }
   } else if (rebind && t.state.mode === "paused") t.interruptedSeek = true;
   if (t.barrier) {
     if (t.state.cause === "buffer") t.barrier = t.barrier.filter(m => watching.includes(m.member));
     else {
-      const pending = t.barrier.filter(m => m.missing && members.some(p => p.member === m.member && p.missing));
+      // Preserve a deployment-wide loss even mid-jump. A lone disconnected
+      // seat leaves the barrier, and a returning seat owes a fresh landing.
+      const sharedLoss = !included.length || (rebind && included.length === 1);
+      const pending = members.filter(p => p.missing && (sharedLoss ||
+        t.barrier.some(m => m.missing && m.member === p.member)))
+        .map(p => ({ member: p.member, ready: false, missing: true }));
       t.barrier = included.map(member => ({ member, ready: members.some(p => p.member === member && p.active) &&
         t.barrier.some(m => m.member === member && m.ready) })).concat(pending);
     }

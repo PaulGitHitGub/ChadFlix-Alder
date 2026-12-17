@@ -178,3 +178,24 @@ test("a reset between PHONE_RESUME and ATTACH needs the simulated TV back before
   await back.sendFrame("CHAT", { id: 1, text: "Back here" });
   assert.equal(back.last("MESSAGE").seq, 3);
 });
+
+test("losing every socket mid-jump keeps start intent and invalidates prior landings", async t => {
+  const { w, h, guest } = await screening(t);
+  w.tick(4000);
+  await h.ws.sendFrame("SEEK", { id: 2, g: 1, rev: 2, term: 1, media: 12000 });
+  const hold = guest.last("STATE");
+  await h.ws.sendFrame("STATUS", { id: 3, g: 1, rev: 3, phase: "buffered", rtt: 10 });
+  restart(w, h);
+  const host = await w.attach(await w.resume(h, h.ws));
+  assert.deepEqual(host.last("STATE"), hold);
+  await host.sendFrame("STATUS", { id: 4, g: 1, rev: 3, phase: "fileReady", rtt: 10 });
+  await host.sendFrame("SEEK", { id: 5, g: 1, rev: 3, term: 2, media: 6000 });
+  await host.sendFrame("STATUS", { id: 6, g: 1, rev: 4, phase: "buffered", rtt: 10 });
+  assert.equal(host.last("STATE").mode, "hold");
+  const back = await w.attach(await w.resume(h, guest));
+  await back.sendFrame("STATUS", { id: 3, g: 1, rev: 4, phase: "fileReady", rtt: 10 });
+  await back.sendFrame("STATUS", { id: 4, g: 1, rev: 4, phase: "buffered", rtt: 10 });
+  assert.equal(host.last("STATE").mode, "running");
+  assert.equal(host.last("STATE").media, 6000);
+  assert.deepEqual(back.last("STATE"), host.last("STATE"));
+});
