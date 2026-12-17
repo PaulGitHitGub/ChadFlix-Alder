@@ -51,6 +51,10 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         override fun seekLanded(attempt: Int, elapsedMs: Long, leadMs: Long) {
             timings += Triple(attempt, elapsedMs, leadMs)
         }
+        val samples = mutableListOf<Triple<Long, Long, String>>()
+        override fun driftSample(errorMs: Long, leadMs: Long, action: String) {
+            samples += Triple(errorMs, leadMs, action)
+        }
         var discarded = 0
         override fun discardScrub() { discarded++ }
         override fun seek(position: Long) {
@@ -256,6 +260,8 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         assertFalse(player.play)
         assertTrue(playback.controls!!.catching)
         playback.mediaChanged()
+        assertEquals(listOf("NORMAL", "NORMAL", "WAIT"), player.samples.map { it.third })
+        assertEquals(Triple(208L, 500L, "WAIT"), player.samples.last())
         tick(208)
         assertTrue(player.play && player.seeks.isEmpty())
         assertEquals(room.positionMs(), player.position)
@@ -271,6 +277,7 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         assertTrue(player.seeks.isEmpty())
         tick(1)
         assertEquals(listOf(4500L), player.seeks)
+        assertEquals(Triple(-300L, 500L, "SEEK"), player.samples.last())
         tick(500)
         ack()
         player.base += 600

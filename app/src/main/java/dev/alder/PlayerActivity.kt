@@ -680,6 +680,10 @@ class PlayerActivity : Screen() {
                 if (android.util.Log.isLoggable("RoomSeek", android.util.Log.DEBUG))
                     android.util.Log.d("RoomSeek", "attempt=$attempt readyMs=$elapsedMs leadMs=$leadMs")
             }
+            override fun driftSample(errorMs: Long, leadMs: Long, action: String) {
+                if (android.util.Log.isLoggable("RoomSeek", android.util.Log.DEBUG))
+                    android.util.Log.d("RoomSeek", "drift errorMs=$errorMs leadMs=$leadMs action=$action")
+            }
             override fun discardScrub() {
                 main.removeCallbacks(seekTask)
                 scrubTo = -1

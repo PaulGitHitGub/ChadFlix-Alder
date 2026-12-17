@@ -23,6 +23,7 @@ internal class RoomPlayback(
         var play: Boolean
         fun seek(position: Long)
         fun seekLanded(attempt: Int, elapsedMs: Long, leadMs: Long)
+        fun driftSample(errorMs: Long, leadMs: Long, action: String) {}
         fun discardScrub()
     }
 
@@ -361,6 +362,8 @@ internal class RoomPlayback(
                 sampleAt = now + 1000
                 // No proven stable PCM route yet. Keep the decoder at 1x on every audio path.
                 val action = if (correction && abs(error) > 200) drift.failed(now) else drift.sample(now, error)
+                val wait = action == Correction.SEEK && error in 201L..500L
+                deck.driftSample(error, seekLead, if (wait) "WAIT" else action.name)
                 correction = false
                 if (action == Correction.CATCH_UP) {
                     aligned = false
@@ -373,7 +376,7 @@ internal class RoomPlayback(
                     sampleAt = now + 2000
                     // Already slightly ahead. Wait at this frame instead of paying for a network
                     // seek and another seek if the first one overruns its lead.
-                    catchUp(v, target, now, if (error in 201L..500L) position else null)
+                    catchUp(v, target, now, if (wait) position else null)
                 }
             }
             wake(sampleAt - now)
