@@ -27,11 +27,12 @@ internal class RoomSocial(private val session: RoomSession, private val changed:
     private var lastSeq = 0L
     private var wake = 0L
 
-    private fun active(view: RoomLobby?) = view != null && view.inProgress && view.you.included && view.you.ready
+    private fun participating(view: RoomLobby?) = view != null && (view.inProgress || view.seconds > 0) &&
+        view.you.included && view.you.ready
 
     fun react(shown: RoomLobby, choice: RoomReaction): Long? {
         val now = session.loop.now()
-        if (shown !== session.lobby || !active(shown) || now < nextSend) return null
+        if (shown !== session.lobby || !participating(shown) || shown.seconds > 0 || now < nextSend) return null
         val id = session.command("REACT", "emoji" to choice.ordinal) ?: return null
         nextSend = now + 1000
         lastReaction = choice
@@ -57,7 +58,7 @@ internal class RoomSocial(private val session: RoomSession, private val changed:
 
     /** False until the screen knows caption and menu bounds. Suppressed items never replay. */
     fun safeAreas(chat: Boolean, reactions: Boolean) {
-        if (!active(session.lobby) || (chat == chatSafe && reactions == reactionsSafe)) return
+        if (!participating(session.lobby) || (chat == chatSafe && reactions == reactionsSafe)) return
         chatSafe = chat
         reactionsSafe = reactions
         if (prune()) changed()
@@ -65,7 +66,7 @@ internal class RoomSocial(private val session: RoomSession, private val changed:
 
     fun sync(view: RoomLobby?) {
         if (view != null) muted.removeAll { id -> view.seats.none { it.member == id } }
-        if (!active(view)) {
+        if (!participating(view)) {
             chatSafe = false
             reactionsSafe = false
             wake = 0
@@ -78,7 +79,7 @@ internal class RoomSocial(private val session: RoomSession, private val changed:
         if (seq <= lastSeq) return
         lastSeq = seq
         val view = session.lobby ?: return
-        if (!active(view)) return
+        if (!participating(view) || view.seconds > 0) return
         val id = m.getLong("member")
         val sender = view.seats.firstOrNull { it.member == id && it.included && it.ready } ?: return
         if (id in muted || sender.name != m.getString("name")) return

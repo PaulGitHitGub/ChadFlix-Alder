@@ -468,30 +468,37 @@ export class Room {
     const r = this.live, tv = this.seats.get(seat.number), phone = ws !== tv;
     if (!tv || !r.members.includes(seat) || (phone && this.pairs?.phone(seat.number) !== ws) ||
         (m.type !== "REACT" && !(phone && m.type === "CHAT"))) return send(ws, error("forbidden", m.id));
+    // Count even replayed TV ids, waiting seats and full-room attempts. Allow a
+    // stalled remote to catch up, and a phone to send five chats plus a reaction.
+    if (!this.rates.has(ws)) this.rates.set(ws, { strikes: 0 });
+    const rates = this.rates.get(ws);
+    if (limited(rates, "social", phone ? 6 : 4, now)) {
+      if (!phone) return this.throttle(ws, seat, m.id);
+      send(ws, error("throttled", m.id));
+      if (++rates.strikes >= 3) this.pairs.end(seat);
+      return;
+    }
+    rates.strikes = 0;
     const ack = frame("ACK", { id: m.id });
     if (!phone) {
       if (m.id <= seat.last) return send(ws, ack);
       seat.last = m.id;
     }
-    if (!this.rates.has(ws)) this.rates.set(ws, { strikes: 0 });
-    const rates = this.rates.get(ws);
-    const refuse = (reason, retryMs) => {
-      send(ws, error(reason, m.id, retryMs));
-      if (++rates.strikes < 3) return;
-      if (!phone) return this.leave(seat, false);
-      this.pairs.end(seat);
-    };
     if (!this.canSocial(seat, now)) return send(ws, error("forbidden", m.id));
     const chat = m.type === "CHAT";
-    const text = chat && chatText(m.text);
-    if (chat && !text) return refuse("badText");
     const key = chat ? "chatSlots" : "reactSlots";
     const slots = (seat[key] ?? []).filter(t => t > now);
-    if (slots.length >= (chat ? 5 : 1)) return refuse("throttled", slots[0] - now);
+    if (slots.length >= (chat ? 5 : 1)) return send(ws, error("throttled", m.id, slots[0] - now));
     const room = (r.socialSlots ?? []).filter(t => t > now);
     if (room.length >= 6) return send(ws, error("throttled", m.id, room[0] - now));
-    rates.strikes = 0;
-    seat[key] = [...slots, now + (chat ? 10000 : 1000)];
+    if (chat) seat.chatSlots = [...slots, now + 10000];
+    const text = chat && chatText(m.text);
+    if (chat && !text) return send(ws, error("badText", m.id));
+    if (!chat) {
+      if (limited(r, "reactionSlots", 4, now))
+        return send(ws, error("throttled", m.id, r.reactionSlots[0] + 1000 - now));
+      seat.reactSlots = [now + 1000];
+    }
     r.socialSlots = [...room, now + 1000];
     r.socialSeq = (r.socialSeq ?? 0) + 1;
     const event = frame(chat ? "MESSAGE" : "REACTION", { seq: r.socialSeq, member: seat.number,

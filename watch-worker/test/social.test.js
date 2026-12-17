@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import { serialize } from "node:v8";
 import { chatText, frame, parse } from "../src/wire.js";
 import { screening, world } from "../test-support/world.js";
@@ -40,6 +41,10 @@ test("strict phone vocabulary, six indices, no TV text, quick replies or forged 
 });
 
 test("plain text scalar, byte and safety boundaries, including escaped and normalized input", () => {
+  const cases = JSON.parse(readFileSync(new URL("../../app/src/test/resources/room-chat.json", import.meta.url)));
+  for (const text of cases.allow) assert.equal(chatText(text), text);
+  for (const text of cases.block) assert.equal(chatText(text), null);
+  assert.equal(chatText("Nice!\r\n"), "Nice!");
   for (const text of ["a".repeat(160), "😂".repeat(128), "שלום ❤️", "a: \"b\" & c <3"])
     assert.equal(chatText("  " + text + " "), text);
   for (const text of ["", "  ", "a".repeat(161), "😂".repeat(128) + "a", "\ud800", "a\nb", "a\tb",
@@ -120,24 +125,95 @@ test("five chats per ten seconds, six events per second per room, pause and leav
   assert.equal(guest.last("CLOSED").reason, "left");
 });
 
-test("reject stale phone, reject bad text privately, drop abusive phone without affecting its TV", async t => {
+test("refused drafts use the chat window without unpairing, abusive frame floods only drop the phone", async t => {
   const { w, h, guest } = await screening(t);
   w.tick(3000);
   const pair = paired(h), stale = pair(2), phone = pair(2);
   await stale.input("CHAT", { text: "No" });
   assert.equal(stale.last("ERROR").reason, "forbidden");
-  for (let i = 1; i <= 3; i++) {
+  for (let i = 1; i <= 5; i++) {
     await phone.input("CHAT", { text: "bad\ntext" });
     assert.deepEqual(phone.last("ERROR"), frame("ERROR", { id: i, reason: "badText", retryMs: 0 }));
   }
-  assert.ok(phone.closed);
-  assert.ok(!guest.closed);
+  await phone.input("CHAT", { text: "Hello" });
+  assert.equal(phone.last("ERROR").retryMs, 10000);
+  assert.ok(!phone.closed);
   assert.equal(h.ws.last("MESSAGE"), undefined);
+  w.tick(10000);
+  await phone.input("CHAT", { text: "Hi" });
+  assert.equal(h.ws.last("MESSAGE").text, "Hi");
+  for (let i = 0; i < 8; i++) await phone.input("REACT", { emoji: 3 });
+  assert.ok(phone.closed && !guest.closed);
+  w.tick(1000);
   await guest.sendFrame("REACT", { id: 3, emoji: 3 });
-  assert.equal(h.ws.last("REACTION").seq, 1);
+  assert.equal(h.ws.last("REACTION").seq, 3);
 });
 
-test("six seats at both limits retain no content through total loss or recovery", async t => {
+for (const path of ["duplicate", "lobby", "room full"]) {
+  test("per-connection limit stops reaction flood even for " + path, async t => {
+    const { w, h, guest } = await screening(t);
+    w.tick(3000);
+    const tv = path === "lobby" ? await w.attach(await w.join(h.code), { name: "Sam" }) : guest;
+    if (path === "room full") {
+      const pair = paired(h), a = pair(1), b = pair(2);
+      for (let i = 0; i < 5; i++) await a.input("CHAT", { text: "Ok" });
+      await b.input("CHAT", { text: "Hi" });
+    }
+    for (let i = 0; i < 7; i++) {
+      await tv.sendFrame("REACT", { id: path === "duplicate" ? 2 : i + 3, emoji: 0 });
+      if (i < 6) assert.ok(!tv.closed);
+      if (i === 0 && path === "lobby") assert.equal(tv.last("ERROR").reason, "forbidden");
+      if (i === 0 && path === "duplicate") assert.equal(tv.last("ACK").id, 2);
+    }
+    assert.ok(tv.closed && !h.ws.closed);
+    assert.equal(tv.last("ERROR").reason, "throttled");
+    assert.equal(h.ws.last("REACTION"), undefined);
+  });
+}
+
+test("four bunched remote presses and repeated phone-first races never detach a TV", async t => {
+  const { w, h, guest } = await screening(t);
+  w.tick(3000);
+  const phone = paired(h)(1);
+  for (let id = 2; id <= 5; id++) await h.ws.sendFrame("REACT", { id, emoji: 0 });
+  assert.equal(guest.last("REACTION").seq, 1);
+  assert.equal(h.ws.frames.filter(m => m.reason === "throttled").length, 3);
+  for (let id = 6; id <= 10; id++) {
+    w.tick(1000);
+    await phone.input("REACT", { emoji: 1 });
+    await h.ws.sendFrame("REACT", { id, emoji: 2 });
+    assert.equal(h.ws.last("ERROR").id, id);
+    assert.equal(guest.last("REACTION").emoji, 1);
+  }
+  assert.ok(!h.ws.closed && !phone.closed);
+  assert.equal(guest.last("HOST").member, 1);
+});
+
+test("relay while buffering and stop both kinds at projected finish", async t => {
+  const { w, h, guest } = await screening(t, 5000);
+  w.tick(3000);
+  const phone = paired(h)(1);
+  await guest.sendFrame("STATUS", { id: 3, g: 1, rev: 2, phase: "buffering", rtt: 40 });
+  assert.equal(h.ws.last("STATE").mode, "hold");
+  await guest.sendFrame("REACT", { id: 4, emoji: 2 });
+  await phone.input("CHAT", { text: "wait.what" });
+  assert.equal(phone.last("REACTION").seq, 1);
+  assert.equal(guest.last("MESSAGE").seq, 2);
+  await h.ws.sendFrame("STATUS", { id: 2, g: 1, rev: 3, phase: "buffered", rtt: 40 });
+  await h.ws.sendFrame("CONTINUE", { id: 3, g: 1, rev: 3, term: 1 });
+  const state = h.ws.last("STATE");
+  assert.equal(state.mode, "running");
+  w.tick(state.until - Date.now());
+  await guest.sendFrame("REACT", { id: 5, emoji: 1 });
+  await phone.input("CHAT", { text: "Over" });
+  assert.equal(h.ws.last("STATE").mode, "finished");
+  assert.equal(guest.last("ERROR").reason, "forbidden");
+  assert.equal(phone.last("ERROR").reason, "forbidden");
+  assert.equal(phone.last("REACTION").seq, 1);
+  assert.equal(guest.last("MESSAGE").seq, 2);
+});
+
+test("four reactions leave two chat slots, six seats retain no content through total loss or recovery", async t => {
   const w = world(t), h = await w.host(), seats = [h.ws];
   for (let n = 1; n < 6; n++) {
     const tv = await w.attach(await w.join(h.code), { name: "😀".repeat(16) });
@@ -149,12 +225,17 @@ test("six seats at both limits retain no content through total loss or recovery"
   w.tick(3000);
   const pair = paired(h), phones = seats.map((_, i) => pair(i + 1));
   const text = "😂".repeat(128);
+  for (const tv of seats) await tv.sendFrame("REACT", { id: 3, emoji: 2 });
+  assert.equal(seats[4].last("ERROR").retryMs, 1000);
+  assert.equal(seats[5].last("ERROR").retryMs, 1000);
+  for (const phone of phones.slice(4)) await phone.input("CHAT", { text });
+  assert.equal(h.ws.last("MESSAGE").seq, 6);
+  w.tick(10000);
   for (let i = 0; i < 5; i++) {
     for (const p of phones) await p.input("CHAT", { text });
     w.tick(1000);
   }
-  for (const tv of seats) await tv.sendFrame("REACT", { id: 3, emoji: 2 });
-  for (const ws of [...seats, ...phones]) assert.equal(ws.last("REACTION").seq, 36);
+  for (const ws of [...seats, ...phones]) assert.equal(ws.last("MESSAGE").seq, 36);
   const bytes = Math.max(...seats.map(ws => serialize(ws.saved).length));
   t.diagnostic("Six-TV social attachment Node v8 bytes " + bytes);
   assert.ok(bytes < 16384);

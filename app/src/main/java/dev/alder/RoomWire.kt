@@ -14,10 +14,12 @@ internal object RoomWire {
     private val invite = Regex("[0-9]{4}")
     private val visible = Regex("[\\p{L}\\p{N}\\p{S}]")
     private val unsafe = Regex("[\\p{Cc}\\p{Cs}\\p{Cf}\\p{Zl}\\p{Zp}]")
+    // Match the Worker's ASCII classes even on Android's Unicode regex engine.
     private val privateText = Regex(
-        """://|www\.|(?:javascript|data|mailto|magnet|file):|[\p{L}\d-]+\.[a-z]{2,}\b|(?:\d{1,3}\.){3}\d{1,3}|""" +
-        """\b(?:bearer\s+|(?:token|password|secret|api[_ -]?key)\s*[:=])|(?=[\w-]*\d)(?=[\w-]*[a-z])[\w-]{32,}|</?[a-z][^>]*>""",
-        RegexOption.IGNORE_CASE)
+        """://|www\.|(?:javascript|mailto|magnet):|(?:data|file):[^ ]|(?:[0-9]{1,3}\.){3}[0-9]{1,3}|""" +
+        """[a-z0-9-]\.(?:(?:com|org|net|edu|gov|io|co|uk|ca|de|app|dev|tv|me|gg|xyz|info|biz|site|link|ai|us|invalid)(?![a-z0-9_-])|[a-z]{2,}/)|""" +
+        """(?:^|[^a-z0-9_])(?:bearer +|api[_ -]?key *[:=]|(?:token|password|secret)(?:[:=][^ ]| *[:=] *[a-z0-9_-]{8,}))|""" +
+        """(?=[a-z0-9_-]*[0-9])(?=[a-z0-9_-]*[a-z])[a-z0-9_-]{32,}|</?[a-z][^>]*>""")
     private val reserved = Regex("^(host|you|system|server|admin)$|://|www\\.", RegexOption.IGNORE_CASE)
     private val phase = setOf("checking", "loading", "fileReady", "unavailable", "catching", "watching",
         "buffering", "buffered", "finished")
@@ -47,7 +49,7 @@ internal object RoomWire {
 
     fun validChat(s: String) = s.isNotBlank() && s == s.trim() && s.codePointCount(0, s.length) <= 160 &&
         s.toByteArray().size <= 512 && !unsafe.containsMatchIn(s) &&
-        !privateText.containsMatchIn(Normalizer.normalize(s, Normalizer.Form.NFKC))
+        !privateText.containsMatchIn(Normalizer.normalize(s, Normalizer.Form.NFKC).lowercase())
 
     fun validName(s: String) = s.trim() == s && s.codePointCount(0, s.length) <= 24 &&
         s.toByteArray().size <= 64 && visible.containsMatchIn(s) && !unsafe.containsMatchIn(s) &&
