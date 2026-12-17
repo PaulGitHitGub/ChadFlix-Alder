@@ -2,19 +2,23 @@ package dev.alder
 
 import kotlin.math.abs
 
-/** Keep this TV's seek costs across a decoder reopen, but never across file generations. */
+/** Keep this TV's landing costs across a decoder reopen, but never across file generations. */
 internal class RoomLandings {
-    private val recent = ArrayDeque<Long>()
+    private val seeks = ArrayDeque<Long>()
+    private val opens = ArrayDeque<Long>()
 
-    fun record(ms: Long) {
+    fun record(ms: Long, open: Boolean = false) {
+        val recent = if (open) opens else seeks
         if (recent.size == 10) recent.removeFirst()
         recent.addLast(ms)
     }
 
-    fun lead(openMs: Long = 0): Long {
-        // Nearest-rank p90. A cold open includes setup work, so use it only before the first seek.
-        val p90 = if (recent.isEmpty()) openMs else recent.sorted()[(recent.size * 9 - 1) / 10]
-        return p90 + 1000
+    /** How far ahead of a moving room this TV aims: its nearest-rank p90 plus a second. Before its
+     *  first landing, what a new range (5 s) and a reopen (12 s) cost in the three-TV pass. */
+    fun lead(open: Boolean = false): Long {
+        val recent = if (open) opens else seeks
+        val p90 = if (recent.isEmpty()) (if (open) 12000L else 5000L) else recent.sorted()[(recent.size * 9 - 1) / 10]
+        return (p90 + 1000).coerceAtMost(25000)
     }
 }
 
@@ -33,6 +37,8 @@ internal class RoomPlayback(
     interface Deck {
         val foreground: Boolean
         val position: Long
+        /** How far this decoder can play without a new range. */
+        val buffered: Long get() = position
         val ready: Boolean
         val buffering: Boolean
         val playing: Boolean
@@ -44,7 +50,7 @@ internal class RoomPlayback(
         fun driftSample(errorMs: Long, leadMs: Long, action: String) {}
         /** Numbers only: how far past its start instant a revision was first acted on, and its wait since the socket read. */
         fun stateSeen(rev: Long, pastAtMs: Long, queuedMs: Long) {}
-        /** Reopen this copy through the room's Retry path. False once the one attempt is spent. */
+        /** Reopen this copy at the room's position, as often as it takes. False where that can't be tried. */
         fun recover() = false
         fun discardScrub()
     }
@@ -76,7 +82,8 @@ internal class RoomPlayback(
     private var aligned = false
     private var started = false
     private var seekingAt = -1L
-    private var aim = -1L
+    private var aims = 0
+    private var newRange = false
     private var seekLead = session.landings.lead()
     private var recoverBy = 0L
     private var catching = false
@@ -91,10 +98,7 @@ internal class RoomPlayback(
 
     fun bind(landingMs: Long = 0) {
         session.playback?.detach()
-        if (landingMs > 0) {
-            seekLead = session.landings.lead(landingMs)
-            barrierMedia = session.snapshot?.state?.getLong("media") ?: -1L
-        }
+        if (landingMs > 0) barrierMedia = session.snapshot?.state?.getLong("media") ?: -1L
         session.playback = this
         sync()
     }
@@ -167,14 +171,12 @@ internal class RoomPlayback(
         val v = current() ?: return
         val left = v.title.getLong("duration") - session.positionMs()
         pauseDeck()
-        if (failed || left > 2000) {
-            retry = true
-            status(v, "loading")
-        } else if (v.isHost) status(v, "finished")
+        if (failed || left > 2000) miss(v) else if (v.isHost) status(v, "finished")
         mediaChanged()
     }
 
-    // A missed landing says nothing about the file. Take the Retry path once, then offer the card.
+    // This copy is not getting there on the connection it has. Reopen it at the room's position.
+    // The card is only for a TV where that can't even be tried.
     private fun miss(v: RoomSession.Snapshot) {
         if (deck.recover()) return
         retry = true
@@ -336,7 +338,7 @@ internal class RoomPlayback(
                 checkingUntil = 0
                 seekingAt = -1
             }
-            aim = -1
+            aims = 0
             recoverBy = 0
             catching = silentRevision != 0L || lobby.you.phase == "catching"
             silentRevision = 0
@@ -392,7 +394,7 @@ internal class RoomPlayback(
             if (running && !aligned && lead <= 0 && stallId == 0L) {
                 catching = true
                 status(v, "catching")
-                if (recoverBy == 0L) recoverBy = now + if (aim >= 0) maxOf(10000, seekLead) else 10000
+                if (recoverBy == 0L) recoverBy = now + if (aims > 0) maxOf(10000, seekLead) else 10000
                 if (now >= recoverBy) miss(v) else wake(recoverBy - now)
             }
             if (deck.buffering && aligned && running && deck.play && !catching) {
@@ -412,31 +414,32 @@ internal class RoomPlayback(
         // handle the gap instead of turning a sub-second stall into a network seek.
         stallAt = 0
         if (!aligned) {
-            // Measure READY latency per aim, then wait until the room reaches the landing.
-            val landed = aim >= 0 && abs(position - aim) <= 200
+            // Measure READY latency per aim. A landing from the buffer says nothing about a new range.
             if (seekingAt >= 0) {
                 val elapsed = now - seekingAt
-                deck.seekLanded(if (aim >= 0) 2 else 1, elapsed, seekLead)
-                session.landings.record(elapsed)
+                deck.seekLanded(aims + 1, elapsed, seekLead)
+                if (newRange) session.landings.record(elapsed)
                 seekLead = session.landings.lead()
                 seekingAt = -1
             }
-            if (landed && error > 0) return wake(error)
+            // Ahead of a moving room after its own landing or a reopen: wait for the room to arrive.
+            if (running && lead <= 0 && error in LATE + 1..seekLead) return wake(error)
             // A start that reaches this TV late begins from the frame it already holds.
             if (abs(error) > LATE || force && error != 0L) {
                 pauseDeck()
                 // A late decoder still off target during the scheduled lead should make
                 // just the one moving seek once playback starts.
                 if (running && catching && lead > 0) return
-                if (running && lead <= 0 && aim < 0) return catchUp(v, target, now)
-                // A missed rendezvous is local. Never chase a second moving target.
-                if (aim >= 0 || !force && checkingUntil != 0L) return miss(v)
+                // Behind a moving room: aim ahead of it with what the last landing taught, and
+                // after three landings that came too late reopen the copy.
+                if (running && lead <= 0) return if (aims < 3) catchUp(v, target, now) else miss(v)
+                // A still target missed after a seek to it is this copy's trouble.
+                if (!force && checkingUntil != 0L) return miss(v)
                 if (catching && !hold) status(v, "catching")
                 seek(target, now)
                 return
             }
             aligned = true
-            aim = -1
             drift.interrupt(now)
             sampleAt = now + 2000
         }
@@ -482,12 +485,19 @@ internal class RoomPlayback(
         catching = true
         status(v, "catching")
         if (current() == null) return
-        aim = minOf(target + seekLead, v.title.getLong("duration") - 1)
-        seek(aim, now)
+        // A little ahead of the room, waiting is all it takes.
+        val ahead = deck.position - target
+        if (ahead in 1..seekLead) return wake(ahead)
+        // What is buffered lands in a fraction of a second. A new range takes this TV's recent time.
+        val near = target + 1000
+        seek(minOf(if (aims++ == 0 && buffered(near)) near else target + seekLead, v.title.getLong("duration") - 1), now)
     }
+
+    private fun buffered(target: Long) = target >= deck.position && deck.buffered - target >= 2000
 
     private fun seek(target: Long, now: Long) {
         ignoreStallUntil = now + 2000
+        newRange = !buffered(target)
         seekingAt = now
         checkingUntil = now + 50
         deck.seek(target)

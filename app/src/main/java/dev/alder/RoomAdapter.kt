@@ -56,8 +56,11 @@ internal class RoomAdapter(
     private var player: PlayerActivity? = null
     private var transfer: RoomFile? = null
     private var failed = false
-    private var retriedSource = 0L
-    private var reopening: RoomFile? = null
+    // The copy being reopened after it stopped mid-film, and the tries since one last held a minute.
+    var recovering: RoomFile? = null
+        private set
+    private var tries = 0
+    private var steadyAt = 0L
     private var retryCard: android.app.Dialog? = null
     private var reportId: Long? = null
     private var repeatReport = false
@@ -116,7 +119,6 @@ internal class RoomAdapter(
         retryCard = null
         failed = false
         reportId = null
-        reopening = null
         repeatReport = false
     }
 
@@ -126,11 +128,17 @@ internal class RoomAdapter(
         reportId = room.command("STATUS", "g" to view.g, "rev" to view.rev, "phase" to phase, "rtt" to view.clock.rtt)
     }
 
+    // A TV reopening a copy that stopped mid-film stays out of the others' waits. With nobody
+    // else in the film, the room holds its place for it instead.
+    private fun rechecking(lobby: RoomLobby?) = if (recovering != null && lobby != null &&
+        lobby.seats.any { !it.you && it.included && it.ready && it.phase != "reconnecting" }) "loading" else "checking"
+
     private fun checkFile(title: RoomMovie, stream: Stream?, view: RoomSession.Snapshot?) {
         clearFile()
         val ticket = attempt
         val current = session
-        if (view != null && current?.lobby?.you?.phase != "checking") report("checking")
+        val phase = rechecking(current?.lobby)
+        if (view != null && current?.lobby?.you?.phase != phase) report(phase)
         if (ticket != attempt) return
         job = prepare(title, stream, current, view, player, { info ->
             if (ticket == attempt && current != null && current === session && info.id == movie?.id) {
@@ -151,8 +159,7 @@ internal class RoomAdapter(
             job = null
             if (result != null && view != null && !result.matches(latest)) {
                 result.close()
-                failed = true
-                report("loading")
+                fileFailed(current)
                 current?.let(::changed)
                 return@prepare
             }
@@ -163,46 +170,73 @@ internal class RoomAdapter(
                 val room = connect(this)
                 session = room
                 room.host(name(), title.id, result.timing)
+            } else if (result == null) {
+                fileFailed(current)
+                current?.let(::changed)
             } else {
-                if (result == null) failed = true else movie = result.movie
-                report(if (result == null) "loading" else "fileReady")
+                failed = false
+                movie = result.movie
+                report("fileReady")
                 current?.let(::changed)
             }
         }
     }
 
-    // Reopen the verified row once per title, with a fresh MediaSource and the latest room anchor.
-    fun retrySource(owner: PlayerActivity, copy: RoomFile?): Boolean {
+    private fun fileFailed(room: RoomSession?) {
+        if (room?.lobby?.you?.phase != "loading") report("loading")
+        if (recovering == null || room == null) failed = true else reopen(room)
+    }
+
+    /** The bound copy stopped getting there. Reopen its verified row at the room's position until it
+     *  plays: at once, after 1 and 2 s, then every 15 s, and every minute after two minutes of that. */
+    fun recover(owner: PlayerActivity, copy: RoomFile?): Boolean {
         val room = session ?: return false
         val view = room.snapshot ?: return false
         val playback = room.playback ?: return false
-        if (owner !== player || retriedSource == view.g || copy == null || !copy.matches(view) ||
+        if (owner !== player || copy == null || !copy.matches(view) ||
             room.lobby?.inProgress != true || playback.controls == null) return false
-        retriedSource = view.g
-        roomPhase { "sourceRetry host=${view.isHost}" }
         playback.detach()
-        if (room.lobby?.mode == "running") {
-            // Direct links can open before the round trip. Wait for the frozen server anchor.
-            reopening = copy
-            report("checking")
-            room.later(3000) { if (reopening === copy) reopenFailed() }
-        } else checkFile(copy.movie, copy.source.stream, view)
+        if (room.loop.now() >= steadyAt) tries = 0
+        recovering = copy
+        reopen(room)
         changed(room)
         return true
     }
 
-    private fun reopenFailed() {
-        reopening = null
-        failed = true
-        report("loading")
-        bridge?.failed(true)
+    private fun reopen(room: RoomSession) {
+        val copy = recovering ?: return
+        clearFile()
+        val wait = when {
+            tries < 3 -> tries * 1000L
+            tries < 11 -> 15000L
+            else -> 60000L
+        }
+        // File Unavailable only once the quick tries are spent. The tries go on behind the card.
+        val card = tries >= 3
+        failed = card
+        roomPhase { "sourceRetry try=${tries + 1} waitMs=$wait" }
+        tries++
+        val ticket = attempt
+        if (wait > 0 && room.lobby?.you?.ready == true) report("loading")
+        val open = {
+            val view = room.snapshot
+            if (ticket == attempt && recovering === copy && room === session && view != null && copy.matches(view)) {
+                checkFile(copy.movie, copy.source.stream, view)
+                if (recovering === copy && room === session) failed = card
+            }
+        }
+        if (wait > 0) room.later(wait) {
+            open()
+            if (room === session) changed(room)
+        } else open()
     }
 
     fun retryMatch() {
         val view = session?.snapshot ?: return
-        if (job != null) return
         val playback = session?.playback
         if (!failed && playback?.controls?.retry != true) return
+        // Asked for by hand, the card comes straight back if this fails too.
+        if (recovering != null) tries = tries.coerceAtLeast(3)
         playback?.detach()
         checkFile(movie ?: return, selected.takeIf { host && view.g == selectedGeneration }, view)
         session?.let(::changed)
@@ -235,6 +269,7 @@ internal class RoomAdapter(
         }
         if (lobby.mode == "finished") {
             clearFile()
+            recovering = null
             if (finishedOwner == null) {
                 // The old player has stopped and released the film. Its lifecycle can no longer leave the room.
                 player?.let { owner ->
@@ -313,25 +348,22 @@ internal class RoomAdapter(
                 report("fileReady")
                 if (view !== session.snapshot) return
             } else if (lobby.mode != "finished" && (lobby.needsFileCheck || retained == null)) {
-                checkFile(movie!!, selected.takeIf { host && view.g == selectedGeneration }, view)
+                // A link that dropped mid-recovery goes on with the same row.
+                if (recovering?.matches(view) != true || !lobby.inProgress || !lobby.you.included) recovering = null
+                checkFile(movie!!, recovering?.source?.stream ?: selected.takeIf { host && view.g == selectedGeneration }, view)
                 if (view !== session.snapshot) return
-            }
-        }
-        reopening?.let { copy ->
-            if (lobby.you.phase == "checking" && copy.matches(view) && retriedSource == view.g) {
-                roomPhase { "anchor" }
-                checkFile(copy.movie, copy.source.stream, view)
             }
         }
         if (session.checkFailed && job != null) {
             clearFile()
-            failed = true
-            report("loading")
+            fileFailed(session)
             if (view !== session.snapshot) return
         }
         if (repeatReport) {
             repeatReport = false
             if (file != null && lobby.you.phase !in listOf("fileReady", "catching", "watching")) report("fileReady")
+            // The room never heard that this TV is out. It must not wait for it.
+            else if (file == null && recovering != null && lobby.you.ready) report(rechecking(lobby))
             if (session.snapshot !== view) return
         }
         if (lobby.mode != "lobby") startCommand = null
@@ -449,6 +481,10 @@ internal class RoomAdapter(
             }
             bridge?.playback(controls)
         } ?: return room.leave()
+        if (recovering != null) {
+            recovering = null
+            steadyAt = room.loop.now() + 60000
+        }
         bridge?.checkTracks(prepared.decoder.currentTracks)
     }
 
@@ -631,8 +667,7 @@ internal class RoomAdapter(
         if (id == waitingForCode) waitingForCode = null
         if (id == sentReplacement?.id) sentReplacement = null
         if (id == draftId) failDraft()
-        if (id == reportId && reopening != null) reopenFailed()
-        else if (id == reportId && reason == "stale") repeatReport = true
+        if (id == reportId && reason == "stale") repeatReport = true
         if (id == startCommand) {
             startCommand = null
             session?.let(::changed)
@@ -645,7 +680,9 @@ internal class RoomAdapter(
         val entered = RoomUi.state != null
         val from: Activity? = player ?: cover ?: lobbyScreen
         bridge?.closed(reason)
-        retriedSource = 0
+        recovering = null
+        tries = 0
+        steadyAt = 0
         bridge = null
         session = null
         sentReplacement = null

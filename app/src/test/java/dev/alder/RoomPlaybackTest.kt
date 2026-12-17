@@ -43,6 +43,8 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         var frozen = false
         var seekMs = 0L
         override val position get() = base + if (playing) time - since else 0
+        var ahead = 0L
+        override val buffered get() = position + ahead
         override var buffering = false
         override val ready get() = !buffering
         override val playing get() = play && ready
@@ -70,7 +72,7 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         }
         var recovers = -1
         override fun recover(): Boolean {
-            if (recovers != 0) return false
+            if (recovers < 0) return false
             recovers++
             playback.detach()
             return true
@@ -94,8 +96,10 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
     private val player = FakeDeck()
     private val notices = mutableListOf<RoomControls?>()
     private lateinit var playback: RoomPlayback
-    private fun bind() {
+    // Most of these TVs have landed a new range at once before, so they aim a second ahead.
+    private fun bind(landed: Boolean = true) {
         online()
+        if (landed) room.landings.record(0)
         playback = RoomPlayback(room, room.snapshot!!, player, notices::add)
         playback.bind()
     }
@@ -523,15 +527,23 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         assertEquals(2, player.seeks.size)
     }
 
-    @Test fun leadUsesThisTvsRollingP90WithColdOpenFallbackAndOneSecondMargin() {
+    @Test fun leadUsesThisTvsRollingP90WithAColdStartAndOneSecondMargin() {
         val history = RoomLandings()
-        assertEquals(1000L, history.lead())
-        assertEquals(13000L, history.lead(12000))
+        // Before a first landing: what a new range and a reopen cost in the three-TV pass.
+        assertEquals(6000L, history.lead())
+        assertEquals(13000L, history.lead(open = true))
         history.record(6100)
         history.record(5400)
         repeat(8) { history.record(200) }
-        assertEquals(6400L, history.lead(8876))
+        assertEquals(6400L, history.lead())
         history.record(200)
+        assertEquals(1200L, history.lead())
+        // Reopens are their own history, and no lead outlasts a hold by much.
+        assertEquals(13000L, history.lead(open = true))
+        history.record(8876, open = true)
+        assertEquals(9876L, history.lead(open = true))
+        history.record(40000, open = true)
+        assertEquals(25000L, history.lead(open = true))
         assertEquals(1200L, history.lead())
     }
 
@@ -550,36 +562,61 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         assertEquals(room.positionMs(), player.position)
     }
 
-    @Test fun lateReopenUsesMeasuredOpenAndStopsAfterOneMissedRendezvous() {
-        online()
-        player.base = 17343
-        player.seekMs = 4200
-        timeline(2, "running", "continue", 17343, at = time, phase = "catching")
-        playback = RoomPlayback(room, room.snapshot!!, player, notices::add)
-        playback.bind(2200)
+    // Pass 7, 9:02 PM: a TV joining mid-film had no landing yet, aimed 1 s ahead, took 3909 ms, and its
+    // reopen froze the room for 13 s. It now aims 6 s ahead and waits there for the room.
+    @Test fun aTvWithNoLandingYetAimsSixSecondsAheadAndWaitsForTheRoom() {
+        bind(landed = false)
+        player.base = 7343 // where the room was when this TV began opening the file
+        player.seekMs = 3909
+        player.recovers = 0
+        timeline(2, "running", "continue", 16343, at = time, phase = "catching")
+        assertEquals(listOf(23343L), player.seeks)
         ack()
-        tick(4200)
-        assertTrue(playback.controls!!.retry)
+        tick(3909)
         assertFalse(player.play)
-        assertEquals(listOf(21543L), player.seeks)
+        tick(2090)
+        assertFalse(player.play)
+        tick(1)
+        assertTrue(player.play)
+        assertEquals(room.positionMs(), player.position)
+        assertEquals(listOf("catching", "watching"), phases())
+        assertEquals(0, player.recovers)
     }
 
-    @Test fun aTimedOutJumpStopsAfterOneMissedMovingAim() {
-        bind()
-        player.seekMs = 16500
-        timeline(2, "hold", "seek", 24000)
-        tick(15000)
-        link.pong(2)
-        timeline(3, "running", "continue", 24000, at = time + 1500)
-        player.seekMs = 18000
-        tick(1500)
+    // What is already buffered lands at once, so even a TV with no landing yet aims just ahead.
+    @Test fun aTvBehindInsideItsBufferAimsOneSecondAheadAndThatLandingTeachesNothing() {
+        bind(landed = false)
+        player.base = 17343
+        player.ahead = 30000
+        player.seekMs = 80
+        timeline(2, "running", "continue", 21343, at = time, phase = "catching")
+        assertEquals(listOf(23343L), player.seeks)
         ack()
-        tick(13500)
-        link.pong(3)
-        tick(4500)
-        assertTrue(playback.controls!!.retry)
+        tick(1000)
+        assertTrue(player.play)
+        assertEquals(room.positionMs(), player.position)
+        assertEquals(6000L, room.landings.lead())
+    }
+
+    // A reopen lands ahead of the room on purpose. The TV waits there and never seeks.
+    @Test fun aTvAheadOfTheMovingRoomWaitsForItWithoutSeeking() {
+        bind(landed = false)
+        player.base = 24000
+        timeline(2, "running", "continue", 20000, at = time, phase = "catching")
+        tick(2999)
         assertFalse(player.play)
-        assertEquals(listOf(24000L, 42500L), player.seeks)
+        tick(1)
+        assertTrue(player.play)
+        assertEquals(room.positionMs(), player.position)
+        assertTrue(player.seeks.isEmpty())
+        assertEquals(listOf("watching"), phases())
+    }
+
+    @Test fun aTvFartherAheadThanALandingCostsSeeksBackInstead() {
+        bind()
+        player.base = 25000
+        timeline(2, "running", "continue", 20000, at = time, phase = "catching")
+        assertEquals(listOf(22000L), player.seeks)
     }
 
     @Test fun aMissedJoinStaysOnRetryAcrossLaterRoomCommands() {
@@ -589,20 +626,23 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         tick(499)
         assertTrue(player.seeks.isEmpty())
         tick(101)
+        assertFalse(playback.controls!!.retry)
+        tick(50) // three aims that land nowhere, and no reopen to try
         assertTrue(playback.controls!!.retry)
         assertEquals("loading", phases().last())
         timeline(3, "paused", "pause", 0)
         timeline(4, "running", "play", 0)
         assertTrue(playback.controls!!.retry)
         assertFalse(player.play)
-        assertEquals(listOf(25000L), player.seeks)
+        assertEquals(25000L, player.seeks.first())
+        assertEquals(3, player.seeks.size)
         // Each new revision hears again that this seat is out, in case the first report was refused.
         assertEquals(listOf("catching", "loading", "loading", "loading"), phases())
         assertEquals(listOf(2L, 2L, 3L, 4L), sent("STATUS").map { it.getLong("rev") })
     }
 
     // Pass 6, A Play 3: the host's late join took 5198 ms against 3309 and stopped on File Unavailable.
-    @Test fun aMissedLandingTakesTheRetryPathOnceInsteadOfTheCard() {
+    @Test fun aMissedLandingAimsAgainWithWhatItLearnedAndFreezesNobody() {
         online()
         room.landings.record(2309)
         playback = RoomPlayback(room, room.snapshot!!, player, notices::add)
@@ -613,10 +653,16 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         assertEquals(listOf(27309L), player.seeks)
         ack()
         tick(5198)
-        assertEquals(1, player.recovers)
-        assertNull(playback.controls)
-        assertFalse(player.play || "loading" in phases())
-        assertNull(room.playback)
+        // 1889 ms late. The next aim is this landing's time plus a second ahead.
+        assertEquals(listOf(27309L, 24000L + 5198 + 6198), player.seeks)
+        tick(5198)
+        assertFalse(player.play)
+        tick(1000)
+        assertTrue(player.play)
+        assertEquals(room.positionMs(), player.position)
+        assertEquals(0, player.recovers)
+        assertEquals(listOf("catching", "watching"), phases())
+        assertEquals(listOf(Triple(2, 5198L, 3309L), Triple(3, 5198L, 6198L)), player.timings)
     }
 
     @Test fun rebufferDuringHoldRetractsAndRechecksTheReportedLanding() {
@@ -799,7 +845,7 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         player.frozen = true
         timeline(3, "running", "play", 15000, phase = "catching")
         tick(1000)
-        assertEquals(1, player.seeks.size)
+        assertEquals(3, player.seeks.size)
         assertTrue(playback.controls!!.retry)
         assertFalse(player.play)
     }
@@ -880,6 +926,21 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         assertTrue(player.play)
         assertEquals(listOf(5000L), player.seeks)
         assertTrue(sent("SEEK").isEmpty())
+    }
+
+    @Test fun aTvRunningAheadPausesUntilTheRoomArrivesInsteadOfSeeking() {
+        bind(landed = false)
+        timeline(2, "running", "start")
+        player.base += 1500
+        tick(4000)
+        assertEquals(Triple(1500L, 6000L, "SEEK"), player.samples.last())
+        assertFalse(player.play)
+        tick(1499)
+        assertFalse(player.play)
+        tick(1)
+        assertTrue(player.play)
+        assertEquals(room.positionMs(), player.position)
+        assertTrue(player.seeks.isEmpty())
     }
 
     @Test fun duplicateSnapshotsAndDriftChecksDoNotAccumulateEndTimers() {
@@ -963,15 +1024,21 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         assertFalse(playback.controls!!.retry || "buffering" in phases())
     }
 
-    @Test fun aLateGuestCannotMakeRepeatedMovingSeeks() {
+    @Test fun aGuestWhoseLandingsKeepComingLateReopensAfterThreeAims() {
         bind()
+        player.recovers = 0
         player.seekMs = 1901
         timeline(2, "running", "play", 15000, phase = "catching")
         ack()
-        tick(2000)
-        assertTrue(playback.controls!!.retry)
-        assertFalse(player.play)
-        assertEquals(listOf(16000L), player.seeks)
+        player.seekMs = 3802
+        tick(1901)
+        player.seekMs = 5703
+        tick(3802)
+        assertEquals(0, player.recovers)
+        tick(5703)
+        assertEquals(3, player.seeks.size)
+        assertEquals(1, player.recovers)
+        assertFalse(player.play || "loading" in phases())
     }
 
     @Test fun aLandingUnder900msLatePlaysOnWithoutACard() {

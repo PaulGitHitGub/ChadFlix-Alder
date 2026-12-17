@@ -225,6 +225,7 @@ internal class RoomPreparation(
                                         !RoomIdentity.playable(duration, hostDuration, expected, row.debrid != null, false) ||
                                         kotlin.math.abs(duration - timing.duration) > 1000 ||
                                         player.playbackState != Player.STATE_READY) return@complete finish(null)
+                                    if (start > 0) session?.landings?.record(SystemClock.elapsedRealtime() - began, open = true)
                                     finish(RoomFile(movie, PlaybackSource(row), link, player, processor, renderer,
                                         owner == null, timing, evidence, audio, landing))
                                 }
@@ -239,11 +240,13 @@ internal class RoomPreparation(
         }
     }
 
-    // A local retry follows the latest room anchor, never the personal resume point.
+    // A local retry follows the latest room anchor, never the personal resume point. A moving room
+    // is met ahead by what this TV's reopens take: landing early only waits, and stops nobody.
     fun reopenPosition(): Long {
         if (owner == null || view == null || session?.snapshot?.g != view.g ||
             session.lobby?.you?.included != true) return 0
-        return session.positionMs().coerceAtLeast(0)
+        val ahead = if (session.lobby?.mode == "running") session.landings.lead(open = true) else 0
+        return (session.positionMs() + ahead).coerceIn(0, (view.title.getLong("duration") - 1000).coerceAtLeast(0))
     }
 
     private fun makePlayer(): ExoPlayer {

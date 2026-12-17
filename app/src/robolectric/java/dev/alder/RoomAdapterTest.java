@@ -951,42 +951,140 @@ public class RoomAdapterTest extends RoomActivityFixture {
         }
     }
 
-    @Test public void hostSourceRetryReopensOnceAndKeepsTheSameSeat() {
-        playFilm();
-        RoomFile copy = getField(screen, "boundRoomFile");
-        openingRow = null;
-        assertTrue(adapter.retrySource(screen, copy));
-        assertNull(openingRow);
-        assertFalse(playing);
-        getLink().receive("PEOPLE","\"g\":1,\"seq\":6,\"members\":[[1,\"Jo\",\"checking\",false,true],[2,\"Pat\",\"watching\",true,true]]");
-        getLink().receive("STATE","\"g\":1,\"rev\":6,\"mode\":\"hold\",\"media\":17343,\"at\":2100,\"until\":6100,\"actor\":1,\"cause\":\"continue\"");
-        assertSame(copy.getSource().getStream(), openingRow);
-        RoomPreparation check = new RoomPreparation(app, film, openingRow, session, session.getSnapshot(), screen,
-            unused -> Unit.INSTANCE, unused -> Unit.INSTANCE);
-        tick(2200);
-        position = check.reopenPosition();
-        assertEquals(17343L, position);
-        RoomFile replacement = prepared();
-        complete.invoke(replacement);
-        timeline(6,"hold","continue",17343,1,1,1,2100,"catching",true);
-        assertEquals("buffered", phases().get(phases().size()-1));
-        assertFalse(playing);
-        timeline(7,"running","continue",17343,1,1,0,now()+1500,"catching",true);
-        tick(500);
-        assertTrue(playing);
-        assertTrue(playUI.getState().getCanSeek());
-        assertTrue(seeks.isEmpty());
-        assertFalse(adapter.retrySource(screen, replacement));
+    private String lastPhase() { return phases().get(phases().size()-1); }
+    // The room's answer to this TV's last report, on the same timeline.
+    private void back(String mine) { back(mine, "watching"); }
+    private void back(String mine, String other) {
+        ack();
+        org.json.JSONObject at = session.getSnapshot().getState();
+        getLink().receive("PEOPLE","\"g\":1,\"seq\":"+(++seq)+",\"members\":[[1,\"Jo\",\""+mine+"\","+
+            !mine.equals("loading")+",true],[2,\"Pat\",\""+other+"\","+!other.equals("loading")+",true]]");
+        try {
+            getLink().receive("STATE","\"g\":1,\"rev\":"+at.getLong("rev")+",\"mode\":\""+at.getString("mode")+
+                "\",\"media\":"+at.getLong("media")+",\"at\":"+at.getLong("at")+",\"until\":"+at.getLong("until")+
+                ",\"actor\":"+at.getLong("actor")+",\"cause\":\""+at.getString("cause")+"\"");
+        } catch (org.json.JSONException e) { throw new AssertionError(e); }
+    }
+    private int seq = 5, answered = 5;
+    // Time with the link's heartbeat answered, or a long wait would read as a lost link.
+    private void pass(long ms) {
+        while (ms > 0) {
+            long step = Math.min(ms, 50); // a late answer would read as a clock jump
+            tick(step);
+            ms -= step;
+            int pings = sent("PING").size();
+            if (pings > answered) getLink().pong((int) session.getSnapshot().getRev());
+            answered = pings;
+        }
     }
 
-    @Test public void hostReopenWithoutAnAnchorOffersRetryAndStopStillExits() {
+    // Pass 7, 9:01 PM, 9:10 PM and 9:11 PM: a file error reopened the copy and the room stood still
+    // for 12.4, 12.1 and 7.7 s. The room is no longer asked to wait, and the copy opens ahead of it.
+    @Test public void aFileErrorReopensTheSameRowAheadOfTheRoomAndAsksNobodyToWait() {
         playFilm();
-        assertTrue(adapter.retrySource(screen, getField(screen, "boundRoomFile")));
-        tick(3000);
+        tick(1000);
+        assertTrue(playing);
+        RoomFile copy = getField(screen, "boundRoomFile");
+        openingRow = null;
+        session.getPlayback().ended(true);
+        assertSame(copy.getSource().getStream(), openingRow);
+        assertNull(session.getPlayback());
+        assertEquals("loading", lastPhase());
+        assertFalse(playing || playUI.getState().getRetry());
+        back("loading");
+        RoomPreparation check = new RoomPreparation(app, film, openingRow, session, session.getSnapshot(), screen,
+            unused -> Unit.INSTANCE, unused -> Unit.INSTANCE);
+        // No reopen measured yet on this TV: 12 s and a second ahead of where the room is now.
+        position = check.reopenPosition();
+        assertEquals(session.positionMs() + 13000, position);
+        pass(9000);
+        complete.invoke(prepared());
+        assertEquals("fileReady", lastPhase());
+        back("catching");
+        assertNotNull(session.getPlayback());
+        tick(3999);
+        assertFalse(playing);
+        tick(1);
+        assertTrue(playing);
+        assertEquals(session.positionMs(), position);
+        assertTrue(seeks.isEmpty());
+        assertEquals("watching", lastPhase());
+    }
+
+    @Test public void withNobodyElseInTheFilmTheRoomIsAskedToHoldItsPlace() {
+        playFilm();
+        tick(1000);
+        back("watching", "loading");
+        session.getPlayback().ended(true);
+        assertEquals("checking", lastPhase());
+        RoomPreparation check = new RoomPreparation(app, film, openingRow, session, session.getSnapshot(), screen,
+            unused -> Unit.INSTANCE, unused -> Unit.INSTANCE);
+        getLink().receive("STATE","\"g\":1,\"rev\":6,\"mode\":\"hold\",\"media\":17343,\"at\":2100,\"until\":17100,\"actor\":1,\"cause\":\"continue\"");
+        assertEquals(17343L, check.reopenPosition());
+    }
+
+    // Real streams drop more than once. Three quick tries, then every 15 s behind the card, with no limit.
+    @Test public void aCopyThatKeepsFailingIsTriedThreeTimesQuicklyThenEvery15sBehindTheCard() {
+        playFilm();
+        tick(1000);
+        session.getPlayback().ended(true);
+        back("loading");
+        long[] waits = {1000, 2000, 15000, 15000};
+        for (int i = 0; i < waits.length; i++) {
+            Function1<? super RoomFile, Unit> open = complete;
+            complete.invoke(null);
+            assertEquals("File Unavailable only after the three quick tries", i >= 2, playUI.getState().getRetry());
+            pass(waits[i] - 1);
+            assertSame(open, complete);
+            pass(1);
+            assertNotSame(open, complete);
+            assertEquals(i >= 2, playUI.getState().getRetry());
+        }
+        assertFalse(session.getClosed());
+        assertEquals("loading", lastPhase());
+        complete.invoke(prepared());
+        back("catching");
+        assertNotNull(session.getPlayback());
+        assertFalse(playUI.getState().getRetry());
+    }
+
+    @Test public void aCopyThatHeldAMinuteStartsItsQuickTriesAgain() throws Exception {
+        playFilm();
+        tick(1000);
+        session.getPlayback().ended(true);
+        back("loading");
+        complete.invoke(null);
+        pass(1000);
+        complete.invoke(null);
+        pass(2000);
+        complete.invoke(prepared());
+        back("catching");
+        runningFrom = session.getSnapshot().getState().getLong("at") - 1000; // this decoder now follows the room
+        tick(100);
+        back("watching");
+        pass(60000);
+        assertTrue(playing);
+        Function1<? super RoomFile, Unit> open = complete;
+        session.getPlayback().ended(true);
+        assertNotSame("tried at once, not after 15 s", open, complete);
+        assertFalse(playUI.getState().getRetry());
+    }
+
+    @Test public void stopOnTheCardStillExitsWhileTheTriesGoOn() {
+        playFilm();
+        tick(1000);
+        session.getPlayback().ended(true);
+        back("loading");
+        complete.invoke(null);
+        tick(1000);
+        complete.invoke(null);
+        tick(2000);
+        complete.invoke(null);
         assertTrue(playUI.getState().getRetry());
         assertFalse(playing);
         press(KeyEvent.KEYCODE_MEDIA_STOP, false);
         assertTrue(session.getClosed());
+        tick(15000);
         assertFalse(playing);
     }
 
@@ -1009,45 +1107,62 @@ public class RoomAdapterTest extends RoomActivityFixture {
         }
     }
 
-    @Test public void guestSourceRetryReopensOnceAndLandsAtTheLatestPause() {
+    @Test public void guestReopenKeepsItsRowAndProofAndLandsAtTheLatestPause() {
         adapter.join("0042");
         handshake(false);
-        RoomFile copy = prepared();
+        RoomFile base = prepared();
+        Stream row = base.getSource().getStream();
+        RoomIdentity.Copy proof = new RoomIdentity.Copy(film.getId(), row, base.getTiming(),
+            new byte[0], new byte[16], "", null);
+        RoomFile copy = new RoomFile(film, base.getSource(), base.getOpened(), base.getDecoder(),
+            base.getProcessor(), null, true, base.getTiming(), proof);
         complete.invoke(copy);
         timeline(5,"running","play",0,2,1,2,now()+1000,"watching",true);
         screen.setIntent(shadowOf(lobby.get()).getNextStartedActivity());
         adapter.bind(screen,adapter.take(screen));
         openingRow = null;
-        assertTrue(adapter.retrySource(screen,copy));
-        assertNull(openingRow);
-        getLink().receive("PEOPLE","\"g\":1,\"seq\":6,\"members\":[[1,\"Jo\",\"checking\",false,true],[2,\"Pat\",\"watching\",true,true]]");
-        getLink().receive("STATE","\"g\":1,\"rev\":6,\"mode\":\"hold\",\"media\":4000,\"at\":2100,\"until\":17100,\"actor\":1,\"cause\":\"continue\"");
-        assertSame(copy.getSource().getStream(),openingRow);
+        session.getPlayback().ended(true);
+        // Its own verified row again, never a new match that could find nothing and leave the room.
+        assertSame(row,openingRow);
+        assertEquals("loading",phases().get(phases().size()-1));
         assertFalse(playing || playUI.getState().getRetry());
-        timeline(7,"paused","pause",48471,2,1,2,now()+1000,"checking",false);
+        // The reopen takes the bound copy off the player. A second try still carries its proof.
+        screen.roomDecoder$app();
+        complete.invoke(null);
+        tick(1000);
+        assertSame(row,openingRow);
+        assertSame(proof,screen.roomEvidence$app(row,session.getSnapshot()));
+        timeline(7,"paused","pause",48471,2,1,2,now()+1000,"loading",false);
         RoomFile replacement = prepared();
         complete.invoke(replacement);
         timeline(8,"paused","pause",48471,2,1,2,now()+1000,"catching",true);
         tick(100);
         assertEquals(List.of(48471L),seeks);
-        assertFalse(adapter.retrySource(screen,replacement));
-        session.getPlayback().ended(true);
-        tick(0);
-        assertTrue(playUI.getState().getRetry());
+        assertFalse(playUI.getState().getRetry());
     }
 
-    @Test public void playerRetryRechecksTheCopyAndKeepsTheSeat() {
+    @Test public void retryOnTheCardChecksAtOnceAndTheCardReturnsIfThatFailsToo() {
         RoomPlayerBridge actions = playFilm();
+        tick(1000);
         session.getPlayback().ended(true);
-        tick(0);
+        back("loading");
+        complete.invoke(null);
+        tick(1000);
+        complete.invoke(null);
+        tick(2000);
+        complete.invoke(null);
         assertTrue(playUI.getState().getRetry());
         Function1<? super RoomFile, Unit> old = complete;
         actions.retry();
         assertNotSame(old,complete);
         assertFalse(playUI.getState().getRetry());
+        old = complete;
         complete.invoke(null);
         assertTrue(playUI.getState().getRetry());
         assertFalse(session.getClosed());
+        // The automatic tries go on after it.
+        pass(15000);
+        assertNotSame(old,complete);
     }
 
     @Test public void refusedHostSeekShowsTheStaleNotice() {

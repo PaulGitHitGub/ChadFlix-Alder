@@ -598,9 +598,11 @@ class PlayerActivity : Screen() {
     }
 
     private var boundRoomFile: RoomFile? = null
-    internal fun roomEvidence(row: Stream, view: RoomSession.Snapshot) = boundRoomFile?.takeIf {
-        it.source.stream === row && it.matches(view)
-    }?.copy
+    // The first reopen takes the bound copy off this player. Its proof still holds for later tries of its row.
+    internal fun roomEvidence(row: Stream, view: RoomSession.Snapshot) =
+        (boundRoomFile ?: (RoomUi.actions as? RoomAdapter)?.recovering)?.takeIf {
+            it.source.stream === row && it.matches(view)
+        }?.copy
 
     internal fun retainedRoomFile() = boundRoomFile?.takeIf {
         opened === it.opened && player.playerError == null && player.playbackState == Player.STATE_READY && !player.playWhenReady
@@ -683,6 +685,7 @@ class PlayerActivity : Screen() {
         val deck = object : RoomPlayback.Deck {
             override val foreground get() = !paused && !stopped && !isFinishing
             override val position get() = player.currentPosition
+            override val buffered get() = player.bufferedPosition
             override val ready get() = player.playbackState == Player.STATE_READY &&
                 player.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE
             override val buffering get() = player.playbackState == Player.STATE_BUFFERING
@@ -716,7 +719,7 @@ class PlayerActivity : Screen() {
                     android.util.Log.d("RoomSeek", "rev=$rev pastAtMs=$pastAtMs queuedMs=$queuedMs")
             }
             override fun recover() =
-                (RoomUi.actions as? RoomAdapter)?.retrySource(this@PlayerActivity, boundRoomFile) == true
+                (RoomUi.actions as? RoomAdapter)?.recover(this@PlayerActivity, boundRoomFile) == true
             override fun discardScrub() {
                 main.removeCallbacks(seekTask)
                 scrubTo = -1
@@ -1021,11 +1024,8 @@ class PlayerActivity : Screen() {
                     return
                 }
                 if (roomExit != null) {
-                    if ((e as? ExoPlaybackException)?.type == ExoPlaybackException.TYPE_SOURCE) {
-                        android.util.Log.w("RoomSeek", roomSourceError(e, player.currentPosition))
-                        if ((RoomUi.actions as? RoomAdapter)?.retrySource(this@PlayerActivity, boundRoomFile) == true) return
-                    }
-                    roomPlayback?.ended(failed = true)
+                    android.util.Log.w("RoomSeek", roomSourceError(e, player.currentPosition))
+                    roomPlayback?.ended(failed = true) // reopens this copy at the room's position
                     return
                 }
                 if ((outputFailed || format?.sampleMimeType?.let(MimeTypes::isAudio) == true) &&
