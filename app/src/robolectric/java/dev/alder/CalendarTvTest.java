@@ -1544,6 +1544,40 @@ public class CalendarTvTest {
         assertNotNull(cardOf("Show 721"));
     }
 
+    /** Shield 4: switching from Upcoming to This Month lost the only War & Politics premiere after week one. */
+    @Test public void thisMonthKeepsLateGenrePremiereFromUpcoming() throws Exception {
+        LocalDate start = LocalDate.of(2026,12,16);
+        int offset = (int)(start.toEpochDay() - today.toEpochDay());
+        genre = discoverGenre = 10768;
+        episode(722,"Call the Midwife","p-dark.jpg",null,"BBC",16,1,offset+9,"Christmas",null,null);
+        episode(723,"January","p-dark.jpg",null,"BBC",1,1,offset+16,"Pilot",null,null);
+        // Upcoming can prefetch the rest of the year from a short first line.
+        for (int d=0; d<53*7; d++) page(start.plusDays(d),start.plusDays(d),1,1);
+        page(start.plusDays(9),start.plusDays(9),1,1,722);
+        page(start.plusDays(16),start.plusDays(16),1,1,723);
+        library();
+        movies(new JSONArray());
+        launch(false);
+        org.robolectric.util.ReflectionHelpers.setField(activity,"today",start);
+        org.robolectric.util.ReflectionHelpers.setField(activity,"dates",new ReleaseWindow(start,false,null));
+        new TvFilters(false,false,genre).save(app);
+        toTv();
+        assertNotNull(cardOf("Call the Midwife"));
+        callInstanceMethod(activity,"applyTv",org.robolectric.util.ReflectionHelpers.ClassParameter.from(TvFilters.class,new TvFilters(false,true,genre)));
+        await(() -> !(boolean)getField(activity,"loading"));
+        assertNotNull(cardOf("Call the Midwife"));
+        assertNull(text(activity.getWindow().getDecorView(),"No Matches"));
+        assertEquals(start.plusDays(9),show(722).getDay());
+        for (int i=0; i<2; i++) {
+            key(KeyEvent.KEYCODE_DPAD_DOWN);
+            await(() -> !(boolean)getField(activity,"loading"));
+        }
+        TvPage december = getField(activity,"tvPage");
+        assertEquals(LocalDate.of(2026,12,31),december.getDay());
+        assertFalse(december.getMore());
+        assertNull(show(723));
+    }
+
     @Test public void emptyGenreThisMonth() throws Exception {
         quiet();
         for (int p=1; p<=100; p++) page(p,100,QUIET);
@@ -1553,7 +1587,7 @@ public class CalendarTvTest {
         new TvFilters(false,true,35).save(app);
         int start = getField(activity,"generation");
         toTv();
-        int days = Math.min(7,today.lengthOfMonth()-today.getDayOfMonth()+1);
+        int days = today.lengthOfMonth()-today.getDayOfMonth()+1;
         assertEquals((days+4)/5,(int)getField(activity,"generation") - start - 1);
         assertNotNull(text(activity.getWindow().getDecorView(),"No Matches"));
         assertNull(text(activity.getWindow().getDecorView(),"Later Results"));

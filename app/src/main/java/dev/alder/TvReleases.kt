@@ -34,6 +34,10 @@ internal data class TvPage(val episodes: List<TvEpisode> = emptyList(), val next
     val more get() = next <= last
 }
 
+// The Dates menu steps by week, but All Upcoming TV reads and shows premieres through month end.
+internal val ReleaseWindow.premiereEnd: LocalDate
+    get() = if (month && day == null) start.withDayOfMonth(start.lengthOfMonth()) else last
+
 /** Worker thread only. Reuse the movie calendar's bounded calls, 429 handling and hashed disk cache. */
 internal class TvReleases(private val genre: Int = 0, private val current: () -> Boolean) {
     var since = 0L // the Calendar's Refresh: six-hour answers kept before then read again (once: later slices reuse them)
@@ -94,7 +98,7 @@ internal class TvReleases(private val genre: Int = 0, private val current: () ->
     fun upcoming(window: ReleaseWindow, before: TvPage): TvPage {
         val day = before.day ?: window.first
         val page = load(window.copy(day = day), before = before)
-        return if (page.more || page.failed || day == window.last) page else TvPage(page.episodes, day = day.plusDays(1))
+        return if (page.more || page.failed || day == window.premiereEnd) page else TvPage(page.episodes, day = day.plusDays(1))
     }
 
     /** Pass this profile's library for Watching, null for popular TV. Pass the previous result to continue. */

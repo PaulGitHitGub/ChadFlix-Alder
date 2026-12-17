@@ -161,8 +161,9 @@ class ReleasesActivity : Screen() {
     // Upcoming (calr2 addendum 4): a week window that never ends, its dates read so far in [Reach].
     private var movieReach: Reach? = null
     private var tvReach: Reach? = null
+    private val initialReach get() = Reach(dates.first, if (tv && !tvFilters.watching) dates.premiereEnd else dates.last, dates)
     private var reached: Reach
-        get() = (if (tv) tvReach else movieReach) ?: Reach(dates.first, dates.last, dates)
+        get() = (if (tv) tvReach else movieReach) ?: initialReach
         set(value) { if (tv) tvReach = value else movieReach = value }
     private var previousReach: Reach? = null // the week's reach when a single date was chosen: Back reads none of it again
     private var waiting = false // Upcoming: the remote went past the end while the next batch reads ("Loading" on the status line)
@@ -724,7 +725,7 @@ class ReleasesActivity : Screen() {
         // A fresh read starts at the week; the week kept from before a single date was chosen has the weeks it had read.
         // (A week moved on by midnight meanwhile starts at its new first date.)
         if (!merge && extra == null) reached = previousReach?.takeIf { kept != null || keptTv != null }
-            ?.let { if (it.past) it else it.copy(since = maxOf(it.since, dates.first)) } ?: Reach(dates.first, dates.last, dates)
+            ?.let { if (it.past) it else it.copy(since = maxOf(it.since, dates.first)) } ?: initialReach
         if (!merge && extra == null) { previousReach = null; waiting = false; upFrom = null; tvKnown = HashMap() }
         if (tv) return loadTv(merge || extra != null, keepWeek, old, refresh, keptTv, extra, tvBatch)
         val token = ++generation
