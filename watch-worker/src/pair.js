@@ -41,7 +41,7 @@ export class Pairs {
     Object.assign(p, { attached: true, last: 0, ping: now });
     this.links.set(seat.number, ws);
     ws.serializeAttachment({ phone: seat.number, request: p.request });
-    if (p.active) return this.send(ws, frame("PAIRED", { member: seat.number, active: true }));
+    if (p.active) return this.send(ws, frame("PAIRED", { member: seat.number, active: true, name: seat.name }));
     const comparison = String(crypto.getRandomValues(new Uint32Array(1))[0] % 10000).padStart(4, "0");
     const check = frame("PAIR_CHECK", { request: p.request, comparison, until: p.until });
     this.send(ws, { ...check, remainingMs: p.until - now });
@@ -131,7 +131,7 @@ export class Pairs {
     delete p.until;
     const paired = frame("PAIRED", { member: seat.number, active: true });
     this.send(this.room.seats.get(seat.number), paired);
-    this.send(this.links.get(seat.number), { ...paired, resume });
+    this.send(this.links.get(seat.number), { ...paired, name: seat.name, resume });
   }
 
   async message(ws, seat, data, now) {

@@ -52,8 +52,10 @@ internal object RoomWire {
         s.toByteArray().size <= 512 && !unsafe.containsMatchIn(s) &&
         !privateText.containsMatchIn(Normalizer.normalize(s, Normalizer.Form.NFKC).lowercase())
 
-    fun validName(s: String) = s.trim() == s && s.codePointCount(0, s.length) <= 24 &&
-        s.toByteArray().size <= 64 && visible.containsMatchIn(s) && !unsafe.containsMatchIn(s) &&
+    private fun displayName(s: String) = s.codePointCount(0, s.length) in 1..24 &&
+        s.toByteArray().size <= 64 && !unsafe.containsMatchIn(s)
+
+    fun validName(s: String) = s.trim() == s && displayName(s) && visible.containsMatchIn(s) &&
         !reserved.containsMatchIn(Normalizer.normalize(s, Normalizer.Form.NFKC))
 
     fun validFile(id: String, timing: RoomTiming) =
@@ -99,7 +101,7 @@ internal object RoomWire {
         for (i in 0 until rows.length()) {
             val row = rows.getJSONArray(i)
             // The server validates display names. Older Android Unicode tables lack newer symbols.
-            if (row.length() != 5 || !number(row.get(0), last + 1) || (row.get(1) as String).toByteArray().size !in 1..64 ||
+            if (row.length() != 5 || !number(row.get(0), last + 1) || !displayName(row.get(1) as String) ||
                 (row.get(2) !in phase && row.get(2) != "joined" && row.get(2) != "reconnecting") ||
                 row.get(3) !is Boolean || row.get(4) !is Boolean) return false
             last = row.getLong(0)

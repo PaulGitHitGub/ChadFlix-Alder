@@ -3,57 +3,78 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0E0C0A">
   <title>Watch Together</title>
   <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/phone.css">
   <script defer src="/phone.js"></script>
 </head>
 <body>
   <main>
-    <h1>Watch Together</h1>
-    <p id="idle" hidden>Scan the code on your TV.</p>
-    <p id="reconnecting" hidden>Reconnecting…</p>
+    <section id="idle" hidden>
+      <h1>Watch Together</h1>
+      <p>Scan the code on your TV.</p>
+    </section>
+    <section id="reconnecting" hidden>
+      <h1>Watch Together</h1>
+      <p>Reconnecting…</p>
+    </section>
     <section id="invite" hidden>
-      <h2>Room Code</h2>
+      <p class="eyebrow">Watch Together</p>
+      <h1>Room Code</h1>
       <p>Enter this code on your TV.</p>
+      <label for="code">Room Code</label>
       <output id="code" dir="ltr"></output>
       <p>Anyone with the code can join.</p>
-      <button id="share">Share Invite</button>
+      <button id="share" class="main">Share Invite</button>
       <button id="closeInvite">Close</button>
-      <p>Share only with people you trust.</p>
+      <p class="note">Share only with people you trust.</p>
     </section>
     <section id="check" hidden>
-      <h2>Check the Number</h2>
+      <p class="eyebrow">Watch Together</p>
+      <h1>Check the Number</h1>
       <p>Your TV should show the same number.</p>
       <output id="comparison" dir="ltr"></output>
-      <button id="cancel">Cancel</button>
-      <button id="approve">Pair</button>
+      <div class="row">
+        <button id="cancel">Cancel</button>
+        <button id="approve" class="main">Pair</button>
+      </div>
     </section>
     <section id="expired" hidden>
-      <h2>Pairing Expired</h2>
+      <p class="eyebrow">Watch Together</p>
+      <h1>Pairing Expired</h1>
       <p id="retryHint">The code expired.</p>
-      <button id="retry">Try Again</button>
+      <button id="retry" class="main">Try Again</button>
       <button id="dismiss">Cancel</button>
     </section>
     <section id="chat" hidden>
-      <h2>Chat</h2>
-      <p id="waiting">Waiting for Playback</p>
-      <div id="messages" aria-live="polite"></div>
-      <dialog id="picker" aria-label="React">
-        <button>👍 Like</button><button>❤️ Love</button><button>😂 Laugh</button>
-        <button>😮 Surprised</button><button>😢 Sad</button><button>👏 Applause</button>
-        <button id="closePicker">Cancel</button>
-      </dialog>
+      <header>
+        <h1>Chat</h1>
+        <span id="profile" dir="auto"></span>
+      </header>
+      <div id="log">
+        <p id="waiting">Waiting for Playback</p>
+        <div id="messages" aria-live="polite"></div>
+      </div>
+      <div id="picker" role="group" aria-label="React" hidden>
+        <button>👍<small>Like</small></button><button>❤️<small>Love</small></button>
+        <button>😂<small>Laugh</small></button><button>😮<small>Surprised</small></button>
+        <button>😢<small>Sad</small></button><button>👏<small>Applause</small></button>
+      </div>
       <input id="draft" dir="auto" aria-label="Message" placeholder="Message" enterkeyhint="done" autocomplete="off">
-      <p>Don’t share personal information or links.</p>
+      <p class="hint">Don’t share personal information or links.</p>
       <p id="error" role="alert"></p>
-      <button id="send" disabled>Send</button>
-      <button id="react" disabled>React</button>
-      <button id="disconnect">Disconnect</button>
+      <button id="send" class="main" disabled>Send</button>
+      <div class="row">
+        <button id="react" aria-expanded="false" aria-controls="picker" disabled>React</button>
+        <button id="disconnect">Disconnect</button>
+      </div>
     </section>
     <section id="disconnected" hidden>
-      <h2>Phone Disconnected</h2>
-      <p>Scan the code on the TV to pair again.</p>
-      <button id="closePage">Close</button>
+      <p class="eyebrow">Watch Together</p>
+      <h1>Phone Disconnected</h1>
+      <p><span id="tvStopped" hidden>Your TV stopped this pairing. </span>Scan the code on the TV to pair again.</p>
+      <button id="closePage" class="main">Close</button>
     </section>
   </main>
 </body>

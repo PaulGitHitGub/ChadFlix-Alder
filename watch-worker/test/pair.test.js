@@ -118,12 +118,14 @@ test("both independently approve the same private digits, wrong seat and duplica
   await tv.sendFrame("CONFIRM", consent);
   assert.deepEqual(tv.last("PAIRED"), frame("PAIRED", { member: 1, active: true }));
   assert.equal(phone.last("PAIRED").member, 1);
+  assert.equal(phone.last("PAIRED").name, "Alex");
+  assert.deepEqual(Object.keys(phone.last("PAIRED")).sort(), ["active", "member", "name", "resume", "type", "v"]);
   assert.equal(guest.last("PAIRED"), undefined);
   w.tick(1100);
   await tv.sendFrame("PHONE", { id: 3, action: "offer" });
   assert.equal(tv.last("ERROR").reason, "forbidden");
   await tv.sendFrame("PHONE", { id: 4, action: "revoke" });
-  assert.equal(phone.last("PAIRED").active, false);
+  assert.deepEqual(phone.last("PAIRED"), frame("PAIRED", { member: 1, active: false }));
   assert.ok(phone.closed && !tv.closed);
 });
 
@@ -239,7 +241,7 @@ test("60 s phone stall and sleep retain only a digest and need no new comparison
   const next = await w.socket(grant, true);
   await next.sendFrame("ATTACH", { proof: grant.proof });
   assert.deepEqual(next.frames.map(f => f.type), ["PAIRED", "CHAT_READY"]);
-  assert.equal(next.last("PAIRED").member, 1);
+  assert.deepEqual(next.last("PAIRED"), frame("PAIRED", { member: 1, active: true, name: "Alex" }));
   assert.equal((await w.socket(grant, true)).reason, "expired");
   await phone.sendFrame("PHONE", { id: 3, action: "revoke" });
   assert.equal(tv.object.instance.pairs.phone(1), next);
@@ -302,6 +304,26 @@ test("asset CSP names only the current secure socket origin for older Safari", a
   const page = await w.request("");
   assert.match(page.headers.get("Content-Security-Policy"), /connect-src 'self' wss:\/\/test\.invalid;/);
   assert.equal(page.headers.get("Cache-Control"), "no-store");
+});
+
+test("only a confirmed guest phone gets its own roster name, including on resume", async t => {
+  const { w, h, tv, post, scan } = await setup(t);
+  const name = "界".repeat(20) + "😃"; // Exactly 64 UTF-8 bytes.
+  const guest = await w.attach(await w.join(h.code), { name });
+  await guest.sendFrame("STATUS", { id: 1, phase: "fileReady", rtt: 50, g: 1, rev: 1 });
+  const phone = await scan(guest, 2);
+  const yes = { request: phone.last("PAIR_CHECK").request, allow: true };
+  await phone.sendFrame("CONFIRM", { id: 1, ...yes });
+  assert.ok(phone.frames.every(m => !("name" in m)));
+  await guest.sendFrame("CONFIRM", { id: 3, ...yes });
+  assert.equal(phone.last("PAIRED").name, tv.last("PEOPLE").members[2][1]);
+  const login = rejoin(h, phone);
+  await phone.lose();
+  assert.equal((await post({ ...login, name: "Other" })).reason, "invalid");
+  const open = await post(login);
+  const back = await w.socket(open, true);
+  await back.sendFrame("ATTACH", { proof: open.proof });
+  assert.deepEqual(back.last("PAIRED"), frame("PAIRED", { member: 3, active: true, name }));
 });
 
 test("six pairs fit attachments and removal revokes only that seat", async t => {

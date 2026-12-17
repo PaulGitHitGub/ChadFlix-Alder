@@ -5,18 +5,21 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { gzipSync } from "node:zlib";
 
 const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
 const script = readFileSync(new URL("../public/phone.js", import.meta.url), "utf8");
+const css = readFileSync(new URL("../public/phone.css", import.meta.url), "utf8");
 const chrome = [process.env.CHROME_BIN, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
   "/usr/bin/chromium", "/usr/bin/google-chrome"].find(path => path && existsSync(path));
 
 // Run the real markup and script in an isolated browser, without a listener, DNS or packages.
 // Stub the HTTPS origin, network, time and system share sheet. Use the browser for DOM,
-// history replacement, button and keyboard handling, modal dialog and lifecycle events.
+// history replacement, button and keyboard handling, reaction row, the real stylesheet and lifecycle events.
 async function exercise(mount) {
   const $ = id => document.getElementById(id);
   const check = (ok, what) => { if (!ok) throw Error(what); };
+  const shown = id => getComputedStyle($(id)).display !== "none";
   const nonce = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))))
     .slice(0, 22).replaceAll("+", "-").replaceAll("/", "_");
   const route = nonce(), slot = nonce(), proof = nonce(), challenge = nonce(), resume = nonce();
@@ -61,13 +64,15 @@ async function exercise(mount) {
     check(ws, "upgrade missing, calls " + calls); ws.onopen();
     check(sent.at(-1).type === "ATTACH" && sent.at(-1).proof === proof, "proof");
     ws.receive("PAIR_CHECK", { request: 2, comparison: "0027", until: Date.now() + 5000, remainingMs: 5000 });
-    check(!$("check").hidden && $("comparison").textContent === "0027" && $("chat").hidden, "comparison");
+    check(!$("check").hidden && $("comparison").textContent === "0027" && $("comparison").children.length === 4 &&
+      shown("check") && !shown("invite") && $("chat").hidden, "comparison");
   };
   history.replaceState(null, "", "#1.i.0042");
   mount({ protocol: "https:", host: "test.invalid", get hash() { return location.hash; } },
     { replaceState(a, b, path) { check(path === "/", "history path"); history.replaceState(a, b, location.pathname); } },
     post, Socket, { share: async data => shares.push(data) }, fn => { timer = fn; }, fn => { beat = fn; });
-  check(!$("invite").hidden && $("code").textContent === "0042" && !shares.length && !calls, "invite");
+  check(!$("invite").hidden && $("code").textContent === "0042" && $("code").children.length === 4 &&
+    shown("invite") && !shown("check") && !shown("chat") && !shares.length && !calls, "invite");
   $("share").click();
   check(shares.length === 1 && shares[0].text === "Room Code: 0042", "explicit share");
   dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
@@ -89,15 +94,27 @@ async function exercise(mount) {
   await scan();
   $("cancel").click();
   check(ws.closed && sent.at(-1).action === "cancel", "cancel");
+  for (const name of [undefined, "x".repeat(25), "界".repeat(22), "Jo\u202e", { id: 1 }]) {
+    await scan();
+    $("approve").click();
+    ws.receive("PAIRED", { active: true, member: 7, name, resume });
+    check(ws.closed && !sessionStorage.length && $("chat").hidden, "reject invalid display name");
+  }
+  const name = "界".repeat(20) + "😃";
   await scan();
   $("approve").click();
   check(sent.at(-1).type === "CONFIRM" && sent.at(-1).request === 2 && $("chat").hidden, "approve");
-  ws.receive("PAIRED", { active: true, member: 7, resume });
-  check(!$("chat").hidden && $("send").disabled && !$("comparison").textContent, "waiting");
+  ws.receive("PAIRED", { active: true, member: 7, name, resume });
+  check(!$("chat").hidden && shown("chat") && !shown("picker") && !shown("messages") && $("send").disabled && !$("comparison").textContent, "waiting");
+  const look = id => getComputedStyle($(id)).color;
+  check($("profile").textContent === name && look("react") !== look("disconnect") && look("react") === look("send"), "profile name, disabled look");
   ws.receive("PONG", { a: 100, b: 200, c: 300, rev: 0 });
   ws.receive("MESSAGE", { name: "Jo", member: 2, seq: 4, text: "late" });
   check(!ws.closed && !$("messages").textContent, "late events");
   ws.receive("CHAT_READY", { value: true });
+  check(!$("react").disabled && look("react") === look("disconnect") && look("send") !== look("react"), "enabled look");
+  // The live region must be rendered before the first line arrives, or a screen reader skips that line.
+  check(shown("messages") && !$("messages").textContent, "live region ready");
   for (const [text, hint] of [[" ", "Enter"], ["www.example.invalid", "Remove"], ["界".repeat(161), "Keep"], ["😃".repeat(129), "Keep"]]) {
     $("draft").value = text;
     $("send").click();
@@ -116,23 +133,42 @@ async function exercise(mount) {
   check(!$("draft").value, "ack");
   ws.receive("MESSAGE", { name: "Jo", member: 2, seq: 5, text: "<b>literal</b>" });
   check(!$("messages").querySelector("b") && $("messages").textContent.includes("<b>literal</b>"), "literal");
+  ws.receive("MESSAGE", { name: "pat", member: 7, seq: 5, text: "mine" });
+  const row = $("messages").lastElementChild;
+  check(row.querySelector(".who").textContent === "You" && row.querySelector(".said").textContent === "mine" &&
+    row.querySelector(".face").textContent === "P" && row.querySelector(".face").getAttribute("aria-hidden") === "true" &&
+    row.className === "m c1" &&
+    row.querySelector(".said").dir === "auto" && shown("messages"), "row");
+  // Seats take the profile colours in the design's order (F3D9B1, C98E6A, 8FA39A, A6A2BD, D3A66B): 1 to 5 one each, 6 starts again.
+  const faces = [1, 2, 3, 4, 5, 6].map(member => {
+    ws.receive("MESSAGE", { name: "Al", member, seq: 5, text: "x" });
+    return getComputedStyle($("messages").lastElementChild.querySelector(".face")).backgroundColor;
+  });
+  check(faces.join() === ["rgb(243, 217, 177)", "rgb(201, 142, 106)", "rgb(143, 163, 154)", "rgb(166, 162, 189)",
+    "rgb(211, 166, 107)", "rgb(243, 217, 177)"].join(), "seat colours");
+  const expanded = () => $("react").getAttribute("aria-expanded");
+  check(expanded() === "false" && $("react").getAttribute("aria-controls") === "picker", "react collapsed");
+  $("react").click();
+  check(shown("picker") && $("picker").children.length === 6 && expanded() === "true", "picker");
+  $("react").click();
+  check(!shown("picker") && expanded() === "false", "picker toggle");
   $("react").click();
   $("picker").children[3].click();
-  check(sent.at(-1).emoji === 3 && !$("picker").open, "reaction");
+  check(sent.at(-1).emoji === 3 && $("picker").hidden && expanded() === "false", "reaction");
   $("draft").value = "new draft";
   document.hidden = true;
   document.dispatchEvent(new Event("visibilitychange"));
   ws.receive("MESSAGE", { name: "Jo", member: 2, seq: 6, text: "late" });
-  check(!$("draft").value && !$("messages").textContent && ws.closed && sent.at(-1).action !== "revoke", "lock");
+  check(!$("draft").value && !$("messages").textContent && ws.closed && sent.at(-1).action !== "revoke" && !$("profile").textContent, "lock");
   check(sessionStorage.length === 1 && sessionStorage.getItem("watch.phone") === route + "." + resume &&
     !localStorage.length && !history.state && !location.hash, "tab only");
   const recover = async expected => {
     await flush();
     check(resumes === expected && !ws.closed, "resume attempt " + expected);
     ws.onopen();
-    ws.receive("PAIRED", { active: true, member: 7 });
+    ws.receive("PAIRED", { active: true, member: 7, name });
     ws.receive("CHAT_READY", { value: true });
-    check(!$("chat").hidden && !$("send").disabled && !$("messages").textContent, "silent resume");
+    check(!$("chat").hidden && !$("send").disabled && !$("messages").textContent && $("profile").textContent === name, "silent resume");
   };
   document.hidden = false;
   document.dispatchEvent(new Event("visibilitychange"));
@@ -151,18 +187,29 @@ async function exercise(mount) {
   timer();
   await recover(3);
   ws.receive("CLOSED", { reason: "ended" });
-  check(ws.closed && !$("disconnected").hidden && !sessionStorage.length, "room ended");
+  check(ws.closed && !$("disconnected").hidden && !$("tvStopped").hidden && !sessionStorage.length, "room ended");
   await scan();
   $("approve").click();
-  ws.receive("PAIRED", { active: true, member: 7, resume });
+  ws.receive("PAIRED", { active: true, member: 7, name, resume });
   $("disconnect").click();
   check(ws.closed && sent.at(-1).action === "revoke" && !sessionStorage.length, "disconnect");
+  check(!$("disconnected").hidden && $("tvStopped").hidden, "own disconnect is not blamed on the TV");
+  // Without tab storage the phone cannot resume, so a lost connection ends the pairing, again not blamed on the TV.
+  const setItem = Storage.prototype.setItem;
+  Storage.prototype.setItem = () => { throw Error("blocked"); };
   await scan();
   $("approve").click();
-  ws.receive("PAIRED", { active: true, member: 7, resume });
+  ws.receive("PAIRED", { active: true, member: 7, name, resume });
+  check(!$("chat").hidden && !sessionStorage.length, "storage blocked");
+  ws.onclose();
+  check(!$("disconnected").hidden && $("tvStopped").hidden, "connection lost");
+  Storage.prototype.setItem = setItem;
+  await scan();
+  $("approve").click();
+  ws.receive("PAIRED", { active: true, member: 7, name, resume });
   revoked = true;
   await start("");
-  check(!$("disconnected").hidden && resumes === 4, "revoked during sleep");
+  check(!$("disconnected").hidden && !$("tvStopped").hidden && resumes === 4, "revoked during sleep");
   check(!localStorage.length && !sessionStorage.length && !document.cookie, "storage");
 }
 
@@ -172,11 +219,23 @@ test("offline browser invite, pairing, chat, expiry, history and Back cleanup", 
     const path = join(dir, "test.html");
     const harness = "<script>(" + exercise + ")(function(location, history, fetch, WebSocket, navigator, setTimeout, setInterval) {" +
       script + "}).then(() => document.body.textContent = 'passed', e => document.body.textContent = e.message)</script>";
-    writeFileSync(path, html.replace(/<script defer.*<\/script>/, "").replace("</body>", () => harness + "</body>"));
+    writeFileSync(path, html.replace(/<script defer.*<\/script>/, "").replace(/<link rel="stylesheet".*>/, () => "<style>" + css + "</style>")
+      .replace("</body>", () => harness + "</body>"));
     const output = execFileSync(chrome, ["--headless", "--user-data-dir=" + dir, "--no-first-run",
       "--disable-background-networking", "--disable-component-update", "--disable-extensions", "--disable-sync",
       "--host-resolver-rules=MAP * ~NOTFOUND", "--dump-dom", "--virtual-time-budget=2000", pathToFileURL(path).href],
       { timeout: 20000, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
     assert.ok(output.includes("<body>passed</body>"), output.match(/<body>([^<]{1,100})<\/body>/)?.[1] || "browser fixture failed");
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("phone assets stay within the page budget and the security header", () => {
+  const assets = [["index.html", html], ["phone.css", css], ["phone.js", script]];
+  const total = assets.reduce((sum, [, text]) => sum + gzipSync(text, { level: 9 }).length, 0);
+  assert.ok(total < 50 * 1024, "compressed page is " + total + " bytes");
+  // The header allows no inline styles or scripts, fonts, images or other hosts.
+  assert.ok(html.includes('<link rel="stylesheet" href="/phone.css">'));
+  assert.ok(!/\sstyle=|<style|<script(?![^>]*\ssrc=)|\bon[a-z]+=/i.test(html), "inline code in the page");
+  assert.ok(!/url\(|@import|@font-face/.test(css), "the stylesheet loads something");
+  for (const [name, text] of assets) assert.ok(!/https?:\/\//.test(text), name + " names another host");
 });

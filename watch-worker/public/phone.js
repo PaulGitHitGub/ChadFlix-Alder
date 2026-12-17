@@ -8,14 +8,18 @@
   let abort, route, resuming = false, retryMs = 2000;
   let socket, deadline, beat, request, member, ping, missed = 0, id = 0, pending = 0, stopped = false;
   const draft = $("draft"), picker = $("picker"), messages = $("messages");
+  const piece = (tag, className = "", text = "") => Object.assign(document.createElement(tag), { className, textContent: text });
+  const digits = (output, text) => output.replaceChildren(...[...text].map(digit => piece("span", "", digit)));
+
+  // Opening the reaction row is the one state a screen reader needs told: React says whether it is expanded.
+  const pick = open => { picker.hidden = !open; $("react").setAttribute("aria-expanded", open); };
 
   function show(page) {
     for (const section of document.querySelectorAll("section")) section.hidden = section.id !== page;
-    $("idle").hidden = page !== "idle";
-    $("reconnecting").hidden = page !== "reconnecting";
   }
 
-  function finish(page) {
+  // byTv: the TV (or the room) ended the pairing, as opposed to this phone's own Disconnect or a lost connection.
+  function finish(page, byTv = false) {
     stopped = true;
     clearTimeout(deadline);
     clearInterval(beat);
@@ -25,17 +29,18 @@
     request = member = ping = undefined;
     missed = pending = id = 0;
     draft.readOnly = $("approve").disabled = false;
-    if (picker.open) picker.close();
+    pick(false);
     draft.value = "";
     messages.replaceChildren();
-    for (const key of ["code", "comparison", "error"]) $(key).textContent = "";
+    for (const key of ["code", "comparison", "error", "profile"]) $(key).textContent = "";
+    $("tvStopped").hidden = !byTv;
     show(page);
   }
 
-  function forget() {
+  function forget(byTv) {
     try { sessionStorage.removeItem(storageKey); } catch { /* storage unavailable */ }
     resuming = false;
-    finish("disconnected");
+    finish("disconnected", byTv);
   }
 
   function fail() {
@@ -65,6 +70,8 @@
   function wake() {
     if (resuming && stopped && !document.hidden) resume();
   }
+  // iOS Safari shows :active (the pressed look of the buttons) only where a touch listener exists.
+  document.addEventListener("touchstart", () => {}, { passive: true });
   addEventListener("pagehide", suspend);
   addEventListener("pageshow", wake);
   addEventListener("online", wake);
@@ -95,15 +102,17 @@
     $("send").disabled = !enabled || !!pending;
     $("react").disabled = !enabled;
     if (!enabled) {
-      if (picker.open) picker.close();
+      pick(false);
       messages.replaceChildren();
     }
   }
 
-  $("react").onclick = () => picker.showModal();
-  $("closePicker").onclick = () => picker.close();
+  $("react").onclick = () => {
+    pick(picker.hidden);
+    messages.scrollTop = messages.scrollHeight; // The list shrinks or grows. Keep the newest line in view.
+  };
   for (let emoji = 0; emoji < 6; emoji++) picker.children[emoji].onclick = () => {
-    picker.close();
+    pick(false);
     if (!$("react").disabled) send("REACT", { id: ++id, emoji });
   };
   draft.onkeydown = e => {
@@ -131,7 +140,7 @@
     if (m?.v !== 1 || /\.|\d[eE]/.test(syntax) || Object.keys(m).length !== syntax.split(":").length - 1) return;
     const schema = {
       OPEN: "route slot proof until", PAIR_CHECK: "request comparison until remainingMs",
-      PAIRED: "resume" in m ? "member active resume" : "member active",
+      PAIRED: !m.active ? "member active" : resuming ? "member active name" : "member active name resume",
       CHAT_READY: "value", ACK: "id", CLOSED: "reason", ERROR: "id" in m ? "id reason retryMs" : "reason retryMs", PONG: "a b c rev",
       MESSAGE: "seq member name text", REACTION: "seq member name emoji",
     };
@@ -154,7 +163,7 @@
     const m = decode(data);
     if (!m) return fail();
     if (m.type === "CLOSED" || (m.type === "PAIRED" && m.active === false))
-      return resuming ? forget() : finish("disconnected");
+      return resuming ? forget(true) : finish("disconnected", true);
     if (m.type === "PAIR_CHECK" && !resuming && !request && positive(m.request) && positive(m.until) &&
         positive(m.remainingMs) && m.remainingMs <= 60000 &&
         typeof m.comparison === "string" && /^\d{4}$/.test(m.comparison)) {
@@ -162,12 +171,14 @@
       clearTimeout(deadline);
       // Use the remainder of the TV offer, independent of the phone's wall clock.
       deadline = setTimeout(fail, m.remainingMs);
-      $("comparison").textContent = m.comparison;
+      digits($("comparison"), m.comparison);
       show("check");
       heartbeat();
     } else if (m.type === "PONG" && m.rev === 0) {
       if (m.a === ping) missed = 0;
     } else if (m.type === "PAIRED" && !member && m.active === true && positive(m.member)) {
+      if (typeof m.name !== "string" || !m.name || [...m.name].length > 24 || encoder.encode(m.name).length > 64 ||
+          /[\p{Cc}\p{Cs}\p{Cf}\p{Zl}\p{Zp}]/u.test(m.name)) return fail();
       if (resuming) heartbeat();
       else {
         if (!request || !$("approve").disabled || typeof m.resume !== "string" || !handle.test(m.resume)) return fail();
@@ -179,6 +190,7 @@
       retryMs = 2000;
       member = m.member;
       clearTimeout(deadline);
+      $("profile").textContent = m.name;
       $("comparison").textContent = "";
       ready(false);
       show("chat");
@@ -190,10 +202,17 @@
       if (m.type === "REACTION" && !Number.isInteger(m.emoji)) return fail();
       const content = m.type === "MESSAGE" ? m.text : ["👍", "❤️", "😂", "😮", "😢", "👏"][m.emoji];
       if (typeof content !== "string") return fail();
-      const row = document.createElement("p");
-      row.textContent = "\u2068" + (m.member === member ? "You" : m.name) + "\u2069 \u2068" + content + "\u2069";
+      // Seat 1 takes the first profile colour of the design's list, seat 5 the fifth, seat 6 the first again.
+      const row = piece("div", "m c" + ((m.member - 1) % 5)), lines = piece("div");
+      const who = piece("span", "who", m.member === member ? "You" : m.name), said = piece("span", "said", content);
+      who.dir = said.dir = "auto"; // A name can never reorder the text beside it.
+      lines.append(who, said);
+      const face = piece("span", "face", [...m.name][0]?.toUpperCase() ?? "");
+      face.setAttribute("aria-hidden", "true"); // The letter only decorates the name beside it.
+      row.append(face, lines);
       messages.append(row);
       if (messages.childElementCount > 30) messages.firstElementChild.remove();
+      messages.scrollTop = messages.scrollHeight;
     } else if ((request || member) && positive(m.id) && (m.type === "ACK" || m.type === "ERROR")) {
       if (m.id === pending) {
         pending = 0;
@@ -219,7 +238,7 @@
         body: JSON.stringify({ v: 1, route, ...fields }) });
       const open = decode(new TextDecoder("utf-8", { fatal: true }).decode(await response.arrayBuffer()));
       if (current.signal.aborted) return;
-      if (resuming && open?.type === "ERROR" && ["expired", "pairExpired"].includes(open.reason)) return forget();
+      if (resuming && open?.type === "ERROR" && ["expired", "pairExpired"].includes(open.reason)) return forget(true);
       if (resuming && open?.reason === "throttled" && positive(open.retryMs))
         retryMs = Math.max(retryMs, Math.min(open.retryMs, 60000));
       if (stopped || !response.ok || open?.type !== "OPEN" || open.route !== route || !positive(open.until) ||
@@ -260,7 +279,7 @@
     if (parts.length === 1 && !parts[0]) return resume();
     if (parts[0] !== "1") return;
     if (parts.length === 3 && parts[1] === "i" && /^\d{4}$/.test(parts[2])) {
-      $("code").textContent = parts[2];
+      digits($("code"), parts[2]);
       $("share").hidden = !navigator.share;
       stopped = false;
       show("invite");
