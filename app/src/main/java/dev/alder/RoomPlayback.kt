@@ -50,10 +50,9 @@ internal class RoomPlayback(
     }
 
     private companion object {
-        // A parked TV this far behind the anchor stays put.
-        const val SLACK = 250L
-        // A parked TV this far ahead only waits for the room to reach its frame. Once the room
-        // runs, a TV this far behind plays on: just inside what the drift rule leaves alone.
+        // A parked TV this far from the anchor stays put. Ahead, it starts when the room reaches
+        // its frame. Behind, it starts that much before the room does. Once the room runs, a TV
+        // this far behind plays on: just inside what the drift rule leaves alone.
         const val LATE = 900L
     }
 
@@ -423,8 +422,7 @@ internal class RoomPlayback(
             }
             if (landed && error > 0) return wake(error)
             // A start that reaches this TV late begins from the frame it already holds.
-            val behind = if (running && lead <= 0) LATE else SLACK
-            if (error < -behind || error > LATE || force && error != 0L) {
+            if (abs(error) > LATE || force && error != 0L) {
                 pauseDeck()
                 // A late decoder still off target during the scheduled lead should make
                 // just the one moving seek once playback starts.
@@ -445,10 +443,12 @@ internal class RoomPlayback(
             status(v, "buffered")
             return
         }
-        if (running && lead > 0 || stallId != 0L) return
+        if (stallId != 0L) return
         if (running && !deck.play) {
-            // Parked past the anchor. Start when the room reaches this frame.
-            if (error > 0) return wake(error)
+            // Parked past the anchor, start when the room reaches this frame. Parked short of
+            // it, start that much before the room does and be on its frame at the instant.
+            val wait = error + lead.coerceAtLeast(0)
+            if (wait > 0) return wake(wait)
             deck.play = true
             sampleAt = now + 2000
         }

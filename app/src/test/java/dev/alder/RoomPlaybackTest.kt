@@ -287,12 +287,12 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         bind()
         player.base = 20900
         timeline(2, "paused", "pause", 20000, host = 2)
-        player.base = 19750
+        player.base = 19100
         timeline(3, "paused", "pause", 20000, host = 2)
         assertTrue(player.seeks.isEmpty())
         player.base = 20901
         timeline(4, "paused", "pause", 20000, host = 2)
-        player.base = 19749
+        player.base = 19099
         player.seekMs = 3100
         timeline(5, "paused", "pause", 20000, host = 2)
         assertEquals(listOf(20000L, 20000L), player.seeks)
@@ -329,15 +329,56 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         assertEquals(listOf("buffered", "buffered"), phases())
     }
 
-    @Test fun alignedPlainPlayWaitsForTheScheduledInstantAtMinus100ms() {
+    @Test fun aTvParked100msShortOfTheAnchorStartsThatMuchBeforeTheScheduledInstant() {
         bind()
         player.base = 19900
         timeline(2, "paused", "pause", 20000)
         timeline(3, "running", "play", 20000, at = time + 1500)
-        tick(499)
+        tick(399)
         assertFalse(player.play)
         tick(1)
         assertTrue(player.play)
+        tick(100)
+        assertEquals(20000L, player.position)
+        assertEquals(room.positionMs(), player.position)
+        assertTrue(player.seeks.isEmpty())
+    }
+
+    // review-int11 (Opus SHOULD 2, Neon SHOULD 3): a start seen 700 ms late left this guest 700 ms
+    // behind, the host's Pause then made it seek for seconds and the next Play waited for that.
+    @Test fun aGuestRunning700msBehindNeitherSeeksAtTheNextPauseNorStaysBehindAfterPlay() {
+        bind()
+        film()
+        player.base = 100000
+        timeline(2, "hold", "seek", 100000, host = 2)
+        tick(200)
+        ack()
+        timeline(3, "running", "continue", 100000, host = 2, at = time + 1000 - 700)
+        assertTrue(player.play)
+        tick(5000)
+        assertEquals(room.positionMs() - 700, player.position)
+        // The host pauses on its own frame. This TV hears it 60 ms later.
+        val anchor = room.positionMs()
+        tick(60)
+        timeline(4, "paused", "pause", anchor, host = 2)
+        assertEquals(anchor - 640, player.position)
+        tick(3000)
+        timeline(5, "hold", "play", anchor, host = 2)
+        assertEquals("buffered", phases().last())
+        timeline(6, "running", "continue", anchor, host = 2, at = time + 1500)
+        assertTrue("the gap is longer than the lead, so it starts at once", player.play)
+        tick(500)
+        assertEquals(room.positionMs() - 140, player.position)
+        // With a lead longer than the gap nothing is left of it.
+        timeline(7, "paused", "pause", player.position + 640, host = 2)
+        timeline(8, "hold", "play", player.position + 640, host = 2)
+        timeline(9, "running", "continue", player.position + 640, host = 2, at = time + 2000)
+        tick(359)
+        assertFalse(player.play)
+        tick(1)
+        assertTrue(player.play)
+        tick(640)
+        assertEquals(room.positionMs(), player.position)
         assertTrue(player.seeks.isEmpty())
     }
 
