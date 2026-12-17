@@ -45,6 +45,14 @@ internal class RoomPlayback(
         fun discardScrub()
     }
 
+    private companion object {
+        // A parked TV this far behind the anchor stays put.
+        const val SLACK = 250L
+        // A parked TV this far ahead only waits for the room to reach its frame. Once the room
+        // runs, a TV this far behind plays on: just inside what the drift rule leaves alone.
+        const val LATE = 900L
+    }
+
     private val generation = view.g
     private val clock = view.clock
     private val drift = RoomDrift(session.loop.now())
@@ -243,12 +251,17 @@ internal class RoomPlayback(
         val lobby = session.lobby
         if (!deck.foreground) {
             silence()
-            // A silent TV cannot join a seek barrier. Leave countdown consent untouched.
+            // A silent TV cannot land. Give up its place in a landing hold so nobody waits for it,
+            // and catch up alone on return. Leave countdown consent untouched.
             if (v != null && v.rev != silentRevision && lobby != null && lobby.inProgress &&
                 lobby.you.included && lobby.you.ready && !retry && current() === v) {
                 silentRevision = v.rev
                 report = ""
                 status(v, "catching")
+                if (lobby.mode == "hold" && v.state.getString("cause") != "buffer" && current() === v) {
+                    report = ""
+                    status(v, "buffered")
+                }
             }
             return
         }
@@ -292,10 +305,7 @@ internal class RoomPlayback(
             stallId = 0
             stallAt = 0
             report = ""
-            // Play can arrive after its scheduled time. Compare the paused decoder with
-            // the fixed anchor before projecting elapsed playback into a corrective seek.
-            aligned = running && cause == "play" && controls?.mode == "paused" &&
-                deck.ready && abs(deck.position - media) <= 100
+            aligned = false
             started = false
             // Collapse successive guest targets before starting a costly remux seek.
             if (!sameLanding) {
@@ -389,7 +399,9 @@ internal class RoomPlayback(
                 seekingAt = -1
             }
             if (landed && error > 0) return wake(error)
-            if (abs(error) > 100 || (force && error != 0L)) {
+            // A start that reaches this TV late begins from the frame it already holds.
+            val behind = if (running && lead <= 0) LATE else SLACK
+            if (error < -behind || error > LATE || force && error != 0L) {
                 pauseDeck()
                 // A late decoder still off target during the scheduled lead should make
                 // just the one moving seek once playback starts.
@@ -416,6 +428,8 @@ internal class RoomPlayback(
         }
         if (running && lead > 0 || stallId != 0L) return
         if (running && !deck.play) {
+            // Parked past the anchor. Start when the room reaches this frame.
+            if (error > 0) return wake(error)
             deck.play = true
             sampleAt = now + 2000
         }

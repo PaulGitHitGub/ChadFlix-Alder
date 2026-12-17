@@ -9,11 +9,18 @@ internal open class RoomPlaybackFixture : RoomFixture() {
         link.online()
     }
 
+    private var length = 80000L
+    /** The pass-6 film, so the logged positions fit. The fixture's room clock is 1000 ms ahead of [time]. */
+    protected fun film() {
+        length = 6180000
+        link.receive("TITLE", """"movie":"tt1234567","g":1,"duration":$length,"fpsMilli":23976""")
+    }
+
     protected fun timeline(rev: Int, mode: String, cause: String, media: Long = 0, host: Int = 1,
                            term: Int = 1, actor: Int = 2, at: Long = time + 1000,
                            phase: String = "watching", included: Boolean = true) {
         val until = when (mode) {
-            "running" -> at + 80000 - media
+            "running" -> at + length - media
             "hold" -> at + if (cause == "buffer") 10000 else 15000
             else -> 0L
         }
@@ -112,16 +119,178 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         assertTrue(player.seeks.isEmpty())
     }
 
-    @Test fun alignedGuestPlayUsesThePausedAnchorEvenWhenDeliveryIs2160msLate() {
+    // Pass 6, B Play 3: staging 7 started this guest at once and it ran 1.66 s behind until the next Pause.
+    @Test fun aStartDelivered1660msLateSeeksAheadAtOnceInsteadOfRunningBehind() {
         bind()
         player.base = 20100
         timeline(2, "paused", "pause", 20000, host = 2)
         val at = time + 1500
         tick(2160)
-        timeline(3, "running", "play", 20000, host = 2, at = at)
+        timeline(3, "running", "continue", 20000, host = 2, at = at)
+        assertFalse(player.play)
+        assertEquals(listOf(22660L), player.seeks)
+        tick(1000)
         assertTrue(player.play)
-        assertTrue(player.seeks.isEmpty() && phases().isEmpty())
+        assertEquals(room.positionMs(), player.position)
+    }
+
+    // Pass 6, A +6: the start reached the early TV 855 ms late and staging 7 skipped 3.2 s of film.
+    @Test fun aStartDeliveredUnder900msLateBeginsFromTheHeldFrameWithoutASeek() {
+        bind()
+        film()
+        timeline(2, "hold", "seek", 336209, actor = 1)
+        tick(50)
+        assertEquals(listOf("buffered"), phases())
+        ack()
+        tick(4000)
+        timeline(3, "running", "continue", 336209, at = time + 1000 - 855)
+        assertTrue(player.play)
+        tick(6000)
+        assertTrue(player.play)
+        assertEquals(listOf(336209L), player.seeks)
+        assertEquals(listOf("buffered"), phases())
         assertFalse(playback.controls!!.catching)
+        assertTrue(player.samples.isNotEmpty() && player.samples.all { it.first == -855L && it.third == "NORMAL" })
+    }
+
+    // Pass 6, A +1: TV1 landed in 74 ms and TV2 in 4318 ms. The room now asks the early TV again.
+    @Test fun earlyLanderAnswersTheSecondRoundWithoutSeekingAndStartsOnTime() {
+        bind()
+        film()
+        player.seekMs = 74
+        timeline(2, "hold", "seek", 263110, actor = 1)
+        tick(74)
+        assertEquals(listOf("buffered"), phases())
+        ack()
+        tick(4318 - 74)
+        timeline(3, "hold", "continue", 263110, actor = 1)
+        assertEquals(listOf("buffered", "buffered"), phases())
+        assertEquals(3L, sent("STATUS").last().getLong("rev"))
+        ack()
+        timeline(4, "running", "continue", 263110, at = time + 1500)
+        tick(499)
+        assertFalse(player.play)
+        tick(1)
+        assertTrue(player.play)
+        assertEquals(listOf(263110L), player.seeks)
+        assertEquals(listOf(Triple(1, 74L, 1000L)), player.timings)
+    }
+
+    // The same jump as staging 7 logged it: the start seen 1269 ms late, then a second seek to 270577.
+    @Test fun aStartDelivered1269msLateStillMakesTheLoggedSeekAhead() {
+        online()
+        room.landings.record(5198)
+        playback = RoomPlayback(room, room.snapshot!!, player, notices::add)
+        playback.bind()
+        film()
+        player.seekMs = 74
+        timeline(2, "hold", "seek", 263110, actor = 1)
+        tick(74)
+        ack()
+        tick(4318 - 74)
+        timeline(3, "running", "continue", 263110, at = time + 1000 - 1269)
+        assertEquals(listOf(263110L, 270577L), player.seeks)
+        ack()
+        tick(6197)
+        assertFalse(player.play)
+        tick(1)
+        assertTrue(player.play)
+        assertEquals(room.positionMs(), player.position)
+    }
+
+    // Pass 6, A Play 3: the room paused 125 ms past the host's own frame and the host sought for 7.0 s.
+    @Test fun pauseSendsThisTvsFrameAndTheHostNeverSeeksToItsOwnPause() {
+        bind()
+        film()
+        player.base = 200000
+        timeline(2, "running", "continue", 200000)
+        tick(15312)
+        assertNotNull(playback.pause())
+        assertEquals(215312L, sent("PAUSE").single().getLong("media"))
+        tick(125)
+        timeline(3, "paused", "pause", 215312, actor = 1)
+        ack()
+        tick(5000)
+        assertNotNull(playback.play())
+        timeline(4, "hold", "play", 215312, actor = 1)
+        assertEquals(listOf("buffered"), phases())
+        timeline(5, "running", "continue", 215312, at = time + 1500)
+        ack()
+        tick(499)
+        assertFalse(player.play)
+        tick(1)
+        assertTrue(player.play)
+        assertTrue(player.seeks.isEmpty())
+    }
+
+    @Test fun guestStoppedPastThePauseAnchorStaysPutAndStartsWhenTheRoomReachesIt() {
+        bind()
+        film()
+        player.base = 215520
+        timeline(2, "paused", "pause", 215312, host = 2)
+        timeline(3, "hold", "play", 215312, host = 2)
+        assertEquals(listOf("buffered"), phases())
+        // Pass 6, B Play 3: this guest took 2149 ms to answer, so the room asks both TVs once more.
+        tick(2149)
+        timeline(4, "hold", "continue", 215312, host = 2)
+        assertEquals(listOf("buffered", "buffered"), phases())
+        timeline(5, "running", "continue", 215312, host = 2, at = time + 1500)
+        tick(500 + 207)
+        assertFalse(player.play)
+        tick(1)
+        assertTrue(player.play)
+        assertEquals(room.positionMs(), player.position)
+        assertTrue(player.seeks.isEmpty())
+    }
+
+    @Test fun aRoomWaitMakesNoSeekOnATvThatStoppedJustPastItsAnchor() {
+        bind()
+        timeline(2, "running", "start")
+        tick(5000)
+        // Another TV returned. The room froze at 4700 and this one stopped 300 ms later.
+        timeline(3, "hold", "continue", 4700)
+        assertEquals(listOf("buffered"), phases())
+        timeline(4, "running", "continue", 4700, at = time + 1500)
+        tick(799)
+        assertFalse(player.play)
+        tick(1)
+        assertTrue(player.play)
+        assertEquals(room.positionMs(), player.position)
+        assertTrue(player.seeks.isEmpty())
+    }
+
+    @Test fun pausedTvOutsideTheBoundsSeeksAndPlayWaitsForItsLanding() {
+        bind()
+        player.base = 20900
+        timeline(2, "paused", "pause", 20000, host = 2)
+        player.base = 19750
+        timeline(3, "paused", "pause", 20000, host = 2)
+        assertTrue(player.seeks.isEmpty())
+        player.base = 20901
+        timeline(4, "paused", "pause", 20000, host = 2)
+        player.base = 19749
+        player.seekMs = 3100
+        timeline(5, "paused", "pause", 20000, host = 2)
+        assertEquals(listOf(20000L, 20000L), player.seeks)
+        tick(1000)
+        timeline(6, "hold", "play", 20000, host = 2)
+        tick(2099)
+        assertTrue(phases().isEmpty())
+        tick(1)
+        assertEquals(listOf("buffered"), phases())
+        assertEquals(2, player.seeks.size)
+    }
+
+    @Test fun coveredTvGivesUpItsPlaceInALandingHoldButNotABufferingWait() {
+        bind()
+        timeline(2, "paused", "pause")
+        player.foreground = false
+        timeline(3, "hold", "play")
+        assertEquals(listOf("catching", "buffered"), phases())
+        assertEquals(listOf(3L, 3L), sent("STATUS").map { it.getLong("rev") })
+        timeline(4, "hold", "buffer", phase = "catching")
+        assertEquals(listOf("catching", "buffered", "catching"), phases())
+        assertFalse(player.play)
     }
 
     @Test fun alignedPlainPlayWaitsForTheScheduledInstantAtMinus100ms() {
@@ -290,12 +459,12 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
     @Test fun lateReopenUsesMeasuredOpenAndStopsAfterOneMissedRendezvous() {
         online()
         player.base = 17343
-        player.seekMs = 3400
+        player.seekMs = 4200
         timeline(2, "running", "continue", 17343, at = time, phase = "catching")
         playback = RoomPlayback(room, room.snapshot!!, player, notices::add)
         playback.bind(2200)
         ack()
-        tick(3400)
+        tick(4200)
         assertTrue(playback.controls!!.retry)
         assertFalse(player.play)
         assertEquals(listOf(21543L), player.seeks)
@@ -340,7 +509,7 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         timeline(2, "hold", "continue", 0)
         player.buffering = true
         playback.sync()
-        player.base = 500
+        player.base = 1000
         player.buffering = false
         playback.sync()
         assertEquals(listOf("buffered", "buffering"), phases())
@@ -681,12 +850,24 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
 
     @Test fun aLateGuestCannotMakeRepeatedMovingSeeks() {
         bind()
-        player.seekMs = 1300
+        player.seekMs = 1901
         timeline(2, "running", "play", 15000, phase = "catching")
         ack()
-        tick(1400)
+        tick(2000)
         assertTrue(playback.controls!!.retry)
         assertFalse(player.play)
+        assertEquals(listOf(16000L), player.seeks)
+    }
+
+    @Test fun aLandingUnder900msLatePlaysOnWithoutACard() {
+        bind()
+        player.seekMs = 1900
+        timeline(2, "running", "play", 15000, phase = "catching")
+        ack()
+        tick(1900)
+        assertTrue(player.play)
+        assertEquals(room.positionMs() - 900, player.position)
+        assertFalse(playback.controls!!.retry || playback.controls!!.catching)
         assertEquals(listOf(16000L), player.seeks)
     }
 
