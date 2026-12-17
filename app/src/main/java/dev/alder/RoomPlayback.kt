@@ -353,7 +353,7 @@ internal class RoomPlayback(
         }
         // A ready decoder aligned to a paused anchor is synced without ever becoming isPlaying.
         if (!running || deck.playing) {
-            if (catching || session.lobby?.you?.phase != "watching") status(v, "watching")
+            if (report == "catching" || session.lobby?.you?.phase != "watching") status(v, "watching")
             catching = false
             if (!running) return
             started = true
@@ -387,12 +387,12 @@ internal class RoomPlayback(
         deck.play = false
         aligned = false
         catching = true
-        status(v, "catching")
-        if (current() == null) return
         if (ahead != null) {
             aim = ahead
             return wake(ahead - target)
         }
+        status(v, "catching")
+        if (current() == null) return
         seekingAt = now
         aim = minOf(target + seekLead, v.title.getLong("duration") - 1)
         seek(aim, now)

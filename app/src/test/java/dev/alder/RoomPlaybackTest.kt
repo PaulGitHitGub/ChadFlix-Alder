@@ -265,7 +265,7 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         tick(208)
         assertTrue(player.play && player.seeks.isEmpty())
         assertEquals(room.positionMs(), player.position)
-        assertEquals(listOf("catching", "watching"), phases())
+        assertTrue(phases().isEmpty())
         assertTrue(sent("PAUSE").isEmpty())
     }
 
