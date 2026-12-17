@@ -1,8 +1,12 @@
 package dev.alder
 
+import android.app.Activity
 import android.app.Application
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.KeyEvent
+import android.view.Window
 
 /**
  * LOOK-ONLY DEMO of Watch Together (owner, 2026-12-16): before the room server is online, Host Movie, Join Room and the lobby
@@ -26,11 +30,35 @@ import android.os.Looper
  * Try Again works, and Use This Movie brings everyone back to a lobby with the new movie.
  */
 /**
- * App start: turns the demo on in a "demo" build. A top-level function (RoomDemoKt), and the version is checked first, so a
+ * App start: turns the demo on in a "demo" build, and Esc into Back there ([EscIsBack]). A top-level function (RoomDemoKt), and the version is checked first, so a
  * plain build touches neither the [RoomDemo] object nor [RoomUi].
  */
 internal fun installRoomDemo(application: Application) {
-    if (Updates.mine(application).contains("demo") && RoomUi.actions == null) RoomDemo.enable(application)
+    if (!Updates.mine(application).contains("demo")) return
+    if (RoomUi.actions == null) RoomDemo.enable(application)
+    application.registerActivityLifecycleCallbacks(EscIsBack)
+}
+
+/**
+ * Demo builds only (recording on the Mac's TV emulator): Esc is the remote's Back on every screen. The key is renamed before
+ * the screen sees it, so down, up, repeats and the long-press flag all arrive as Back's.
+ */
+private object EscIsBack : Application.ActivityLifecycleCallbacks {
+    override fun onActivityCreated(activity: Activity, state: Bundle?) {
+        val real = activity.window.callback
+        activity.window.callback = object : Window.Callback by real {
+            override fun dispatchKeyEvent(event: KeyEvent) = real.dispatchKeyEvent(
+                if (event.keyCode != KeyEvent.KEYCODE_ESCAPE) event
+                else KeyEvent(event.downTime, event.eventTime, event.action, KeyEvent.KEYCODE_BACK, event.repeatCount,
+                    event.metaState, event.deviceId, event.scanCode, event.flags, event.source))
+        }
+    }
+    override fun onActivityStarted(activity: Activity) = Unit
+    override fun onActivityResumed(activity: Activity) = Unit
+    override fun onActivityPaused(activity: Activity) = Unit
+    override fun onActivityStopped(activity: Activity) = Unit
+    override fun onActivitySaveInstanceState(activity: Activity, state: Bundle) = Unit
+    override fun onActivityDestroyed(activity: Activity) = Unit
 }
 
 internal object RoomDemo : RoomActions {
