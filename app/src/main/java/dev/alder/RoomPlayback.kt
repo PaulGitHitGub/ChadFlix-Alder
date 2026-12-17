@@ -303,7 +303,6 @@ internal class RoomPlayback(
             recoverBy = 0
             catching = silentRevision != 0L || lobby.you.phase == "catching"
             silentRevision = 0
-            retry = false
             overdue = false
             pauseDeck()
             drift.interrupt(now)
@@ -342,7 +341,10 @@ internal class RoomPlayback(
         if (running && lead > 0) wake(lead)
         if (checkingUntil > now) return wake(checkingUntil - now)
         if (!deck.ready) {
-            if (hold && report == "buffered") status(v, "buffering")
+            if (hold && report == "buffered") {
+                aligned = false
+                status(v, "buffering")
+            }
             if (running && deck.buffering && !started) {
                 pauseDeck()
                 aligned = false
@@ -351,7 +353,10 @@ internal class RoomPlayback(
                 catching = true
                 status(v, "catching")
                 if (recoverBy == 0L) recoverBy = now + if (aim >= 0) maxOf(10000, seekLead) else 10000
-                if (now >= recoverBy) retry = true else wake(recoverBy - now)
+                if (now >= recoverBy) {
+                    retry = true
+                    status(v, "loading")
+                } else wake(recoverBy - now)
             }
             if (deck.buffering && aligned && running && deck.play && !catching) {
                 if (now < ignoreStallUntil) return wake(ignoreStallUntil - now)
@@ -382,11 +387,14 @@ internal class RoomPlayback(
             if (landed && error > 0) return wake(error)
             if (abs(error) > 100 || (force && error != 0L)) {
                 pauseDeck()
+                // A late decoder still off target during the scheduled lead should make
+                // just the one moving seek once playback starts.
+                if (running && catching && lead > 0) return
                 if (running && lead <= 0 && aim < 0) return catchUp(v, target, now)
                 // A missed rendezvous is local. Never chase a second moving target.
                 if (aim >= 0 || !force && checkingUntil != 0L) {
                     retry = true
-                    status(v, "catching")
+                    status(v, "loading")
                     return
                 }
                 if (catching && !hold) status(v, "catching")

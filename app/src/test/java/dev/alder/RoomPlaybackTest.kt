@@ -319,6 +319,37 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         assertEquals(listOf(24000L, 42500L), player.seeks)
     }
 
+    @Test fun aMissedJoinStaysOnRetryAcrossLaterRoomCommands() {
+        bind()
+        player.frozen = true
+        timeline(2, "running", "continue", 24000, at = time + 1500, phase = "catching")
+        tick(499)
+        assertTrue(player.seeks.isEmpty())
+        tick(101)
+        assertTrue(playback.controls!!.retry)
+        assertEquals("loading", phases().last())
+        timeline(3, "paused", "pause", 0)
+        timeline(4, "running", "play", 0)
+        assertTrue(playback.controls!!.retry)
+        assertFalse(player.play)
+        assertEquals(listOf(25000L), player.seeks)
+    }
+
+    @Test fun rebufferDuringHoldRetractsAndRechecksTheReportedLanding() {
+        bind()
+        timeline(2, "hold", "continue", 0)
+        player.buffering = true
+        playback.sync()
+        player.base = 500
+        player.buffering = false
+        playback.sync()
+        assertEquals(listOf("buffered", "buffering"), phases())
+        assertEquals(listOf(0L), player.seeks)
+        tick(50)
+        assertEquals(listOf("buffered", "buffering", "buffered"), phases())
+        assertFalse(player.play)
+    }
+
     @Test fun oldWorkerPlayOvertakingPausedSeekDoesNotStartOneSecondBehind() {
         bind()
         player.seekMs = 2000
