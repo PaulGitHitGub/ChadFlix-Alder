@@ -3020,7 +3020,10 @@ class PlayerActivity : Screen() {
             toButton = { b -> showControls((roomCells[b.ordinal] as ViewGroup).getChildAt(0)) },
             hideControls = { hideControls(force = true) },
             playPause = { if (player.playWhenReady) player.pause() else player.play() },
-            changed = ::roomChanged)
+            changed = ::roomChanged,
+            exitPlayer = { actOnExit(ExitAction.LEAVE) },
+            openAudio = { showControls(audioButton); enterMenu() },
+            qr = { words, px -> qrBitmap(words, px) })
         room = layer
         screen.addView(layer, screen.indexOfChild(controls) + 1, FrameLayout.LayoutParams(-1, -1))
     }

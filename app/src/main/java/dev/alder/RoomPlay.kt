@@ -8,11 +8,16 @@ package dev.alder
  */
 internal enum class Presence { WATCHING, BUFFERING, CATCHING_UP, RECONNECTING }
 
-/** One person in the movie: who they are (the lobby's own [Seat], in join order) and how their TV is doing. */
-internal data class Viewer(val seat: Seat, val presence: Presence = Presence.WATCHING)
+/** One person in the movie: who they are (the lobby's own [Seat], in join order), how their TV is doing, and where in the movie
+ *  it is when that is not in sync ([atMs], shown in People). */
+internal data class Viewer @JvmOverloads constructor(val seat: Seat, val presence: Presence = Presence.WATCHING, val atMs: Long? = null)
 
 /** What the one-line notice at the top says. Each is on screen for a moment; [PAUSED_BY] is not one of them (see [Pause]). */
-internal enum class NoticeKind { PLAYING, MOVED, ONLY_HOST, STALE_SEEK, BUFFERING, CATCHING_UP, RECONNECTING, ALONE }
+internal enum class NoticeKind { PLAYING, MOVED, ONLY_HOST, STALE_SEEK, BUFFERING, CATCHING_UP, RECONNECTING, ALONE,
+    /** [RoomNotice.who] is back before a new host took over; is now the host (you: "You're Now the Host"); this TV is back. */
+    HOST_BACK, NEW_HOST, BACK_IN_ROOM,
+    /** Not a line but a card: the audio or subtitle track the room chose is not in this TV's file. */
+    TRACK_MISSING }
 
 /** A notice to show once. [serial] tells a new one from the same one again; [who] did it or it is about (null: nobody);
  *  [atMs] is the point in the movie it names (where it was moved to, where a viewer is catching up from). */
@@ -24,6 +29,16 @@ internal data class Pause(val who: Seat, val atMs: Long)
 /** The wait for a viewer who is buffering: [seconds] of [total] left. [paused]: someone paused during it, so it no longer restarts by itself. */
 internal data class Hold(val who: Seat, val seconds: Int, val total: Int = 10, val paused: Boolean = false)
 
+/** The host's TV dropped, or they left ([left]): the longest-joined guest still here hosts in [seconds]. */
+internal data class HostAway(val who: Seat, val left: Boolean, val seconds: Int)
+
+/** Pairing a phone to type: the QR to scan ([link]), then the four digits both screens show ([number]), or the code ran out. */
+internal enum class PairStep { SCAN, CHECK, EXPIRED }
+internal data class Pairing(val step: PairStep, val link: String = "", val number: String = "")
+
+/** This TV lost the room: still trying to get back in, or given up. */
+internal enum class Link { LOST, FAILED }
+
 /** A chat line from a paired phone, newest last. The TV keeps no history: [RoomPlay.chat] holds only what is still worth showing. */
 internal data class ChatLine(val id: Long, val who: Seat, val text: String)
 
@@ -34,7 +49,7 @@ internal data class Reaction(val id: Long, val who: Seat, val emoji: Int)
 internal val REACTIONS = listOf("👍" to R.string.rp_like, "❤️" to R.string.rp_love, "😂" to R.string.rp_laugh,
     "😮" to R.string.rp_surprised, "😢" to R.string.rp_sad, "👏" to R.string.rp_applause)
 
-internal data class RoomPlay(
+internal data class RoomPlay @JvmOverloads constructor(
     val viewers: List<Viewer>,
     val pausedBy: Pause? = null,
     val notice: RoomNotice? = null,
@@ -45,6 +60,13 @@ internal data class RoomPlay(
     val hideChat: Boolean = false,
     val hideReactions: Boolean = false,
     val phonePaired: Boolean = false,
+    /** The seat ids this TV muted: their lines and reactions are left out by the session; People's menu says Unmute. */
+    val muted: Set<String> = emptySet(),
+    val pairing: Pairing? = null,
+    val hostAway: HostAway? = null,
+    val link: Link? = null,
+    /** The room is over for everyone (the host ended it and nobody was left to host): Exit or Continue Alone. */
+    val closed: Boolean = false,
 ) {
     val you get() = viewers.firstOrNull { it.seat.you }
     val host get() = viewers.firstOrNull { it.seat.host }?.seat
@@ -70,14 +92,22 @@ internal interface RoomPlayActions {
     fun react(emoji: Int)
     fun hideChat(hide: Boolean)
     fun hideReactions(hide: Boolean)
+    /** Pair Phone, and Try Again once the code ran out; then Pair once the numbers match, or Cancel at any step. */
     fun pairPhone()
+    fun pairYes()
+    fun pairCancel()
+    /** Disconnect on Disconnect Phone?. */
     fun disconnectPhone()
-    /** OK on a person in People: their menu (Mute, Remove). */
-    fun openPerson(seat: Seat)
+    /** A person's menu in People: Mute or Unmute on this TV; Remove (the host's, after Remove Sam?). */
+    fun mute(seat: Seat, on: Boolean)
+    fun remove(seat: Seat)
     fun invitePeople()
-    /** Leave Room and End Room in People: the screen that asks first. */
-    fun askLeave()
-    fun askEnd()
+    /** Exit on Leave Room?, Room Closed or Connection Lost: out of the room (the player then closes). */
+    fun leave()
+    /** Continue Alone: out of the room, the movie keeps playing here as an ordinary one. */
+    fun continueAlone()
+    /** End Room on End Room for Everyone?. */
+    fun endRoom()
 }
 
 internal object RoomPlayUi {

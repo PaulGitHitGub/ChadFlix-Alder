@@ -965,6 +965,36 @@
         <item quantity="one">%1$d सेकंड में जारी।</item>
         <item quantity="other">%1$d सेकंड में जारी।</item>
     </plurals>
+    <string name="rp_leave_guest_body">बाकी सब देखते रह सकते हैं।</string>
+    <string name="rp_continue_alone">अकेले जारी रखें</string>
+    <string name="rp_scan_to_pair">जोड़ने के लिए स्कैन करें</string>
+    <string name="rp_pair_own">केवल अपना फ़ोन जोड़ें।</string>
+    <string name="rp_check_number">नंबर जाँचें</string>
+    <string name="rp_same_number">आपके फ़ोन पर यही नंबर दिखना चाहिए।</string>
+    <string name="rp_pair">जोड़ें</string>
+    <string name="rp_pair_expired">जोड़ने का समय खत्म</string>
+    <string name="rp_code_expired">कोड की समय सीमा खत्म हो गई।</string>
+    <string name="rp_disconnect_q">फ़ोन डिस्कनेक्ट करें?</string>
+    <string name="rp_disconnect_body">आपका फ़ोन संदेश भेजना बंद कर देगा।</string>
+    <string name="rp_disconnect">डिस्कनेक्ट करें</string>
+    <string name="rp_host_left">%1$s चले गए</string>
+    <string name="rp_host_back">%1$s वापस आ गए</string>
+    <string name="rp_now_host">%1$s अब होस्ट हैं</string>
+    <string name="rp_you_host">अब आप होस्ट हैं</string>
+    <string name="rp_room_closed">रूम बंद हो गया</string>
+    <string name="rp_host_ended">होस्ट ने रूम बंद कर दिया।</string>
+    <string name="rp_conn_lost">कनेक्शन टूट गया</string>
+    <string name="rp_reconnecting_dots">फिर से जुड़ रहा है…</string>
+    <string name="rp_conn_failed">फिर से नहीं जुड़ सका</string>
+    <string name="rp_conn_failed_body">बाहर निकलें, या अकेले देखते रहें।</string>
+    <string name="rp_back_in_room">आप रूम में वापस आ गए।</string>
+    <string name="rp_track_missing">आपका पसंदीदा ट्रैक उपलब्ध नहीं है।</string>
+    <string name="rp_track_other">इस टीवी पर दूसरा ट्रैक चुनें।</string>
+    <string name="rp_keep_current">मौजूदा रखें</string>
+    <plurals name="rp_new_host_in">
+        <item quantity="one">%1$d सेकंड में नए होस्ट।</item>
+        <item quantity="other">%1$d सेकंड में नए होस्ट।</item>
+    </plurals>
     <string name="room_join">रूम से जुड़ें</string>
     <string name="room_joining_as">इस रूप में जुड़ रहे हैं</string>
     <string name="room_code_label">रूम कोड</string>

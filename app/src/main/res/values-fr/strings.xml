@@ -973,6 +973,36 @@
         <item quantity="one">Reprise dans %1$d seconde.</item>
         <item quantity="other">Reprise dans %1$d secondes.</item>
     </plurals>
+    <string name="rp_leave_guest_body">Les autres peuvent continuer à regarder.</string>
+    <string name="rp_continue_alone">Continuer seul</string>
+    <string name="rp_scan_to_pair">Scannez pour associer</string>
+    <string name="rp_pair_own">N’associez que votre propre téléphone.</string>
+    <string name="rp_check_number">Vérifiez le numéro</string>
+    <string name="rp_same_number">Votre téléphone doit afficher le même numéro.</string>
+    <string name="rp_pair">Associer</string>
+    <string name="rp_pair_expired">Association expirée</string>
+    <string name="rp_code_expired">Le code a expiré.</string>
+    <string name="rp_disconnect_q">Déconnecter le téléphone ?</string>
+    <string name="rp_disconnect_body">Votre téléphone n’enverra plus de messages.</string>
+    <string name="rp_disconnect">Déconnecter</string>
+    <string name="rp_host_left">%1$s est parti</string>
+    <string name="rp_host_back">%1$s est de retour</string>
+    <string name="rp_now_host">%1$s est maintenant l’hôte</string>
+    <string name="rp_you_host">Vous êtes maintenant l’hôte</string>
+    <string name="rp_room_closed">Salle fermée</string>
+    <string name="rp_host_ended">L’hôte a fermé la salle.</string>
+    <string name="rp_conn_lost">Connexion perdue</string>
+    <string name="rp_reconnecting_dots">Reconnexion…</string>
+    <string name="rp_conn_failed">Reconnexion impossible</string>
+    <string name="rp_conn_failed_body">Quittez, ou continuez à regarder seul.</string>
+    <string name="rp_back_in_room">Vous êtes de retour dans la salle.</string>
+    <string name="rp_track_missing">Votre piste préférée n’est pas disponible.</string>
+    <string name="rp_track_other">Choisissez une autre piste sur ce téléviseur.</string>
+    <string name="rp_keep_current">Garder l’actuelle</string>
+    <plurals name="rp_new_host_in">
+        <item quantity="one">Nouvel hôte dans %1$d seconde.</item>
+        <item quantity="other">Nouvel hôte dans %1$d secondes.</item>
+    </plurals>
     <string name="room_join">Rejoindre la Salle</string>
     <string name="room_joining_as">Vous rejoignez en tant que</string>
     <string name="room_code_label">Code de la Salle</string>

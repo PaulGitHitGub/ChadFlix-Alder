@@ -172,10 +172,14 @@ internal class RoomFace(context: Context, private val bold: Typeface, private va
  * is ringed rather than filled, so a button that does nothing never looks pressed.
  */
 internal class RoomPill(private val screen: Screen, label: String, private val heightDp: Int, sp: Float, sidePadDp: Int,
-                        private val first: Boolean = false) : TextView(screen) {
+                        first: Boolean = false) : TextView(screen) {
     var off = false
         set(value) { field = value; look(isFocused) }
-    private val rest by lazy { if (first) lit() else screen.glass(heightDp / 2) }
+    /** A card's first, safe button: lit while the remote is on another (Exit beside Continue Alone). */
+    var first = first
+        set(value) { field = value; look(isFocused) }
+    private val glassRest by lazy { screen.glass(heightDp / 2) }
+    private val litRest by lazy { lit() }
     private val dim by lazy { screen.rounded(0x730E0C0A, heightDp / 2).apply { setStroke(screen.dp(1), Screen.GLASS_EDGE) } }
     private val white by lazy { screen.rounded(HomeStyle.WHITE, heightDp / 2) }
     private val ringed by lazy {
@@ -185,6 +189,7 @@ internal class RoomPill(private val screen: Screen, label: String, private val h
     init {
         screen.text(label, sp, bold = true, view = this)
         isFocusable = true
+        if (android.os.Build.VERSION.SDK_INT >= 26) defaultFocusHighlightEnabled = false // the white fill alone shows focus
         gravity = Gravity.CENTER
         maxLines = 1
         minHeight = screen.dp(heightDp)
@@ -197,8 +202,16 @@ internal class RoomPill(private val screen: Screen, label: String, private val h
         setStroke(screen.dp(1), Screen.TEXT and 0x8CFFFFFF.toInt())
     }
 
+    /** A card in its own window has the remote: this pill, under it, is not the one OK presses; it keeps the lighter glass, as drawn. */
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (!isFocused) return
+        look(hasWindowFocus)
+        if (!hasWindowFocus && !off) background = litRest
+    }
+
     private fun look(has: Boolean) {
-        background = when { has && off -> ringed; has -> white; off -> dim; else -> rest }
+        background = when { has && off -> ringed; has -> white; off -> dim; first -> litRest; else -> glassRest }
         setTextColor(when { has && off -> Screen.TEXT_2; has -> Screen.BASE; off -> Screen.TEXT_3; else -> Screen.TEXT })
     }
 }

@@ -965,6 +965,36 @@
         <item quantity="one">Weiter in %1$d Sekunde.</item>
         <item quantity="other">Weiter in %1$d Sekunden.</item>
     </plurals>
+    <string name="rp_leave_guest_body">Die anderen können weiterschauen.</string>
+    <string name="rp_continue_alone">Allein weiterschauen</string>
+    <string name="rp_scan_to_pair">Zum Koppeln scannen</string>
+    <string name="rp_pair_own">Koppeln Sie nur Ihr eigenes Telefon.</string>
+    <string name="rp_check_number">Nummer prüfen</string>
+    <string name="rp_same_number">Ihr Telefon sollte dieselbe Nummer zeigen.</string>
+    <string name="rp_pair">Koppeln</string>
+    <string name="rp_pair_expired">Kopplung abgelaufen</string>
+    <string name="rp_code_expired">Der Code ist abgelaufen.</string>
+    <string name="rp_disconnect_q">Telefon trennen?</string>
+    <string name="rp_disconnect_body">Ihr Telefon sendet dann keine Nachrichten mehr.</string>
+    <string name="rp_disconnect">Trennen</string>
+    <string name="rp_host_left">%1$s ist gegangen</string>
+    <string name="rp_host_back">%1$s ist zurück</string>
+    <string name="rp_now_host">%1$s ist jetzt Gastgeber</string>
+    <string name="rp_you_host">Sie sind jetzt Gastgeber</string>
+    <string name="rp_room_closed">Raum geschlossen</string>
+    <string name="rp_host_ended">Der Gastgeber hat den Raum beendet.</string>
+    <string name="rp_conn_lost">Verbindung verloren</string>
+    <string name="rp_reconnecting_dots">Verbindet neu…</string>
+    <string name="rp_conn_failed">Neu verbinden fehlgeschlagen</string>
+    <string name="rp_conn_failed_body">Beenden oder allein weiterschauen.</string>
+    <string name="rp_back_in_room">Sie sind wieder im Raum.</string>
+    <string name="rp_track_missing">Ihre bevorzugte Spur ist nicht verfügbar.</string>
+    <string name="rp_track_other">Wählen Sie auf diesem Fernseher eine andere Spur.</string>
+    <string name="rp_keep_current">Aktuelle behalten</string>
+    <plurals name="rp_new_host_in">
+        <item quantity="one">Neuer Gastgeber in %1$d Sekunde.</item>
+        <item quantity="other">Neuer Gastgeber in %1$d Sekunden.</item>
+    </plurals>
     <string name="room_join">Raum Beitreten</string>
     <string name="room_joining_as">Beitritt als</string>
     <string name="room_code_label">Raumcode</string>

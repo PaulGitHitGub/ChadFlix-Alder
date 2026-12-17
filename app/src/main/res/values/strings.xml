@@ -970,6 +970,36 @@
         <item quantity="one">Continuing in %1$d second.</item>
         <item quantity="other">Continuing in %1$d seconds.</item>
     </plurals>
+    <string name="rp_leave_guest_body">Everyone else can keep watching.</string>
+    <string name="rp_continue_alone">Continue Alone</string>
+    <string name="rp_scan_to_pair">Scan to Pair</string>
+    <string name="rp_pair_own">Only pair your own phone.</string>
+    <string name="rp_check_number">Check the Number</string>
+    <string name="rp_same_number">Your phone should show the same number.</string>
+    <string name="rp_pair">Pair</string>
+    <string name="rp_pair_expired">Pairing Expired</string>
+    <string name="rp_code_expired">The code expired.</string>
+    <string name="rp_disconnect_q">Disconnect Phone?</string>
+    <string name="rp_disconnect_body">Your phone will stop sending messages.</string>
+    <string name="rp_disconnect">Disconnect</string>
+    <string name="rp_host_left">%1$s Left</string>
+    <string name="rp_host_back">%1$s Is Back</string>
+    <string name="rp_now_host">%1$s Is Now the Host</string>
+    <string name="rp_you_host">You’re Now the Host</string>
+    <string name="rp_room_closed">Room Closed</string>
+    <string name="rp_host_ended">The host ended the room.</string>
+    <string name="rp_conn_lost">Connection Lost</string>
+    <string name="rp_reconnecting_dots">Reconnecting…</string>
+    <string name="rp_conn_failed">Couldn’t Reconnect</string>
+    <string name="rp_conn_failed_body">Exit, or keep watching on your own.</string>
+    <string name="rp_back_in_room">You’re back in the room.</string>
+    <string name="rp_track_missing">Your preferred track isn’t available.</string>
+    <string name="rp_track_other">Choose another track on this TV.</string>
+    <string name="rp_keep_current">Keep Current</string>
+    <plurals name="rp_new_host_in">
+        <item quantity="one">New host in %1$d second.</item>
+        <item quantity="other">New host in %1$d seconds.</item>
+    </plurals>
     <string name="room_join">Join Room</string>
     <string name="room_joining_as">Joining as</string>
     <string name="room_code_label">Room Code</string>

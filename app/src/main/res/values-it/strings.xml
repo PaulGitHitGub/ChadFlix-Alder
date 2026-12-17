@@ -973,6 +973,36 @@
         <item quantity="one">Si continua tra %1$d secondo.</item>
         <item quantity="other">Si continua tra %1$d secondi.</item>
     </plurals>
+    <string name="rp_leave_guest_body">Gli altri possono continuare a guardare.</string>
+    <string name="rp_continue_alone">Continua da solo</string>
+    <string name="rp_scan_to_pair">Scansiona per associare</string>
+    <string name="rp_pair_own">Associa solo il tuo telefono.</string>
+    <string name="rp_check_number">Controlla il numero</string>
+    <string name="rp_same_number">Il telefono dovrebbe mostrare lo stesso numero.</string>
+    <string name="rp_pair">Associa</string>
+    <string name="rp_pair_expired">Associazione scaduta</string>
+    <string name="rp_code_expired">Il codice è scaduto.</string>
+    <string name="rp_disconnect_q">Disconnettere il telefono?</string>
+    <string name="rp_disconnect_body">Il telefono smetterà di inviare messaggi.</string>
+    <string name="rp_disconnect">Disconnetti</string>
+    <string name="rp_host_left">%1$s è uscito</string>
+    <string name="rp_host_back">%1$s è tornato</string>
+    <string name="rp_now_host">%1$s ora è l’host</string>
+    <string name="rp_you_host">Ora sei l’host</string>
+    <string name="rp_room_closed">Stanza chiusa</string>
+    <string name="rp_host_ended">L’host ha chiuso la stanza.</string>
+    <string name="rp_conn_lost">Connessione persa</string>
+    <string name="rp_reconnecting_dots">Riconnessione…</string>
+    <string name="rp_conn_failed">Impossibile riconnettersi</string>
+    <string name="rp_conn_failed_body">Esci o continua a guardare da solo.</string>
+    <string name="rp_back_in_room">Sei di nuovo nella stanza.</string>
+    <string name="rp_track_missing">La traccia preferita non è disponibile.</string>
+    <string name="rp_track_other">Scegli un’altra traccia su questa TV.</string>
+    <string name="rp_keep_current">Mantieni l’attuale</string>
+    <plurals name="rp_new_host_in">
+        <item quantity="one">Nuovo host tra %1$d secondo.</item>
+        <item quantity="other">Nuovo host tra %1$d secondi.</item>
+    </plurals>
     <string name="room_join">Entra nella Stanza</string>
     <string name="room_joining_as">Entri come</string>
     <string name="room_code_label">Codice della Stanza</string>

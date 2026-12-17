@@ -13,10 +13,13 @@ import android.os.Looper
  * has) and no real room session has set [RoomPlayUi.actions]; the player checks that before touching this object. TO REMOVE IT: delete this file and the two `RoomPlayDemo` lines in PlayerActivity (onCreate and
  * onDestroy). Nothing else refers to it.
  *
- * Movies take turns: the first one you open you are the host (Continue Without on the wait card, Invite People and End Room in
- * People, seek and skip as usual); the next you are a guest (the timeline is the host's: seeking says so). In each, a script
- * repeats every 40 seconds: chat lines and reactions arrive, the host moves the movie (as a guest), one friend buffers and the
- * 10-second wait card counts down. Leave Room and End Room leave at once ("Watching on Your Own").
+ * Movies take turns: the first one you open you are the host (Continue Without on the wait card, Invite People, Remove and End
+ * Room in People, seek and skip as usual); the next you are a guest (the timeline is the host's: seeking says so). In each, a
+ * script repeats every 40 seconds: chat lines and reactions arrive, the host moves the movie (as a guest), one friend buffers
+ * and the 10-second wait card counts down. The first time round, as host: "Your preferred track isn't available." at 12 s and
+ * Connection Lost at 30 s (back 5 s later); as a guest: the host reconnects at 26 s and is back 8 s later; the second time
+ * round the host leaves and you are the host after 12 seconds (the room counts 30). Pair Phone shows the QR, then the number
+ * after 4 s (Pair pairs), or Pairing Expired after 20 s. Exit leaves; Continue Alone and End Room leave the room and play on.
  */
 internal object RoomPlayDemo : RoomPlayActions {
     private val main = Handler(Looper.getMainLooper())
@@ -25,6 +28,8 @@ internal object RoomPlayDemo : RoomPlayActions {
     private var serial = 0L
     private var ids = 0L
     private var s = RoomPlay(emptyList())
+    private var round = 0
+    private var pairRun = 0
 
     private val lines = listOf("This part gets me every time", "the music!!", "ok who's getting snacks", "Wait, what did he just say?")
 
@@ -43,6 +48,7 @@ internal object RoomPlayDemo : RoomPlayActions {
         val you = Seat("me", me?.name ?: context.getString(R.string.lbx_you), me?.color ?: seatColor(0), SeatStatus.READY, host = host, you = true)
         val others = (0 until 3).map { Seat("p$it", names[it], seatColor(it + 1L), SeatStatus.READY, host = !host && it == 0) }
         s = RoomPlay((if (host) listOf(you) + others else others.take(1) + you + others.drop(1)).map { Viewer(it) })
+        round = 0
         publish()
         script()
     }
@@ -62,13 +68,14 @@ internal object RoomPlayDemo : RoomPlayActions {
 
     private fun publish() = RoomPlayUi.show(s)
 
-    private fun other(n: Int) = s.viewers.map { it.seat }.filter { !it.you }[n]
+    /** The [n]th friend (the last one if fewer are left after a Remove; you if nobody is). */
+    private fun other(n: Int): Seat = s.viewers.map { it.seat }.filter { !it.you }.let { it.getOrNull(minOf(n, it.lastIndex)) } ?: s.viewers.first().seat
 
     private fun notice(kind: NoticeKind, who: Seat?, atMs: Long? = null) { s = s.copy(notice = RoomNotice(++serial, kind, who, atMs)); publish() }
 
-    private fun say(who: Seat, text: String) { s = s.copy(chat = (s.chat + ChatLine(++ids, who, text)).takeLast(CHAT_SHOWN)); publish() }
+    private fun say(who: Seat, text: String) { if (who.id in s.muted) return; s = s.copy(chat = (s.chat + ChatLine(++ids, who, text)).takeLast(CHAT_SHOWN)); publish() }
 
-    private fun react(who: Seat, emoji: Int) { s = s.copy(reactions = (s.reactions + Reaction(++ids, who, emoji)).takeLast(3)); publish() }
+    private fun react(who: Seat, emoji: Int) { if (who.id in s.muted) return; s = s.copy(reactions = (s.reactions + Reaction(++ids, who, emoji)).takeLast(3)); publish() }
 
     private fun presence(who: Seat, p: Presence) { s = s.copy(viewers = s.viewers.map { if (it.seat.id == who.id) it.copy(presence = p) else it }); publish() }
 
@@ -82,7 +89,27 @@ internal object RoomPlayDemo : RoomPlayActions {
         after(20_000) { val j = other(2); presence(j, Presence.BUFFERING); notice(NoticeKind.BUFFERING, j) }
         after(23_000) { holdFor(other(2), 10) }
         after(37_000) { say(other(0), lines[3]) }
+        val first = round++ == 0
+        if (s.canSeek && first) {
+            after(12_000) { notice(NoticeKind.TRACK_MISSING, null) }
+            after(30_000) { s = s.copy(link = Link.LOST); publish() }
+            after(35_000) { s = s.copy(link = null); publish(); notice(NoticeKind.BACK_IN_ROOM, s.you?.seat) }
+        } else if (!s.canSeek) {
+            val host = s.host
+            if (host != null) after(26_000) { presence(host, Presence.RECONNECTING); val from = if (first) 30 else 12; awayFor(host, !first, from, from) }
+            if (host != null && first) after(34_000) { s = s.copy(hostAway = null); presence(host, Presence.WATCHING); notice(NoticeKind.HOST_BACK, host) }
+        }
         after(40_000) { script() }
+    }
+
+    /** The host is away: the count to a new host, one second at a time; at 0 you (the longest-joined guest) are the host. */
+    private fun awayFor(who: Seat, left: Boolean, seconds: Int, from: Int) {
+        if (seconds < from && s.hostAway == null) return // they came back
+        if (seconds > 0) { s = s.copy(hostAway = HostAway(who, left, seconds)); publish(); after(1_000) { awayFor(who, left, seconds - 1, from) }; return }
+        s = s.copy(hostAway = null, viewers = s.viewers.filter { it.seat.id != who.id }
+            .map { if (it.seat.you) it.copy(seat = it.seat.copy(host = true)) else it })
+        publish()
+        notice(NoticeKind.NEW_HOST, s.you?.seat)
     }
 
     /** The wait card for [who], one second at a time; at 0 the room goes on without them and they catch up. */
@@ -103,15 +130,25 @@ internal object RoomPlayDemo : RoomPlayActions {
     override fun react(emoji: Int) { s.you?.let { react(it.seat, emoji) } }
     override fun hideChat(hide: Boolean) { s = s.copy(hideChat = hide); publish() }
     override fun hideReactions(hide: Boolean) { s = s.copy(hideReactions = hide); publish() }
-    override fun pairPhone() { s = s.copy(phonePaired = true); publish() }
+    override fun pairPhone() {
+        val mine = ++pairRun
+        fun step(p: Pairing?) { if (mine == pairRun) { s = s.copy(pairing = p); publish() } }
+        step(Pairing(PairStep.SCAN, "chadflix-demo-pairing-0000-0000-0000-0000-0000-0000"))
+        after(4_000) { step(Pairing(PairStep.CHECK, number = "4827")) }
+        after(20_000) { if (s.pairing != null) step(Pairing(PairStep.EXPIRED)) }
+    }
+    override fun pairYes() { pairRun++; s = s.copy(pairing = null, phonePaired = true); publish() }
+    override fun pairCancel() { pairRun++; s = s.copy(pairing = null); publish() }
     override fun disconnectPhone() { s = s.copy(phonePaired = false); publish() }
-    override fun openPerson(seat: Seat) {} // the person menu is slice 2's
+    override fun mute(seat: Seat, on: Boolean) { s = s.copy(muted = if (on) s.muted + seat.id else s.muted - seat.id); publish() }
+    override fun remove(seat: Seat) { s = s.copy(viewers = s.viewers.filter { it.seat.id != seat.id }); publish() }
     override fun invitePeople() {}
-    override fun askLeave() = leave()
-    override fun askEnd() = leave()
+    override fun leave() { run++; pairRun++; RoomPlayUi.show(null) }
+    override fun continueAlone() = alone()
+    override fun endRoom() = alone()
 
-    private fun leave() {
-        run++
+    private fun alone() {
+        run++; pairRun++
         s = RoomPlay(emptyList(), notice = RoomNotice(++serial, NoticeKind.ALONE))
         publish()
         after(NOTICE_MS) { RoomPlayUi.show(null) }
