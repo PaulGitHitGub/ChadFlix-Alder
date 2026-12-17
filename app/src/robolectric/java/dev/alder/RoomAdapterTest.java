@@ -328,8 +328,8 @@ public class RoomAdapterTest extends RoomActivityFixture {
         getLink().view(1,5);
         getLink().receive("HOST","\"member\":2,\"term\":2,\"previous\":1,\"until\":0");
         getLink().receive("PEOPLE","\"g\":1,\"seq\":6,\"members\":[[1,\"Jo\",\"joined\",false,true],[2,\"Pat\",\"watching\",true,true]]");
-        getLink().receive("STATE","\"g\":1,\"rev\":5,\"mode\":\"running\",\"media\":0,\"at\":1000,\"until\":81000,\"actor\":2,\"cause\":\"play\"");
-        for (int i=0;i<5;i++) { if (i>0) tick(150); getLink().pong(5); }
+        getLink().receive("STATE","\"g\":1,\"rev\":6,\"mode\":\"hold\",\"media\":4000,\"at\":3000,\"until\":18000,\"actor\":2,\"cause\":\"continue\"");
+        for (int i=0;i<5;i++) { if (i>0) tick(150); getLink().pong(6); }
         assertEquals(List.of("checking"), phases());
         RoomPreparation check = new RoomPreparation(app, film, null, session, session.getSnapshot(), screen,
             unused -> Unit.INSTANCE, complete);
@@ -341,10 +341,14 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertFalse(kept.getOwnsDecoder());
         assertFalse(playing);
         assertEquals(List.of("checking","fileReady"), phases());
-        timeline(6,"running","play",4000,2,2,2,now()+1000,"catching",true);
+        timeline(6,"hold","continue",4000,2,2,2,3000,"catching",true);
+        tick(500);
+        assertEquals(List.of("checking","fileReady","buffered"), phases());
+        assertFalse(playing);
+        timeline(7,"running","continue",4000,2,2,0,now()+1500,"catching",true);
         tick(500);
         assertTrue(playing);
-        assertEquals(List.of(4500L), seeks);
+        assertEquals(List.of(4000L), seeks);
         assertEquals(0, stops);
         assertEquals(0, released);
     }
@@ -1013,13 +1017,17 @@ public class RoomAdapterTest extends RoomActivityFixture {
         timeline(5,"running","play",0,2,1,2,now()+1000,"watching",true);
         screen.setIntent(shadowOf(lobby.get()).getNextStartedActivity());
         adapter.bind(screen,adapter.take(screen));
+        openingRow = null;
         assertTrue(adapter.retrySource(screen,copy));
+        assertNull(openingRow);
+        getLink().receive("PEOPLE","\"g\":1,\"seq\":6,\"members\":[[1,\"Jo\",\"checking\",false,true],[2,\"Pat\",\"watching\",true,true]]");
+        getLink().receive("STATE","\"g\":1,\"rev\":6,\"mode\":\"hold\",\"media\":4000,\"at\":2100,\"until\":17100,\"actor\":1,\"cause\":\"continue\"");
         assertSame(copy.getSource().getStream(),openingRow);
         assertFalse(playing || playUI.getState().getRetry());
-        timeline(6,"paused","pause",48471,2,1,2,now()+1000,"checking",false);
+        timeline(7,"paused","pause",48471,2,1,2,now()+1000,"checking",false);
         RoomFile replacement = prepared();
         complete.invoke(replacement);
-        timeline(7,"paused","pause",48471,2,1,2,now()+1000,"catching",true);
+        timeline(8,"paused","pause",48471,2,1,2,now()+1000,"catching",true);
         tick(100);
         assertEquals(List.of(48471L),seeks);
         assertFalse(adapter.retrySource(screen,replacement));

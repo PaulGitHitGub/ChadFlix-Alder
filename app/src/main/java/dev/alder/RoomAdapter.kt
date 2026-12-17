@@ -181,7 +181,7 @@ internal class RoomAdapter(
         retriedSource = view.g
         roomPhase { "sourceRetry host=${view.isHost}" }
         playback.detach()
-        if (view.isHost && room.lobby?.mode == "running") {
+        if (room.lobby?.mode == "running") {
             // Direct links can open before the round trip. Wait for the frozen server anchor.
             reopening = copy
             report("checking")
@@ -194,6 +194,7 @@ internal class RoomAdapter(
     private fun reopenFailed() {
         reopening = null
         failed = true
+        report("loading")
         bridge?.failed(true)
     }
 

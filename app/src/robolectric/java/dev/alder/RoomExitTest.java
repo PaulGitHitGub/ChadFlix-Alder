@@ -615,15 +615,19 @@ public class RoomExitTest extends RoomActivityFixture {
         getLink().grant();
         getLink().welcome(2);
         getLink().view(1, 2);
-        state(2, "running", 1, 2);
+        timeline(3, "hold", "continue", 29000, 1, 2, 1, now()+1000, "catching", true);
         for (int i = 0; i < 5; i++) {
             if (i > 0) tick(150);
-            getLink().pong(2);
+            getLink().pong(3);
         }
         old.sync();
         assertFalse(playing);
         assertTrue(view().getHost());
         screen.bindRoomPlayback$app(getRoom(), source("First"), c -> Unit.INSTANCE);
+        tick(500);
+        assertFalse(playing);
+        assertEquals(List.of("buffered"), phases());
+        timeline(4, "running", "continue", 29000, 1, 2, 0, now()+1500, "catching", true);
         tick(500);
         assertTrue(playing);
         screen.onDestroy();
