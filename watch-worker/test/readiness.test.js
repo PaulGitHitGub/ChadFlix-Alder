@@ -88,6 +88,30 @@ test("sole waiting guest can prepare without disrupting start, then join without
   assert.equal(rows(h.ws)[1][2], "watching");
 });
 
+test("host source check freezes the current position until verification and both landings", async t => {
+  const { w, h, guest } = await screening(t);
+  w.tick(20343);
+  await status(h.ws, 2, "checking");
+  const anchor = guest.last("STATE");
+  assert.equal(anchor.mode, "hold");
+  assert.equal(anchor.media, 17343);
+  assert.equal(anchor.until, Date.now() + 4000);
+  assert.deepEqual(rows(guest)[0].slice(2), ["checking", false, true]);
+  await status(guest, 3, "buffered");
+  w.tick(2400);
+  guest.object.restart();
+  await status(h.ws, 3, "fileReady");
+  assert.deepEqual(guest.last("STATE"), anchor);
+  await status(h.ws, 4, "buffered");
+  assert.equal(guest.last("STATE").mode, "running");
+  assert.equal(guest.last("STATE").media, 17343);
+  assert.equal(h.ws.last("STATE").at, Date.now() + 500);
+  assert.deepEqual(guest.last("STATE"), h.ws.last("STATE"));
+  w.tick(1000);
+  await status(guest, 4, "checking");
+  assert.equal(h.ws.last("STATE").mode, "running");
+});
+
 test("Pause, a coalesced host seek and immediate Play fit the same second", async t => {
   const { w, h, guest } = await screening(t);
   w.tick(3000);

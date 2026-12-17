@@ -463,6 +463,10 @@ export class Room {
         seat.rtt = m.rtt;
         return;
       }
+      // A running host lost its verified source. Freeze before withdrawing readiness,
+      // and publish the anchor and checking seat together in the snapshot below.
+      if (host && seat.included && seat.ready && m.phase === "checking" && s.mode === "running" && !starting)
+        this.advance(now, seat, m, true);
       if (m.phase === "watching" || m.phase === "catching") {
         if (!seat.included || !seat.ready || starting) return "forbidden";
       } else seat.ready = m.phase === "fileReady" && (seat.included || (host && s.mode === "lobby"));
