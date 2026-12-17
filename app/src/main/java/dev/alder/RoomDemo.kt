@@ -2,6 +2,8 @@ package dev.alder
 
 import android.app.Activity
 import android.app.Application
+import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -24,8 +26,9 @@ import android.view.Window
  * Room); 0000 Room Unavailable, 1111 Invite Expired, 2222 Room Full, 3333 You Were Removed, 4444 Watch Together Is
  * Unavailable (Retry joins), 6666 Too Many Tries, 7777 joins while the movie plays (Join at, then Paused at; Ready catches up).
  * Any other code joins like 5163.
- * Slice 4: the room opens on Room Created (faces line up as people join); Invite People and New Code work. The movie never
- * plays: a few seconds after the countdown it is over (Movie Finished). Choose Another Movie searches the app's own movie
+ * Slice 4: the room opens on Room Created (faces line up as people join); Invite People and New Code work. At the end of
+ * the countdown the player opens for the room's movie as Play on the title page does, with RoomPlayDemo's friends, chat and
+ * People ([RoomPlayDemo.start], you the host); Movie Finished shows when the player closes (End Room or Back). Choose Another Movie searches the app's own movie
  * search ("none" finds nothing, "fail" is Search Unavailable) and opens the real Sources list; the first file fails to load,
  * Try Again works, and Use This Movie brings everyone back to a lobby with the new movie.
  */
@@ -272,8 +275,20 @@ internal object RoomDemo : RoomActions {
         val mine = ++tick
         seconds = 3; cancelled = false; publish()
         for (i in 1..3) after(i * 1000L) { if (mine == tick) { seconds = 3 - i; publish() } }
-        after(8000) { if (mine == tick) movieOver() } // the movie never plays: a few seconds on, it is over
+        after(8000) { if (mine == tick) playMovie() }
     }
+
+    /** The countdown is over: the player opens as Play does, in the fake room; when it closes the room's movie is finished. */
+    private fun playMovie() {
+        RoomPlayDemo.onClosed = { movieOver() }
+        app.startActivity(playIntent(app, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    /** The intent Play on the title page starts (DetailsActivity.openSources), for the room's [movie]. */
+    private fun playIntent(context: Context, movie: RoomMovie): Intent =
+        Intent(context, newPlayerScreen(Settings.alwaysList(context)))
+            .putExtra("type", "movie").putExtra("id", movie.id).putExtra("videoId", movie.id).putExtra("name", movie.title)
+            .putExtra("background", movie.art).putExtra("logo", movie.logo)
 
     private fun movieOver() {
         finished = RoomFinished(9, reactions = listOf("😂" to 14, "❤️" to 9, "👏" to 6, "😮" to 4))

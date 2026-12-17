@@ -36,7 +36,10 @@ internal object RoomPlayDemo : RoomPlayActions {
     private var owner: Context? = null
 
     /** A movie opens in a demo build (the player asks only while slice 2's RoomDemo is on): it opens in the fake room. */
-    fun start(context: Context) = begin(context, opens++ % 2 == 0)
+    fun start(context: Context) = begin(context, if (onClosed != null) true else opens++ % 2 == 0)
+
+    /** Set by the lobby demo when its countdown opens the player: you host that movie, and when it closes this runs once. */
+    var onClosed: (() -> Unit)? = null
 
     fun begin(context: Context, host: Boolean) {
         if (RoomPlayUi.actions != null && RoomPlayUi.actions !== this) return
@@ -59,6 +62,7 @@ internal object RoomPlayDemo : RoomPlayActions {
         owner = null
         run++
         RoomPlayUi.show(null)
+        onClosed?.also { onClosed = null }?.invoke()
     }
 
     private fun after(ms: Long, step: () -> Unit) {
