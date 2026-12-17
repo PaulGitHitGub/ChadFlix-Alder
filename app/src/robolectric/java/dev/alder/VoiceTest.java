@@ -1334,6 +1334,7 @@ public class VoiceTest {
         View poster = focus();
         press(KEYCODE_DPAD_UP);
         assertSame(pill(), focus());
+        until(() -> getField(ai, "holes") == null); // finish the poster's automatic page before counting picks
         asked.clear();
         pick("Movies");
         assertNull(list());
@@ -1572,6 +1573,11 @@ public class VoiceTest {
         assertEquals(1, lines().size());
         press(KEYCODE_DPAD_DOWN);
         assertText("Try Again");
+        View retry = focus();
+        int reads = asked.size();
+        press(KEYCODE_DPAD_DOWN);
+        assertSame(retry, focus());
+        assertEquals(reads, asked.size());
         focus().performClick();
         until(() -> getField(ai, "holes") == null && sections().get(0).getCount() == 8);
         assertEquals(2, askedFor("movie", 4)); // the failed page, retried once
@@ -1691,6 +1697,19 @@ public class VoiceTest {
             assertEquals(AiKind.MOVIES, kind());
             assertEquals(expected[i] == AiKind.AUTO ? Set.of("all", "movie", "series") : Set.of("all", expected[i].getType()), askedTypes());
         }
+    }
+
+    @Test public void exampleWithoutItsKindSearchesAuto() throws Exception {
+        catalogs("movie", "all"); // Shows disappeared after the start page opened.
+        mode = "mixed";
+        LinearLayout gallery = getField(ai, "suggestions");
+        ((LinearLayout)gallery.getChildAt(1)).getChildAt(1).performClick(); // British Mysteries
+        until(() -> getField(ai, "mode") == AiStage.RESULTS);
+        assertEquals(AiKind.AUTO, searched());
+        assertEquals(AiKind.MOVIES, kind());
+        AiSection all = sections().stream().filter(x -> x.getCatalog().getType().equals("all")).findFirst().get();
+        assertNull(all.getOnly());
+        assertEquals(7, all.getCount()); // includes the shows
     }
 
     /** Both kinds named search every catalog whatever the pill offers, and "all" rows keep both kinds. */

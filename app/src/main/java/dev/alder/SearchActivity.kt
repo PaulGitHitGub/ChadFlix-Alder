@@ -1689,7 +1689,8 @@ class SearchActivity : ExploreScreen() {
         fun arrival(y: Float) { stage.translationY = if (mode == AiStage.EMPTY) y else 0f }
 
         /**
-         * [chosen]: the kind picked by hand for these words; else they pick it ([kindFor]) once the catalogs are read.
+         * [chosen] comes from a card, a manual pick or a retry. If unavailable, Auto keeps mixed catalogs intact.
+         * Typed and spoken prompts use [kindFor] once the catalogs are read.
          * [land]: the results take the remote on the Search pill (a pick there), not the first poster.
          */
         private fun search(words: String, chosen: AiKind?, land: Boolean = false) {
@@ -1710,7 +1711,7 @@ class SearchActivity : ExploreScreen() {
                 if (request != token || isFinishing) return@background
                 val catalogs = answer.getOrNull().orEmpty()
                 if (answer.isSuccess) offer(catalogs)
-                searched = chosen?.takeIf(::offered) ?: kindFor(query)
+                searched = chosen?.let { if (offered(it)) it else AiKind.AUTO } ?: kindFor(query)
                 // Movies or Shows: that type's catalogs, and "all" ones kept to that type.
                 val only = searched.type
                 sections = catalogs.filter { only == null || it.type == only || it.type == "all" }
@@ -1920,7 +1921,7 @@ class SearchActivity : ExploreScreen() {
                     if (seen.size == before && results.hasFocus() && shownLine >= lines() - 2) more(emptyList())
                 }
             }
-            gridMore = { more(emptyList()) }
+            gridMore = { if (!footer.hasFocus()) more(emptyList()) }
             for (s in sections) add(firstPages.getValue(s))
             window(0)
             ends()
