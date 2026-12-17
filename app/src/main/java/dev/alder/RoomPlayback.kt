@@ -369,19 +369,25 @@ internal class RoomPlayback(
                 } else if (action == Correction.SEEK) {
                     correction = true
                     sampleAt = now + 2000
-                    catchUp(v, target, now)
+                    // Already slightly ahead. Wait at this frame instead of paying for a network
+                    // seek and another seek if the first one overruns its lead.
+                    catchUp(v, target, now, if (error in 201L..500L) position else null)
                 }
             }
             wake(sampleAt - now)
         }
     }
 
-    private fun catchUp(v: RoomSession.Snapshot, target: Long, now: Long) {
+    private fun catchUp(v: RoomSession.Snapshot, target: Long, now: Long, ahead: Long? = null) {
         deck.play = false
         aligned = false
         catching = true
         status(v, "catching")
         if (current() == null) return
+        if (ahead != null) {
+            aim = ahead
+            return wake(ahead - target)
+        }
         seekingAt = now
         aim = minOf(target + seekLead, v.title.getLong("duration") - 1)
         seek(aim, now)

@@ -247,10 +247,26 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         assertFalse(player.play)
     }
 
-    @Test fun unprovenAudioRouteSeeksOnlyAfterThreeSamplesOrOneLargeError() {
+    @Test fun slightlyAheadWaitsAtTheCurrentFrameWithVisibleCatchUpInsteadOfSeekingTwice() {
+        bind()
+        timeline(2, "running", "start", host = 2)
+        player.base += 208
+        player.seekMs = 3500
+        tick(4000)
+        assertFalse(player.play)
+        assertTrue(playback.controls!!.catching)
+        playback.mediaChanged()
+        tick(208)
+        assertTrue(player.play && player.seeks.isEmpty())
+        assertEquals(room.positionMs(), player.position)
+        assertEquals(listOf("catching", "watching"), phases())
+        assertTrue(sent("PAUSE").isEmpty())
+    }
+
+    @Test fun unprovenAudioRouteSeeksOnlyAfterThreeSamplesBehindOrOneLargeError() {
         bind()
         timeline(2, "running", "start")
-        player.base += 300
+        player.base -= 300
         tick(3999)
         assertTrue(player.seeks.isEmpty())
         tick(1)

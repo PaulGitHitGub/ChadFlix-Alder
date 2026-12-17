@@ -85,8 +85,9 @@ internal data class RoomPlay @JvmOverloads constructor(
     /** A guest, still in the room: the timeline is the host's. */
     val guest get() = !alone && !canSeek
 
-    /** The one person the corner names: the first whose TV is buffering, catching up or reconnecting. */
-    val off get() = viewers.firstOrNull { it.presence != Presence.WATCHING }
+    /** Explain an interruption on this TV first, even when another viewer is also catching up. */
+    val off get() = you?.takeIf { it.presence != Presence.WATCHING }
+        ?: viewers.firstOrNull { it.presence != Presence.WATCHING }
 }
 
 /** What the viewer can do on the movie's room screens. The room session implements it; every call comes from the main thread. */
