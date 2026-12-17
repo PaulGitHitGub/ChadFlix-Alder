@@ -83,10 +83,10 @@ internal object RoomDemo : RoomActions {
     private fun pool() = listOf("Maya", "Alex", "Sam", "Priya", "Jordan", "Riley").filter { !it.equals(profile()?.name, true) }
 
     private fun me(status: SeatStatus, host: Boolean) =
-        Seat("me", profile()?.name ?: "You", profile()?.color ?: seatColor(0), status, host = host, you = true)
+        Seat("me", profile()?.name ?: "You", profile()?.color ?: seatColor(1), status, host = host, you = true)
 
     private fun person(n: Int, status: SeatStatus, host: Boolean = false, hold: Int? = null) =
-        Seat("p$n", pool()[n], seatColor(n.toLong()), status, host = host, holdSeconds = hold)
+        Seat("p$n", pool()[n], seatColor(n + 1L), status, host = host, holdSeconds = hold)
 
     private fun publish() {
         RoomUi.show(RoomState(title.title, title.cert, title.facts, code, seats.toList(), title.logo, title.art, seconds, cancelled,
