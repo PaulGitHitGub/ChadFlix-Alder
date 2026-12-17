@@ -3021,7 +3021,7 @@ class PlayerActivity : Screen() {
             hideControls = { hideControls(force = true) },
             playPause = { if (player.playWhenReady) player.pause() else player.play() },
             changed = ::roomChanged,
-            exitPlayer = { actOnExit(ExitAction.LEAVE) },
+            exitPlayer = { player.pause(); actOnExit(ExitAction.LEAVE) }, // silent at once, not when the player has gone
             openAudio = { showControls(audioButton); enterMenu() },
             qr = { words, px -> qrBitmap(words, px) })
         room = layer

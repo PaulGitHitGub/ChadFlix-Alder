@@ -576,7 +576,6 @@ public class RoomPlayScenesTest {
         open(play(people(true, Presence.BUFFERING), null, null, new Hold(SAM_S, 7, 10, false), List.of(), List.of(), false, false), false);
         RoomPlayLayer layer = layer();
         assertNull("volume as ever", layer.key(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_VOLUME_UP), false));
-        assertNull("Stop as ever", layer.key(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_STOP), false));
         assertEquals(Boolean.TRUE, layer.key(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT), false));
         assertTrue("it covers the picture like a panel: no controls or Skip Intro over it", (Boolean) callInstanceMethod(player, "panelUp"));
         controls(button("playPause")); // the remote wandered off the card
@@ -963,6 +962,7 @@ public class RoomPlayScenesTest {
     // ---------------------------------------------------------------- P8: Leave Room?, End Room for Everyone?
 
     @Test public void leaveAndEndAskOverTheWholePicture() throws Exception {
+        animations(false); // the question drawn when its fade is done, as on the TV a moment later
         open(plain(false), false);
         press(KeyEvent.KEYCODE_BACK);
         assertNotNull(find(root, "Continue Alone"));
@@ -1100,6 +1100,262 @@ public class RoomPlayScenesTest {
         clickInCard("Audio & Subtitles");
         assertEquals(List.of("openAudio"), calls);
         assertNull(card());
+        done();
+    }
+
+    // ---------------------------------------------------------------- slice 3b fix 1: one card at a time, and the remote's keys
+
+    /** Room windows showing now (the room's cards are dialogs). */
+    private static int showing() {
+        int n = 0;
+        for (Dialog d : org.robolectric.shadows.ShadowDialog.getShownDialogs()) if (d.isShowing()) n++;
+        return n;
+    }
+
+    private static RoomPlay pairing(Pairing p, boolean phone) { return with(people(false, W), null, phone, java.util.Set.of(), p, null, null, false); }
+
+    private static final Pairing SCAN = new Pairing(PairStep.SCAN, "chadflix-demo-pairing", ""), CHECK = new Pairing(PairStep.CHECK, "", "4827");
+
+    @Test public void pairingWithTheControlsUpOpensOneCardAtATime() throws Exception {
+        animations(false);
+        open(plain(false), true); // paused: the controls stay up
+        controls(roomButton(1));
+        roomButton(1).performClick();
+        idle(300);
+        RoomPlayUi.INSTANCE.show(pairing(SCAN, false));
+        idle(50);
+        assertEquals("one Scan to Pair", 1, showing());
+        RoomPlayUi.INSTANCE.show(pairing(CHECK, false));
+        idle(50);
+        assertEquals("Check the Number in its place", 1, showing());
+        assertNotNull(inCard("4 8 2 7"));
+        clickInCard("Pair");
+        clickInCard("Pair"); // sent once: the card waits for the room
+        assertEquals(List.of("pairYes"), calls);
+        RoomPlayUi.INSTANCE.show(pairing(null, true));
+        idle(50);
+        assertEquals("paired: nothing left on screen", 0, showing());
+        assertFalse("and the Chat card has said its piece", layer().getOpen());
+        assertTrue(roomButton(1).isFocused());
+        // Cancel, with a room that answers late: the card does not come back.
+        calls.clear();
+        controls(roomButton(1));
+        roomButton(1).performClick();
+        idle(300);
+        RoomPlayUi.INSTANCE.show(pairing(SCAN, true));
+        idle(50);
+        assertEquals(1, showing());
+        clickInCard("Cancel");
+        assertEquals(List.of("pairCancel"), calls);
+        assertEquals("cancelled, still SCAN in the room's state", 0, showing());
+        RoomPlayUi.INSTANCE.show(pairing(SCAN, true)); // the room says the same again before it hears
+        idle(50);
+        assertEquals(0, showing());
+        assertTrue("the Chat card is still up", layer().getOpen());
+        RoomPlayUi.INSTANCE.show(pairing(null, true));
+        idle(50);
+        RoomPlayUi.INSTANCE.show(pairing(SCAN, true)); // a new pairing after that one ended
+        idle(50);
+        assertEquals(1, showing());
+        card().cancel(); // Back is Cancel, once
+        idle(50);
+        assertEquals(List.of("pairCancel", "pairCancel"), calls);
+        assertEquals(0, showing());
+        done();
+    }
+
+    @Test public void aLinkTooLongForTheQrIsRecoverable() throws Exception {
+        animations(false);
+        open(plain(false), false);
+        RoomPlayUi.INSTANCE.show(pairing(new Pairing(PairStep.SCAN, "x".repeat(107), ""), false));
+        idle(50);
+        assertNotNull("Pairing Expired, not a crash", inCard("Pairing Expired"));
+        clickInCard("Try Again");
+        assertEquals(List.of("pairPhone"), calls);
+        done();
+    }
+
+    @Test public void backOnTheConnectionCardAsksAndStayBringsItBack() throws Exception {
+        animations(false);
+        List<Viewer> me = List.of(new Viewer(MAYA_HOST, W), new Viewer(SAM_S, W), new Viewer(ALEX_YOU, Presence.RECONNECTING));
+        RoomPlay lost = with(me, null, false, java.util.Set.of(), null, null, Link.LOST, false);
+        open(lost, true);
+        recordPlayer();
+        assertEquals(1, showing());
+        card().cancel(); // Back
+        idle(50);
+        assertNotNull("Leave Room? on top", find(root, "Leave Room?"));
+        assertEquals("and no card over it", 0, showing());
+        RoomPlayUi.INSTANCE.show(lost); // the same state again
+        idle(50);
+        assertEquals(0, showing());
+        assertTrue(find(root, "Stay").isFocused());
+        pressFocused(KeyEvent.KEYCODE_DPAD_CENTER); // Stay
+        assertNull(find(root, "Leave Room?"));
+        assertEquals("still out of reach: the card is back", 1, showing());
+        assertNotNull(inCard("Connection Lost"));
+        card().cancel();
+        idle(50);
+        press(KeyEvent.KEYCODE_BACK); // Back on the question is Stay too
+        assertNull(find(root, "Leave Room?"));
+        assertEquals(1, showing());
+        assertTrue(calls.isEmpty());
+        // Continue Alone with a room that answers late: the card does not come back over the movie.
+        clickInCard("Continue Alone");
+        RoomPlayUi.INSTANCE.show(lost);
+        idle(50);
+        assertEquals(0, showing());
+        assertEquals(List.of("continueAlone"), calls);
+        done();
+    }
+
+    @Test public void roomClosedOnceAndOnlyOnce() throws Exception {
+        animations(false);
+        RoomPlay closedEmpty = new RoomPlay(List.of(), null, null, null, List.of(), List.of(), false, false, false, java.util.Set.of(), null, null, null, true);
+        open(closedEmpty, false); // no one left in it: no endless open and close
+        recordPlayer();
+        assertNotNull(find(root, "Room Closed"));
+        pressFocused(KeyEvent.KEYCODE_DPAD_RIGHT);
+        pressFocused(KeyEvent.KEYCODE_DPAD_CENTER); // Continue Alone; the room has not answered yet
+        RoomPlayUi.INSTANCE.show(closedEmpty);
+        idle(50);
+        assertNull("not asked again", find(root, "Room Closed"));
+        pressFocused(KeyEvent.KEYCODE_DPAD_CENTER); // a second quick OK does not exit
+        assertEquals(List.of("continueAlone"), calls);
+        done();
+        calls.clear();
+        RoomPlay closed = with(people(false, W), null, false, java.util.Set.of(), SCAN, null, Link.LOST, true);
+        open(closed, false);
+        recordPlayer();
+        assertNotNull(find(root, "Room Closed"));
+        assertEquals("Room Closed owns the screen: no pairing or connection card", 0, showing());
+        player.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK)); // a release whose press was elsewhere
+        player.dispatchKeyEvent(KeyEvent.changeFlags(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK), 0));
+        player.dispatchKeyEvent(KeyEvent.changeFlags(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK), KeyEvent.FLAG_CANCELED));
+        idle(50);
+        assertTrue("neither exits", calls.isEmpty());
+        assertNotNull(find(root, "Room Closed"));
+        press(KeyEvent.KEYCODE_BACK);
+        assertEquals("a whole Back is Exit", List.of("leave", "exitPlayer"), calls);
+        done();
+    }
+
+    @Test public void theWaitCardNeverTakesTheRemoteFromAQuestion() throws Exception {
+        animations(false);
+        open(plain(true), false);
+        press(KeyEvent.KEYCODE_BACK);
+        assertTrue(find(root, "Stay").isFocused());
+        RoomPlayUi.INSTANCE.show(play(people(true, Presence.BUFFERING), null, null, new Hold(SAM_S, 8, 10, false), List.of(), List.of(), false, false));
+        idle(50);
+        assertTrue("Stay keeps the remote", find(root, "Stay").isFocused());
+        RoomPlayUi.INSTANCE.show(play(people(true, Presence.BUFFERING), null, null, new Hold(SAM_S, 8, 10, true), List.of(), List.of(), false, false));
+        idle(50);
+        assertTrue(find(root, "Stay").isFocused());
+        pressFocused(KeyEvent.KEYCODE_DPAD_CENTER);
+        assertTrue("OK was Stay, not Continue Without", calls.isEmpty());
+        assertNull(find(root, "Leave Room?"));
+        assertNotNull("the wait card has the remote after", root.findFocus());
+        assertEquals("continue", root.findFocus().getTag());
+        done();
+    }
+
+    @Test public void stopLeavesAtOnceAndPlayPauseWorksFromACard() throws Exception {
+        animations(false);
+        open(pairing(SCAN, false), false);
+        Dialog d = card();
+        d.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE));
+        d.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE));
+        idle(50);
+        assertEquals("Play/Pause from the card, once", List.of("pause"), calls);
+        assertTrue(d.isShowing());
+        calls.clear();
+        d.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_STOP));
+        assertEquals("Stop: out of the room, silent, on the first press", List.of("leave", "pause"), calls);
+        assertTrue(player.isFinishing());
+        assertEquals(0, showing());
+        done();
+        // Offline, on Connection Lost, with the controls up.
+        calls.clear();
+        open(with(people(false, W), null, false, java.util.Set.of(), null, null, Link.LOST, false), true);
+        card().dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_STOP));
+        assertEquals(List.of("leave", "pause"), calls);
+        assertTrue(player.isFinishing());
+        done();
+        // Over the picture and over a question too.
+        calls.clear();
+        open(plain(true), false);
+        press(KeyEvent.KEYCODE_BACK);
+        player.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_STOP));
+        assertEquals(List.of("leave", "pause"), calls);
+        done();
+        // On your own: the player's Stop as before (the room does not take it).
+        calls.clear();
+        open(play(List.of(), null, new RoomNotice(6, NoticeKind.ALONE, null, null), null, List.of(), List.of(), false, false), false);
+        assertNull("the player's as ever", layer().key(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_STOP), false));
+        assertFalse(calls.contains("leave"));
+        done();
+    }
+
+    @Test public void theTrackCardWaitsItsTurn() throws Exception {
+        animations(false);
+        open(plain(true), false);
+        recordPlayer();
+        RoomPlayUi.INSTANCE.show(with(people(true, W), new RoomNotice(20, NoticeKind.TRACK_MISSING, null, null), false, java.util.Set.of(), SCAN, null, null, false));
+        idle(50);
+        assertNotNull("pairing first", inCard("Scan to Pair"));
+        RoomPlayUi.INSTANCE.show(with(people(true, W), new RoomNotice(20, NoticeKind.TRACK_MISSING, null, null), false, java.util.Set.of(), null, null, Link.LOST, false));
+        idle(50);
+        assertNotNull(inCard("Connection Lost"));
+        RoomPlayUi.INSTANCE.show(with(people(true, W), new RoomNotice(20, NoticeKind.TRACK_MISSING, null, null), false, java.util.Set.of(), null, null, null, false));
+        idle(50);
+        assertEquals(1, showing());
+        assertNotNull("then the track, still owed", inCard("Your preferred track isn’t available."));
+        clickInCard("Keep Current");
+        RoomPlayUi.INSTANCE.show(plain(true));
+        idle(50);
+        assertEquals("answered: once", 0, showing());
+        done();
+    }
+
+    @Test public void aPersonsMenuGoesWithThePerson() throws Exception {
+        animations(false);
+        open(plain(true), false);
+        controls(roomButton(2));
+        roomButton(2).performClick();
+        idle(400);
+        assertEquals("p-sam", root.findFocus().getTag());
+        pressFocused(KeyEvent.KEYCODE_DPAD_CENTER);
+        assertNotNull(inCard("Mute"));
+        List<Viewer> noSam = List.of(new Viewer(MAYA_HOST_YOU, W), new Viewer(PRIYA_S, W), new Viewer(JORDAN_S, W));
+        RoomPlayUi.INSTANCE.show(play(noSam, null, null, null, List.of(), List.of(), false, false));
+        idle(50);
+        assertNull("Sam left: their menu goes", card());
+        assertEquals("the remote on the next person", "p-priya", root.findFocus().getTag());
+        // Remove Priya?, then this TV is no longer the host: the question goes and Remove does nothing.
+        pressFocused(KeyEvent.KEYCODE_DPAD_CENTER);
+        clickInCard("Remove");
+        assertNotNull(inCard("Remove Priya?"));
+        View remove = inCard("Remove");
+        Seat mayaGuest = seat("Maya", false, true), priyaHost = seat("Priya", true, false);
+        RoomPlayUi.INSTANCE.show(play(List.of(new Viewer(mayaGuest, W), new Viewer(priyaHost, W), new Viewer(JORDAN_S, W)), null, null, null, List.of(), List.of(), false, false));
+        idle(50);
+        assertNull(card());
+        remove.performClick();
+        idle(50);
+        assertTrue("nothing removed", calls.isEmpty());
+        done();
+        // End Room for Everyone?, then no longer the host.
+        open(plain(true), false);
+        controls(roomButton(2));
+        roomButton(2).performClick();
+        idle(400);
+        ((View) root.findViewWithTag("end")).requestFocus();
+        pressFocused(KeyEvent.KEYCODE_DPAD_CENTER);
+        assertNotNull(find(root, "End Room for Everyone?"));
+        RoomPlayUi.INSTANCE.show(plain(false));
+        idle(50);
+        assertNull(find(root, "End Room for Everyone?"));
+        assertTrue(calls.isEmpty());
         done();
     }
 }

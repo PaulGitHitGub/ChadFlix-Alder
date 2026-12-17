@@ -22,6 +22,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.view.animation.LinearInterpolator
+import kotlin.math.roundToInt
 
 /** The player's buttons the room adds: after a panel closes, the remote goes back to the one that opened it. */
 internal enum class RoomButton { REACT, CHAT, PEOPLE }
@@ -127,7 +128,20 @@ internal class RoomPlayLayer(
     /** The wait card is up: it owns the remote and covers the picture, like a panel. */
     val holding get() = holdBox.visibility == VISIBLE
 
+    private var rendering = false
+    private var renderAgain = false
+
+    /** One pass at a time: what a pass sets off (hiding the controls, a card, a question) asks for another pass, run after it. */
     private fun render() {
+        if (rendering) { renderAgain = true; return }
+        rendering = true
+        try {
+            var passes = 0
+            do { renderAgain = false; renderOnce() } while (renderAgain && ++passes < 4)
+        } finally { rendering = false }
+    }
+
+    private fun renderOnce() {
         val s = RoomPlayUi.state
         if (s == null) {
             drawn = null
@@ -140,10 +154,11 @@ internal class RoomPlayLayer(
         }
         drawn = s
         subTop = captionTop()
-        if (s.alone) { close(); closeAsk(); dropCard() }
+        if (s.alone && !s.closed) { close(); closeAsk(); dropCard(); trackDue = false }
         stack(s); notice(s); hold(s); chat(s); reactions(s); cards(s)
         pillBox.visibility = if (panel == RoomButton.PEOPLE) INVISIBLE else VISIBLE // People says it (the new host's count) itself
         (panelBox.getChildAt(0) as? PeoplePanel)?.bind(s)
+        stillMeant(s)
         if (panel == RoomButton.CHAT && chatShape != "${s.phonePaired}/${s.hideChat}") {
             val second = panelBox.findFocus()?.let { f -> (f.parent as? ViewGroup)?.indexOfChild(f) == 2 } == true
             openChatMenu()
@@ -160,9 +175,20 @@ internal class RoomPlayLayer(
         val code = e.keyCode
         val down = e.action == KeyEvent.ACTION_DOWN
         if (code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || code == KeyEvent.KEYCODE_MEDIA_PLAY || code == KeyEvent.KEYCODE_MEDIA_PAUSE) return null
+        if (code == KeyEvent.KEYCODE_MEDIA_STOP && inRoom) {
+            // Stop: silent and out at once, on the first press, whatever is up and whether or not the room answers.
+            if (down && e.repeatCount == 0) { dropCard(); actions?.leave(); exitPlayer() }
+            return true
+        }
         if (asking) {
             if (code != KeyEvent.KEYCODE_BACK) return false
-            if (!down) { val then = askBack; closeAsk(back = true); then?.invoke() }
+            if (down) { if (e.repeatCount == 0) askArmed = true; return true }
+            if (!askArmed || e.isCanceled) { askArmed = false; return true } // a release whose press was not on this question
+            askArmed = false
+            val then = askBack
+            if (askKey == ASK_CLOSED) answered = ASK_CLOSED
+            then?.invoke()
+            closeAsk(back = true)
             return true
         }
         if (holding) {
@@ -220,8 +246,12 @@ internal class RoomPlayLayer(
     }
 
     private fun stack(s: RoomPlay) {
-        stackBox.visibility = if (s.alone || s.closed) GONE else VISIBLE // Room Closed: nobody is in it any more
-        if (s.alone || s.closed) return
+        if (s.alone || s.closed) { // Room Closed: nobody is in it any more; the faces go, and with them any turning ring
+            stackBox.visibility = GONE
+            faces.removeAllViews()
+            return
+        }
+        stackBox.visibility = VISIBLE
         while (faces.childCount > s.viewers.size) faces.removeViewAt(faces.childCount - 1)
         while (faces.childCount < s.viewers.size) faces.addView(cornerFace(), LinearLayout.LayoutParams(screen.dp(26), screen.dp(26))
             .apply { if (faces.childCount > 0) marginStart = -screen.dp(6) })
@@ -267,7 +297,7 @@ internal class RoomPlayLayer(
         val n = s.notice
         if (n != null && n.serial != noticeSerial) {
             noticeSerial = n.serial
-            if (n.kind == NoticeKind.TRACK_MISSING) trackCard() else arm(n)
+            if (n.kind == NoticeKind.TRACK_MISSING) trackDue = true else arm(n) // the card waits its turn (cards)
         }
         showNotice()
     }
@@ -418,7 +448,7 @@ internal class RoomPlayLayer(
             holdBox.alpha = 0f
             with(screen) { holdBox.enter(Screen.FOCUS_MS).alpha(1f) }
         }
-        card.findViewWithTag<View>("continue")?.requestFocus()
+        if (!asking && this.card == null) card.findViewWithTag<View>("continue")?.requestFocus() // never under a question or card
     }
 
     // ------------------------------------------------------------------ chat
@@ -688,16 +718,48 @@ internal class RoomPlayLayer(
 
     private var card: Dialog? = null
     private var cardKey: String? = null
+    /** A card is being opened: what its opening sets off (the controls going, another pass) must not open a second one. */
+    private var building = false
+    /** A card the room's state holds up (or Room Closed) that this TV has answered (a button, Back): not shown again until
+     *  the state moves on, however long the room takes to say so. */
+    private var answered: String? = null
+    /** "Your preferred track isn't available." is owed: it waits for any other card or question to go, and stays owed until answered. */
+    private var trackDue = false
+    private var pairingUp = false
 
-    /** Opens the card [make] builds, in place of any other; [key] names one the room's state keeps up, so it is not built twice. */
+    /**
+     * The one way a room card opens: the card [make] builds, in place of any other, so only one is ever up. [key] names it, so
+     * the same card is never built twice, even from inside its own opening. The remote's Play/Pause and Stop reach the player
+     * from it as from the picture.
+     */
     private fun showCard(key: String, make: () -> Dialog) {
-        if (key == cardKey && card != null) return
-        dropCard()
-        if (controlsShown()) hideControls() // as drawn: the card over the picture, not over the controls
-        val d = make()
+        if (building || (key == cardKey && card != null)) return
+        building = true
+        val d: Dialog
+        try {
+            dropCard()
+            if (controlsShown()) hideControls() // as drawn: the card over the picture, not over the controls
+            d = make()
+        } finally { building = false }
         card = d; cardKey = key
-        d.setOnDismissListener { if (card === d) { card = null; cardKey = null; sync() } }
+        d.setOnKeyListener { _, code, e -> mediaKey(code, e) }
+        d.setOnDismissListener {
+            if (card !== d) return@setOnDismissListener // the room took it down; nobody answered it
+            card = null; cardKey = null
+            if (key.startsWith(LINK) || key.startsWith(PAIR)) answered = key
+            if (key == TRACK) trackDue = false
+            sync()
+        }
         sync()
+    }
+
+    /** Play/Pause and Stop while a card's window has the remote: the player's, once a press, as over the picture. */
+    private fun mediaKey(code: Int, e: KeyEvent): Boolean = when (code) {
+        KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_STOP -> {
+            if (e.repeatCount == 0) screen.dispatchKeyEvent(e)
+            true
+        }
+        else -> false
     }
 
     private fun dropCard() {
@@ -706,32 +768,60 @@ internal class RoomPlayLayer(
         d.dismiss()
     }
 
-    /** The cards the room's state holds up: this TV's lost connection, then pairing a phone. */
+    /**
+     * The cards the room's state holds up, most pressing first: Room Closed (over everything), this TV's lost connection, pairing
+     * a phone, then a missing track (which also waits for a card the viewer opened). A question this TV asked (Leave Room?, End
+     * Room) stays on top until it is answered; the card comes back after Stay if it is still meant.
+     */
     private fun cards(s: RoomPlay) {
+        if (s.closed) {
+            if (askKey != ASK_CLOSED && answered != ASK_CLOSED) askClosed()
+        } else {
+            if (askKey == ASK_CLOSED) closeAsk()
+            if (answered == ASK_CLOSED) answered = null
+        }
         val link = s.link
         val pairing = s.pairing
         val want = when {
-            s.alone -> null
-            link != null -> "link/$link"
-            pairing != null -> "pair/${pairing.step}/${pairing.link}/${pairing.number}"
+            s.alone || s.closed -> null
+            link != null -> "$LINK$link"
+            pairing != null -> "$PAIR${pairing.step}/${pairing.link}/${pairing.number}"
+            trackDue -> TRACK
             else -> null
         }
-        val held = cardKey?.let { it.startsWith("link/") || it.startsWith("pair/") } == true
-        if (want == null) {
-            if (held) {
-                val paired = cardKey?.startsWith("pair/") == true
-                dropCard()
-                if (paired && panel == RoomButton.CHAT) back() // paired or given up: the Chat card has said its piece
-            }
-        } else showCard(want) { if (link != null) linkCard(s, link) else pairCard(pairing!!) }
-        if (s.closed && askKey != ASK_CLOSED) ask(ASK_CLOSED, screen.getString(R.string.rp_room_closed), screen.getString(R.string.rp_host_ended), ::exit,
-            screen.getString(R.string.key_exit) to ::exit, screen.getString(R.string.rp_continue_alone) to { actions?.continueAlone() })
-        else if (!s.closed && askKey == ASK_CLOSED) closeAsk()
+        if (answered != null && answered != ASK_CLOSED && answered != want) answered = null // the room moved on
+        val now = if (asking || want == answered) null else want
+        val held = cardKey?.let { it.startsWith(LINK) || it.startsWith(PAIR) || it == TRACK } == true
+        if (held && now != cardKey) dropCard() // no longer meant, or a more pressing one is
+        val wasPairing = pairingUp
+        pairingUp = pairing != null
+        if (wasPairing && pairing == null && s.phonePaired && panel == RoomButton.CHAT) back() // paired: the Chat card has said its piece
+        if (now == null || now == cardKey || (now == TRACK && card != null)) return
+        showCard(now) { if (link != null) linkCard(s, link) else if (pairing != null) pairCard(pairing) else trackCard() }
     }
+
+    /** Room Closed: Exit (also Back) or Continue Alone, over the whole picture. */
+    private fun askClosed() = ask(ASK_CLOSED, screen.getString(R.string.rp_room_closed), screen.getString(R.string.rp_host_ended), ::exit,
+        screen.getString(R.string.key_exit) to ::exit, screen.getString(R.string.rp_continue_alone) to { actions?.continueAlone() })
+
+    /** A card or question that no longer means what it says goes: a person's menu or Remove for someone who left, a menu whose
+     *  choices changed (muted, or this TV no longer the host), Remove and End Room once this TV is not the host. */
+    private fun stillMeant(s: RoomPlay) {
+        val k = cardKey
+        if (k != null && k.startsWith("person/") && personKey(s, k.removePrefix("person/").substringBefore('|')) != k) dropCard()
+        if (k != null && k.startsWith("remove/") && (!s.canSeek || s.viewers.none { it.seat.id == k.removePrefix("remove/") })) dropCard()
+        if (askKey == ASK_END && !s.canSeek) closeAsk()
+    }
+
+    private fun personKey(s: RoomPlay, id: String): String? =
+        if (s.viewers.none { it.seat.id == id }) null else "person/$id|${id in s.muted}|${s.canSeek}"
+
+    private fun here(seat: Seat) = drawn?.viewers?.any { it.seat.id == seat.id } == true
 
     private fun exit() { actions?.leave(); exitPlayer() }
 
-    /** Connection Lost (still trying) or Couldn't Reconnect: your face, then Exit or Continue Alone (the remote on the second). */
+    /** Connection Lost (still trying) or Couldn't Reconnect: your face, then Exit or Continue Alone (the remote on the second).
+     *  Back asks Leave Room?, which stays on top; Stay brings this back while the room is still out of reach. */
     private fun linkCard(s: RoomPlay, link: Link): Dialog {
         val lost = link == Link.LOST
         val alone = screen.getString(R.string.rp_continue_alone)
@@ -753,44 +843,50 @@ internal class RoomPlayLayer(
         return null
     }
 
-    /** Scan to Pair, Check the Number, Pairing Expired: the phone card over the Chat card. Back is Cancel. */
+    /** Scan to Pair, Check the Number, Pairing Expired: the phone card over the Chat card. Back is Cancel. A link the QR can't
+     *  hold (over 106 bytes) shows Pairing Expired, so Try Again asks the room for a new one. */
     private fun pairCard(p: Pairing): Dialog {
-        val cancel: Pair<String, () -> Unit> = screen.getString(R.string.action_cancel) to { actions?.pairCancel() }
-        return when (p.step) {
-            PairStep.SCAN -> phoneCard(R.string.rp_scan_to_pair, R.string.rp_pair_own, ImageView(screen).apply {
+        val cancel: Pair<String, (() -> Unit)?> = screen.getString(R.string.action_cancel) to null
+        val code = if (p.step == PairStep.SCAN) try { trimmed(qr(p.link, screen.dp(164))) } catch (e: IllegalArgumentException) { null } else null
+        return when {
+            code != null -> phoneCard(R.string.rp_scan_to_pair, R.string.rp_pair_own, ImageView(screen).apply {
                 background = screen.rounded(Screen.TEXT, 12)
                 setPadding(screen.dp(8), screen.dp(8), screen.dp(8), screen.dp(8))
-                setImageDrawable(android.graphics.drawable.BitmapDrawable(resources, trimmed(qr(p.link, screen.dp(164)))).apply { isFilterBitmap = false })
+                setImageDrawable(android.graphics.drawable.BitmapDrawable(resources, code).apply { isFilterBitmap = false })
             }, screen.dp(180), cancel)
-            PairStep.CHECK -> phoneCard(R.string.rp_check_number, R.string.rp_same_number,
+            p.step == PairStep.CHECK -> phoneCard(R.string.rp_check_number, R.string.rp_same_number,
                 label(p.number.toCharArray().joinToString(" "), Screen.CODE, bold = true).apply { fontFeatureSettings = "tnum"; letterSpacing = 0.08f }, -2,
                 cancel, screen.getString(R.string.rp_pair) to { actions?.pairYes(); Unit })
-            PairStep.EXPIRED -> phoneCard(R.string.rp_pair_expired, R.string.rp_code_expired, null, 0,
+            else -> phoneCard(R.string.rp_pair_expired, R.string.rp_code_expired, null, 0,
                 screen.getString(R.string.action_try_again) to { actions?.pairPhone(); Unit }, cancel)
         }
     }
 
     /** [code] with its quiet zone cut to one module: the white tile around it is the rest, so the code fills the tile as drawn. */
-    private fun trimmed(code: android.graphics.Bitmap): android.graphics.Bitmap {
+    private fun trimmed(code: Bitmap): Bitmap {
         val light = code.getPixel(0, 0)
         var q = 0
         while (q < code.width / 2 && code.getPixel(q, q) == light) q++ // the top-left finder's corner: 4 modules in
         val cut = q * 3 / 4
-        return if (cut <= 0) code else android.graphics.Bitmap.createBitmap(code, cut, cut, code.width - 2 * cut, code.height - 2 * cut)
+        return if (cut <= 0) code else Bitmap.createBitmap(code, cut, cut, code.width - 2 * cut, code.height - 2 * cut)
     }
 
-    /** The phone card: wider than a question, with smaller words, and what to scan or compare in the middle. */
-    private fun phoneCard(title: Int, body: Int, middle: View?, middleW: Int, vararg buttons: Pair<String, () -> Unit>): Dialog {
+    /** The phone card: wider than a question, with smaller words, and what to scan or compare in the middle. A button with no
+     *  action is Cancel (as Back). Pair and Try Again are sent once: the card waits for the room's answer, Cancel still works. */
+    private fun phoneCard(title: Int, body: Int, middle: View?, middleW: Int, vararg buttons: Pair<String, (() -> Unit)?>): Dialog {
         val d = Dialog(screen)
-        val pills = buttons.map { (words, go) -> RoomPill(screen, words, Screen.BUTTON_H, Screen.SMALL * 1.1f, 16).apply { setOnClickListener { go() } } }
+        var sent = false
+        val pills = buttons.map { (words, go) -> RoomPill(screen, words, Screen.BUTTON_H, Screen.SMALL * 1.1f, 16).apply {
+            setOnClickListener { if (go == null) d.cancel() else if (!sent) { sent = true; go() } }
+        } }
         val box = LinearLayout(screen).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
             background = screen.pickerSurface()
             minimumWidth = screen.dp(440)
-            setPadding(screen.dp(32), screen.dp(22), screen.dp(32), screen.dp(18))
+            setPadding(screen.dp(32), half(47), screen.dp(32), screen.dp(18)) // 23.5: the sheet's 52 px from the card's top to the title's
             addView(label(screen.getString(title), Screen.SERIF_NAME, bold = true), LinearLayout.LayoutParams(-2, -2))
             addView(label(screen.getString(body), Screen.SMALL, color = Screen.TEXT_2), LinearLayout.LayoutParams(-2, -2).apply { topMargin = screen.dp(6) })
-            if (middle != null) addView(middle, LinearLayout.LayoutParams(middleW, middleW.takeIf { it > 0 } ?: -2).apply { topMargin = screen.dp(if (middleW > 0) 15 else 8) })
+            if (middle != null) addView(middle, LinearLayout.LayoutParams(middleW, middleW.takeIf { it > 0 } ?: -2).apply { topMargin = if (middleW > 0) screen.dp(15) else half(21) }) // the digits as low as drawn
             addView(LinearLayout(screen).apply {
                 pills.forEachIndexed { i, b -> addView(b, LinearLayout.LayoutParams(-2, -2).apply { if (i > 0) marginStart = screen.dp(8) }) }
             }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = screen.dp(if (middle == null) 17 else 16) })
@@ -804,38 +900,47 @@ internal class RoomPlayLayer(
         return d
     }
 
+    /** [n] half dp: the sheet's odd px at the TV's 2x. */
+    private fun half(n: Int) = (n * screen.resources.displayMetrics.density / 2f).roundToInt()
+
     private fun askDisconnect() = showCard("disconnect") {
         screen.roomCard(screen.getString(R.string.rp_disconnect_q), screen.getString(R.string.rp_disconnect_body),
             buttons = arrayOf(screen.getString(R.string.action_cancel) to {}, screen.getString(R.string.rp_disconnect) to { actions?.disconnectPhone(); back() }))
     }
 
-    /** OK on a person in People: Mute (or Unmute), and for the host Remove, which asks first. Back returns to their row. */
+    /** OK on a person in People: Mute (or Unmute), and for the host Remove, which asks first. Back returns to their row. The
+     *  menu goes if they leave or its choices change; each choice checks again that they are still here when pressed. */
     private fun openPerson(v: Viewer) {
         val s = drawn ?: return
         val seat = v.seat
+        val key = personKey(s, seat.id) ?: return
         val muted = seat.id in s.muted
         val options = listOfNotNull(
-            RoomOption(screen.getString(if (muted) R.string.room_unmute else R.string.room_mute), screen.getString(R.string.room_mute_sub)) { actions?.mute(seat, !muted) },
+            RoomOption(screen.getString(if (muted) R.string.room_unmute else R.string.room_mute), screen.getString(R.string.room_mute_sub)) {
+                if (here(seat)) actions?.mute(seat, !muted) },
             if (s.canSeek) RoomOption(screen.getString(R.string.room_remove), screen.getString(R.string.room_remove_sub)) { askRemove(seat) } else null)
-        showCard("person/${seat.id}") { screen.personMenu(seat.name, doingWords(v), options) }
+        showCard(key) { screen.personMenu(seat.name, doingWords(v), options) }
     }
 
-    private fun askRemove(seat: Seat) = showCard("remove/${seat.id}") {
-        screen.roomCard(screen.getString(R.string.room_remove_q, seat.name), screen.getString(R.string.room_remove_body),
-            buttons = arrayOf(screen.getString(R.string.action_cancel) to {}, screen.getString(R.string.room_remove) to { actions?.remove(seat) }))
+    private fun askRemove(seat: Seat) {
+        if (!here(seat) || drawn?.canSeek != true) return
+        showCard("remove/${seat.id}") {
+            screen.roomCard(screen.getString(R.string.room_remove_q, seat.name), screen.getString(R.string.room_remove_body),
+                buttons = arrayOf(screen.getString(R.string.action_cancel) to {},
+                    screen.getString(R.string.room_remove) to { if (here(seat) && drawn?.canSeek == true) actions?.remove(seat) }))
+        }
     }
 
     /** The room's audio or subtitle track is not in this file: the player's menu, or keep what plays. Back keeps it. */
-    private fun trackCard() = showCard("track") {
-        screen.roomCard(screen.getString(R.string.rp_track_missing), screen.getString(R.string.rp_track_other),
-            buttons = arrayOf(screen.getString(R.string.player_audio_subtitles) to { openAudio() }, screen.getString(R.string.rp_keep_current) to {}))
-    }
+    private fun trackCard() = screen.roomCard(screen.getString(R.string.rp_track_missing), screen.getString(R.string.rp_track_other),
+        back = {}, buttons = arrayOf(screen.getString(R.string.player_audio_subtitles) to { openAudio() }, screen.getString(R.string.rp_keep_current) to {}))
 
     // ------------------------------------------------------------------ questions over the whole picture (P8, Room Closed)
 
     private var askKey: String? = null
     private var askBack: (() -> Unit)? = null
     private var askFrom: RoomButton? = null // asked from People: Stay puts the remote back on its button
+    private var askArmed = false // Back was pressed on the question itself: its release answers it
     private val asking get() = askKey != null
 
     /** Back over the picture, Back on the wait card, or Leave Room in People: Stay, Exit, Continue Alone. The movie plays on. */
@@ -848,19 +953,26 @@ internal class RoomPlayLayer(
     }
 
     private fun askEnd() = ask(ASK_END, screen.getString(R.string.room_end_q), screen.getString(R.string.room_end_body), {},
-        screen.getString(R.string.room_stay) to {}, screen.getString(R.string.room_end) to { actions?.endRoom() })
+        screen.getString(R.string.room_stay) to {}, screen.getString(R.string.room_end) to { if (drawn?.canSeek == true) actions?.endRoom() })
 
+    /** A question over the whole picture. Its first button is Stay (Leave Room?, End Room), or Exit on Room Closed. A button
+     *  acts first and then the question goes, so nothing it set off can bring the same question back over the answer. */
     private fun ask(key: String, title: String, body: String, back: () -> Unit, vararg buttons: Pair<String, () -> Unit>) {
         askFrom = if (key == ASK_CLOSED) null else panel ?: askFrom
         close(); dropCard()
         if (controlsShown()) hideControls()
-        askKey = key; askBack = back
+        askKey = key; askBack = back; askArmed = false
         askBox.removeAllViews()
-        askBox.addView(View(screen).apply { setBackgroundColor(ASK_SCRIM) }, LayoutParams(-1, -1))
-        val pills = buttons.map { (words, go) -> RoomPill(screen, words, Screen.BUTTON_H, Screen.SMALL * 1.1f, 16).apply {
+        askBox.addView(View(screen).apply { setBackgroundColor(if (key == ASK_CLOSED) ASK_SCRIM_STOPPED else ASK_SCRIM) }, LayoutParams(-1, -1))
+        val pills = buttons.mapIndexed { i, (words, go) -> RoomPill(screen, words, Screen.BUTTON_H, Screen.SMALL * 1.1f, 16).apply {
             minWidth = screen.dp(120); id = View.generateViewId()
-            val stay = words == screen.getString(R.string.room_stay)
-            setOnClickListener { closeAsk(back = stay); go() }
+            val stay = i == 0 && key != ASK_CLOSED
+            setOnClickListener {
+                if (askKey != key) return@setOnClickListener // already answered
+                if (key == ASK_CLOSED) answered = ASK_CLOSED
+                go()
+                closeAsk(back = stay)
+            }
         } }
         pills.forEachIndexed { i, p ->
             p.nextFocusUpId = p.id; p.nextFocusDownId = p.id
@@ -884,7 +996,7 @@ internal class RoomPlayLayer(
     /** The question goes; [back] (Stay or Back) puts the remote back where it was asked from. */
     private fun closeAsk(back: Boolean = false) {
         if (askKey == null) return
-        askKey = null; askBack = null
+        askKey = null; askBack = null; askArmed = false
         askBox.animate().cancel()
         askBox.visibility = GONE
         askBox.removeAllViews()
@@ -929,6 +1041,7 @@ internal class RoomPlayLayer(
             }
             val keep = findFocus()?.let { f -> generateSequence(f) { it.parent as? View }.firstOrNull { it.tag is String }?.tag as String? }
             key = now
+            val before = (0 until list.childCount).map { list.getChildAt(it).tag as String }
             list.removeAllViews(); foot.removeAllViews()
             val rows = s.viewers.map { v -> PersonRow(v).apply { tag = "p-${v.seat.id}"; id = View.generateViewId() } }
             rows.forEach { list.addView(it, LayoutParams(-1, screen.dp(46)).apply { bottomMargin = screen.dp(2) }) }
@@ -954,7 +1067,10 @@ internal class RoomPlayLayer(
                 p.nextFocusDownId = if (k < lines.lastIndex) lines[k + 1].first().id else p.id
                 p.nextFocusLeftId = line[maxOf(i - 1, 0)].id; p.nextFocusRightId = line[minOf(i + 1, line.lastIndex)].id
             } }
-            if (keep != null) (findViewWithTag<View>(keep) ?: rows.firstOrNull())?.requestFocus()
+            // The remote stays on its person or button; if that person left, on the next one, else the one before.
+            if (keep != null) (findViewWithTag<View>(keep) ?: before.indexOf(keep).takeIf { it >= 0 }?.let { i ->
+                (before.drop(i + 1) + before.take(i).reversed()).firstNotNullOfOrNull { findViewWithTag<View>(it) }
+            } ?: rows.firstOrNull())?.requestFocus()
         }
 
         private fun footPill(tag: String, words: Int, go: () -> Unit) = RoomPill(screen, screen.getString(words), 30, Screen.LABEL_SP, 11)
@@ -1044,11 +1160,15 @@ internal class RoomPlayLayer(
         const val BURST_H = 70 // dp: an emoji and its name chip
         const val CHAT_MENU_W = 230 // dp: 460 px
         const val PANEL_BOTTOM = 95 // dp: the React and Chat cards' bottom edge, above the buttons
-        const val ASK_SCRIM = 0xDB0E0C0A.toInt() // BASE @ 86%, as the player's own exit question
+        const val ASK_SCRIM = 0xE70E0C0A.toInt() // BASE @ 90%: Leave Room? and End Room over a film that plays on, as dark as drawn
+        const val ASK_SCRIM_STOPPED = 0xDB0E0C0A.toInt() // BASE @ 86%: Room Closed, over the stopped film and the player's paused shade
         const val ASK_TITLE_SP = 28f // the player's own "Exit?"
         const val ASK_LEAVE = "leave"
         const val ASK_END = "end"
         const val ASK_CLOSED = "closed"
+        const val LINK = "link/"
+        const val PAIR = "pair/"
+        const val TRACK = "track"
     }
 }
 

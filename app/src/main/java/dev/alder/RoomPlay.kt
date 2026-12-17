@@ -32,7 +32,8 @@ internal data class Hold(val who: Seat, val seconds: Int, val total: Int = 10, v
 /** The host's TV dropped, or they left ([left]): the longest-joined guest still here hosts in [seconds]. */
 internal data class HostAway(val who: Seat, val left: Boolean, val seconds: Int)
 
-/** Pairing a phone to type: the QR to scan ([link]), then the four digits both screens show ([number]), or the code ran out. */
+/** Pairing a phone to type: the QR to scan ([link], at most 106 bytes, what the app's QR holds), then the four digits both
+ *  screens show ([number]), or the code ran out. */
 internal enum class PairStep { SCAN, CHECK, EXPIRED }
 internal data class Pairing(val step: PairStep, val link: String = "", val number: String = "")
 

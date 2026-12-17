@@ -68,8 +68,8 @@ internal object RoomPlayDemo : RoomPlayActions {
 
     private fun publish() = RoomPlayUi.show(s)
 
-    /** The [n]th friend (the last one if fewer are left after a Remove; you if nobody is). */
-    private fun other(n: Int): Seat = s.viewers.map { it.seat }.filter { !it.you }.let { it.getOrNull(minOf(n, it.lastIndex)) } ?: s.viewers.first().seat
+    /** The [n]th friend (the last one if fewer are left after a Remove); null when nobody else is left, and the step is skipped. */
+    private fun other(n: Int): Seat? = s.viewers.map { it.seat }.filter { !it.you }.let { it.getOrNull(minOf(n, it.lastIndex)) }
 
     private fun notice(kind: NoticeKind, who: Seat?, atMs: Long? = null) { s = s.copy(notice = RoomNotice(++serial, kind, who, atMs)); publish() }
 
@@ -80,15 +80,15 @@ internal object RoomPlayDemo : RoomPlayActions {
     private fun presence(who: Seat, p: Presence) { s = s.copy(viewers = s.viewers.map { if (it.seat.id == who.id) it.copy(presence = p) else it }); publish() }
 
     private fun script() {
-        after(2_000) { say(other(0), lines[0]) }
-        after(4_000) { react(other(1), 2) }
-        after(5_000) { say(other(1), lines[1]) }
-        after(6_000) { react(other(2), 1) }
+        after(2_000) { other(0)?.let { say(it, lines[0]) } }
+        after(4_000) { other(1)?.let { react(it, 2) } }
+        after(5_000) { other(1)?.let { say(it, lines[1]) } }
+        after(6_000) { other(2)?.let { react(it, 1) } }
         if (!s.canSeek) after(10_000) { notice(NoticeKind.MOVED, s.host, 4_263_000) }
-        after(15_000) { say(other(2), lines[2]); react(other(0), 5) }
-        after(20_000) { val j = other(2); presence(j, Presence.BUFFERING); notice(NoticeKind.BUFFERING, j) }
-        after(23_000) { holdFor(other(2), 10) }
-        after(37_000) { say(other(0), lines[3]) }
+        after(15_000) { other(2)?.let { say(it, lines[2]) }; other(0)?.let { react(it, 5) } }
+        after(20_000) { other(2)?.let { j -> presence(j, Presence.BUFFERING); notice(NoticeKind.BUFFERING, j) } }
+        after(23_000) { other(2)?.let { holdFor(it, 10) } }
+        after(37_000) { other(0)?.let { say(it, lines[3]) } }
         val first = round++ == 0
         if (s.canSeek && first) {
             after(12_000) { notice(NoticeKind.TRACK_MISSING, null) }
