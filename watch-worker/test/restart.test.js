@@ -1,0 +1,101 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { screening, world, pair } from "../test-support/world.js";
+
+test("ten minutes of two-TV playback write only existing liveness alarms", async t => {
+  const { w, h, guest } = await screening(t);
+  w.tick(4000);
+  const room = h.ws.object, storage = room.ctx.storage;
+  for (const [ws, id] of [[h.ws, 2], [guest, 3]])
+    await ws.sendFrame("STATUS", { id, g: 1, rev: 2, phase: "watching", rtt: 40 });
+  const put = t.mock.method(storage, "put"), alarm = t.mock.method(storage, "setAlarm");
+  for (let second = 1; second <= 600; second++) {
+    w.tick(1000);
+    if (storage.getAlarm() <= Date.now()) await room.instance.alarm();
+    if (second % 15 === 0) {
+      room.restart(); // hibernation between probes
+      for (const ws of [h.ws, guest]) {
+        await ws.sendFrame("PING", { a: second, rev: 2 });
+        assert.equal(ws.last("PONG").a, second);
+      }
+    }
+  }
+  t.diagnostic(`600 seconds: ${put.mock.callCount()} puts and ${alarm.mock.callCount()} alarm writes`);
+  assert.equal(put.mock.callCount(), 0);
+  assert.ok(alarm.mock.callCount() <= 21);
+});
+
+function restart(w, h) {
+  const room = h.ws.object;
+  // Deployment reset: no socket attachment survives and no close event is delivered.
+  for (const socket of room.ctx.getWebSockets()) socket.close();
+  room.restart();
+  w.env.DIRECTORY.objects.get("v1").restart();
+}
+
+test("socketless lobby restart recovers order and title, never renews a lost seat", async t => {
+  const w = world(t), h = await w.host();
+  const guest = await w.attach(await w.join(h.code), { name: "Jo" });
+  await guest.sendFrame("STATUS", { id: 1, g: 1, rev: 1, phase: "fileReady", rtt: 40 });
+  await guest.sendFrame("READY", { id: 2, g: 1, rev: 1, value: true });
+  restart(w, h);
+  const back = await w.attach(await w.resume(h, guest));
+  assert.deepEqual(back.last("TITLE"), guest.last("TITLE"));
+  assert.deepEqual(back.last("STATE"), guest.last("STATE"));
+  assert.equal(back.last("WELCOME").nextId, 3);
+  assert.deepEqual(back.last("PEOPLE").members, [
+    [1, "Alex", "reconnecting", false, false], [2, "Jo", "joined", false, false],
+  ]);
+  w.tick(15000);
+  restart(w, h);
+  const again = await w.attach(await w.resume(h, back));
+  assert.equal(again.last("HOST").until, Date.now() + 15000);
+  w.tick(15000);
+  assert.equal((await w.resume(h, h.ws)).reason, "expired");
+  assert.equal(again.last("HOST").member, 2);
+});
+
+test("mid-play reset keeps the latest anchor, host term, admission, chat window and sequence", async t => {
+  const { w, h, guest } = await screening(t);
+  w.tick(4000);
+  await guest.sendFrame("PAUSE", { id: 3, g: 1, rev: 2 });
+  await h.ws.sendFrame("PLAY", { id: 2, g: 1, rev: 3 });
+  w.tick(1000);
+  w.env.PAIR = { limit: () => ({ success: true }) };
+  let id = 3;
+  const phone = await pair(w, h.route, h.ws, (ws, type, fields) =>
+    ws.sendFrame(type, type === "ATTACH" ? fields : { id: id++, ...fields }));
+  await phone.sendFrame("CHAT", { id: id++, text: "No replay" });
+  assert.equal(guest.last("MESSAGE").seq, 1);
+  restart(w, h);
+  const host = await w.attach(await w.resume(h, h.ws));
+  const back = await w.attach(await w.resume(h, guest));
+  assert.equal(host.last("HOST").term, 2);
+  assert.equal(host.last("WELCOME").paired, true);
+  assert.equal(back.last("MESSAGE"), undefined);
+  assert.equal(back.last("STATE").rev, 4);
+  assert.deepEqual(back.last("STATE"), guest.last("STATE"));
+  assert.ok(back.last("PEOPLE").members.every(m => m[4]));
+  assert.equal(host.object.instance.live.members[0].chatSlots.length, 1);
+  assert.ok(!JSON.stringify([...host.object.db]).includes("No replay"));
+  await back.sendFrame("STATUS", { id: 4, g: 1, rev: 4, phase: "fileReady", rtt: 40 });
+  await back.sendFrame("REACT", { id: 5, emoji: 0 });
+  assert.equal(back.last("REACTION").seq, 2);
+  assert.equal((await w.resume(h, guest)).reason, "expired");
+});
+
+test("closing creates with abrupt socket loss preserves the running room until End", async t => {
+  const { w, h, guest } = await screening(t);
+  w.tick(5000);
+  w.env.ALLOW_CREATES = "false";
+  restart(w, h);
+  assert.equal((await w.create()).reason, "busy");
+  const back = await w.attach(await w.resume(h, guest));
+  const host = await w.attach(await w.resume(h, h.ws));
+  assert.deepEqual(back.last("STATE"), guest.last("STATE"));
+  assert.equal(back.last("HOST").member, 1);
+  assert.equal((await w.join(h.code)).type, "OPEN");
+  await host.sendFrame("END", { id: 2, term: 2, g: 1 });
+  assert.equal(back.last("CLOSED").reason, "ended");
+  assert.equal(host.object.db.size, 0);
+});

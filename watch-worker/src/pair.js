@@ -2,7 +2,7 @@ import { digest, error, frame, nonce, parse } from "./wire.js";
 
 const verified = seat => ["fileReady", "catching", "watching"].includes(seat.phase) && !seat.lost;
 
-// Only the TV attachments carry pairing state. A phone can never restore a room.
+// A phone attachment cannot grant pairing or restore a room.
 export class Pairs {
   constructor(room, send, drop) {
     this.room = room;
@@ -20,6 +20,7 @@ export class Pairs {
     const seat = this.room.live?.members.find(s => s.number === saved.phone);
     if (!seat?.pair?.attached || seat.pair.request !== saved.request || this.links.has(saved.phone))
       return this.drop(ws);
+    if (saved.ping) seat.pair.ping = saved.ping;
     this.links.set(saved.phone, ws);
   }
 
@@ -54,6 +55,7 @@ export class Pairs {
     if (!p?.active) return this.end(seat);
     const ws = this.links.get(seat.number);
     this.links.delete(seat.number);
+    this.room.dirty = true;
     p.attached = false;
     delete p.enabled;
     if (ws) this.drop(ws, message);
@@ -141,12 +143,14 @@ export class Pairs {
     if (m.type === "PING") {
       if (now < p.ping + 10000) return;
       p.ping = now;
+      ws.serializeAttachment({ phone: seat.number, request: p.request, ping: now });
       return this.send(ws, frame("PONG", { a: m.a, b: now, c: Date.now(), rev: 0 }));
     }
     if (m.type === "PHONE" && m.action !== "offer") return this.end(seat);
     if (m.type === "ERROR" || m.type === "PHONE" || (p.active && m.type === "CONFIRM")) return this.detach(seat);
     if (m.id <= p.last) return;
     p.last = m.id;
+    this.room.dirty = true;
     if (p.active && (m.type === "CHAT" || m.type === "REACT")) return this.room.social(ws, seat, m, now);
     const reason = await this.confirm(seat, m, "mobile");
     if (seat.pair) this.send(ws, reason ? error(reason, m.id) : frame("ACK", { id: m.id }));

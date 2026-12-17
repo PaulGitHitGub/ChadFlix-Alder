@@ -41,35 +41,32 @@ export class Room {
     this.rates = new WeakMap(); // per connection, never persisted or copied into attachments
   }
 
-  // Authenticated attachments carry the room. Only a complete connection loss requires a
-  // temporary storage copy for the remaining grace. Never choose between conflicting copies.
+  // Only the probe window needs to survive hibernation without a room write.
+  heartbeat(ws, { number: member, resume, ping, sampleAt, samples, extra }) {
+    ws.serializeAttachment({ member, resume, ping, sampleAt, samples, extra });
+  }
+
   async restore() {
     this.entry = await this.ctx.storage.get("entry") ?? null;
     if (this.entry?.rotating) throw Error();
+    this.live = this.entry?.live;
+    if (this.entry?.version && (this.live?.version !== this.entry.version || !this.live.members.length))
+      return this.close("server");
     this.wake = await this.ctx.storage.getAlarm();
-    const phones = [];
     for (const ws of this.ctx.getWebSockets()) {
       const saved = ws.deserializeAttachment();
       if (!saved) continue;
-      if (saved.phone) phones.push([ws, saved]);
+      if (saved.phone) this.pairs.restore(ws, saved);
       else if (saved.until) this.pending.set(ws, saved);
       else {
-        const { room, member } = saved;
-        if (!room || room.version !== this.entry?.version || this.seats.has(member) ||
-            !room.members.some(m => m.number === member && !m.lost) ||
-            (this.live && JSON.stringify(this.live) !== JSON.stringify(room))) throw Error();
-        this.live = room;
+        const { member, resume, ping, sampleAt, samples, extra } = saved;
+        const seat = this.live?.members.find(m => m.number === member);
+        if (!seat || seat.lost || seat.resume !== resume || this.seats.has(member)) throw Error();
+        Object.assign(seat, { ping, sampleAt, samples, extra });
         this.seats.set(member, ws);
       }
     }
-    for (const [ws, saved] of phones) this.pairs.restore(ws, saved);
-    const hold = this.entry?.hold;
-    if (hold) {
-      if (this.live || hold.version !== this.entry.version || !hold.members.length ||
-          hold.members.some(m => !m.lost)) throw Error();
-      this.live = hold;
-    }
-    if (this.entry?.version && !this.live) await this.close("server");
+    // expire() gives missing sockets the normal grace, preserving existing loss deadlines.
   }
 
   // Admission, including the last seat and changes to the directory, is one serialized turn.
@@ -80,17 +77,7 @@ export class Room {
         if (alarm) this.wake = null;
         await this.expire(Date.now());
         const result = await action();
-        if (this.live) {
-          this.pairWake = this.pairs.sync(Date.now());
-          for (const [member, ws] of this.seats) ws.serializeAttachment({ member, room: this.live });
-          if (!this.seats.size && !this.entry.hold) {
-            this.entry.hold = this.live;
-            this.dirty = true;
-          } else if (this.seats.size && this.entry.hold) {
-            delete this.entry.hold;
-            this.dirty = true;
-          }
-        }
+        if (this.live) this.pairWake = this.pairs.sync(Date.now());
         if (this.dirty) {
           if (this.entry) await this.ctx.storage.put("entry", this.entry);
           else await this.ctx.storage.delete("entry");
@@ -117,7 +104,7 @@ export class Room {
     if (!Number.isFinite(next)) {
       if (this.wake) await this.ctx.storage.deleteAlarm();
       this.wake = null;
-    } else if (!this.wake || next < this.wake || (this.entry?.hold && next !== this.wake)) {
+    } else if (!this.wake || next < this.wake || (r && !this.seats.size && next !== this.wake)) {
       // A heartbeat may defer the real deadline. Keep an earlier alarm and recheck on wake.
       await this.ctx.storage.setAlarm(next);
       this.wake = next;
@@ -292,7 +279,7 @@ export class Room {
     if (e.version >= 31) return error("busy");
     if (Date.now() < e.rotateAt) return error("throttled", undefined, e.rotateAt - Date.now());
     // If the isolate is lost between the two objects' commits, never recover a
-    // removed seat or an obsolete grant from a pre-rotation attachment.
+    // removed seat or an obsolete grant from a pre-rotation snapshot.
     if (e.version) await this.ctx.storage.put("entry", { ...e, rotating: true });
     const result = await directory(this.env, "replace", { route: e.route, version: e.version });
     if (result.reason === "busy") {
@@ -333,7 +320,7 @@ export class Room {
         drop(ws, error("tooLong"));
         return this.close("cancelled");
       }
-      this.live = { version: e.version, host: 1, term: 1, grace: 0, idle: now + IDLE, next: 1, seq: 0,
+      this.live = e.live = { version: e.version, host: 1, term: 1, grace: 0, idle: now + IDLE, next: 1, seq: 0,
         members: [], timeline: lobby(duration, 1), title: frame("TITLE", { g: 1, movie, duration, fpsMilli }) };
     }
     const r = this.live;
@@ -354,6 +341,7 @@ export class Room {
     Object.assign(seat, { resume: resumeHash, ping: now, sampleAt: now, samples: 0, extra: false,
       lost: 0, ready: !!invite, phase: invite ? "fileReady" : "joined" });
     this.seats.set(seat.number, ws);
+    this.heartbeat(ws, seat);
     send(ws, frame("WELCOME", { member: seat.number, until: e.until, resume, nextId: seat.last + 1,
       ...(seat.pair?.active && { paired: true }) }));
     this.rosterChanged(now, ws);
@@ -382,6 +370,7 @@ export class Room {
   }
 
   publish(newcomer, title = false) {
+    this.dirty = true;
     this.live.seq++;
     for (const ws of this.seats.values()) this.snapshot(ws, title || ws === newcomer);
   }
@@ -410,7 +399,7 @@ export class Room {
     r.timeline = result.timeline;
     const s = r.timeline.state;
     if (s !== old) {
-      if (!this.seats.size) this.dirty = true;
+      this.dirty = true;
       if (s.mode === "finished" || s.mode === "lobby") {
         r.idle = (s.mode === "finished" ? Math.min(old.until, now) : now) + IDLE;
         for (const m of r.members) m.included = false;
@@ -512,6 +501,7 @@ export class Room {
     if (!phone) {
       if (m.id <= seat.last) return send(ws, ack);
       seat.last = m.id;
+      this.dirty = true;
     }
     if (!this.canSocial(seat, now)) return send(ws, error("forbidden", m.id));
     const chat = m.type === "CHAT";
@@ -530,6 +520,7 @@ export class Room {
     }
     r.socialSlots = [...room, now + 1000];
     r.socialSeq = (r.socialSeq ?? 0) + 1;
+    this.dirty = true;
     const event = frame(chat ? "MESSAGE" : "REACTION", { seq: r.socialSeq, member: seat.number,
       name: seat.name, ...(chat ? { text } : { emoji: m.emoji }) });
     for (const member of r.members) {
@@ -575,6 +566,7 @@ export class Room {
         } else return this.throttle(ws, seat);
         rates.strikes = 0;
         seat.ping = received;
+        this.heartbeat(ws, seat);
         return send(ws, frame("PONG", { a: m.a, b: received, c: Date.now(), rev: r.timeline.state.rev }));
       }
       const cancelling = m.type === "PHONE" && m.action !== "offer" && seat.pair;
@@ -585,6 +577,7 @@ export class Room {
         return send(ws, frame("ACK", { id: m.id }));
       }
       seat.last = m.id;
+      this.dirty = true; // WELCOME.nextId must fence even a rejected or read-only command.
       if (m.type === "PHONE" || m.type === "CONFIRM") {
         const reason = await this.pairs.tv(seat, m);
         return send(ws, reason ? error(reason, m.id) : frame("ACK", { id: m.id }));

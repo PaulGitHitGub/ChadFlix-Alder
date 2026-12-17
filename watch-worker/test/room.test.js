@@ -254,13 +254,13 @@ test("fresh digests per reservation and JOIN budget survive restart and expire o
   assert.ok(!dir.db.has("joins"));
 });
 
-test("attachments recover after eviction, no plaintext credentials in storage, no chat history", async t => {
+test("room recovers after eviction, no plaintext credentials in storage, no chat history", async t => {
   const w = world(t), h = await w.host();
   const guest = await w.attach(await w.join(h.code), { name: "😀".repeat(16) });
   await guest.lose();
   const open = await w.resume(h, guest);
   const durable = JSON.stringify([...h.ws.object.db, ...w.env.DIRECTORY.objects.get("v1").db]);
-  for (const value of [JSON.stringify(h.code), h.ws.last("WELCOME").resume, open.proof, "Alex", "tt1234567"])
+  for (const value of [JSON.stringify(h.code), h.ws.last("WELCOME").resume, open.proof])
     assert.ok(!durable.includes(value));
   h.ws.object.restart();
   w.env.DIRECTORY.objects.get("v1").restart();
@@ -273,10 +273,10 @@ test("attachments recover after eviction, no plaintext credentials in storage, n
   assert.ok(!JSON.stringify([...h.ws.object.db]).includes("unused fixture"));
 });
 
-test("conflicting recovery copies fail closed", async t => {
+test("a socket inconsistent with the stored seat fails closed", async t => {
   const w = world(t), h = await w.host();
   const guest = await w.attach(await w.join(h.code), { name: "Jo" });
-  guest.saved.room.seq++;
+  guest.saved.member = 1;
   h.ws.object.restart();
   await h.ws.sendFrame("PING", { a: 0, rev: 1 });
   assert.ok(h.ws.closed && guest.closed);
@@ -385,7 +385,7 @@ test("passive joins and heartbeats do not renew an idle lobby, and old alarms ca
   assert.equal((await w.join(h.code)).reason, "expired");
 });
 
-test("bounded pending sockets, expired creation, missing attachments and reused grants fail closed", async t => {
+test("bounded pending sockets, expired creation, missing room state and reused grants fail closed", async t => {
   const w = world(t);
   const open = await w.create();
   await w.socket(open);
@@ -395,6 +395,7 @@ test("bounded pending sockets, expired creation, missing attachments and reused 
   const h = await w.host();
   const pending = await w.join(h.code);
   h.ws.close();
+  h.ws.object.db.get("entry").live = undefined; // Missing both sockets and durable state.
   h.ws.object.restart();
   assert.equal((await w.socket(pending)).reason, "expired");
   assert.equal((await w.join(h.code)).reason, "expired");
@@ -408,6 +409,7 @@ test("six long names and probe data fit recovery attachments, no database write 
   const put = t.mock.method(host.object.ctx.storage, "put");
   for (const ws of seats) {
     for (let a = 0; a < 5; a++) await ws.sendFrame("PING", { a, rev: 1 });
+    assert.equal(put.mock.callCount(), seats.indexOf(ws)); // Only the preceding TVs' first SNAPSHOT IDs.
     await ws.sendFrame("SNAPSHOT", { id: 1, g: 1, rev: 1 });
     await ws.sendFrame("SNAPSHOT", { id: 2, g: 1, rev: 1 });
     assert.equal(ws.last("ERROR").reason, "throttled");
@@ -431,13 +433,13 @@ test("six long names and probe data fit recovery attachments, no database write 
     await ws.sendFrame("SNAPSHOT", { id: 51, g: 1, rev: 3 });
     assert.equal(ws.last("STATE").mode, "hold");
   }
-  for (const m of host.saved.room.members)
+  for (const m of host.object.db.get("entry").live.members)
     for (const key of ["status", "toggles", "controls", "pauses", "reads", "admin", "probes", "burst", "strikes"])
       assert.ok(!(key in m));
   const bytes = Math.max(...seats.map(ws => serialize(ws.saved).length));
   t.diagnostic("Largest synthetic six-TV mid-movie V8 attachment: " + bytes + " bytes");
   assert.ok(bytes < 16384);
-  assert.equal(put.mock.callCount(), 0);
+  assert.equal(host.object.db.get("entry").live.timeline.state.mode, "hold");
   host.object.restart();
   await host.sendFrame("END", { id: 52, term: 1, g: 1 });
   assert.ok(seats.every(ws => ws.last("CLOSED").reason === "ended"));

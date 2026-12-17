@@ -97,7 +97,7 @@ test("a lone host can resume before 30 s, voluntary last exit is terminal", asyn
   h.ws.object.restart();
   w.tick(19999);
   const back = await w.attach(await w.resume(h, h.ws));
-  assert.equal(back.object.db.get("entry").hold, undefined);
+  assert.equal(back.object.db.get("entry").live.grace, 0);
   assert.equal(back.last("HOST").member, 1);
   assert.equal(back.last("HOST").term, 2);
   assert.deepEqual(back.last("TITLE"), h.ws.last("TITLE"));
@@ -113,13 +113,13 @@ test("shared drop holds the running room, guest may return first without restart
   await h.ws.lose();
   await guest.lose();
   const saved = guest.object.db.get("entry");
-  assert.equal(saved.hold.members.length, 2);
-  assert.ok(saved.hold.members.every(m => m.lost === deadline));
+  assert.equal(saved.live.members.length, 2);
+  assert.ok(saved.live.members.every(m => m.lost === deadline));
   for (const ws of [h.ws, guest]) assert.ok(!JSON.stringify(saved).includes(ws.last("WELCOME").resume));
   guest.object.restart();
   w.tick(20000);
   const first = await w.attach(await w.resume(h, guest));
-  assert.equal(first.object.db.get("entry").hold, undefined);
+  assert.equal(first.object.db.get("entry").live.grace, deadline);
   assert.equal(first.last("HOST").until, deadline);
   assert.deepEqual(first.last("STATE"), anchor);
   assert.equal(first.last("PEOPLE").members[1][3], false);
