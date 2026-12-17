@@ -1,3 +1,20 @@
+## 1.4-chadflix.26
+
+### Novità
+<!-- Spotlight -->
+- **Sposta le righe della Home.** Tieni premuto **OK** per sollevare una riga. Spostala in alto o in basso, poi premi **OK** per posizionarla. **Impostazioni → Personalizza Home**
+<!-- Spotlight -->
+- **Nuovo aspetto per Chiedi all’IA.** Scegli **Film** o **Serie** per vedere le locandine in una griglia. Con **Auto**, scorri ogni riga in orizzontale.
+
+### Più facile da usare
+<!-- Spotlight -->
+- **Cerca si apre su Voce.** Se **Voce** è disponibile, premi **OK** appena apri **Cerca** e inizia a parlare.
+<!-- Spotlight -->
+- **Debutti TV fino a fine mese.** In **Tutte le serie in arrivo**, **Questo mese** ora include i debutti fino all’ultimo giorno del mese.
+
+### Correzioni
+- **Locandine senza voti.** Quando possibile, **Continua a guardare** mostra le locandine senza voti stampati sopra.
+
 ## 1.4-chadflix.25
 
 ### Novità

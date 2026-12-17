@@ -1,3 +1,20 @@
+## 1.4-chadflix.26
+
+### Nouveautés
+<!-- Spotlight -->
+- **Déplacez les rangées de l’accueil.** Maintenez **OK** pour saisir une rangée. Déplacez-la vers le haut ou le bas, puis appuyez sur **OK** pour la déposer. **Paramètres → Personnaliser l'accueil**
+<!-- Spotlight -->
+- **Nouveau look pour Demander à l’IA.** Choisissez **Films** ou **Séries** pour voir les affiches en grille. Avec **Auto**, parcourez chaque rangée horizontalement.
+
+### Plus simple à utiliser
+<!-- Spotlight -->
+- **La recherche s’ouvre sur Voix.** Si **Voix** est disponible, appuyez sur **OK** dès l’ouverture de **Rechercher** et commencez à parler.
+<!-- Spotlight -->
+- **Séries et nouvelles saisons.** Dans **Toutes les séries à venir**, **Ce mois-ci** affiche les débuts de séries et de saisons jusqu’au dernier jour du mois.
+
+### Corrections
+- **Affiches sans notes.** Dans **Reprendre**, les affiches apparaissent sans notes imprimées lorsque c’est possible.
+
 ## 1.4-chadflix.25
 
 ### Nouveautés

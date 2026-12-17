@@ -17,6 +17,23 @@ Put changes that are not released under `## Unreleased`. Before each release, re
 each entry that does not follow these rules. Then rename that heading to the version number.
 
 <!-- ChadFlix: give each release its own section here, named as versionName. Do not rename Unreleased: it is Alder's. -->
+## 1.4-chadflix.26
+
+### New
+<!-- Spotlight -->
+- **Move Home Rows.** Hold **OK** to pick up a row. Move it up or down, then press **OK** to put it in place. **Settings → Customize Home**
+<!-- Spotlight -->
+- **A New Look for Ask AI.** Choose **Movies** or **Shows** for a grid of posters. With **Auto**, scroll sideways through each row.
+
+### Easier to use
+<!-- Spotlight -->
+- **Search Opens on Voice.** When **Voice** is available, press **OK** as soon as **Search** opens to start speaking.
+<!-- Spotlight -->
+- **TV Premieres This Month.** In **All Upcoming TV**, **This Month** now includes premieres through the last day of the month.
+
+### Fixes
+- **Plain Posters.** **Continue Watching** now uses posters without ratings printed on them whenever possible.
+
 ## 1.4-chadflix.25
 
 ### New
