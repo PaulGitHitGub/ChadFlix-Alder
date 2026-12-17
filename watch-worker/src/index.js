@@ -17,25 +17,29 @@ export default {
   async fetch(request, env) {
     try {
       const url = new URL(request.url), h = request.headers;
-      // Native TV endpoints only. A missing Origin grants no room permissions.
-      if (url.protocol !== "https:" || url.search || h.has("Origin") || h.has("Cookie")) return json(error("forbidden"));
+      const phone = url.pathname === "/pair" || url.pathname === "/phone";
+      if (url.protocol !== "https:" || url.search || h.has("Cookie") ||
+          (phone ? h.get("Origin") !== url.origin : h.has("Origin"))) return json(error("forbidden"));
       const address = h.get("CF-Connecting-IP") ?? "unknown";
       const ip = await digest(addressGroup(address));
       if (!(await env.EDGE.limit({ key: ip })).success) return json(error("throttled"));
-      if (request.method === "POST" && url.pathname === "/open" &&
+      if (request.method === "POST" && (url.pathname === "/open" || url.pathname === "/pair") &&
           h.get("Content-Type")?.split(";")[0].trim().toLowerCase() === "application/json") {
-        const m = await bootstrap(request);
+        if (phone && !(await env.PAIR.limit({ key: ip })).success) return json(error("throttled", undefined, 60000));
+        const m = await bootstrap(request, phone ? "pair" : "post");
         if (m.type === "ERROR") return json(m);
         const found = m.type === "CREATE" ? await directory(env, "create", { ip }) :
           m.type === "JOIN" ? await directory(env, "join", { ip: await digest(addressGroup(address, 48)), hash: await digest(m.code) }) :
           await directory(env, "route", { route: m.route });
         if (!found.route) return json(found);
-        const resume = m.type === "RESUME" ? { member: m.member, resume: await digest(m.proof) } : {};
+        const resume = phone ? { challenge: await digest(m.challenge) } :
+          m.type === "RESUME" ? { member: m.member, resume: await digest(m.proof) } : {};
         return await stub(env.ROOM, found.route).fetch("https://internal/open", {
           method: "POST", body: JSON.stringify({ kind: m.type, ...found, ...resume }),
         });
       }
-      if (request.method === "GET" && url.pathname === "/socket" && h.get("Upgrade")?.toLowerCase() === "websocket") {
+      if (request.method === "GET" && (url.pathname === "/socket" || url.pathname === "/phone") &&
+          h.get("Upgrade")?.toLowerCase() === "websocket") {
         const protocols = h.get("Sec-WebSocket-Protocol")?.split(",").map(p => p.trim());
         if (protocols?.length !== 3 || protocols[0] !== "wt1" ||
             !validRoute(protocols[1]) || !validRoute(protocols[2])) return json(error("version"));

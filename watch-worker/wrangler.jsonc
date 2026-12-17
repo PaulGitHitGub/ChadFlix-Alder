@@ -4,7 +4,9 @@
   "compatibility_date": "2026-01-01",
   "observability": { "enabled": false },
   "preview_urls": false,
-  "ratelimits": [{ "name": "EDGE", "namespace_id": "1101", "simple": { "limit": 60, "period": 60 } }],
+  "assets": { "directory": "./public" },
+  "ratelimits": [{ "name": "EDGE", "namespace_id": "1101", "simple": { "limit": 60, "period": 60 } },
+    { "name": "PAIR", "namespace_id": "1103", "simple": { "limit": 10, "period": 60 } }],
   "vars": { "ALLOW_CREATES": "false", "RESERVED_MINUTES": "0" },
   "durable_objects": {
     "bindings": [
@@ -17,7 +19,8 @@
     "production": {
       "name": "chadflix-watch",
       "observability": { "enabled": false },
-      "ratelimits": [{ "name": "EDGE", "namespace_id": "1102", "simple": { "limit": 60, "period": 60 } }],
+      "ratelimits": [{ "name": "EDGE", "namespace_id": "1102", "simple": { "limit": 60, "period": 60 } },
+        { "name": "PAIR", "namespace_id": "1104", "simple": { "limit": 10, "period": 60 } }],
       "vars": { "ALLOW_CREATES": "false", "RESERVED_MINUTES": "0" },
       "durable_objects": {
         "bindings": [

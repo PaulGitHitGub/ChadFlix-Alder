@@ -70,8 +70,9 @@ export function world(t) {
     const { member, resume: proof } = ws.last("WELCOME");
     return post(frame("RESUME", { route: host.route, member, proof, g: 1, rev: 1 }));
   };
-  async function socket({ route, slot }) {
-    const response = await request("socket", { headers: { Upgrade: "websocket",
+  async function socket({ route, slot }, phone = false) {
+    const response = await request(phone ? "phone" : "socket", { headers: { Upgrade: "websocket",
+      ...(phone && { Origin: "https://test.invalid" }),
       "Sec-WebSocket-Protocol": "wt1, " + route + ", " + slot } });
     if (response.status !== 101) return response.json();
     assert.equal(response.headers.get("Sec-WebSocket-Protocol"), "wt1");

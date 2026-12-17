@@ -4,7 +4,7 @@ This local contract includes manual readiness, Start Without Them, shared transp
 
 ## Transport and validation
 
-Use HTTPS POST `/open` with `Content-Type: application/json`, then one TLS WebSocket GET `/socket` on the same service. Offer exactly three subprotocols in order, `wt1`, OPEN.route and OPEN.slot. Require selection of `wt1`. These public selectors give no membership. Never put the invitation, proofs, media location or profile in headers, paths, query strings, telemetry or logs. Use a generic user agent and no cookies, Origin, redirects or caching. Browser requests are refused in this TV-only phase.
+TVs use HTTPS POST `/open` with `Content-Type: application/json`, then one TLS WebSocket GET `/socket` on the same service. Offer exactly three subprotocols in order, `wt1`, OPEN.route and OPEN.slot. Require selection of `wt1`. These public selectors give no membership. Never put the invitation, proofs, media location or profile in headers, paths, query strings, telemetry or logs. Use a generic user agent and no cookies, Origin, redirects or caching. Browser requests are refused on these TV endpoints. The phone contract below is separate.
 
 Each message is one UTF-8 JSON object with required `v` (integer 1) and `type` (exact string from the tables). The listed fields are **in addition** to those two. Every listed input field is required and no extras are accepted. No repeated keys, binary frames or nested inputs except the START exclusion list. Maximum 2,048 UTF-8 bytes including the envelope. Integers in decimal without fraction or exponent. Positive counters are below 9,007,199,254,740,991. Server times and deadlines use epoch milliseconds. Zero deadline means none. The TV uses elapsed realtime for its own clock.
 
@@ -38,6 +38,27 @@ Only one pending socket may use a slot. Upgrade requires an unspent grant. Send 
 | RESUME | proof |
 
 The room serializes the final seat check with proof consumption, removal and invite changes. Six TVs including host and disconnected holds. A valid sixth attachment wins even if more OPEN replies are in flight. A rotation voids unconsumed JOIN proofs. A successful resume takes over the same member number, fences any previous socket and rotates the resume capability. A failed resume must never silently turn into a fresh join.
+
+## Pairing a phone
+
+Render `session.pair.inviteLink()` for the invitation and `session.pair.state.link` for pairing, on the TV service's HTTPS origin. The first is `/#1.i.<code>` for reading or explicitly sharing four digits, with no server call. The second is `/#1.p.<route>.<challenge>` for a single verified TV seat. The page clears the fragment immediately. No room code in the pairing link. Never send either link to an external QR or shortening service.
+
+| Direction | Type | Fields | Result |
+|---|---|---|---|
+| TV → room | PHONE | id, action | offer replaces an unconfirmed offer on this seat. cancel or revoke ends it, including an approval crossing Back. Disconnect before pairing another phone. |
+| Room → TV | PAIR_OFFER | id, challenge, until | Echo offer id. The random 16-byte challenge uses the same encoding as proof. Expires in 60 s or at room expiry, whichever comes first. |
+| Phone → service | PAIR | route, challenge | HTTPS JSON POST `/pair`, ten attempts/min per address group at the edge. Consume the challenge once. Receive OPEN and upgrade on `/phone` with the same protocol selectors as TV. Both paths require same HTTPS Origin and refuse cookies. Only a phone grant works here. |
+| Phone → room | ATTACH | proof | Same 5 s deadline, capped by OPEN and offer expiry. Creates no seat, no broadcast, no resume capability. |
+| Room → both | PAIR_CHECK | request, comparison, until | Positive room-specific request number, same four ASCII digits and original deadline. Phone also receives remainingMs to avoid wall clock skew. This is the pending state. |
+| Either → room | CONFIRM | id, request, allow | Boolean true from both sockets for the same request before expiry. False cancels. Wrong requests fail with pairExpired. |
+| Room → both | PAIRED | member, active | Own number only. True enables social access subject to playback. False revokes access and closes the phone. |
+| Room → phone | CHAT_READY | value | Boolean. Disable sending while waiting. Only live MESSAGE and REACTION events when eligible. Without the social relay the phone stays waiting. |
+| Phone → room | PING | a | Every 15 s from comparison. PONG always has rev 0. Server drops a silent phone at 35 s. |
+| Phone → room | PHONE | id, action | cancel or revoke disconnects immediately. No TV commands. Phone command ids are independent and increasing on this socket. |
+
+Only the TV carries room recovery data. Store challenge and proof digests only. Phone attachment holds just member and request. Revoke on loss of either side, TV replacement, departure, removal or closure. A confirmed phone stays across movies. The page clears drafts and messages on pagehide and disconnect and never resumes or retries a send. Pairing does not compare network addresses.
+
+Read `session.pair.state` on the main loop in Listener.changed. Call `offer()` on Pair Phone or Try Again. OPENING and SCAN allow Cancel. CHECK displays comparison with Cancel focused and `approve(shown)` on Pair. WAITING retains comparison and allows Cancel. EXPIRED offers Try Again and Cancel. On PAIRED use `askDisconnect()`, then `disconnect(shown)` on explicit confirmation. Give Cancel or Back to `back()` first for pairing layers. Never intercept Stop. Clear QR and digits when state changes. Phone styling and localization belong to the screen build.
 
 ## Server messages
 
@@ -152,7 +173,7 @@ Before staging, provision an independent high-entropy Worker secret named LOOKUP
 
 **Notice for integration and owner review.** Network addresses limit creations and wrong codes. When all TVs disconnect, the service may save names, the movie listing and room state for the 30-second reconnect window plus alarm delay. Provider recovery history can retain deleted data for up to 30 days. A voluntary last Leave without held seats closes immediately. Include this information before enabling room entry.
 
-Each room accepts up to ten outstanding JOIN grants and one RESUME per member, at most 16 pending sockets. Revoking a grant closes its pending socket. Per second each TV gets two administrative commands, one snapshot, four statuses, two Ready changes with priority for withdrawal and two transport requests plus one reserved pause. Three consecutive rate refusals disconnect the socket. The server also closes above 16 KiB pending when the runtime exposes that count.
+Each room accepts up to ten outstanding JOIN grants and one RESUME and one PAIR per member, at most 22 pending sockets. Revoking a grant closes its pending socket. Per second each TV gets two administrative commands, one snapshot, four statuses, two Ready changes with priority for withdrawal and two transport requests plus one reserved pause. Three consecutive rate refusals disconnect the socket. The server also closes above 16 KiB pending when the runtime exposes that count.
 
 Creation is switched off in both configurations. The operator must keep it off when any provider metric approaches 80% of its daily quota. With creation explicitly enabled, local checks stop new rooms at ten simultaneous rooms, 22.5 elapsed room-hours per UTC day minus RESERVED_MINUTES, or 40,000 directory calls in a UTC day. These counters cannot measure all provider usage or reserve future viewing time. Existing rooms remain usable within their limits. No paid fallback.
 

@@ -32,10 +32,14 @@ const fields = {
   rtt: n => Number.isSafeInteger(n) && n >= 0 && n <= 1500,
   phase: s => ["checking", "loading", "fileReady", "unavailable", "watching", "catching",
     "buffered", "buffering", "finished"].includes(s),
-  a: n => Number.isSafeInteger(n) && n >= 0, action: s => s === "new",
+  a: n => Number.isSafeInteger(n) && n >= 0, action: (s, type) =>
+    type === "PHONE" ? ["offer", "cancel", "revoke"].includes(s) : s === "new",
+  challenge: validRoute, request: positive, allow: b => typeof b === "boolean",
 };
 const post = { CREATE: "", JOIN: "code", RESUME: "route member proof g rev" };
+const pairing = { PHONE: "id action", CONFIRM: "id request allow" };
 const commands = {
+  ...pairing,
   PING: "a rev", SNAPSHOT: "id g rev", INVITE: "id term action", REMOVE: "id term member",
   LEAVE: "id", END: "id term g",
   SET_TITLE: "id g rev term movie duration salt check", READY: "id g rev value", STATUS: "id g rev phase rtt",
@@ -55,14 +59,15 @@ export function parse(text, phase) {
   try { m = JSON.parse(text); } catch { return error("invalid"); }
   if (!m || typeof m.type !== "string" || Object.keys(m).length !== syntax.split(":").length - 1) return error("invalid");
   if (m.v !== 1) return error("version");
-  const schemas = phase === "post" ? post : phase === "attach" ?
+  const schemas = phase === "pair" ? { PAIR: "route challenge" } :
+    phase === "phone" ? { ...pairing, PING: "a" } : phase === "post" ? post : phase === "attach" ?
     { ATTACH: "movie" in m ? "proof movie duration salt check name" : "name" in m ? "proof name" : "proof" } : commands;
   const allowed = phase === "social" ? social : schemas;
   if (!Object.hasOwn(allowed, m.type)) return error("invalid");
   const keys = allowed[m.type] ? allowed[m.type].split(" ") : [];
   if (Object.keys(m).length !== keys.length + 2) return error("invalid");
   for (const k of keys) {
-    if (!Object.hasOwn(m, k) || !fields[k](m[k])) return error(k === "name" ? "badName" : "invalid");
+    if (!Object.hasOwn(m, k) || !fields[k](m[k], m.type)) return error(k === "name" ? "badName" : "invalid");
   }
   return m;
 }
@@ -79,7 +84,7 @@ export function chatText(raw) {
 }
 
 // A missing or false Content-Length cannot lift the body limit.
-export async function bootstrap(request) {
+export async function bootstrap(request, phase = "post") {
   if (!request.body || Number(request.headers.get("Content-Length")) > LIMIT) return error("invalid");
   const reader = request.body.getReader();
   const decoder = new TextDecoder("utf-8", { fatal: true });
@@ -92,7 +97,7 @@ export async function bootstrap(request) {
     for (;;) {
       const { done, value } = await reader.read();
       if (expired) return error("timeout");
-      if (done) return parse(text + decoder.decode(), "post");
+      if (done) return parse(text + decoder.decode(), phase);
       size += value.byteLength;
       if (size > LIMIT) return error("invalid");
       text += decoder.decode(value, { stream: true });

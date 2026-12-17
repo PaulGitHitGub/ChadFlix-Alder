@@ -25,9 +25,10 @@ internal object RoomWire {
     private val causes = setOf("create", "start", "cancelStart", "play", "pause", "seek", "skip", "buffer",
         "continue", "finish", "title")
     private val errors = setOf("invalid", "badName", "version", "expired", "full", "busy", "forbidden",
-        "timeout", "stale", "tooLong", "unavailable", "throttled")
+        "timeout", "stale", "tooLong", "unavailable", "throttled", "pairExpired")
     private val closed = setOf("left", "removed", "replaced", "ended", "empty", "idle", "expired", "server", "noSuccessor")
     private val outgoing = mapOf(
+        "PHONE" to "id action", "CONFIRM" to "id request allow",
         "CREATE" to "", "JOIN" to "code", "RESUME" to "route member proof g rev",
         "PING" to "a rev", "SNAPSHOT" to "id g rev", "INVITE" to "id term action",
         "REMOVE" to "id term member", "LEAVE" to "id", "END" to "id term g",
@@ -38,6 +39,7 @@ internal object RoomWire {
         "SEEK" to "id g rev term media", "SKIP" to "id g rev term media", "CONTINUE" to "id g rev term"
     )
     private val incoming = mapOf(
+        "PAIR_OFFER" to "id challenge until", "PAIR_CHECK" to "request comparison until", "PAIRED" to "member active",
         "OPEN" to "route slot proof until", "WELCOME" to "member until resume nextId",
         "TITLE" to "g movie duration salt check", "HOST" to "term member previous until",
         "PEOPLE" to "g seq members", "STATE" to "g rev mode media at until cause actor",
@@ -131,7 +133,10 @@ internal object RoomWire {
                 "movie" -> movie.matches(v as String)
                 "code" -> invite.matches(v as String)
                 "duration" -> number(v, 1, 21600000)
-                "action" -> v == "new"
+                "action" -> if (type == "PHONE") v == "offer" || v == "cancel" || v == "revoke" else v == "new"
+                "challenge" -> handle.matches(v as String)
+                "comparison" -> invite.matches(v as String)
+                "allow", "active" -> v is Boolean
                 "rtt" -> number(v, 0, 1500)
                 "value" -> v is Boolean
                 "exclude" -> v is JSONArray && v.length() <= 5 && (0 until v.length()).all { i ->

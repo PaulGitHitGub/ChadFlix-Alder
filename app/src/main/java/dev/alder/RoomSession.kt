@@ -12,7 +12,8 @@ import kotlin.random.Random
 internal class RoomSession(
     val loop: Loop,
     private val connect: (RoomLink.Events) -> RoomLink,
-    listener: Listener
+    listener: Listener,
+    origin: String
 ) {
     interface Loop {
         fun now(): Long
@@ -36,7 +37,7 @@ internal class RoomSession(
                 override fun post(delay: Long, action: () -> Unit) { main.postDelayed(action, delay) }
                 override fun clear() = main.removeCallbacksAndMessages(null)
             }
-            return RoomSession(loop, { RoomSocket(http, origin, it) }, listener)
+            return RoomSession(loop, { RoomSocket(http, origin, it) }, listener, origin)
         }
     }
 
@@ -83,6 +84,7 @@ internal class RoomSession(
     private var attach = emptyArray<Pair<String, Any>>()
     private var proof = ""
     private var route = ""
+    val pair = RoomPair(this, origin.trimEnd('/')) { observer?.changed(this) }
     private var resume = ""
     private var member = 0L
     private var nextId = 1L
@@ -189,6 +191,7 @@ internal class RoomSession(
                 return
             }
             if (pending.remove(id)) {
+                pair.rejected(id)
                 if (reason == "stale") requestSnapshot()
                 playback?.rejected(id)
                 if (id == readyId) updating(0)
@@ -223,6 +226,7 @@ internal class RoomSession(
 
     private fun update(type: String, m: JSONObject) {
         when (type) {
+            "PAIR_OFFER", "PAIR_CHECK", "PAIRED" -> pair.receive(type, m, route, member)
             "TITLE" -> {
                 if (m.getLong("g") < g) return finish("stale")
                 title = m
@@ -455,6 +459,7 @@ internal class RoomSession(
         ++epoch
         playback?.detach()
         loop.clear()
+        pair.reset()
         link?.stop(leave)
         link = null
         snapshot = null
