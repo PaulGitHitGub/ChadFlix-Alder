@@ -84,7 +84,9 @@ export function reduce(previous, { host, term, members, rosterChanged, rebind },
     if (now >= t.wakeAt || t.barrier.every(m => m.ready)) release();
   }
   if (rosterChanged && t.state.cause === "start" && now < t.state.at) commit("lobby", 0, "cancelStart", 0);
-  if (rebind && t.state.mode === "running")
+  // One TV returning or rechecking may freeze the room only while the stall allowance
+  // is free. Inside the minute after an expired hold it catches up on its own.
+  if (rebind && t.state.mode === "running" && now >= t.nextStall)
     commit("hold", position(t, now), "continue", rebind);
   if (t.barrier) {
     if (t.state.cause === "buffer") t.barrier = t.barrier.filter(m => watching.includes(m.member));
