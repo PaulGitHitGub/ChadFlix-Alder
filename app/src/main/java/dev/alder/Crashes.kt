@@ -12,7 +12,7 @@ class App : android.app.Application() {
         Crashes.install(this)
         Settings.removeLegacyHighlightLevel(this)
         RoomAdapter.install(this)
-        RoomDemo.install(this) // look-only Watch Together demo, experimental builds only: delete this line and RoomDemo.kt to remove
+        installRoomDemo(this) // look-only Watch Together demo, experimental builds only: delete this line and RoomDemo.kt to remove
     }
 
     @Suppress("DEPRECATION") // Android 11 on Shield still sends foreground pressure levels.

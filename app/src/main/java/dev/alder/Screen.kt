@@ -2112,9 +2112,9 @@ abstract class Screen : Activity() {
         const val SERIF_TITLE = 21f
         const val SERIF_NAME = 15.5f
         const val BODY = 14.5f
-        private const val PICKER_HEADING_SP = 15f
+        internal const val PICKER_HEADING_SP = 15f
         private const val PICKER_TITLE_SP = 14f
-        private const val PICKER_ROW_SP = 13.5f
+        internal const val PICKER_ROW_SP = 13.5f
         private const val MESSAGE_W = 236 // a list's title and message wrap here: the old 276 dp list less its padding
         private const val LIST_MAX_W = 480 // the widest a pick list gets
         const val SMALL = 12.5f

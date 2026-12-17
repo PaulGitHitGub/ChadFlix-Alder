@@ -92,7 +92,7 @@ internal class RoomFace(context: Context, private val bold: Typeface, private va
 
     private fun spin() {
         val turning = ring == Ring.CHECKING || ring == Ring.AWAY
-        if (!turning || !isAttachedToWindow || !animationsOn()) { turner.cancel(); return }
+        if (!turning || !isShown || windowVisibility != VISIBLE || !animationsOn()) { turner.cancel(); return } // isShown: attached, and no parent hidden
         turner.duration = if (ring == Ring.CHECKING) 1100L else 8000L
         if (!turner.isStarted) turner.start()
     }
@@ -109,6 +109,9 @@ internal class RoomFace(context: Context, private val bold: Typeface, private va
 
     override fun onAttachedToWindow() { super.onAttachedToWindow(); spin() }
     override fun onDetachedFromWindow() { turner.cancel(); super.onDetachedFromWindow() }
+    // A hidden page (Joining Room… before it is needed) or a stopped screen runs no frame loop: it starts when shown, stops when hidden.
+    override fun onVisibilityChanged(changedView: View, visibility: Int) { super.onVisibilityChanged(changedView, visibility); spin() }
+    override fun onWindowVisibilityChanged(visibility: Int) { super.onWindowVisibilityChanged(visibility); spin() }
 
     override fun onDraw(canvas: Canvas) {
         val s = width.toFloat()
