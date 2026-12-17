@@ -141,7 +141,7 @@ export class Room {
 
   async expire(now) {
     for (const [ws, { until }] of this.pending) if (now >= until) {
-      this.pending.delete(ws);
+      this.abandon(ws);
       drop(ws, error("timeout"));
     }
     const e = this.entry, r = this.live;
@@ -191,6 +191,7 @@ export class Room {
   }
 
   forget(seat) {
+    this.pairs.end(seat);
     this.live.members.splice(this.live.members.indexOf(seat), 1);
     this.revoke(g => g.member === seat.number);
   }
@@ -215,7 +216,9 @@ export class Room {
   }
 
   evict(number, reason) {
-    this.pairs.end(this.live.members.find(m => m.number === number));
+    const seat = this.live.members.find(m => m.number === number);
+    if (reason === "removed" || reason === "left") this.pairs.end(seat);
+    else if (!reason || !seat.pair?.active) this.pairs.detach(seat);
     const ws = this.seats.get(number);
     this.seats.delete(number);
     if (ws) drop(ws, reason && frame("CLOSED", { reason }));
@@ -253,7 +256,15 @@ export class Room {
       this.entry = { route, until, version: 0, grants: [] };
     } else {
       if (!this.live || route !== this.entry.route) return error("expired");
-      if (kind === "PAIR") {
+      if (kind === "PHONE_RESUME") {
+        const seat = this.live.members.find(s => s.pair?.active && s.pair.resume === resume);
+        if (!seat || !resume) return error("pairExpired");
+        if (seat.lost) return error("busy");
+        member = seat.number;
+        request = seat.pair.request;
+        kind = "PAIR";
+        this.revoke(g => g.kind === "PAIR" && g.member === member);
+      } else if (kind === "PAIR") {
         const seat = this.pairs.consume(challenge, now);
         if (!seat) return error("pairExpired");
         member = seat.number;
@@ -343,7 +354,8 @@ export class Room {
     Object.assign(seat, { resume: resumeHash, ping: now, sampleAt: now, samples: 0, extra: false,
       lost: 0, ready: !!invite, phase: invite ? "fileReady" : "joined" });
     this.seats.set(seat.number, ws);
-    send(ws, frame("WELCOME", { member: seat.number, until: e.until, resume, nextId: seat.last + 1 }));
+    send(ws, frame("WELCOME", { member: seat.number, until: e.until, resume, nextId: seat.last + 1,
+      ...(seat.pair?.active && { paired: true }) }));
     this.rosterChanged(now, ws);
     if (invite) send(ws, invite);
   }
@@ -562,11 +574,19 @@ export class Room {
     this.rosterChanged(Date.now());
   }
 
+  abandon(ws) {
+    const pending = this.pending.get(ws);
+    if (!pending) return;
+    this.pending.delete(ws);
+    if (this.entry?.grants.some(g => g.slot === pending.slot && g.kind === "PAIR"))
+      this.revoke(g => g.slot === pending.slot);
+  }
+
   webSocketClose(ws) {
     return this.run(() => {
-      this.pending.delete(ws);
+      this.abandon(ws);
       const owner = this.live?.members.find(s => this.pairs.links.get(s.number) === ws);
-      if (owner) return this.pairs.end(owner);
+      if (owner) return this.pairs.detach(owner);
       const seat = this.live?.members.find(s => this.seats.get(s.number) === ws);
       if (seat) return this.leave(seat, false);
     });

@@ -36,7 +36,7 @@ const fields = {
 };
 const post = { CREATE: "", JOIN: "code", RESUME: "route member proof g rev" };
 const pairing = { PHONE: "id action", CONFIRM: "id request allow" };
-const commands = {
+const tvCommands = {
   ...pairing,
   PING: "a rev", SNAPSHOT: "id g rev", INVITE: "id term action", REMOVE: "id term member",
   LEAVE: "id", END: "id term g",
@@ -56,7 +56,8 @@ export function parse(text, phase) {
   try { m = JSON.parse(text); } catch { return error("invalid"); }
   if (!m || typeof m.type !== "string" || Object.keys(m).length !== syntax.split(":").length - 1) return error("invalid");
   if (m.v !== 1) return error("version");
-  const schemas = phase === "pair" ? { PAIR: "route challenge" } :
+  const commands = phase === "command" ? tvCommands : {};
+  const schemas = phase === "pair" ? { PAIR: "route challenge", PHONE_RESUME: "route proof" } :
     phase === "phone" ? { ...pairing, PING: "a" } : phase === "post" ? post : phase === "attach" ?
     { ATTACH: "movie" in m ? "proof movie duration salt check name" : "name" in m ? "proof name" : "proof" } : commands;
   if (!Object.hasOwn(schemas, m.type)) return error("invalid");

@@ -100,6 +100,7 @@ internal object RoomWire {
         require(m.get("v") == 1)
         val type = m.get("type") as String
         val schema = when {
+            server && type == "WELCOME" && m.has("paired") -> "member until resume nextId paired"
             server && type == "ERROR" -> if (m.has("id")) "reason retryMs id" else "reason retryMs"
             server -> incoming[type]
             type == "ATTACH" -> when {
@@ -124,7 +125,7 @@ internal object RoomWire {
                 "action" -> if (type == "PHONE") v == "offer" || v == "cancel" || v == "revoke" else v == "new"
                 "challenge" -> handle.matches(v as String)
                 "comparison" -> invite.matches(v as String)
-                "allow", "active" -> v is Boolean
+                "allow", "active", "paired" -> v is Boolean
                 "rtt" -> number(v, 0, 1500)
                 "value" -> v is Boolean
                 "exclude" -> v is JSONArray && v.length() <= 5 && (0 until v.length()).all { i ->

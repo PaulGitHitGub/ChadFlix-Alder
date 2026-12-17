@@ -19,9 +19,10 @@ async function exercise(mount) {
   const check = (ok, what) => { if (!ok) throw Error(what); };
   const nonce = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))))
     .slice(0, 22).replaceAll("+", "-").replaceAll("/", "_");
-  const route = nonce(), slot = nonce(), proof = nonce(), challenge = nonce();
+  const route = nonce(), slot = nonce(), proof = nonce(), challenge = nonce(), resume = nonce();
   const sent = [], shares = [];
-  let ws, timer, calls = 0;
+  let ws, timer, beat, calls = 0, resumes = 0, invalid = false, revoked = false;
+  Object.defineProperty(document, "hidden", { value: false, writable: true });
   class Socket {
     constructor(url, protocols) {
       check(url === "wss://test.invalid/phone" && protocols.join() === ["wt1", route, slot].join(), "socket");
@@ -37,17 +38,23 @@ async function exercise(mount) {
     calls++;
     check(!location.hash && url === "/pair" && options.credentials === "omit" && options.redirect === "error", "post");
     const m = JSON.parse(options.body);
-    check(m.type === "PAIR" && m.challenge === challenge && m.route === route, "challenge");
+    if (m.type === "PHONE_RESUME") {
+      check(m.proof === resume && m.route === route && !m.challenge, "resume proof");
+      resumes++;
+    } else check(m.type === "PAIR" && m.challenge === challenge && m.route === route, "challenge");
+    if (invalid) return { ok: true, arrayBuffer: async () => new Uint8Array([0xc0, 0x80]) };
+    if (revoked) return { ok: true, arrayBuffer: async () => new TextEncoder().encode(JSON.stringify({
+      v: 1, type: "ERROR", reason: "pairExpired", retryMs: 0,
+    })) };
     const open = { v: 1, type: "OPEN", route, slot, proof, until: Date.now() + 10000 };
     return { ok: true, arrayBuffer: async () => new TextEncoder().encode(JSON.stringify(open)) };
   };
+  const flush = () => new Promise(resolve => setTimeout(resolve, 0));
   const start = async fragment => {
     history.replaceState(null, "", "#" + fragment);
-    mount({ protocol: "https:", host: "test.invalid", hash: location.hash },
-      { replaceState(a, b, path) { check(path === "/", "history path"); history.replaceState(a, b, location.pathname); } },
-      post, Socket, { share: async data => shares.push(data) }, fn => { timer = fn; });
+    dispatchEvent(new HashChangeEvent("hashchange"));
     check(!location.hash, "clear fragment");
-    await new Promise(resolve => setTimeout(resolve, 0));
+    await flush();
   };
   const scan = async () => {
     await start("1.p." + route + "." + challenge);
@@ -56,16 +63,26 @@ async function exercise(mount) {
     ws.receive("PAIR_CHECK", { request: 2, comparison: "0027", until: Date.now() + 5000, remainingMs: 5000 });
     check(!$("check").hidden && $("comparison").textContent === "0027" && $("chat").hidden, "comparison");
   };
-  await start("1.i.0042");
+  history.replaceState(null, "", "#1.i.0042");
+  mount({ protocol: "https:", host: "test.invalid", get hash() { return location.hash; } },
+    { replaceState(a, b, path) { check(path === "/", "history path"); history.replaceState(a, b, location.pathname); } },
+    post, Socket, { share: async data => shares.push(data) }, fn => { timer = fn; }, fn => { beat = fn; });
   check(!$("invite").hidden && $("code").textContent === "0042" && !shares.length && !calls, "invite");
   $("share").click();
   check(shares.length === 1 && shares[0].text === "Room Code: 0042", "explicit share");
   dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
   check(!$("code").textContent, "clear invite");
   await start("");
-  check(!calls && !$("disconnected").hidden, "reload");
+  check(!calls && !$("idle").hidden, "bare start");
   await start("1.p.invalid");
   check(!calls && !$("expired").hidden, "malformed");
+  invalid = true;
+  await start("1.p." + route + "." + challenge);
+  check(!ws && !$("expired").hidden, "invalid UTF-8");
+  invalid = false;
+  await scan();
+  ws.onmessage({ data: "{" });
+  check(ws.closed && !$("expired").hidden, "malformed frame");
   await scan();
   timer();
   check(ws.closed && !$("expired").hidden && !$("comparison").textContent, "timeout");
@@ -75,8 +92,11 @@ async function exercise(mount) {
   await scan();
   $("approve").click();
   check(sent.at(-1).type === "CONFIRM" && sent.at(-1).request === 2 && $("chat").hidden, "approve");
-  ws.receive("PAIRED", { active: true, member: 7 });
+  ws.receive("PAIRED", { active: true, member: 7, resume });
   check(!$("chat").hidden && $("send").disabled && !$("comparison").textContent, "waiting");
+  ws.receive("PONG", { a: 100, b: 200, c: 300, rev: 0 });
+  ws.receive("MESSAGE", { name: "Jo", member: 2, seq: 4, text: "late" });
+  check(!ws.closed && !$("messages").textContent, "late events");
   ws.receive("CHAT_READY", { value: true });
   for (const [text, hint] of [[" ", "Enter"], ["www.example.invalid", "Remove"], ["界".repeat(161), "Keep"], ["😃".repeat(129), "Keep"]]) {
     $("draft").value = text;
@@ -100,9 +120,43 @@ async function exercise(mount) {
   $("picker").children[3].click();
   check(sent.at(-1).emoji === 3 && !$("picker").open, "reaction");
   $("draft").value = "new draft";
-  dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+  document.hidden = true;
+  document.dispatchEvent(new Event("visibilitychange"));
   ws.receive("MESSAGE", { name: "Jo", member: 2, seq: 6, text: "late" });
-  check(!$("draft").value && !$("messages").textContent && ws.closed && sent.at(-1).action === "revoke", "pagehide");
+  check(!$("draft").value && !$("messages").textContent && ws.closed && sent.at(-1).action !== "revoke", "lock");
+  check(sessionStorage.length === 1 && sessionStorage.getItem("watch.phone") === route + "." + resume &&
+    !localStorage.length && !history.state && !location.hash, "tab only");
+  const recover = async expected => {
+    await flush();
+    check(resumes === expected && !ws.closed, "resume attempt " + expected);
+    ws.onopen();
+    ws.receive("PAIRED", { active: true, member: 7 });
+    ws.receive("CHAT_READY", { value: true });
+    check(!$("chat").hidden && !$("send").disabled && !$("messages").textContent, "silent resume");
+  };
+  document.hidden = false;
+  document.dispatchEvent(new Event("visibilitychange"));
+  await recover(1);
+  dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+  dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+  await recover(2);
+  beat(); beat(); beat();
+  check(ws.closed && !$("reconnecting").hidden, "missed heartbeats");
+  timer();
+  await recover(3);
+  ws.receive("CLOSED", { reason: "ended" });
+  check(ws.closed && !$("disconnected").hidden && !sessionStorage.length, "room ended");
+  await scan();
+  $("approve").click();
+  ws.receive("PAIRED", { active: true, member: 7, resume });
+  $("disconnect").click();
+  check(ws.closed && sent.at(-1).action === "revoke" && !sessionStorage.length, "disconnect");
+  await scan();
+  $("approve").click();
+  ws.receive("PAIRED", { active: true, member: 7, resume });
+  revoked = true;
+  await start("");
+  check(!$("disconnected").hidden && resumes === 4, "revoked during sleep");
   check(!localStorage.length && !sessionStorage.length && !document.cookie, "storage");
 }
 
@@ -110,7 +164,7 @@ test("offline browser invite, pairing, chat, expiry, history and Back cleanup", 
   const dir = mkdtempSync(join(tmpdir(), "watch-phone-"));
   try {
     const path = join(dir, "test.html");
-    const harness = "<script>(" + exercise + ")(function(location, history, fetch, WebSocket, navigator, setTimeout) {" +
+    const harness = "<script>(" + exercise + ")(function(location, history, fetch, WebSocket, navigator, setTimeout, setInterval) {" +
       script + "}).then(() => document.body.textContent = 'passed', e => document.body.textContent = e.message)</script>";
     writeFileSync(path, html.replace(/<script defer.*<\/script>/, "").replace("</body>", () => harness + "</body>"));
     const output = execFileSync(chrome, ["--headless", "--user-data-dir=" + dir, "--no-first-run",

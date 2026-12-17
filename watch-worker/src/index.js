@@ -17,6 +17,15 @@ export default {
   async fetch(request, env) {
     try {
       const url = new URL(request.url), h = request.headers;
+      // Older Safari needs the explicit wss origin. Never authorize arbitrary socket hosts.
+      if (request.method === "GET" && (url.pathname === "/" || url.pathname === "/index.html") &&
+          url.protocol === "https:" && env.ASSETS) {
+        const asset = await env.ASSETS.fetch(request);
+        const page = new Response(asset.body, asset);
+        page.headers.set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; " +
+          "connect-src 'self' wss://" + url.host + "; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+        return page;
+      }
       const phone = url.pathname === "/pair" || url.pathname === "/phone";
       if (url.protocol !== "https:" || url.search || h.has("Cookie") ||
           (phone ? h.get("Origin") !== url.origin : h.has("Origin"))) return json(error("forbidden"));
@@ -32,7 +41,8 @@ export default {
           m.type === "JOIN" ? await directory(env, "join", { ip: await digest(addressGroup(address, 48)), hash: await digest(m.code) }) :
           await directory(env, "route", { route: m.route });
         if (!found.route) return json(found);
-        const resume = phone ? { challenge: await digest(m.challenge) } :
+        const resume = m.type === "PHONE_RESUME" ? { resume: await digest(m.proof) } :
+          phone ? { challenge: await digest(m.challenge) } :
           m.type === "RESUME" ? { member: m.member, resume: await digest(m.proof) } : {};
         return await stub(env.ROOM, found.route).fetch("https://internal/open", {
           method: "POST", body: JSON.stringify({ kind: m.type, ...found, ...resume }),

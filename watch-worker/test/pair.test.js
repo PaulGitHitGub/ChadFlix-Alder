@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { serialize } from "node:v8";
 import test from "node:test";
 import { world, title } from "../test-support/world.js";
-import { frame, nonce } from "../src/wire.js";
+import { frame, nonce, parse } from "../src/wire.js";
 
 const origin = "https://test.invalid";
 async function setup(t) {
@@ -33,6 +33,39 @@ async function setup(t) {
     return phone;
   }
   return { w, h, tv, guest, post, offer, scan, pair };
+}
+
+test("bursty and delayed heartbeats leave an approved phone connected", async t => {
+  const { w, tv, pair } = await setup(t);
+  const phone = await pair();
+  for (const delay of [15000, 9000, 1, 0, 1000]) {
+    w.tick(delay);
+    await phone.sendFrame("PING", { a: Date.now() });
+    assert.ok(!phone.closed && tv.object.instance.pairs.phone(1) === phone);
+  }
+  assert.equal(phone.frames.filter(m => m.type === "PONG").length, 2);
+});
+
+test("unknown parser phases never acquire TV commands", () => {
+  const pause = JSON.stringify(frame("PAUSE", { id: 2, g: 1, rev: 1 }));
+  for (const phase of ["social", "other", undefined]) assert.equal(parse(pause, phase).type, "ERROR");
+});
+
+for (const failure of ["no upgrade", "timeout", "bad proof", "close"]) {
+  test("spent scan clears the TV on " + failure, async t => {
+    const { w, tv, post, offer } = await setup(t);
+    const grant = await post(await offer());
+    if (failure === "no upgrade") w.tick(10000);
+    else {
+      const phone = await w.socket(grant, true);
+      if (failure === "timeout") w.tick(5000);
+      if (failure === "bad proof") await phone.sendFrame("ATTACH", { proof: nonce() });
+      if (failure === "close") await phone.lose();
+    }
+    await tv.object.instance.alarm();
+    assert.equal(tv.last("PAIRED")?.active, false);
+    assert.equal((await w.socket(grant, true)).reason, "expired");
+  });
 }
 
 test("separate origins, operations, rate binding, routes, strict UTF-8 and one-use grants", async t => {
@@ -83,7 +116,8 @@ test("both independently approve the same private digits, wrong seat and duplica
   assert.equal(tv.object.instance.pairs.phone(1), undefined);
   assert.equal(phone.last("PAIRED"), undefined);
   await tv.sendFrame("CONFIRM", consent);
-  assert.deepEqual(phone.last("PAIRED"), frame("PAIRED", { member: 1, active: true }));
+  assert.deepEqual(tv.last("PAIRED"), frame("PAIRED", { member: 1, active: true }));
+  assert.equal(phone.last("PAIRED").member, 1);
   assert.equal(guest.last("PAIRED"), undefined);
   w.tick(1100);
   await tv.sendFrame("PHONE", { id: 3, action: "offer" });
@@ -160,30 +194,111 @@ test("phone survives object sleep and a title change, never receives TV state or
   assert.ok(phone.frames.every(m => ["PAIR_CHECK", "PAIRED", "CHAT_READY", "PONG", "ACK"].includes(m.type)));
   await phone.sendFrame("END", { id: 4, term: 1, g: 2 });
   assert.ok(phone.closed && !tv.closed);
-  assert.equal(tv.last("PAIRED").active, false);
+  assert.equal(tv.last("PAIRED").active, true);
 });
 
-for (const action of ["revoke", "phone loss", "TV loss", "replace", "silence", "exit"]) {
+const rejoin = (h, phone) => frame("PHONE_RESUME", { route: h.route, proof: phone.last("PAIRED").resume });
+
+for (const action of ["revoke", "exit", "TV revoke", "room end"]) {
   test("revoke both ends on " + action, async t => {
-    const { w, h, tv, pair } = await setup(t);
+    const { w, h, tv, pair, post } = await setup(t);
     const phone = await pair();
+    const login = rejoin(h, phone);
+    const inflight = await post(login);
+    const pending = await w.socket(inflight, true);
+    w.tick(1100);
     if (action === "revoke") await phone.sendFrame("PHONE", { id: 2, action });
-    if (action === "phone loss") await phone.lose();
-    if (action === "TV loss") await tv.lose();
-    if (action === "replace") await w.attach(await w.resume(h, tv));
+    if (action === "TV revoke") await tv.sendFrame("PHONE", { id: 3, action: "revoke" });
+    if (action === "room end") await tv.sendFrame("END", { id: 3, g: 1, term: 1 });
     if (action === "exit") await tv.sendFrame("LEAVE", { id: 3 });
-    if (action === "silence") {
-      w.tick(20000);
-      await tv.sendFrame("PING", { a: 1, rev: 1 });
-      w.tick(15000);
-      await tv.object.instance.alarm();
-      assert.ok(!tv.closed);
-    }
-    assert.ok(phone.closed);
+    assert.ok(phone.closed && pending.closed);
     assert.equal(tv.object.instance.pairs.phone(1), undefined);
-    assert.equal(tv.last("PAIRED").active, false);
+    assert.equal((await post(login)).type, "ERROR");
+    if (action !== "room end") assert.equal(tv.last("PAIRED").active, false);
   });
 }
+
+test("60 s phone stall and sleep retain only a digest and need no new comparison", async t => {
+  const { w, h, tv, pair, post } = await setup(t);
+  const phone = await pair(), login = rejoin(h, phone);
+  assert.equal(login.proof.length, 22);
+  assert.ok(!JSON.stringify([tv.saved, phone.saved, ...tv.object.db.values(), tv.frames]).includes(login.proof));
+  for (let i = 0; i < 4; i++) {
+    w.tick(15000);
+    await tv.sendFrame("PING", { a: i, rev: 1 });
+  }
+  assert.ok(phone.closed && tv.last("PAIRED").active);
+  tv.object.restart();
+  assert.equal((await post({ ...login, proof: nonce() })).reason, "pairExpired");
+  assert.equal((await w.post(login)).reason, "invalid");
+  const grant = await post(login);
+  const next = await w.socket(grant, true);
+  await next.sendFrame("ATTACH", { proof: grant.proof });
+  assert.deepEqual(next.frames.map(f => f.type), ["PAIRED", "CHAT_READY"]);
+  assert.equal(next.last("PAIRED").member, 1);
+  assert.equal((await w.socket(grant, true)).reason, "expired");
+  await phone.sendFrame("PHONE", { id: 3, action: "revoke" });
+  assert.equal(tv.object.instance.pairs.phone(1), next);
+  await next.lose();
+  await tv.sendFrame("PHONE", { id: 3, action: "revoke" });
+  assert.equal((await post(login)).reason, "pairExpired");
+});
+
+test("same-seat TV resume preserves the grant, final loss of the seat revokes it", async t => {
+  const { w, h, tv, pair, post, guest } = await setup(t);
+  const phone = await pair(), login = rejoin(h, phone);
+  await guest.lose();
+  await tv.lose();
+  tv.object.restart();
+  assert.equal((await post(login)).reason, "busy");
+  const back = await w.attach(await w.resume(h, tv));
+  assert.equal(back.last("WELCOME").paired, true);
+  const grant = await post(login);
+  const active = await w.socket(grant, true);
+  await active.sendFrame("ATTACH", { proof: grant.proof });
+  assert.equal(active.last("PAIRED").active, true);
+  const newer = await w.attach(await w.resume(h, back));
+  assert.equal(newer.last("WELCOME").paired, true);
+  await newer.lose();
+  w.tick(30000);
+  assert.equal((await post(login)).type, "ERROR");
+});
+
+test("a previous phone proof cannot attach after another phone is approved", async t => {
+  const { w, h, tv, pair, post, scan } = await setup(t);
+  const prior = await pair(), login = rejoin(h, prior);
+  await tv.sendFrame("PHONE", { id: 3, action: "revoke" });
+  w.tick(1100);
+  const current = await scan(tv, 4);
+  const yes = { allow: true, request: current.last("PAIR_CHECK").request };
+  await current.sendFrame("CONFIRM", { id: 1, ...yes });
+  await tv.sendFrame("CONFIRM", { id: 5, ...yes });
+  assert.equal((await post(login)).reason, "pairExpired");
+  assert.equal(tv.object.instance.pairs.phone(1), current);
+});
+
+test("only the latest phone socket works, binary input and repeated CONFIRM detach only the socket", async t => {
+  const { w, h, tv, pair, post } = await setup(t);
+  const phone = await pair(), login = rejoin(h, phone);
+  for (const command of ["binary", "CONFIRM"]) {
+    const grant = await post(login);
+    const next = await w.socket(grant, true);
+    await next.sendFrame("ATTACH", { proof: grant.proof });
+    assert.ok(phone.closed);
+    assert.equal(tv.object.instance.pairs.phone(1), next);
+    if (command === "binary") await tv.object.instance.webSocketMessage(next, new ArrayBuffer(5));
+    else await next.sendFrame("CONFIRM", { id: 2, request: 1, allow: true });
+    assert.ok(next.closed && !tv.closed);
+  }
+});
+
+test("asset CSP names only the current secure socket origin for older Safari", async t => {
+  const w = world(t);
+  w.env.ASSETS = { fetch: () => new Response("fixture", { headers: { "Cache-Control": "no-store" } }) };
+  const page = await w.request("");
+  assert.match(page.headers.get("Content-Security-Policy"), /connect-src 'self' wss:\/\/test\.invalid;/);
+  assert.equal(page.headers.get("Cache-Control"), "no-store");
+});
 
 test("six pairs fit attachments and removal revokes only that seat", async t => {
   const { w, h, tv, guest, pair, scan } = await setup(t);

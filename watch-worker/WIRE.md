@@ -11,7 +11,7 @@ Each message is one UTF-8 JSON object with required `v` (integer 1) and `type` (
 | Field | Representation |
 |---|---|
 | code | Exactly four ASCII digits as a string, from `0000` through `9999`. Preserve leading zeroes. A retired code cannot be issued again for one hour after replacement, closure or detected hard expiry. |
-| route, slot, proof, resume, salt | Each encodes 16 bytes as 22 canonical unpadded base64url characters. Route selects the room. Slot selects the outstanding grant. Keep the private proof and resume capability in memory only. |
+| route, slot, proof, resume, salt | Each encodes 16 bytes as 22 canonical unpadded base64url characters. Route selects the room. Slot selects the outstanding grant. Keep TV credentials and single-use attach proofs in memory only. The phone has a separate tab-scoped resume proof below. |
 | movie, duration | Canonical lowercase tt plus 7–10 ASCII digits, and positive integer movie length in ms up to 21,600,000. |
 | check | Full 32-byte SHA-256 digest in 43 canonical unpadded base64url characters. See file check below. |
 | name | The previewed profile name, unpadded, 1–24 Unicode scalars, at most 64 UTF-8 bytes, including a letter, number or symbol. No control, format, surrogate, line or paragraph separator, scheme link or www prefix. Reserved normalized labels include Host, You, System, Server and Admin, case insensitive. |
@@ -48,15 +48,20 @@ Render `session.pair.inviteLink()` for the invitation and `session.pair.state.li
 | TV → room | PHONE | id, action | offer replaces an unconfirmed offer on this seat. cancel or revoke ends it, including an approval crossing Back. Disconnect before pairing another phone. |
 | Room → TV | PAIR_OFFER | id, challenge, until | Echo offer id. The random 16-byte challenge uses the same encoding as proof. Expires in 60 s or at room expiry, whichever comes first. |
 | Phone → service | PAIR | route, challenge | HTTPS JSON POST `/pair`, ten attempts/min per address group at the edge. Consume the challenge once. Receive OPEN and upgrade on `/phone` with the same protocol selectors as TV. Both paths require same HTTPS Origin and refuse cookies. Only a phone grant works here. |
-| Phone → room | ATTACH | proof | Same 5 s deadline, capped by OPEN and offer expiry. Creates no seat, no broadcast, no resume capability. |
+| Phone → service | PHONE_RESUME | route, proof | Same POST, Origin, limits and upgrade as PAIR. Use only the confirmed phone's resume proof. Each success issues a fresh one-use OPEN bound to this pairing. Busy during a TV hold. Expired or pairExpired clears this tab's grant. |
+| Phone → room | ATTACH | proof | Same 5 s deadline, capped by OPEN and any offer expiry. No seat or TV authority. A failed first attachment retires the spent QR. A valid resume replaces the previous phone socket and skips comparison. |
 | Room → both | PAIR_CHECK | request, comparison, until | Positive room-specific request number, same four ASCII digits and original deadline. Phone also receives remainingMs to avoid wall clock skew. This is the pending state. |
 | Either → room | CONFIRM | id, request, allow | Boolean true from both sockets for the same request before expiry. False cancels. Wrong requests fail with pairExpired. |
-| Room → both | PAIRED | member, active | Own number only. True enables social access subject to playback. False revokes access and closes the phone. |
+| Room → both | PAIRED | member, active, optional resume | Own number only. True enables social access subject to playback. Only the phone's initial confirmation includes a fresh random 16-byte resume proof. False revokes access and closes the phone. |
 | Room → phone | CHAT_READY | value | Boolean. Disable sending while waiting. Only live MESSAGE and REACTION events when eligible. Without the social relay the phone stays waiting. |
-| Phone → room | PING | a | Every 15 s from comparison. PONG always has rev 0. Server drops a silent phone at 35 s. |
+| Phone → room | PING | a | Every 15 s from comparison or resume. PONG always has rev 0. Ignore early heartbeats under 10 s apart. Detach a silent socket at 35 s without revoking approval. |
 | Phone → room | PHONE | id, action | cancel or revoke disconnects immediately. No TV commands. Phone command ids are independent and increasing on this socket. |
 
-Only the TV carries room recovery data. Store challenge and proof digests only. Phone attachment holds just member and request. Revoke on loss of either side, TV replacement, departure, removal or closure. A confirmed phone stays across movies. The page clears drafts and messages on pagehide and disconnect and never resumes or retries a send. Pairing does not compare network addresses.
+Store only digests of challenges and proofs on the service, including during the TV's ordinary recovery hold. The phone socket attachment holds just member and request. Retain approval across movie changes, network changes, phone sleep and same-seat TV recovery. Revoke on explicit disconnect from either side, seat departure or removal, hold expiry or room closure. Disconnect the old phone before approving another. Each phone socket starts with its own command sequence.
+
+Only the approved tab stores the route and phone resume proof in sessionStorage. Never put the proof in history, a URL, cookies, logs or shared storage. On hiding a paired tab, pagehide or socket loss, clear messages and drafts and close the transport. On return or reload, silently resume with a fresh OPEN. Foreground failures back off from 2 to 30 s, respecting throttling up to 60 s. No chat backfill or resend. If the browser blocks tab storage, only the live connection works. After tab storage loss, disconnect on TV before pairing again.
+
+Serve the HTML via the ASSETS binding on the same HTTPS host. The Worker sets connect-src to self plus that exact wss host for older Safari. Keep scripts and styles external and same-origin. No external fonts or images. Confirm the effective header and socket upgrade on mobile in staging.
 
 Read `session.pair.state` on the main loop in Listener.changed. Call `offer()` on Pair Phone or Try Again. OPENING and SCAN allow Cancel. CHECK displays comparison with Cancel focused and `approve(shown)` on Pair. WAITING retains comparison and allows Cancel. EXPIRED offers Try Again and Cancel. On PAIRED use `askDisconnect()`, then `disconnect(shown)` on explicit confirmation. Give Cancel or Back to `back()` first for pairing layers. Never intercept Stop. Clear QR and digits when state changes. Phone styling and localization belong to the screen build.
 
@@ -66,7 +71,7 @@ A successful attach receives WELCOME, TITLE, HOST, PEOPLE and STATE, in order. A
 
 | Type | Fields | Meaning |
 |---|---|---|
-| WELCOME | member, until, resume, nextId | Personal membership, hard room expiry, rotated private resume capability and next command id. |
+| WELCOME | member, until, resume, nextId, optional paired | Personal membership, hard room expiry, rotated private resume capability and next command id. paired=true restores the TV's Disconnect action for a previously approved seat. |
 | TITLE | g, movie, duration, salt, check | Current movie check. Admission to the lobby does not establish a local file match. |
 | HOST | term, member, previous, until | Active host has until 0. In grace, member is 0, previous identifies the former host and until is the deadline. |
 | PEOPLE | g, seq, members | Array in join order. Each row is `[number, name, phase, ready, included]`. Phases include joined, reconnecting and preparation states below. Only the prepared host starts ready. Included is false in the lobby. Disambiguate duplicate labels locally. |

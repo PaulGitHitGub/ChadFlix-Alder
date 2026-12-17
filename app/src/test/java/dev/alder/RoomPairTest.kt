@@ -102,4 +102,34 @@ internal class RoomPairTest : RoomFixture() {
         assertFalse(pair.inviteLink()!!.contains(value(11)))
         assertFalse(pair.state.link!!.contains("0011"))
     }
+
+    @Test fun cancelAndRevokeStillWorkBetweenTitleAndSnapshot() {
+        check()
+        val shown = pair.state
+        link.receive("TITLE", """"movie":"tt1234568","g":2,"duration":80000,"salt":"${value(6)}","check":"${value(7,32)}"""")
+        assertNull(room.snapshot)
+        pair.approve(shown)
+        assertEquals(Page.CHECK, page)
+        assertTrue(pair.back())
+        assertEquals("cancel", link.sent.last().getString("action"))
+        link.receive("PAIRED", """"member":1,"active":true""")
+        assertEquals("revoke", link.sent.last().getString("action"))
+        assertEquals(Page.IDLE, page)
+    }
+
+    @Test fun resumeRestoresDisconnectActionWithoutReplayingApproval() {
+        check()
+        pair.approve(pair.state)
+        link.receive("PAIRED", """"member":1,"active":true""")
+        link.lose()
+        tick(1200)
+        link.grant()
+        link.receive("WELCOME", """"member":1,"resume":"${value(8)}","until":1000000,"nextId":3,"paired":true""")
+        link.view()
+        repeat(5) { if (it > 0) tick(150); link.pong() }
+        assertEquals(Page.PAIRED, page)
+        pair.askDisconnect()
+        pair.disconnect(pair.state)
+        assertEquals("revoke", link.sent.last().getString("action"))
+    }
 }
