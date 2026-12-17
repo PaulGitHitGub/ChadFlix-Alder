@@ -229,7 +229,8 @@ class LobbyActivity : Screen() {
         }
         return android.graphics.drawable.LayerDrawable(arrayOf(
             layer(true, intArrayOf(ink(.94f), ink(.86f), ink(.5f), ink(.12f)), floatArrayOf(0f, .34f, .54f, .76f)),
-            layer(false, intArrayOf(ink(.92f), ink(0f)), floatArrayOf(0f, .46f))))
+            // Keep the seat row legible where the horizontal shade fades out over bright art.
+            layer(false, intArrayOf(ink(.92f), ink(.72f), ink(0f)), floatArrayOf(0f, .35f, .46f))))
     }
 
     private class Spec(val key: String, val label: String, val off: Boolean, val first: Boolean, val go: () -> Unit)
