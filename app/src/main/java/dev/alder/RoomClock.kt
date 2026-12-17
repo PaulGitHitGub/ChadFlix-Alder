@@ -2,9 +2,10 @@ package dev.alder
 
 import kotlin.math.abs
 
-/** One per connection or resample. Local times are injected elapsedRealtime milliseconds. */
-internal class RoomClock(private val started: Long) {
-    private data class Sample(val rtt: Long, val offset: Long)
+/** One per connection. Local times are injected elapsedRealtime milliseconds. */
+internal class RoomClock(private var started: Long) {
+    companion object { const val NO_ESTIMATE = -1L } // Stay at 1× and skip correction.
+    private class Sample(val rtt: Long, val offset: Long)
     private val window = ArrayList<Sample>(5)
     private var lastSend = -1L
     private var offset = 0L
@@ -27,6 +28,7 @@ internal class RoomClock(private val started: Long) {
         val median = fastest.map { it.offset }.sorted()[1]
         if (wasReady && abs(median - offset) > 250) {
             window.clear()
+            started = d
             rtt = 0
             return false
         }
@@ -35,12 +37,10 @@ internal class RoomClock(private val started: Long) {
         return true
     }
 
-    fun serverTime(elapsed: Long): Long {
-        check(ready)
-        return elapsed + offset
-    }
+    fun serverTime(elapsed: Long): Long = if (ready) elapsed + offset else NO_ESTIMATE
 
     fun target(elapsed: Long, media: Long, at: Long, duration: Long, running: Boolean): Long {
+        if (duration <= 0 || (running && !ready)) return NO_ESTIMATE
         val delta = if (running) (serverTime(elapsed) - at).coerceAtLeast(0) else 0L
         return (media + delta).coerceIn(0, duration)
     }
@@ -60,11 +60,10 @@ internal class RoomDrift(started: Long) {
     private var pcm = false
 
     // Pause, track changes, explicit seeks and recovery bypass corrective seek throttling.
-    fun interrupt(now: Long): Correction {
+    fun interrupt(now: Long) {
         settleUntil = now + 2000
         streak = 0
         nudgingUntil = 0
-        return Correction.NORMAL
     }
 
     fun failed(now: Long): Correction {

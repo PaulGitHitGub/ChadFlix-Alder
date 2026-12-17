@@ -39,7 +39,8 @@ class RoomClockTest {
         assertTrue(clock.timedOut(6000))
         clock.probe(6010, 100)
         assertFalse(clock.ready)
-        assertThrows(IllegalStateException::class.java) { clock.serverTime(6100) }
+        assertEquals(RoomClock.NO_ESTIMATE, clock.serverTime(6100))
+        assertEquals(RoomClock.NO_ESTIMATE, clock.target(6100, 0, 0, -1, false))
     }
 
     @Test fun offsetJumpInvalidatesProjectionAndRequiresResampling() {
@@ -48,10 +49,14 @@ class RoomClockTest {
         assertTrue(clock.probe(15000, 1400, 10))
         assertFalse(clock.probe(30000, 1400, 10))
         assertFalse(clock.ready)
-        val fresh = RoomClock(30001)
-        fresh.probe(30000, 1000)
-        repeat(3) { fresh.probe(30001 + it * 150L, 1400) }
-        assertEquals(32400L, fresh.serverTime(31000))
+        assertFalse(clock.timedOut(30010))
+        assertEquals(RoomClock.NO_ESTIMATE, clock.target(30010, 0, 0, 60000, true))
+        clock.probe(30005, 1000)
+        repeat(2) { clock.probe(30010 + it * 150L, 1400) }
+        assertFalse(clock.ready)
+        clock.probe(30310, 1400)
+        assertEquals(32400L, clock.serverTime(31000))
+        assertEquals(RoomClock.NO_ESTIMATE, clock.target(31000, 0, 0, -1, true))
     }
 
     @Test fun thresholdAndProjectionMatchServerForScheduledPausedAndEndedPlayback() {
@@ -78,7 +83,7 @@ class RoomClockTest {
         assertEquals(FAST, drift.sample(9000, -120, true))
         assertEquals(NORMAL, drift.sample(10000, 120, true))
         assertEquals(SLOW, drift.sample(11000, 120, true))
-        assertEquals(NORMAL, drift.interrupt(11001))
+        drift.interrupt(11001)
         assertEquals(NORMAL, drift.sample(13000, 700, true))
     }
 
