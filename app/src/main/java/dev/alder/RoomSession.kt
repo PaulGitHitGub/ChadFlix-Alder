@@ -204,7 +204,7 @@ internal class RoomSession(
             if (pending.remove(id)) {
                 pair.rejected(id)
                 if (reason == "stale") requestSnapshot()
-                playback?.rejected(id)
+                playback?.rejected(id, reason)
                 exit?.rejected(id, reason)
                 if (id == readyId) updating(0)
                 observer?.rejected(id, reason)

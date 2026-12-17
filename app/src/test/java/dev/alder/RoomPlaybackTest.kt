@@ -64,6 +64,13 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         override fun driftSample(errorMs: Long, leadMs: Long, action: String) {
             samples += Triple(errorMs, leadMs, action)
         }
+        var recovers = -1
+        override fun recover(): Boolean {
+            if (recovers != 0) return false
+            recovers++
+            playback.detach()
+            return true
+        }
         var discarded = 0
         override fun discardScrub() { discarded++ }
         override fun seek(position: Long) {
@@ -293,6 +300,18 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         assertFalse(player.play)
     }
 
+    @Test fun throttledLandingReportIsSentAgain() {
+        bind()
+        timeline(2, "hold", "seek", 24000)
+        tick(50)
+        assertEquals(listOf("buffered"), phases())
+        link.receive("ERROR", """"id":1,"reason":"throttled","retryMs":1000""")
+        tick(999)
+        assertEquals(1, phases().size)
+        tick(1)
+        assertEquals(listOf("buffered", "buffered"), phases())
+    }
+
     @Test fun alignedPlainPlayWaitsForTheScheduledInstantAtMinus100ms() {
         bind()
         player.base = 19900
@@ -502,6 +521,27 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         assertTrue(playback.controls!!.retry)
         assertFalse(player.play)
         assertEquals(listOf(25000L), player.seeks)
+        // Each new revision hears again that this seat is out, in case the first report was refused.
+        assertEquals(listOf("catching", "loading", "loading", "loading"), phases())
+        assertEquals(listOf(2L, 2L, 3L, 4L), sent("STATUS").map { it.getLong("rev") })
+    }
+
+    // Pass 6, A Play 3: the host's late join took 5198 ms against 3309 and stopped on File Unavailable.
+    @Test fun aMissedLandingTakesTheRetryPathOnceInsteadOfTheCard() {
+        online()
+        room.landings.record(2309)
+        playback = RoomPlayback(room, room.snapshot!!, player, notices::add)
+        playback.bind()
+        player.recovers = 0
+        player.seekMs = 5198
+        timeline(2, "running", "continue", 24000, at = time + 1000, phase = "catching")
+        assertEquals(listOf(27309L), player.seeks)
+        ack()
+        tick(5198)
+        assertEquals(1, player.recovers)
+        assertNull(playback.controls)
+        assertFalse(player.play || "loading" in phases())
+        assertNull(room.playback)
     }
 
     @Test fun rebufferDuringHoldRetractsAndRechecksTheReportedLanding() {

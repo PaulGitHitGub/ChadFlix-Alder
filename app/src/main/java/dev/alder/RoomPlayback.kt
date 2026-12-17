@@ -42,6 +42,8 @@ internal class RoomPlayback(
         fun seek(position: Long)
         fun seekLanded(attempt: Int, elapsedMs: Long, leadMs: Long)
         fun driftSample(errorMs: Long, leadMs: Long, action: String) {}
+        /** Reopen this copy through the room's Retry path. False once the one attempt is spent. */
+        fun recover() = false
         fun discardScrub()
     }
 
@@ -66,6 +68,7 @@ internal class RoomPlayback(
     private var playAfterSeek = false
     private var newestSeek: Long? = null
     private var report = ""
+    private var reportId = 0L
     private var stallId = 0L
     private var stallAt = 0L
     private var sampleAt = 0L
@@ -170,16 +173,31 @@ internal class RoomPlayback(
         mediaChanged()
     }
 
+    // A missed landing says nothing about the file. Take the Retry path once, then offer the card.
+    private fun miss(v: RoomSession.Snapshot) {
+        if (deck.recover()) return
+        retry = true
+        status(v, "loading")
+    }
+
     private fun status(v: RoomSession.Snapshot, phase: String): Long? {
         if (report == phase) return null
         report = phase
-        return session.command("STATUS", "g" to v.g, "rev" to v.rev, "phase" to phase, "rtt" to v.clock.rtt)
+        reportId = session.command("STATUS", "g" to v.g, "rev" to v.rev, "phase" to phase, "rtt" to v.clock.rtt) ?: 0
+        return reportId.takeIf { it != 0L }
     }
 
     var refusedSeek: Long? = null
         private set
 
-    fun rejected(id: Long) {
+    fun rejected(id: Long, reason: String) {
+        // The room never saw this report. Send it again once the rate window has passed.
+        if (id == reportId && reason == "throttled") session.later(1000) {
+            if (id == reportId) {
+                report = ""
+                mediaChanged()
+            }
+        }
         if (id == commandId && (intent == "SEEK" || intent == "SKIP")) refusedSeek = id
         if (id == commandId) {
             playAfterSeek = false
@@ -330,8 +348,11 @@ internal class RoomPlayback(
             } else if (left > -1000) wake(if (left <= 0) left + 1000 else if (hold) (left - 1) % 1000 + 1 else left)
         }
         if (!running) pauseDeck()
-        if (running && left <= 0 || intent == "PAUSE" || retry || replace != null) pauseDeck()
-        else if (now < seekAfter) wake(seekAfter - now)
+        if (running && left <= 0 || intent == "PAUSE" || retry || replace != null) {
+            pauseDeck()
+            // Each revision may wait for this seat. Tell it again that this TV is out.
+            if (retry) status(v, "loading")
+        } else if (now < seekAfter) wake(seekAfter - now)
         else apply(v, now, running, hold, at - server, explicitSeek && checkingUntil == 0L)
         if (current() == null) return
         schedule(delay)
@@ -367,10 +388,7 @@ internal class RoomPlayback(
                 catching = true
                 status(v, "catching")
                 if (recoverBy == 0L) recoverBy = now + if (aim >= 0) maxOf(10000, seekLead) else 10000
-                if (now >= recoverBy) {
-                    retry = true
-                    status(v, "loading")
-                } else wake(recoverBy - now)
+                if (now >= recoverBy) miss(v) else wake(recoverBy - now)
             }
             if (deck.buffering && aligned && running && deck.play && !catching) {
                 if (now < ignoreStallUntil) return wake(ignoreStallUntil - now)
@@ -408,11 +426,7 @@ internal class RoomPlayback(
                 if (running && catching && lead > 0) return
                 if (running && lead <= 0 && aim < 0) return catchUp(v, target, now)
                 // A missed rendezvous is local. Never chase a second moving target.
-                if (aim >= 0 || !force && checkingUntil != 0L) {
-                    retry = true
-                    status(v, "loading")
-                    return
-                }
+                if (aim >= 0 || !force && checkingUntil != 0L) return miss(v)
                 if (catching && !hold) status(v, "catching")
                 seek(target, now)
                 return
