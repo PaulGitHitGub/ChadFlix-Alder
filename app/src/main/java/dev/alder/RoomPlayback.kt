@@ -42,6 +42,8 @@ internal class RoomPlayback(
         fun seek(position: Long)
         fun seekLanded(attempt: Int, elapsedMs: Long, leadMs: Long)
         fun driftSample(errorMs: Long, leadMs: Long, action: String) {}
+        /** Numbers only: how far past its start instant a revision was first acted on, and its wait since the socket read. */
+        fun stateSeen(rev: Long, pastAtMs: Long, queuedMs: Long) {}
         /** Reopen this copy through the room's Retry path. False once the one attempt is spent. */
         fun recover() = false
         fun discardScrub()
@@ -325,6 +327,7 @@ internal class RoomPlayback(
             report = ""
             aligned = false
             started = false
+            deck.stateSeen(v.rev, server - at, now - session.frameAt)
             // Collapse successive guest targets before starting a costly remux seek.
             if (!sameLanding) {
                 seekAfter = if (explicitSeek && !v.isHost) now + 150 else 0L

@@ -72,6 +72,9 @@ internal class RoomSession(
     var checkFailed = false
         private set
     var playback: RoomPlayback? = null
+    /** When the socket thread read the frame now being handled. */
+    var frameAt = 0L
+        private set
     var landings = RoomLandings()
         private set
     var exit: RoomExit? = null
@@ -146,7 +149,13 @@ internal class RoomSession(
             fun dispatch(action: () -> Unit) {
                 if (epoch == current) loop.post(0) { if (epoch == current) action() }
             }
-            override fun text(value: String) = dispatch { receive(value) }
+            override fun text(value: String) {
+                val read = loop.now()
+                dispatch {
+                    frameAt = read
+                    receive(value)
+                }
+            }
             override fun upgraded() = dispatch {
                 if (step != Step.UPGRADE) return@dispatch finish("invalid")
                 step = Step.WELCOME

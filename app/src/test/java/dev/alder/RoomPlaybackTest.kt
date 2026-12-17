@@ -64,6 +64,10 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         override fun driftSample(errorMs: Long, leadMs: Long, action: String) {
             samples += Triple(errorMs, leadMs, action)
         }
+        val seen = mutableListOf<Triple<Long, Long, Long>>()
+        override fun stateSeen(rev: Long, pastAtMs: Long, queuedMs: Long) {
+            seen += Triple(rev, pastAtMs, queuedMs)
+        }
         var recovers = -1
         override fun recover(): Boolean {
             if (recovers != 0) return false
@@ -136,6 +140,7 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         timeline(3, "running", "continue", 20000, host = 2, at = at)
         assertFalse(player.play)
         assertEquals(listOf(22660L), player.seeks)
+        assertEquals(Triple(3L, 1660L, 0L), player.seen.last())
         tick(1000)
         assertTrue(player.play)
         assertEquals(room.positionMs(), player.position)
@@ -197,6 +202,7 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         tick(4318 - 74)
         timeline(3, "running", "continue", 263110, at = time + 1000 - 1269)
         assertEquals(listOf(263110L, 270577L), player.seeks)
+        assertEquals(Triple(3L, 1269L, 0L), player.seen.last())
         ack()
         tick(6197)
         assertFalse(player.play)
