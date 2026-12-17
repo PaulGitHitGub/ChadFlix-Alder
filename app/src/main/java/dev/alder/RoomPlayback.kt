@@ -52,6 +52,7 @@ internal class RoomPlayback(
     private var recoverBy = 0L
     private var catching = false
     private var retry = false
+    private var seekAfter = 0L
     private var checkingUntil = 0L
     private var ignoreStallUntil = 0L
     private var overdue = false
@@ -221,6 +222,7 @@ internal class RoomPlayback(
         val hold = mode == "hold"
         val running = mode == "running"
         val fresh = revision != v.rev
+        val explicitSeek = cause == "seek" || cause == "skip"
         delay = Long.MAX_VALUE
         if (fresh || term != v.term) {
             deck.discardScrub()
@@ -236,6 +238,8 @@ internal class RoomPlayback(
             report = ""
             aligned = false
             started = false
+            // Collapse successive guest targets before starting a costly remux seek.
+            seekAfter = if (explicitSeek && !v.isHost) now + 150 else 0L
             checkingUntil = 0
             seekingAt = -1
             aim = -1
@@ -258,7 +262,8 @@ internal class RoomPlayback(
         }
         if (!running) pauseDeck()
         if (running && left <= 0 || intent == "PAUSE" || retry) pauseDeck()
-        else apply(v, now, running, hold, at - server, fresh && (cause == "seek" || cause == "skip"))
+        else if (now < seekAfter) wake(seekAfter - now)
+        else apply(v, now, running, hold, at - server, explicitSeek && checkingUntil == 0L)
         if (current() == null) return
         schedule(delay)
         val actor = lobby.seats.firstOrNull { it.member == state.getLong("actor") }
@@ -317,7 +322,11 @@ internal class RoomPlayback(
                 seekingAt = -1
             }
             if (landed && error > 0) return wake(error)
-            if (abs(error) > 100 || (force && error != 0L)) {
+            // Play can overtake a slow paused seek. Start at its ready frame when the
+            // room is already moving within tolerance, without chasing a second target.
+            val resumed = running && !started && lead <= 0 && aim < 0 && error in -1000L..0L &&
+                (v.state.getString("cause") == "play" || v.state.getString("cause") == "continue")
+            if (!resumed && (abs(error) > 100 || (force && error != 0L))) {
                 pauseDeck()
                 if (running && lead <= 0) {
                     if (aim >= 0) {

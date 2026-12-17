@@ -152,6 +152,59 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         assertFalse(player.play)
     }
 
+    @Test fun rapidGuestRewindsLandOnceAndLateReadyResumesWithoutChasingTheAnchor() {
+        bind()
+        player.base = 72000L
+        player.seekMs = 3500
+        repeat(12) { i ->
+            timeline(i + 2, "paused", "seek", 68000L - i * 4000, host = 2)
+            tick(75)
+        }
+        tick(75)
+        assertEquals(listOf(24000L), player.seeks)
+        tick(2432)
+        timeline(14, "running", "play", 24000, host = 2, at = time + 1500)
+        tick(1067)
+        assertFalse(player.play)
+        tick(1)
+        assertTrue(player.play)
+        assertEquals(568L, room.positionMs() - player.position)
+        assertEquals(listOf(24000L), player.seeks)
+        assertFalse(playback.controls!!.retry || playback.controls!!.catching)
+    }
+
+    @Test fun newerHoldSupersedesBufferedSeekAndOnlyFinalTargetReportsReady() {
+        bind()
+        player.seekMs = 600
+        timeline(2, "hold", "seek", 20000, host = 2)
+        tick(250)
+        timeline(3, "hold", "seek", 10000, host = 2)
+        tick(50)
+        timeline(4, "hold", "seek", 5000, host = 2)
+        tick(450)
+        assertTrue(phases().isEmpty())
+        assertEquals(listOf(20000L, 5000L), player.seeks)
+        tick(600)
+        assertEquals(listOf("buffered"), phases())
+        timeline(5, "running", "continue", 5000, host = 2, at = time + 1500)
+        tick(500)
+        assertTrue(player.play)
+        assertEquals(room.positionMs(), player.position)
+    }
+
+    @Test fun pauseOrLossCancelsDeferredGuestSeek() {
+        bind()
+        timeline(2, "hold", "seek", 20000, host = 2)
+        timeline(3, "paused", "pause", 3000, host = 2)
+        tick(200)
+        assertFalse(player.play)
+        assertEquals(listOf(3000L), player.seeks)
+        timeline(4, "paused", "seek", 5000, host = 2)
+        link.lose()
+        tick(200)
+        assertEquals(listOf(3000L), player.seeks)
+    }
+
     @Test fun seekHoldConfirmsLandingOnceAndPauseCancelsRestart() {
         bind()
         timeline(2, "running", "start")
