@@ -121,6 +121,52 @@ public class CwTimeTest {
         assertEquals("1h 23m Left", ((TextView) time.getChildAt(0)).getText().toString());
     }
 
+    /** Astra's review: one counted card at rest, widened, at rest again, then with its count cleared. */
+    @Test public void oneCardGoesFromRestToWidenedAndBack() throws Exception {
+        MainActivity home = Robolectric.buildActivity(MainActivity.class).get();
+        setField(home, "profile", new Profile("1", "Alice", 0, "fixture", null));
+        setField(home, "header", new android.widget.FrameLayout(home));
+        List<Object> items = List.of((Object) callInstanceMethod(home, "libraryItem", ClassParameter.from(JSONObject.class, entry("tt0000003", "Three New"))));
+        Object row = callInstanceMethod(home, "row", ClassParameter.from(String.class, "Continue Watching"),
+            ClassParameter.from(List.class, items), ClassParameter.from(Function1.class, null), ClassParameter.from(boolean.class, false),
+            ClassParameter.from(boolean.class, false), ClassParameter.from(boolean.class, true), ClassParameter.from(String.class, null),
+            ClassParameter.from(String.class, null), ClassParameter.from(String.class, null));
+        ((android.os.Handler) getField(home, "main")).removeCallbacksAndMessages(null);
+        MediaCardView card = ((List<MediaCardView>) callInstanceMethod(row, "getCards")).get(0);
+        card.setNewEpisodes(3);
+        card.refresh(card.getPosterUrl(), "https://fixture.test/art.jpg", true, false, false);
+        Lazy<?> left = getField(card, "leftMade");
+        TextView count = (TextView) ((Lazy<?>) getField(card, "countMade")).getValue();
+
+        // At rest: the count has the corner, no time.
+        assertTrue(!left.isInitialized() || ((View) left.getValue()).getVisibility() != View.VISIBLE);
+        assertEquals(View.VISIBLE, count.getVisibility());
+        assertEquals("3 New", count.getText().toString());
+
+        // Widened: the time and count at the bottom right; nothing in the corner.
+        card.expand(true, false);
+        shadowOf(Looper.getMainLooper()).idle();
+        LinearLayout wide = (LinearLayout) ((Lazy<?>) getField(card, "wideMade")).getValue();
+        assertEquals(View.VISIBLE, wide.getVisibility());
+        assertEquals(1f, wide.getAlpha(), 0f);
+        assertEquals("3 New · 1h 23m Left", ((TextView) wide.getChildAt(0)).getText().toString());
+        assertTrue(!left.isInitialized() || ((View) left.getValue()).getVisibility() != View.VISIBLE);
+        assertEquals(View.INVISIBLE, count.getVisibility());
+
+        // At rest again: the count is back, the time gone.
+        card.expand(false, false);
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(View.INVISIBLE, wide.getVisibility());
+        assertTrue(!left.isInitialized() || ((View) left.getValue()).getVisibility() != View.VISIBLE);
+        assertEquals(View.VISIBLE, count.getVisibility());
+        assertEquals(1f, count.getAlpha(), 0f);
+
+        // No new episodes any more: an empty corner.
+        card.setNewEpisodes(0);
+        assertEquals(View.INVISIBLE, count.getVisibility());
+        assertTrue(!left.isInitialized() || ((View) left.getValue()).getVisibility() != View.VISIBLE);
+    }
+
     private static void unscroll(View v) {
         if (v instanceof TextView) ((TextView) v).setHorizontallyScrolling(false);
         if (v instanceof android.view.ViewGroup)

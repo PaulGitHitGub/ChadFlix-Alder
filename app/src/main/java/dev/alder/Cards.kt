@@ -639,7 +639,7 @@ internal class MediaCardView(
         if (count != null && !TextUtils.equals(countView.text, count)) countView.text = count
     }
 
-    // Continue Watching keeps its one-line corner until the card widens, so a held scroll builds nothing.
+    // Continue Watching's poster corner holds only a positive "N New" count, never the time, so a held scroll builds nothing.
     private val showsPosterTime get() = !continueRow && cinemaLabel == null && isFocused && !expanded && leftLabel != null && leftMs > 0
 
     /** Bind the focused poster on focus or metadata changes, outside the width animation. */
