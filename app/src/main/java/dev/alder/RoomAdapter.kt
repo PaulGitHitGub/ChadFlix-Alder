@@ -55,6 +55,7 @@ internal class RoomAdapter(
     private var player: PlayerActivity? = null
     private var transfer: RoomFile? = null
     private var failed = false
+    private var retriedSource = 0L
     private var retryCard: android.app.Dialog? = null
     private var reportId: Long? = null
     private var repeatReport = false
@@ -165,6 +166,20 @@ internal class RoomAdapter(
                 current?.let(::changed)
             }
         }
+    }
+
+    // Reopen the verified guest row once per title, with a fresh MediaSource and the latest room anchor.
+    fun retrySource(owner: PlayerActivity, copy: RoomFile?): Boolean {
+        val room = session ?: return false
+        val view = room.snapshot ?: return false
+        val playback = room.playback ?: return false
+        if (owner !== player || view.isHost || retriedSource == view.g || copy == null || !copy.matches(view) ||
+            room.lobby?.inProgress != true || playback.controls == null) return false
+        retriedSource = view.g
+        playback.detach()
+        checkFile(copy.movie, copy.source.stream, view)
+        changed(room)
+        return true
     }
 
     fun retryMatch() {
@@ -587,6 +602,7 @@ internal class RoomAdapter(
         val entered = RoomUi.state != null
         val from: Activity? = player ?: cover ?: lobbyScreen
         bridge?.closed(reason)
+        retriedSource = 0
         bridge = null
         session = null
         sentReplacement = null

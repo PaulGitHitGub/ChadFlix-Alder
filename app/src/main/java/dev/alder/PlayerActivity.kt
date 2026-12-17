@@ -975,7 +975,12 @@ class PlayerActivity : Screen() {
                     retryAudio(failed, "Retrying the audio track as PCM after ${e.errorCodeName}")
                     return
                 }
-                if (roomExit != null) { roomPlayback?.ended(failed = true); return }
+                if (roomExit != null) {
+                    if ((e as? ExoPlaybackException)?.type == ExoPlaybackException.TYPE_SOURCE &&
+                        (RoomUi.actions as? RoomAdapter)?.retrySource(this@PlayerActivity, boundRoomFile) == true) return
+                    roomPlayback?.ended(failed = true)
+                    return
+                }
                 if ((outputFailed || format?.sampleMimeType?.let(MimeTypes::isAudio) == true) &&
                     failed != null && failedAudio.add(failed.getTrackFormat(0))) {
                     bestAudio(audioGroups)?.let {
