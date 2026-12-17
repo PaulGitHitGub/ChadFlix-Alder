@@ -30,12 +30,16 @@ internal data class TvEpisode(val show: String, val tmdb: Int, val name: String,
 }
 
 internal data class TvPage(val episodes: List<TvEpisode> = emptyList(), val next: Int = 1, val offset: Int = 0,
-    val last: Int = 500, val failed: Boolean = false) {
+    val last: Int = 500, val failed: Boolean = false, val day: LocalDate? = null) {
     val more get() = next <= last
 }
 
+// The Dates menu steps by week, but All Upcoming TV reads and shows premieres through month end.
+internal val ReleaseWindow.premiereEnd: LocalDate
+    get() = if (month && day == null) start.withDayOfMonth(start.lengthOfMonth()) else last
+
 /** Worker thread only. Reuse the movie calendar's bounded calls, 429 handling and hashed disk cache. */
-internal class TvReleases(private val current: () -> Boolean) {
+internal class TvReleases(private val genre: Int = 0, private val current: () -> Boolean) {
     var since = 0L // the Calendar's Refresh: six-hour answers kept before then read again (once: later slices reuse them)
     private var deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
 
@@ -90,6 +94,13 @@ internal class TvReleases(private val current: () -> Boolean) {
         return events.values.toList()
     }
 
+    /** Discover ranks series by popularity, not premiere date. Finish each day before admitting anything later. */
+    fun upcoming(window: ReleaseWindow, before: TvPage): TvPage {
+        val day = before.day ?: window.first
+        val page = load(window.copy(day = day), before = before)
+        return if (page.more || page.failed || day == window.premiereEnd) page else TvPage(page.episodes, day = day.plusDays(1))
+    }
+
     /** Pass this profile's library for Watching, null for popular TV. Pass the previous result to continue. */
     fun load(window: ReleaseWindow, library: List<JSONObject>? = null, before: TvPage = TvPage()): TvPage {
         if (!before.more || !current()) return before
@@ -100,9 +111,11 @@ internal class TvReleases(private val current: () -> Boolean) {
                 page = page.copy(last = 1)
                 watchingShows(library, System.currentTimeMillis()).map { it.id }
             } else {
-                val discover = get(Tmdb.exploreUrl("discover/tv", mapOf("air_date.gte" to window.first.toString(),
+                val params = mutableMapOf("air_date.gte" to window.first.toString(),
                     "air_date.lte" to window.last.toString(), "include_adult" to "false",
-                    "sort_by" to "popularity.desc", "page" to page.next.toString())))
+                    "sort_by" to "popularity.desc", "page" to page.next.toString())
+                if (genre != 0) params["with_genres"] = genre.toString()
+                val discover = get(Tmdb.exploreUrl("discover/tv", params))
                 page = page.copy(last = discover.getInt("total_pages").coerceIn(0, 500))
                 discover.getJSONArray("results").objects().filter { it.opt("adult") == false && it.optInt("id") > 0 }
                     .map { "tmdb:${it.optInt("id")}" }
