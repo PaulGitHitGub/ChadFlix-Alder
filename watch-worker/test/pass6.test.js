@@ -83,6 +83,23 @@ test("landings inside one lead start at once, a lone or expired report is not as
   assert.equal(late.start, 14630 + 500);
 });
 
+// review-int11 (Neon): with 550–700 ms of jitter on one link every answer is stale by the time
+// the other arrives, and the hold bounced until its deadline although both TVs had landed.
+test("a jittery link gets two fresh-answer rounds, then the start is scheduled", () => {
+  const r = room(100000);
+  r.at(0, 1, "SEEK", { media: 110000 });
+  r.landed(60, 1);
+  r.landed(3500, 2);
+  for (const ms of [4150, 4800]) {
+    assert.equal(r.s.mode, "hold");
+    r.landed(ms - 620, 1);
+    r.landed(ms, 2);
+  }
+  assert.equal(r.s.mode, "running");
+  assert.equal(r.start, 4830 + 500);
+  assert.deepEqual(r.seen.map(s => s.mode), ["hold", "hold", "hold", "running"]);
+});
+
 test("a TV that never answers the second round is left behind only at the original cap", () => {
   const r = room(100000);
   r.at(0, 1, "SEEK", { media: 110000 });

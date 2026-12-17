@@ -51,8 +51,9 @@ export function reduce(previous, { host, term, members, rosterChanged, rebind },
     }
   }
   const lead = Math.min(1500, Math.max(500, 2 * rtt + 100));
-  function commit(mode, media, cause, by, at = now, until) {
+  function commit(mode, media, cause, by, at = now, until, rounds = 0) {
     if (mode === "lobby") at = 0;
+    t.rounds = rounds;
     until ??= mode === "running" ? at + t.duration - media :
       mode === "hold" ? now + (cause === "buffer" ? 10000 : 15000) : 0;
     t.state = { g: t.state.g, rev: t.state.rev + 1, mode, media, at, until, cause, actor: by };
@@ -68,9 +69,11 @@ export function reduce(previous, { host, term, members, rosterChanged, rebind },
     if (landing && t.barrier.length) {
       // A landing reported more than one lead ago says nothing about that TV's link now.
       // Ask every seat again on a fresh revision, same target and deadline, so the
-      // scheduled start only goes to TVs that answered within the last lead.
-      if (now + lead < until && t.barrier.some(m => now - m.at > lead))
-        return commit("hold", media, "continue", owner, now, until);
+      // scheduled start only goes to TVs that answered within the last lead. Twice at
+      // most: a link that stays jittery must not bounce the room until the deadline.
+      const rounds = t.rounds ?? 0;
+      if (rounds < 2 && now + lead < until && t.barrier.some(m => now - m.at > lead))
+        return commit("hold", media, "continue", owner, now, until, rounds + 1);
       result.late = t.barrier.filter(m => !m.ready).map(m => m.member);
       // Reserve the whole landing window, then give every TV the same future anchor.
       commit("running", media, "continue", by, now + lead);
