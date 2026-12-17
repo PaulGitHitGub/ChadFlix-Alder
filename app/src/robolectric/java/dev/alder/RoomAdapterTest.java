@@ -318,6 +318,8 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertEquals(0, released);
         assertEquals(List.of("fileReady"), phases());
         button("invite").performClick();
+        assertTrue(sent("INVITE").isEmpty());
+        ((android.view.ViewGroup)ShadowDialog.getLatestDialog().getCurrentFocus().getParent()).getChildAt(1).performClick();
         assertEquals(1, sent("INVITE").size());
         getLink().receive("INVITATION", "\"code\":\"1089\",\"until\":1000000");
         assertEquals(InviteActivity.class.getName(), shadowOf(lobby.get()).getNextStartedActivity().getComponent().getClassName());

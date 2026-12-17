@@ -44,7 +44,7 @@ internal class RoomAdapter(
     private var generation = 0L
     private var host = false
     private var retryAt = 0L
-    private var waitingForCode = false
+    private var waitingForCode: Long? = null
     private var startCommand: Long? = null
     private var cancelCommand: Long? = null
     private var lobbyScreen: LobbyActivity? = null
@@ -175,7 +175,7 @@ internal class RoomAdapter(
         val view = session.snapshot
         if (view == null || lobby == null) {
             if (session.reconnecting || draftId == null) discardPicker()
-            waitingForCode = false
+            waitingForCode = null
             // Keep the checked host copy through a foreground link loss only.
             if (!session.reconnecting || lobbyScreen == null || !host || transfer != null || file == null) clearFile()
             generation = 0
@@ -249,8 +249,8 @@ internal class RoomAdapter(
             muted = lobby.seats.filter { session.social.isMuted(it.member) }.map { it.member.toString() }.toSet())
         if (!picking && RoomUi.step != null) RoomUi.step(null)
         if (RoomUi.state?.ref !== lobby || RoomUi.state != next) RoomUi.show(next)
-        if (waitingForCode && session.invitation != null) {
-            waitingForCode = false
+        if (waitingForCode != null && session.invitation != null) {
+            waitingForCode = null
             lobbyScreen?.openInvite()
         }
         showRetry()
@@ -338,8 +338,12 @@ internal class RoomAdapter(
         val room = session ?: return
         if (room.snapshot?.isHost != true) return
         if (room.invitation == null) {
-            waitingForCode = true
-            return newCode()
+            val shown = room.lobby ?: return
+            lobbyScreen?.confirmNewCode {
+                if (session === room && room.lobby === shown && room.invitation == null)
+                    waitingForCode = room.command("INVITE", "term" to shown.term, "action" to "new")
+            }
+            return
         }
         lobbyScreen?.openInvite() ?: room.pair.inviteLink()?.let { invite?.invoke(it) }
     }
@@ -436,6 +440,7 @@ internal class RoomAdapter(
     }
 
     override fun rejected(id: Long, reason: String) {
+        if (id == waitingForCode) waitingForCode = null
         if (id == draftId) failDraft()
         if (id == reportId && reason == "stale") repeatReport = true
         if (id == startCommand) {
@@ -450,7 +455,7 @@ internal class RoomAdapter(
         val entered = RoomUi.state != null
         val from: Activity? = player ?: lobbyScreen
         session = null
-        waitingForCode = false
+        waitingForCode = null
         discardPicker()
         player = null
         startCommand = null

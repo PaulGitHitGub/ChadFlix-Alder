@@ -104,8 +104,10 @@ class InviteActivity : Screen() {
 
     private fun show(next: Dialog) { card?.takeIf { it !== next }?.dismiss(); card = next }
 
-    private fun askNewCode() = show(roomCard(getString(R.string.room_replace_q), getString(R.string.room_replace_body),
-        buttons = arrayOf(getString(R.string.action_cancel) to {}, getString(R.string.room_replace) to { RoomUi.actions?.newCode() })))
+    private fun askNewCode() {
+        val code = RoomUi.state?.code ?: return
+        show(confirmNewCode { if (RoomUi.state?.code == code) RoomUi.actions?.newCode() })
+    }
 
     private fun askEnd() = show(roomCard(getString(R.string.room_end_q), getString(R.string.room_end_body),
         buttons = arrayOf(getString(R.string.room_stay) to {}, getString(R.string.room_end) to { RoomUi.actions?.endRoom() })))
@@ -122,6 +124,9 @@ class InviteActivity : Screen() {
         internal val DEEP = (0xDB shl 24) or (BASE and 0xFFFFFF)
     }
 }
+
+internal fun Screen.confirmNewCode(replace: () -> Unit) = roomCard(getString(R.string.room_replace_q), getString(R.string.room_replace_body),
+    buttons = arrayOf(getString(R.string.action_cancel) to {}, getString(R.string.room_replace) to replace))
 
 /** Invite People (the lobby's button, an open place): the invite page over the screen that asked. */
 internal fun Activity.openInvite() = startActivity(Intent(this, InviteActivity::class.java).putExtra(InviteActivity.AGAIN, true))
