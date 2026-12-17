@@ -240,6 +240,35 @@ test("only the current host can release early, and replay cannot restore the old
   assert.equal(f.send(2, "STATUS", { id: 1, phase: "buffering" }), "duplicate");
 });
 
+test("one current host Continue lifts a guest's scheduled resume floor", () => {
+  const f = fixture();
+  f.stall();
+  const deadline = f.s.until;
+  f.send(2, "PAUSE");
+  f.send(2, "PLAY");
+  assert.equal(f.s.at, deadline);
+  assert.equal(f.send(2, "CONTINUE"), "forbidden");
+  assert.equal(f.send(1, "CONTINUE", { term: 3 }), "stale");
+  assert.equal(f.send(1, "CONTINUE"), "ok");
+  assert.equal(f.s.at, f.now + 500);
+  assert.equal(f.target, 2000);
+  assert.equal(f.send(1, "CONTINUE"), "stale");
+});
+
+test("Continue past a missing viewer on a seek starts a minute of stall protection", () => {
+  const f = fixture();
+  f.send(1, "SEEK", { media: 9000 });
+  f.ready(1);
+  f.now = 8000;
+  assert.equal(f.send(1, "CONTINUE"), "ok");
+  f.now = 9000;
+  assert.equal(f.stall(), "stale");
+  f.now = 67999;
+  assert.equal(f.stall(), "stale");
+  f.now++;
+  assert.equal(f.stall(), "ok");
+});
+
 test("vacant host preserves deadline, no ready member means paused even after a late alarm", () => {
   const f = fixture();
   f.stall();

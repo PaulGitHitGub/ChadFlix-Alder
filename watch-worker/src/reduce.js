@@ -39,8 +39,8 @@ export function reduce(previous, { host, term, members }, now, actor = 0, comman
   }
   function release(by = 0) {
     const { media, until } = t.state;
-    if (t.state.cause !== "buffer" && now + lead >= until)
-      t.nextStall = Math.max(t.nextStall, until + 60000);
+    if (t.state.cause !== "buffer" && (now + lead >= until || (by && t.barrier.some(m => !m.ready))))
+      t.nextStall = Math.max(t.nextStall, (by ? now : until) + 60000);
     if (t.barrier.some(m => m.ready)) {
       commit("running", media, "continue", by, Math.max(now, Math.min(now + lead, until)));
     } else commit("paused", media, "pause", by);
@@ -92,6 +92,10 @@ export function reduce(previous, { host, term, members }, now, actor = 0, comman
       type === "SKIP" ? "skip" : "seek", actor);
   } else if (type === "CONTINUE" && t.barrier) {
     release(actor);
+  } else if (type === "CONTINUE" && s.cause === "play" && s.at === t.resumeFloor && now < s.at) {
+    // Guest Pause then Play keeps the original wait floor. The host can still release it.
+    t.resumeFloor = 0;
+    commit("running", target, "continue", actor, Math.min(s.at, now + lead));
   } else if (type === "STATUS" && t.barrier && (phase === "buffered" || phase === "buffering")) {
     if (!t.barrier.some(m => m.member === actor)) return result;
     t.barrier = t.barrier.map(m => m.member === actor ? { member: actor, ready: phase === "buffered" } : m);
