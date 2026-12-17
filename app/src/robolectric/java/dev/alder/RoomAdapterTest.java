@@ -917,6 +917,25 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertFalse(adapter.retrySource(screen, replacement));
     }
 
+    @Test public void retryEvidenceOnlyAppliesToTheBoundGuestRow() {
+        adapter.join("0042");
+        handshake(false);
+        RoomFile base = prepared();
+        Stream row = base.getSource().getStream();
+        RoomIdentity.Copy proof = new RoomIdentity.Copy(film.getId(), row, base.getTiming(),
+            new byte[0], new byte[16], "", null);
+        RoomFile bound = new RoomFile(film, base.getSource(), base.getOpened(), base.getDecoder(),
+            base.getProcessor(), null, true, base.getTiming(), proof);
+        org.robolectric.util.ReflectionHelpers.setField(screen, "boundRoomFile", bound);
+        for (Stream selected : List.of(row, source("Other").getStream())) {
+            RoomPreparation check = new RoomPreparation(app, film, selected, session, session.getSnapshot(), screen,
+                unused -> Unit.INSTANCE, unused -> Unit.INSTANCE);
+            check.begin();
+            check.cancel();
+            assertSame(selected == row ? proof : null, getField(check, "chosen"));
+        }
+    }
+
     @Test public void guestSourceRetryReopensOnceAndLandsAtTheLatestPause() {
         adapter.join("0042");
         handshake(false);

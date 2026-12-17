@@ -598,6 +598,10 @@ class PlayerActivity : Screen() {
     }
 
     private var boundRoomFile: RoomFile? = null
+    internal fun roomEvidence(row: Stream, view: RoomSession.Snapshot) = boundRoomFile?.takeIf {
+        it.source.stream === row && it.matches(view)
+    }?.copy
+
     internal fun retainedRoomFile() = boundRoomFile?.takeIf {
         opened === it.opened && player.playerError == null && player.playbackState == Player.STATE_READY && !player.playWhenReady
     }

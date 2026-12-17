@@ -58,6 +58,9 @@ internal class RoomPreparation(
             return
         }
         if (selected != null) {
+            // Reuse the bound guest's evidence only for this exact retry row. inspect still
+            // fingerprints direct files and validates the timing against the current title.
+            if (view != null && !view.isHost) chosen = owner?.roomEvidence(selected, view)
             main.post { open(selected) }
             return
         }
