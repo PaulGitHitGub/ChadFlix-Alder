@@ -555,8 +555,9 @@ abstract class Screen : Activity() {
     private fun mood() = rounded(BASE, 0)
 
     /** Black on white with the standard 4-module quiet zone, whole pixels per module so it stays sharp. */
-    protected fun qrBitmap(text: String, maxPx: Int): Bitmap {
-        val m = Qr.encode(text)
+    @JvmOverloads
+    protected fun qrBitmap(text: String, maxPx: Int, pairing: Boolean = false): Bitmap {
+        val m = Qr.encode(text, pairing)
         val n = m.size + 8
         val px = maxOf(1, maxPx / n)
         val bmp = Bitmap.createBitmap(n * px, n * px, Bitmap.Config.RGB_565)

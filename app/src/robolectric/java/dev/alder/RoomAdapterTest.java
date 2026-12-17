@@ -66,6 +66,8 @@ public class RoomAdapterTest extends RoomActivityFixture {
         ui.show(null);
         ui.step(null);
         ui.pick(null);
+        RoomPlayUi.INSTANCE.show(null);
+        RoomPlayUi.INSTANCE.setActions(null);
     }
 
     private RoomFile prepared() {
@@ -658,6 +660,191 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertTrue(sent("READY").isEmpty());
         button("ready").performClick();
         assertEquals(1, sent("READY").size());
+    }
+
+    private final RoomPlayUi playUI = RoomPlayUi.INSTANCE;
+
+    private RoomPlayerBridge playFilm() {
+        host();
+        timeline(5,"running","play",0,1,1,1,now()+1000,"watching",true);
+        screen.setIntent(shadowOf(lobby.get()).getNextStartedActivity());
+        RoomFile file = adapter.take(screen);
+        assertTrue(playUI.getState().getCanSeek()); // before the player builds its controls
+        adapter.bind(screen,file);
+        assertTrue(playUI.getState().getCanContinueAlone());
+        return (RoomPlayerBridge)playUI.getActions();
+    }
+
+    @Test public void playerProjectsRealRemoteCommandsSocialAndPhoneApproval() throws Exception {
+        RoomPlayerBridge actions = playFilm();
+        actions.safe(true,true);
+        getLink().receive("MESSAGE","\"seq\":20,\"member\":2,\"name\":\"Pat\",\"text\":\"hello\"");
+        getLink().receive("MESSAGE","\"seq\":21,\"member\":1,\"name\":\"Jo\",\"text\":\"mine\"");
+        assertEquals(1,playUI.getState().getChat().size());
+        actions.react(2);
+        assertEquals(2,sent("REACT").get(0).getInt("emoji"));
+        assertTrue(playUI.getState().getReactions().isEmpty());
+        getLink().receive("REACTION","\"seq\":22,\"member\":1,\"name\":\"Jo\",\"emoji\":2");
+        assertEquals(1,playUI.getState().getReactions().size());
+        Seat pat = playUI.getState().getViewers().get(1).getSeat();
+        actions.mute(pat,true);
+        assertTrue(playUI.getState().getChat().isEmpty());
+        actions.hideReactions(true);
+        assertTrue(playUI.getState().getReactions().isEmpty());
+        actions.remove(pat);
+        assertEquals(2,sent("REMOVE").get(0).getLong("member"));
+        assertEquals(2,playUI.getState().getViewers().size());
+        actions.pairPhone();
+        long offer = sent("PHONE").get(0).getLong("id");
+        getLink().receive("PAIR_OFFER","\"id\":"+offer+",\"challenge\":\""+value(11,16)+"\",\"until\":7000");
+        assertEquals(PairStep.SCAN,playUI.getState().getPairing().getStep());
+        getLink().receive("PAIR_CHECK","\"request\":9,\"comparison\":\"0012\",\"until\":7000");
+        assertEquals(PairStep.CHECK,playUI.getState().getPairing().getStep());
+        assertFalse(playUI.getState().toString().contains("0012"));
+        actions.pairYes();
+        actions.pairYes();
+        assertEquals(1,sent("CONFIRM").size());
+        getLink().receive("PAIRED","\"member\":1,\"active\":true");
+        assertTrue(playUI.getState().getPhonePaired());
+        assertNull(playUI.getState().getPairing());
+        actions.disconnectPhone();
+        assertFalse(playUI.getState().getPhonePaired());
+        assertEquals("revoke",sent("PHONE").get(1).getString("action"));
+        actions.invitePeople();
+        assertEquals(InviteActivity.class.getName(),shadowOf(screen).getNextStartedActivity().getComponent().getClassName());
+    }
+
+    @Test public void pairingFitsTheStagingOriginWithoutChangingOrdinaryQrLimits() {
+        String origin = org.robolectric.util.ReflectionHelpers.getStaticField(RoomAdapter.class, "ORIGIN");
+        String text = origin + "/#1.p." + value(1,16) + "." + value(2,16);
+        assertEquals(108,text.length());
+        assertEquals(41,Qr.INSTANCE.encode(text,true).length);
+        assertThrows(IllegalArgumentException.class,() -> Qr.INSTANCE.encode(text));
+        assertThrows(IllegalArgumentException.class,() -> Qr.INSTANCE.encode("x".repeat(135),true));
+    }
+
+    @Test public void backOverTheRealLayerAsksAndStopSilencesWithoutAnotherKey() {
+        playFilm();
+        tick(1000);
+        assertTrue(playing);
+        RoomPlayLayer layer = new RoomPlayLayer(screen, () -> false, () -> false, () -> null, ms -> null,
+            which -> Unit.INSTANCE, () -> Unit.INSTANCE, () -> Unit.INSTANCE, state -> Unit.INSTANCE,
+            () -> Unit.INSTANCE, () -> Unit.INSTANCE, (words, size) -> null);
+        org.robolectric.util.ReflectionHelpers.setField(screen, "room", layer);
+        ActivityController<RoomPlayScenesTest.Host> mounted = Robolectric.buildActivity(RoomPlayScenesTest.Host.class).setup();
+        mounted.get().setContentView(layer);
+        press(KeyEvent.KEYCODE_BACK,false);
+        assertEquals(RoomExit.Layer.LEAVE,session.getExit().getState().getLayer());
+        assertTrue(layer.getOpen());
+        assertFalse(playing);
+        press(KeyEvent.KEYCODE_BACK,false);
+        assertEquals(RoomExit.Layer.BASE,session.getExit().getState().getLayer());
+        assertFalse(layer.getOpen());
+        press(KeyEvent.KEYCODE_BACK,false);
+        press(KeyEvent.KEYCODE_MEDIA_STOP,false);
+        assertTrue(session.getClosed());
+        assertFalse(playing);
+        assertTrue(screen.isFinishing());
+        assertNull(playUI.getState());
+        mounted.pause().stop().destroy();
+    }
+
+    @Test public void holdPauseAuthorityAndHostRecoveryFollowTheServer() throws Exception {
+        RoomPlayerBridge actions = playFilm();
+        timeline(6,"hold","buffer",1000,1,1,2,now()+1000,"watching",true);
+        assertEquals("Pat",playUI.getState().getHold().getWho().getName());
+        assertEquals(10,playUI.getState().getHold().getSeconds());
+        tick(1000);
+        assertEquals(9,playUI.getState().getHold().getSeconds());
+        actions.continueWithout();
+        assertEquals(1,sent("CONTINUE").size());
+        timeline(7,"paused","pause",1000,1,1,2,now()+1000,"watching",true);
+        assertTrue(playUI.getState().getHold().getPaused());
+        assertEquals("Pat",playUI.getState().getPausedBy().getWho().getName());
+        timeline(8,"running","play",1000,1,1,2,now()+1000,"watching",true);
+        assertNull(playUI.getState().getHold());
+        assertEquals(NoticeKind.PLAYING,playUI.getState().getNotice().getKind());
+        getLink().receive("HOST","\"member\":0,\"term\":2,\"previous\":1,\"until\":"+(now()+31000));
+        getLink().receive("PEOPLE","\"g\":1,\"seq\":9,\"members\":[[1,\"Jo\",\"watching\",true,true],[2,\"Pat\",\"watching\",true,true]]");
+        getLink().receive("STATE","\"g\":1,\"rev\":8,\"mode\":\"running\",\"media\":1000,\"at\":1000,\"until\":80000,\"actor\":2,\"cause\":\"play\"");
+        assertEquals(30,playUI.getState().getHostAway().getSeconds());
+        assertFalse(playUI.getState().getCanSeek());
+        timeline(9,"running","play",1500,2,3,2,now()+1000,"watching",true);
+        assertEquals(NoticeKind.NEW_HOST,playUI.getState().getNotice().getKind());
+        assertNull(playUI.getState().getHostAway());
+        actions.remove(playUI.getState().getHost());
+        assertTrue(sent("REMOVE").isEmpty());
+        session.getPlayback().allowSeek();
+        assertEquals(NoticeKind.ONLY_HOST,playUI.getState().getNotice().getKind());
+    }
+
+    @Test public void playerRetryRechecksTheCopyAndKeepsTheSeat() {
+        RoomPlayerBridge actions = playFilm();
+        session.getPlayback().ended(true);
+        tick(0);
+        assertTrue(playUI.getState().getRetry());
+        Function1<? super RoomFile, Unit> old = complete;
+        actions.retry();
+        assertNotSame(old,complete);
+        assertFalse(playUI.getState().getRetry());
+        complete.invoke(null);
+        assertTrue(playUI.getState().getRetry());
+        assertFalse(session.getClosed());
+    }
+
+    @Test public void refusedHostSeekShowsTheStaleNotice() {
+        playFilm();
+        tick(1000);
+        Long id = session.getPlayback().seek(10000,false);
+        assertNotNull(id);
+        getLink().receive("ERROR","\"reason\":\"stale\",\"retryMs\":0,\"id\":"+id);
+        assertEquals(NoticeKind.STALE_SEEK,playUI.getState().getNotice().getKind());
+    }
+
+    @Test public void realPlayerQuestionSilencesStayResumesAndStopDoesNotWait() {
+        RoomPlayerBridge actions = playFilm();
+        tick(1000);
+        assertTrue(playing);
+        actions.question(false);
+        assertFalse(playing);
+        assertEquals(RoomExit.Layer.LEAVE,session.getExit().getState().getLayer());
+        actions.stay();
+        assertEquals(RoomExit.Layer.BASE,session.getExit().getState().getLayer());
+        actions.question(true);
+        actions.endRoom();
+        assertFalse(playing);
+        assertEquals(1,sent("END").size());
+        press(KeyEvent.KEYCODE_MEDIA_STOP,false);
+        assertTrue(session.getClosed());
+        assertTrue(screen.isFinishing());
+        assertNull(playUI.getState());
+    }
+
+    @Test public void reconnectAndTerminalRecoveryKeepTheVerifiedSoloChoice() {
+        RoomPlayerBridge actions = playFilm();
+        getLink().lose();
+        assertEquals(Link.LOST,playUI.getState().getLink());
+        assertTrue(actions.getGuardBack());
+        tick(1000);
+        assertFalse(actions.getGuardBack());
+        tick(31000);
+        assertEquals(Link.FAILED,playUI.getState().getLink());
+        actions.continueAlone();
+        assertTrue(playUI.getState().getAlone());
+        assertTrue(playing);
+        assertNull(getField(screen,"roomExit"));
+        assertFalse(screen.isFinishing());
+    }
+
+    @Test public void endedRoomLeavesRecoveryOnScreenUntilExit() {
+        RoomPlayerBridge actions = playFilm();
+        getLink().receive("CLOSED","\"reason\":\"ended\"");
+        assertTrue(playUI.getState().getClosed());
+        assertFalse(playing);
+        assertFalse(screen.isFinishing());
+        actions.leave();
+        assertTrue(screen.isFinishing());
+        assertNull(playUI.getState());
     }
 
     private ActivityController<MovieFinishedActivity> finishMovie() {

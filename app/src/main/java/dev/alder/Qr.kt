@@ -4,7 +4,7 @@ import kotlin.math.abs
 
 /**
  * Minimal QR Code encoder, enough for the sign-in link without a library: byte mode,
- * error correction level M, versions 1–6 (up to 106 bytes), one alignment pattern at most.
+ * error correction level M, versions 1–6 (up to 106 bytes). Long pairing links alone use version 6-L.
  * Returns the modules (true = dark) without the quiet zone.
  */
 internal object Qr {
@@ -50,9 +50,16 @@ internal object Qr {
         return rem
     }
 
-    fun encode(text: String): Array<BooleanArray> {
+    @JvmOverloads
+    fun encode(text: String, pairing: Boolean = false): Array<BooleanArray> {
         val bytes = text.toByteArray()
-        val v = DATA.indices.firstOrNull { bytes.size + 2 <= DATA[it] } ?: throw IllegalArgumentException("text too long for a QR code here")
+        // The staging pairing URL is 108 bytes. Version 6-L keeps the same 41 × 41 layout.
+        val low = pairing && bytes.size in 107..134
+        val v = if (low) 5 else DATA.indices.firstOrNull { bytes.size + 2 <= DATA[it] }
+            ?: throw IllegalArgumentException("text too long for a QR code here")
+        val capacity = if (low) 136 else DATA[v]
+        val count = if (low) 2 else BLOCKS[v]
+        val parity = if (low) 18 else EC[v]
 
         // Bit stream: byte mode, 8-bit length, data, terminator, then pad bytes.
         val bits = ArrayList<Boolean>()
@@ -60,20 +67,20 @@ internal object Qr {
         put(0b0100, 4)
         put(bytes.size, 8)
         for (b in bytes) put(b.toInt() and 0xFF, 8)
-        put(0, minOf(4, DATA[v] * 8 - bits.size))
+        put(0, minOf(4, capacity * 8 - bits.size))
         while (bits.size % 8 != 0) bits += false
-        val data = IntArray(DATA[v]) { i ->
+        val data = IntArray(capacity) { i ->
             if (i < bits.size / 8) (0 until 8).fold(0) { acc, b -> (acc shl 1) or if (bits[i * 8 + b]) 1 else 0 }
             else if ((i - bits.size / 8) % 2 == 0) 0xEC else 0x11
         }
 
         // Split into blocks, add error correction, interleave.
-        val per = DATA[v] / BLOCKS[v]
-        val blocks = (0 until BLOCKS[v]).map { data.copyOfRange(it * per, (it + 1) * per) }
-        val ecs = blocks.map { rs(it, EC[v]) }
+        val per = capacity / count
+        val blocks = (0 until count).map { data.copyOfRange(it * per, (it + 1) * per) }
+        val ecs = blocks.map { rs(it, parity) }
         val stream = ArrayList<Int>()
         for (i in 0 until per) blocks.forEach { stream += it[i] }
-        for (i in 0 until EC[v]) ecs.forEach { stream += it[i] }
+        for (i in 0 until parity) ecs.forEach { stream += it[i] }
 
         val size = 21 + 4 * v
         val m = Array(size) { BooleanArray(size) }
@@ -96,8 +103,8 @@ internal object Qr {
             for (r in -2..2) for (c in -2..2) set(a + r, a + c, maxOf(abs(r), abs(c)) != 1)
         }
 
-        // Format information (level M = 00, mask 0), both copies; this also reserves those modules.
-        val fmtData = 0
+        // Format information (M = 00, L = 01, mask 0), both copies; this also reserves those modules.
+        val fmtData = if (low) 0b01000 else 0
         var rem = fmtData
         repeat(10) { rem = (rem shl 1) xor ((rem shr 9) * 0x537) }
         val fmt = ((fmtData shl 10) or rem) xor 0x5412

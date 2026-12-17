@@ -926,6 +926,79 @@
         <item quantity="other">Expected in %1$d months — no non-cam source found yet.</item>
     </plurals>
     <!-- Watch Together: Join Room, the lobby and its countdown -->
+    <string name="rp_react">React</string>
+    <string name="rp_chat">Chat</string>
+    <string name="rp_like">Like</string>
+    <string name="rp_love">Love</string>
+    <string name="rp_laugh">Laugh</string>
+    <string name="rp_surprised">Surprised</string>
+    <string name="rp_sad">Sad</string>
+    <string name="rp_applause">Applause</string>
+    <string name="rp_watching_n">Watching Together · %1$d</string>
+    <string name="rp_name_buffering">%1$s Buffering</string>
+    <string name="rp_name_catching_up">%1$s Catching Up</string>
+    <string name="rp_name_reconnecting">%1$s Reconnecting</string>
+    <string name="rp_buffering">Buffering</string>
+    <string name="rp_catching_up">Catching Up</string>
+    <string name="rp_watching">Watching</string>
+    <string name="rp_in_sync">In Sync</string>
+    <string name="rp_paused_by">Paused by %1$s</string>
+    <string name="rp_playing">Playing</string>
+    <string name="rp_moved_to">Moved to %1$s</string>
+    <string name="rp_moved_here">%1$s Moved Here</string>
+    <string name="rp_only_host">Only the host can move the movie.</string>
+    <string name="rp_stale">Playback changed. Try again.</string>
+    <string name="rp_is_buffering">%1$s Is Buffering</string>
+    <string name="rp_is_reconnecting">%1$s Is Reconnecting</string>
+    <string name="rp_alone">Watching on Your Own</string>
+    <string name="rp_paused">Paused</string>
+    <string name="rp_press_play">Press Play to continue.</string>
+    <string name="rp_waiting_for">Waiting for %1$s…</string>
+    <string name="rp_continue_without">Continue Without %1$s</string>
+    <string name="rp_host_can_continue">%1$s can continue without %2$s.</string>
+    <string name="rp_pair_hint">Pair your phone to type messages.</string>
+    <string name="rp_type_on_phone">Type on your phone.</string>
+    <string name="rp_pair_phone">Pair Phone</string>
+    <string name="rp_disconnect_phone">Disconnect Phone</string>
+    <string name="rp_hide_chat">Hide Chat</string>
+    <string name="rp_show_chat">Show Chat</string>
+    <string name="rp_people_n">People (%1$d)</string>
+    <string name="rp_hide_reactions">Hide Reactions</string>
+    <string name="rp_show_reactions">Show Reactions</string>
+    <plurals name="rp_continuing_in">
+        <item quantity="one">Continuing in %1$d second.</item>
+        <item quantity="other">Continuing in %1$d seconds.</item>
+    </plurals>
+    <string name="rp_leave_guest_body">Everyone else can keep watching.</string>
+    <string name="rp_continue_alone">Continue Alone</string>
+    <string name="rp_scan_to_pair">Scan to Pair</string>
+    <string name="rp_pair_own">Only pair your own phone.</string>
+    <string name="rp_check_number">Check the Number</string>
+    <string name="rp_same_number">Your phone should show the same number.</string>
+    <string name="rp_pair">Pair</string>
+    <string name="rp_pair_expired">Pairing Expired</string>
+    <string name="rp_code_expired">The code expired.</string>
+    <string name="rp_disconnect_q">Disconnect Phone?</string>
+    <string name="rp_disconnect_body">Your phone will stop sending messages.</string>
+    <string name="rp_disconnect">Disconnect</string>
+    <string name="rp_host_left">%1$s Left</string>
+    <string name="rp_host_back">%1$s Is Back</string>
+    <string name="rp_now_host">%1$s Is Now the Host</string>
+    <string name="rp_you_host">You’re Now the Host</string>
+    <string name="rp_room_closed">Room Closed</string>
+    <string name="rp_host_ended">The host ended the room.</string>
+    <string name="rp_conn_lost">Connection Lost</string>
+    <string name="rp_reconnecting_dots">Reconnecting…</string>
+    <string name="rp_conn_failed">Couldn’t Reconnect</string>
+    <string name="rp_conn_failed_body">Exit, or keep watching on your own.</string>
+    <string name="rp_back_in_room">You’re back in the room.</string>
+    <string name="rp_track_missing">Your preferred track isn’t available.</string>
+    <string name="rp_track_other">Choose another track on this TV.</string>
+    <string name="rp_keep_current">Keep Current</string>
+    <plurals name="rp_new_host_in">
+        <item quantity="one">New host in %1$d second.</item>
+        <item quantity="other">New host in %1$d seconds.</item>
+    </plurals>
     <string name="room_join">Join Room</string>
     <string name="room_joining_as">Joining as</string>
     <string name="room_code_label">Room Code</string>
@@ -1044,5 +1117,4 @@
     </plurals>
     <string name="room_cant_play">Can’t Play This Movie</string>
     <string name="room_cant_play_body">None of your copies match the host’s.</string>
-    <string name="rp_room_closed">Room Closed</string>
 </resources>

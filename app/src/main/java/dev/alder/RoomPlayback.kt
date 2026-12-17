@@ -133,7 +133,11 @@ internal class RoomPlayback(
         return session.command("STATUS", "g" to v.g, "rev" to v.rev, "phase" to phase, "rtt" to v.clock.rtt)
     }
 
+    var refusedSeek: Long? = null
+        private set
+
     fun rejected(id: Long) {
+        if (id == commandId && (intent == "SEEK" || intent == "SKIP")) refusedSeek = id
         if (id == commandId) {
             intent = ""
             mediaChanged()

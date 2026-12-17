@@ -929,6 +929,79 @@
         <item quantity="other">Atteso tra %1$d mesi: ancora nessuna fonte non cam.</item>
     </plurals>
     <!-- Watch Together: Join Room, the lobby and its countdown -->
+    <string name="rp_react">Reagisci</string>
+    <string name="rp_chat">Chat</string>
+    <string name="rp_like">Mi piace</string>
+    <string name="rp_love">Adoro</string>
+    <string name="rp_laugh">Risata</string>
+    <string name="rp_surprised">Sorpresa</string>
+    <string name="rp_sad">Triste</string>
+    <string name="rp_applause">Applausi</string>
+    <string name="rp_watching_n">Insieme · %1$d</string>
+    <string name="rp_name_buffering">%1$s in caricamento</string>
+    <string name="rp_name_catching_up">%1$s si mette in pari</string>
+    <string name="rp_name_reconnecting">%1$s si riconnette</string>
+    <string name="rp_buffering">Caricamento</string>
+    <string name="rp_catching_up">Si mette in pari</string>
+    <string name="rp_watching">Sta guardando</string>
+    <string name="rp_in_sync">Sincronizzato</string>
+    <string name="rp_paused_by">In pausa da %1$s</string>
+    <string name="rp_playing">In riproduzione</string>
+    <string name="rp_moved_to">Spostato a %1$s</string>
+    <string name="rp_moved_here">%1$s l’ha spostato qui</string>
+    <string name="rp_only_host">Solo l’host può spostare il film.</string>
+    <string name="rp_stale">La riproduzione è cambiata. Riprova.</string>
+    <string name="rp_is_buffering">%1$s sta caricando</string>
+    <string name="rp_is_reconnecting">%1$s si sta riconnettendo</string>
+    <string name="rp_alone">Stai guardando da solo</string>
+    <string name="rp_paused">In pausa</string>
+    <string name="rp_press_play">Premi Riproduci per continuare.</string>
+    <string name="rp_waiting_for">In attesa di %1$s…</string>
+    <string name="rp_continue_without">Continua senza %1$s</string>
+    <string name="rp_host_can_continue">%1$s può continuare senza %2$s.</string>
+    <string name="rp_pair_hint">Associa il telefono per scrivere messaggi.</string>
+    <string name="rp_type_on_phone">Scrivi sul telefono.</string>
+    <string name="rp_pair_phone">Associa telefono</string>
+    <string name="rp_disconnect_phone">Disconnetti telefono</string>
+    <string name="rp_hide_chat">Nascondi chat</string>
+    <string name="rp_show_chat">Mostra chat</string>
+    <string name="rp_people_n">Persone (%1$d)</string>
+    <string name="rp_hide_reactions">Nascondi reazioni</string>
+    <string name="rp_show_reactions">Mostra reazioni</string>
+    <plurals name="rp_continuing_in">
+        <item quantity="one">Si continua tra %1$d secondo.</item>
+        <item quantity="other">Si continua tra %1$d secondi.</item>
+    </plurals>
+    <string name="rp_leave_guest_body">Gli altri possono continuare a guardare.</string>
+    <string name="rp_continue_alone">Continua da solo</string>
+    <string name="rp_scan_to_pair">Scansiona per associare</string>
+    <string name="rp_pair_own">Associa solo il tuo telefono.</string>
+    <string name="rp_check_number">Controlla il numero</string>
+    <string name="rp_same_number">Il telefono dovrebbe mostrare lo stesso numero.</string>
+    <string name="rp_pair">Associa</string>
+    <string name="rp_pair_expired">Associazione scaduta</string>
+    <string name="rp_code_expired">Il codice è scaduto.</string>
+    <string name="rp_disconnect_q">Disconnettere il telefono?</string>
+    <string name="rp_disconnect_body">Il telefono smetterà di inviare messaggi.</string>
+    <string name="rp_disconnect">Disconnetti</string>
+    <string name="rp_host_left">%1$s è uscito</string>
+    <string name="rp_host_back">%1$s è tornato</string>
+    <string name="rp_now_host">%1$s ora è l’host</string>
+    <string name="rp_you_host">Ora sei l’host</string>
+    <string name="rp_room_closed">Stanza chiusa</string>
+    <string name="rp_host_ended">L’host ha chiuso la stanza.</string>
+    <string name="rp_conn_lost">Connessione persa</string>
+    <string name="rp_reconnecting_dots">Riconnessione…</string>
+    <string name="rp_conn_failed">Impossibile riconnettersi</string>
+    <string name="rp_conn_failed_body">Esci o continua a guardare da solo.</string>
+    <string name="rp_back_in_room">Sei di nuovo nella stanza.</string>
+    <string name="rp_track_missing">La traccia preferita non è disponibile.</string>
+    <string name="rp_track_other">Scegli un’altra traccia su questa TV.</string>
+    <string name="rp_keep_current">Mantieni l’attuale</string>
+    <plurals name="rp_new_host_in">
+        <item quantity="one">Nuovo host tra %1$d secondo.</item>
+        <item quantity="other">Nuovo host tra %1$d secondi.</item>
+    </plurals>
     <string name="room_join">Entra nella Stanza</string>
     <string name="room_joining_as">Entri come</string>
     <string name="room_code_label">Codice della Stanza</string>
@@ -1047,5 +1120,4 @@
     </plurals>
     <string name="room_cant_play">Impossibile Riprodurre Questo Film</string>
     <string name="room_cant_play_body">Nessuna delle tue copie corrisponde a quella dell’host.</string>
-    <string name="rp_room_closed">Stanza chiusa</string>
 </resources>

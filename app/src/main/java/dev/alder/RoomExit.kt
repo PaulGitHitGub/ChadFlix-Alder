@@ -31,6 +31,8 @@ internal class RoomExit(
     private var parent = Layer.BASE
     private var wakeAt = 0L
     private var reconnectAt = 0L
+    val canPlayAlone get() = !left && watching && playable()
+    val ignoreReconnectBack get() = state.layer == Layer.RECONNECT && session.loop.now() - reconnectAt < 1000
     val asking get() = state.layer == Layer.LEAVE || state.layer == Layer.END
 
     init {
@@ -199,7 +201,7 @@ internal class RoomExit(
         if (left) return
         when (state.layer) {
             Layer.CLOSED, Layer.ENDING -> exit()
-            Layer.RECONNECT -> if (session.loop.now() - reconnectAt >= 1000) exit()
+            Layer.RECONNECT -> if (!ignoreReconnectBack) exit()
             Layer.LEAVE, Layer.END -> if (state.lobby == null) show(State(Layer.BASE)) else refresh(parent)
             Layer.REMOVE -> refresh(Layer.MEMBER)
             Layer.MEMBER -> refresh(Layer.PEOPLE)

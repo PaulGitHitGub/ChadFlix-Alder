@@ -76,7 +76,7 @@ internal fun Screen.roomCard(title: String, message: String? = null, note: Strin
     }
     if (back != null) dialog.setOnCancelListener { back() }
     dialog.show()
-    restBehind(dialog)
+    if (this !is PlayerActivity) restBehind(dialog)
     pills.firstOrNull()?.requestFocus()
     return dialog
 }
@@ -141,7 +141,11 @@ private class OptionRow(private val screen: Screen, private val option: RoomOpti
     private fun look(has: Boolean) {
         background = if (has) white else null
         label.setTextColor(if (has) 0xFF141414.toInt() else Screen.TEXT)
-        sub.setTextColor(if (has) 0x73141414 else Screen.TEXT_2)
+        sub.setTextColor(when {
+            !has -> Screen.TEXT_2
+            screen is PlayerActivity -> 0xAD141414.toInt()
+            else -> 0x73141414
+        })
     }
 }
 
@@ -165,7 +169,7 @@ internal fun Screen.personMenu(name: String, line: String, options: List<RoomOpt
         setDimAmount(0.6f)
     }
     dialog.show()
-    restBehind(dialog)
+    if (this !is PlayerActivity) restBehind(dialog)
     rows.firstOrNull()?.requestFocus()
     return dialog
 }

@@ -921,6 +921,79 @@
         <item quantity="other">%1$d महीनों में अपेक्षित — अभी कोई नॉन-कैम सोर्स नहीं।</item>
     </plurals>
     <!-- Watch Together: Join Room, the lobby and its countdown -->
+    <string name="rp_react">प्रतिक्रिया</string>
+    <string name="rp_chat">चैट</string>
+    <string name="rp_like">पसंद</string>
+    <string name="rp_love">प्यार</string>
+    <string name="rp_laugh">हँसी</string>
+    <string name="rp_surprised">हैरान</string>
+    <string name="rp_sad">उदास</string>
+    <string name="rp_applause">तालियाँ</string>
+    <string name="rp_watching_n">साथ देख रहे हैं · %1$d</string>
+    <string name="rp_name_buffering">%1$s बफ़र कर रहे हैं</string>
+    <string name="rp_name_catching_up">%1$s बराबर आ रहे हैं</string>
+    <string name="rp_name_reconnecting">%1$s फिर से जुड़ रहे हैं</string>
+    <string name="rp_buffering">बफ़र हो रहा है</string>
+    <string name="rp_catching_up">बराबर आ रहे हैं</string>
+    <string name="rp_watching">देख रहे हैं</string>
+    <string name="rp_in_sync">सिंक में</string>
+    <string name="rp_paused_by">%1$s ने रोका</string>
+    <string name="rp_playing">चल रहा है</string>
+    <string name="rp_moved_to">%1$s पर ले जाया गया</string>
+    <string name="rp_moved_here">%1$s यहाँ लाए</string>
+    <string name="rp_only_host">केवल होस्ट फ़िल्म को आगे-पीछे कर सकते हैं।</string>
+    <string name="rp_stale">प्लेबैक बदल गया। फिर से कोशिश करें।</string>
+    <string name="rp_is_buffering">%1$s बफ़र कर रहे हैं</string>
+    <string name="rp_is_reconnecting">%1$s फिर से जुड़ रहे हैं</string>
+    <string name="rp_alone">आप अकेले देख रहे हैं</string>
+    <string name="rp_paused">रुका हुआ</string>
+    <string name="rp_press_play">जारी रखने के लिए चलाएँ दबाएँ।</string>
+    <string name="rp_waiting_for">%1$s का इंतज़ार…</string>
+    <string name="rp_continue_without">%1$s के बिना जारी रखें</string>
+    <string name="rp_host_can_continue">%1$s, %2$s के बिना जारी रख सकते हैं।</string>
+    <string name="rp_pair_hint">संदेश लिखने के लिए अपना फ़ोन जोड़ें।</string>
+    <string name="rp_type_on_phone">अपने फ़ोन पर लिखें।</string>
+    <string name="rp_pair_phone">फ़ोन जोड़ें</string>
+    <string name="rp_disconnect_phone">फ़ोन हटाएँ</string>
+    <string name="rp_hide_chat">चैट छिपाएँ</string>
+    <string name="rp_show_chat">चैट दिखाएँ</string>
+    <string name="rp_people_n">लोग (%1$d)</string>
+    <string name="rp_hide_reactions">प्रतिक्रियाएँ छिपाएँ</string>
+    <string name="rp_show_reactions">प्रतिक्रियाएँ दिखाएँ</string>
+    <plurals name="rp_continuing_in">
+        <item quantity="one">%1$d सेकंड में जारी।</item>
+        <item quantity="other">%1$d सेकंड में जारी।</item>
+    </plurals>
+    <string name="rp_leave_guest_body">बाकी सब देखते रह सकते हैं।</string>
+    <string name="rp_continue_alone">अकेले जारी रखें</string>
+    <string name="rp_scan_to_pair">जोड़ने के लिए स्कैन करें</string>
+    <string name="rp_pair_own">केवल अपना फ़ोन जोड़ें।</string>
+    <string name="rp_check_number">नंबर जाँचें</string>
+    <string name="rp_same_number">आपके फ़ोन पर यही नंबर दिखना चाहिए।</string>
+    <string name="rp_pair">जोड़ें</string>
+    <string name="rp_pair_expired">जोड़ने का समय खत्म</string>
+    <string name="rp_code_expired">कोड की समय सीमा खत्म हो गई।</string>
+    <string name="rp_disconnect_q">फ़ोन डिस्कनेक्ट करें?</string>
+    <string name="rp_disconnect_body">आपका फ़ोन संदेश भेजना बंद कर देगा।</string>
+    <string name="rp_disconnect">डिस्कनेक्ट करें</string>
+    <string name="rp_host_left">%1$s चले गए</string>
+    <string name="rp_host_back">%1$s वापस आ गए</string>
+    <string name="rp_now_host">%1$s अब होस्ट हैं</string>
+    <string name="rp_you_host">अब आप होस्ट हैं</string>
+    <string name="rp_room_closed">रूम बंद हो गया</string>
+    <string name="rp_host_ended">होस्ट ने रूम बंद कर दिया।</string>
+    <string name="rp_conn_lost">कनेक्शन टूट गया</string>
+    <string name="rp_reconnecting_dots">फिर से जुड़ रहा है…</string>
+    <string name="rp_conn_failed">फिर से नहीं जुड़ सका</string>
+    <string name="rp_conn_failed_body">बाहर निकलें, या अकेले देखते रहें।</string>
+    <string name="rp_back_in_room">आप रूम में वापस आ गए।</string>
+    <string name="rp_track_missing">आपका पसंदीदा ट्रैक उपलब्ध नहीं है।</string>
+    <string name="rp_track_other">इस टीवी पर दूसरा ट्रैक चुनें।</string>
+    <string name="rp_keep_current">मौजूदा रखें</string>
+    <plurals name="rp_new_host_in">
+        <item quantity="one">%1$d सेकंड में नए होस्ट।</item>
+        <item quantity="other">%1$d सेकंड में नए होस्ट।</item>
+    </plurals>
     <string name="room_join">रूम से जुड़ें</string>
     <string name="room_joining_as">इस रूप में जुड़ रहे हैं</string>
     <string name="room_code_label">रूम कोड</string>
@@ -1039,5 +1112,4 @@
     </plurals>
     <string name="room_cant_play">यह फ़िल्म नहीं चल सकती</string>
     <string name="room_cant_play_body">आपकी कोई भी कॉपी होस्ट की कॉपी से मेल नहीं खाती।</string>
-    <string name="rp_room_closed">रूम बंद हो गया</string>
 </resources>

@@ -67,9 +67,7 @@ internal class RoomAdapter(
 
     // The player views subscribe here. Keep private grants out of the lobby and intents.
     var tracks: (() -> Unit)? = null
-    var controls: ((RoomControls?) -> Unit)? = null
-    var exitChanged: ((RoomExit.State) -> Unit)? = null
-    var refused: ((String) -> Unit)? = null
+    private var bridge: RoomPlayerBridge? = null
 
     private fun name() = Profiles.active(app)?.name.orEmpty()
 
@@ -209,6 +207,8 @@ internal class RoomAdapter(
             if (finishedOwner == null) {
                 // The old player has stopped and released the film. Its lifecycle can no longer leave the room.
                 player?.let { owner ->
+                    bridge?.detach()
+                    bridge = null
                     session.exit?.handoff()
                     player = null
                     owner.openFinished()
@@ -334,12 +334,13 @@ internal class RoomAdapter(
             waitingForCode = null
             (player ?: lobbyScreen)?.openInvite()
         }
+        bridge?.failed(failed)
         showRetry()
         enterPlayer()
     }
 
     private fun showRetry() {
-        if (!failed || retryCard?.isShowing == true) return
+        if (!failed || player != null || retryCard?.isShowing == true) return
         val screen = lobbyScreen ?: return
         retryCard = screen.roomCard(screen.getString(R.string.room_file_unavailable), back = { screen.askLeave(::showRetry) },
             buttons = arrayOf(screen.getString(R.string.room_retry) to ::retryMatch,
@@ -368,8 +369,7 @@ internal class RoomAdapter(
         transfer = null
         player = owner
         lobbyScreen?.finish()
-        exit.changed = { exitChanged?.invoke(it) }
-        exitChanged?.invoke(exit.state)
+        bridge = RoomPlayerBridge(owner, exit, ::retryMatch).also { it.attach() }
         return pending
     }
 
@@ -385,7 +385,14 @@ internal class RoomAdapter(
         if (!owner.canAcceptRoomFile(prepared)) return
         file = null
         owner.acceptRoomFile(prepared)
-        owner.bindRoomPlayback(room, prepared.source) { controls?.invoke(it) } ?: room.leave()
+        owner.bindRoomPlayback(room, prepared.source) { controls ->
+            if (controls?.retry == true) {
+                failed = true
+                bridge?.failed(true)
+            }
+            bridge?.playback(controls)
+        } ?: return room.leave()
+        bridge?.checkTracks(prepared.decoder.currentTracks)
     }
 
     private fun current(shown: RoomState) = session?.lobby?.takeIf { it === shown.ref }
@@ -572,12 +579,14 @@ internal class RoomAdapter(
             session?.let(::changed)
         }
         if (id == cancelCommand) cancelCommand = null
-        refused?.invoke(reason)
+        if (reason == "stale" && id == session?.playback?.refusedSeek) bridge?.say(NoticeKind.STALE_SEEK)
     }
 
     override fun closed(reason: String, retryMs: Long) {
         val entered = RoomUi.state != null
         val from: Activity? = player ?: cover ?: lobbyScreen
+        bridge?.closed(reason)
+        bridge = null
         session = null
         sentReplacement = null
         finishedOwner = null
