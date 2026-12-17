@@ -47,7 +47,7 @@ export class Room {
     for (const ws of this.ctx.getWebSockets()) {
       const saved = ws.deserializeAttachment();
       if (!saved) continue;
-      if (saved.until) this.pending.set(ws, saved.until);
+      if (saved.until) this.pending.set(ws, saved);
       else {
         const { room, member } = saved;
         if (!room || room.version !== this.entry?.version || this.seats.has(member) ||
@@ -92,7 +92,7 @@ export class Room {
     const r = this.live;
     const next = Math.min(this.entry?.until ?? Infinity, r?.idle || Infinity, r?.grace || Infinity,
       r?.timeline.wakeAt || Infinity,
-      ...this.pending.values(), ...(this.entry?.grants ?? []).map(g => g.until),
+      ...Array.from(this.pending.values(), p => p.until), ...(this.entry?.grants ?? []).map(g => g.until),
       ...(r?.members ?? []).map(m => m.lost || m.ping + SILENT));
     if (!Number.isFinite(next)) {
       if (this.wake) await this.ctx.storage.deleteAlarm();
@@ -119,7 +119,7 @@ export class Room {
   }
 
   async expire(now) {
-    for (const [ws, until] of this.pending) if (now >= until) {
+    for (const [ws, { until }] of this.pending) if (now >= until) {
       this.pending.delete(ws);
       drop(ws, error("timeout"));
     }
@@ -170,8 +170,17 @@ export class Room {
 
   forget(seat) {
     this.live.members.splice(this.live.members.indexOf(seat), 1);
-    this.entry.grants = this.entry.grants.filter(g => g.member !== seat.number);
+    this.revoke(g => g.member === seat.number);
+  }
+
+  revoke(matches) {
+    const e = this.entry;
+    e.grants = e.grants.filter(g => !matches(g));
     this.dirty = true;
+    for (const [ws, p] of this.pending) if (!e.grants.some(g => g.slot === p.slot)) {
+      this.pending.delete(ws);
+      drop(ws, error("expired"));
+    }
   }
 
   disconnect(m, now) {
@@ -198,12 +207,16 @@ export class Room {
     return this.run(async () => {
       if (request.method === "POST") return json(await this.open(await request.json()));
       if (!this.entry) return json(error("expired"));
-      if (this.pending.size >= 12) return json(error("busy"));
+      // Public selectors only. The matching private proof still has to arrive in ATTACH.
+      const slot = request.headers.get("Sec-WebSocket-Protocol").split(",")[2].trim();
+      const grant = this.entry.grants.find(g => g.slot === slot);
+      if (!grant) return json(error("expired"));
+      for (const p of this.pending.values()) if (p.slot === slot) return json(error("busy"));
       const [client, ws] = Object.values(new WebSocketPair());
-      const until = Date.now() + 5000;
+      const pending = { slot, until: Math.min(grant.until, Date.now() + 5000) };
       this.ctx.acceptWebSocket(ws);
-      ws.serializeAttachment({ until });
-      this.pending.set(ws, until);
+      ws.serializeAttachment(pending);
+      this.pending.set(ws, pending);
       return new Response(null, { status: 101, webSocket: client, headers: { "Sec-WebSocket-Protocol": "wt1" } });
     });
   }
@@ -218,14 +231,18 @@ export class Room {
       if (kind === "JOIN") {
         if (version !== this.live.version) return error("expired");
         if (this.live.members.length >= 6) return error("full");
-      } else if (!this.live.members.some(m => m.number === member && m.resume === resume)) return error("expired");
+        if (this.entry.grants.filter(g => g.kind === "JOIN").length >= 10) return error("busy");
+      } else {
+        if (!this.live.members.some(m => m.number === member && m.resume === resume)) return error("expired");
+        // One outstanding resume per seat, independent of the ten JOIN grants.
+        this.revoke(g => g.member === member);
+      }
     }
-    if (this.entry.grants.length >= 16) return error("busy");
-    const proof = nonce();
+    const proof = nonce(), slot = nonce();
     until = Math.min(this.entry.until, now + 10000);
-    this.entry.grants.push({ kind, version, member, resume, hash: await digest(proof), until });
+    this.entry.grants.push({ kind, version, member, resume, slot, hash: await digest(proof), until });
     this.dirty = true;
-    return frame("OPEN", { route, proof, until });
+    return frame("OPEN", { route, slot, proof, until });
   }
 
   async replace() {
@@ -237,19 +254,19 @@ export class Room {
     if (result.version !== e.version + 1) throw Error();
     e.version = result.version;
     e.until = result.until;
-    e.grants = e.grants.filter(g => g.kind !== "JOIN");
-    this.dirty = true;
+    this.revoke(g => g.kind === "JOIN");
     return frame("INVITATION", { code: result.code, until: e.until });
   }
 
-  async attach(ws, m) {
+  async attach(ws, m, slot) {
     const e = this.entry;
-    const hash = await digest(m.proof);
-    const now = Date.now();
-    const index = e.grants.findIndex(g => g.hash === hash);
+    const index = e.grants.findIndex(g => g.slot === slot);
     if (index < 0) return drop(ws, error("expired"));
     const [grant] = e.grants.splice(index, 1);
     this.dirty = true;
+    if (m.type === "ERROR") return drop(ws, m);
+    if (grant.hash !== await digest(m.proof)) return drop(ws, error("expired"));
+    const now = Date.now();
     if (now >= grant.until || now >= e.until) return drop(ws, error("expired"));
     const kind = m.movie ? "CREATE" : m.name ? "JOIN" : "RESUME";
     if (kind !== grant.kind) return drop(ws, error("forbidden"));
@@ -405,9 +422,12 @@ export class Room {
   webSocketMessage(ws, data) {
     const received = Date.now();
     return this.run(async () => {
-      const waiting = this.pending.delete(ws);
-      const m = parse(data, waiting ? "attach" : "command");
-      if (waiting) return m.type === "ERROR" ? drop(ws, m) : this.attach(ws, m);
+      const waiting = this.pending.get(ws);
+      if (waiting) {
+        this.pending.delete(ws);
+        return this.attach(ws, parse(data, "attach"), waiting.slot);
+      }
+      const m = parse(data, "command");
       const r = this.live;
       const seat = r?.members.find(s => this.seats.get(s.number) === ws);
       if (!seat) return drop(ws);

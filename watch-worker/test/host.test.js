@@ -32,7 +32,7 @@ test("leave frees capacity and revokes outstanding resume immediately, even if t
   const grant = await w.resume(h, h.ws);
   await h.ws.sendFrame("LEAVE", { id: 1 });
   assert.equal(h.ws.last("CLOSED").reason, "left");
-  assert.equal((await w.attach(grant)).last("ERROR").reason, "expired");
+  assert.equal((await w.socket(grant)).reason, "expired");
   assert.equal((await w.resume(h, h.ws)).reason, "expired");
   const former = await w.attach(await w.join(h.code), { name: "Alex" });
   assert.equal(former.last("WELCOME").member, 7);
@@ -55,7 +55,7 @@ test("eviction, guest reconnect order and pending host grant cannot change the w
   w.tick(29000);
   const back = await w.attach(await w.resume(h, first));
   const grant = await w.resume(h, h.ws);
-  const pending = await w.socket(h.route);
+  const pending = await w.socket(grant);
   h.ws.object.restart();
   w.tick(1000);
   await pending.sendFrame("ATTACH", { proof: grant.proof });

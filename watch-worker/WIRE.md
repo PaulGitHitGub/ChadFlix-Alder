@@ -4,14 +4,14 @@ This is the local 1b.1 server contract for the 1c client. It includes a normal a
 
 ## Transport and validation
 
-Use HTTPS POST `/open` with `Content-Type: application/json`, then one TLS WebSocket GET `/socket` on the same service. Offer exactly two subprotocols in order, `wt1` then the public route string. Require selection of `wt1`. A route gives no membership. Never put the invitation, proofs, media location or profile in headers, paths, query strings, telemetry or logs. Use a generic user agent and no cookies, Origin, redirects or caching. Browser requests are refused in this TV-only phase.
+Use HTTPS POST `/open` with `Content-Type: application/json`, then one TLS WebSocket GET `/socket` on the same service. Offer exactly three subprotocols in order, `wt1`, OPEN.route and OPEN.slot. Require selection of `wt1`. These public selectors give no membership. Never put the invitation, proofs, media location or profile in headers, paths, query strings, telemetry or logs. Use a generic user agent and no cookies, Origin, redirects or caching. Browser requests are refused in this TV-only phase.
 
 Each message is one UTF-8 JSON object with required `v` (integer 1) and `type` (exact string from the tables). The listed fields are **in addition** to those two. Every listed input field is required and no extras are accepted. No repeated keys, binary frames or nested inputs except the empty START exclusion list. Maximum 2,048 UTF-8 bytes including the envelope. Integers in decimal without fraction or exponent. Positive counters are below 9,007,199,254,740,991. Server times and deadlines use epoch milliseconds. Zero deadline means none. The TV uses elapsed realtime for its own clock.
 
 | Field | Representation |
 |---|---|
 | code | Eight uniformly random symbols from `23456789ABCDEFGHJKLMNPQRSTUVWXYZ`. Display 4+4. JOIN accepts ASCII lowercase and removes ASCII spaces and hyphens from 8–16 input characters. |
-| route, proof, resume, salt | Each encodes 16 bytes as 22 canonical unpadded base64url characters. Route is a routing handle. Keep both capabilities in memory only. |
+| route, slot, proof, resume, salt | Each encodes 16 bytes as 22 canonical unpadded base64url characters. Route selects the room. Slot selects the outstanding grant. Keep the private proof and resume capability in memory only. |
 | movie, duration | Canonical lowercase tt plus 7–10 ASCII digits, and positive integer movie length in ms up to 21,600,000. |
 | check | Full 32-byte SHA-256 digest in 43 canonical unpadded base64url characters. See file check below. |
 | name | The previewed profile name, unpadded, 1–24 Unicode scalars, at most 64 UTF-8 bytes, including a letter, number or symbol. No control, format, surrogate, line or paragraph separator, scheme link or www prefix. Reserved normalized labels include Host, You, System, Server and Admin, case insensitive. |
@@ -27,9 +27,9 @@ Use a ten-second HTTP deadline. HTTP application responses are JSON with status 
 | CREATE | none | Host prepared the file locally. Reserve one room for at most 10 s. |
 | JOIN | code | Anyone with the current code may request entry. No approval, second code or reserved guest seat. |
 | RESUME | route, member, proof, g, rev | Use the last WELCOME.resume as proof. The observed generation and revision are hints. Always consume the fresh snapshot. |
-| OPEN (reply) | route, proof, until | Connect immediately. This new, single-use attach proof is bound to the route and operation. Valid at most 10 s, capped by room expiry. |
+| OPEN (reply) | route, slot, proof, until | Connect immediately. This new, single-use attach proof is bound to the route, slot and operation. Valid at most 10 s, capped by room expiry. |
 
-Send ATTACH as the first text frame within five seconds of upgrade and before OPEN.until. Use OPEN.proof in each case.
+Only one pending socket may use a slot. Upgrade requires an unspent grant. Send ATTACH as the first text frame within five seconds of upgrade and before OPEN.until. The first frame consumes that slot. Use the matching OPEN.proof in each case. A new RESUME supersedes the previous pending attempt for that member. Discard stale replies and callbacks.
 
 | Original request | ATTACH fields |
 |---|---|
@@ -98,7 +98,7 @@ The method is inside the digest. Compare the full result locally using the recei
 
 ## Limits and local checks
 
-The edge binding allows 60 requests per address per minute. The directory limits creation to three per hour and failed code lookups to five per minute per address. Each room accepts at most 16 outstanding grants and 12 unattached sockets. Per second each TV gets two administrative commands, one snapshot, four statuses, two Ready changes with priority for withdrawal and two transport requests plus one reserved pause. Three consecutive rate refusals disconnect the socket. The server also closes above 16 KiB pending when the runtime exposes that count. No message history or chat commands in this step.
+The edge binding allows 60 requests per address per minute. The directory limits creation to three per hour and failed code lookups to five per minute per address. Each room accepts up to ten outstanding JOIN grants and one RESUME per member, at most 16 pending sockets. Revoking a grant closes its pending socket. Per second each TV gets two administrative commands, one snapshot, four statuses, two Ready changes with priority for withdrawal and two transport requests plus one reserved pause. Three consecutive rate refusals disconnect the socket. The server also closes above 16 KiB pending when the runtime exposes that count. No message history or chat commands in this step.
 
 Creation is switched off in both configurations. The operator must keep it off when any provider metric approaches 80% of its daily quota. With creation explicitly enabled, local checks stop new rooms at ten simultaneous rooms, 22.5 elapsed room-hours per UTC day minus RESERVED_MINUTES, or 80,000 directory calls in a UTC day. These counters cannot measure all provider usage or reserve future viewing time. Existing rooms remain usable within their limits. No paid fallback.
 

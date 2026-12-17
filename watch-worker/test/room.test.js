@@ -29,10 +29,10 @@ test("bound single-use grants, replacement invalidates old codes and unspent ope
   const w = world(t), h = await w.host(), old = h.code;
   const grant = await w.join(old);
   const other = await w.host("other");
-  const wrong = await w.attach({ ...grant, route: other.route }, { name: "B" });
-  assert.equal(wrong.last("ERROR").reason, "expired");
+  const wrong = await w.socket({ ...grant, route: other.route });
+  assert.equal(wrong.reason, "expired");
   const guest = await w.attach(grant, { name: "B" });
-  assert.equal((await w.attach(grant, { name: "B" })).last("ERROR").reason, "expired");
+  assert.equal((await w.socket(grant)).reason, "expired");
   const pending = await w.join(old);
   const rotate = { id: 1, term: 1, action: "new" };
   await guest.sendFrame("INVITE", rotate);
@@ -43,7 +43,7 @@ test("bound single-use grants, replacement invalidates old codes and unspent ope
   await h.ws.sendFrame("INVITE", rotate);
   assert.equal(h.code, replacement);
   assert.equal((await w.join(old)).reason, "expired");
-  assert.equal((await w.attach(pending, { name: "B" })).last("ERROR").reason, "expired");
+  assert.equal((await w.socket(pending)).reason, "expired");
   assert.equal((await w.join(h.code)).type, "OPEN");
   assert.equal(guest.last("INVITATION"), undefined);
   assert.ok(!guest.closed);
@@ -59,7 +59,7 @@ test("rejoin retains member and command counter, rotates resume and fences the o
   assert.equal(replacement.last("WELCOME").member, 2);
   assert.equal(replacement.last("WELCOME").nextId, 13);
   assert.equal((await w.resume(h, guest)).reason, "expired");
-  assert.equal((await w.attach(oldResume)).last("ERROR").reason, "expired");
+  assert.equal((await w.socket(oldResume)).reason, "expired");
   await guest.sendFrame("LEAVE", { id: 13 });
   assert.equal(h.ws.last("PEOPLE").members.length, 2);
   await replacement.lose();
@@ -78,11 +78,66 @@ test("removal revokes a pending resume, replaces the code and frees the seat", a
   const w = world(t), h = await w.host(), code = h.code;
   const guest = await w.attach(await w.join(code), { name: "B" });
   const pending = await w.resume(h, guest);
+  const resumeSocket = await w.socket(pending);
+  const oldJoin = await w.join(code);
+  const joinSocket = await w.socket(oldJoin);
   await h.ws.sendFrame("REMOVE", { id: 1, term: 1, member: 2 });
   assert.equal(guest.last("CLOSED").reason, "removed");
-  assert.equal((await w.attach(pending)).last("ERROR").reason, "expired");
+  for (const ws of [resumeSocket, joinSocket]) {
+    assert.ok(ws.closed);
+    assert.equal(ws.last("ERROR").reason, "expired");
+  }
+  assert.equal((await w.socket(pending)).reason, "expired");
+  assert.equal((await w.socket(oldJoin)).reason, "expired");
   assert.notEqual(h.code, code);
   assert.equal(h.ws.last("PEOPLE").members.length, 1);
+  const valid = await w.join(h.code);
+  for (let i = 0; i < 12; i++)
+    assert.equal((await w.socket({ route: h.route, slot: nonce() })).reason, "expired");
+  assert.equal(h.ws.object.ctx.getWebSockets().length, 1);
+  assert.equal((await w.attach(valid, { name: "New" })).last("WELCOME").member, 3);
+});
+
+test("one pending socket per unspent grant survives eviction and requires its own private proof", async t => {
+  const w = world(t), h = await w.host();
+  const legacy = await w.request("socket", { headers: { Upgrade: "websocket", "Sec-WebSocket-Protocol": "wt1, " + h.route } });
+  assert.equal((await legacy.json()).reason, "version");
+  const first = await w.join(h.code), second = await w.join(h.code);
+  const ws = await w.socket(first);
+  h.ws.object.restart();
+  assert.equal((await w.socket(first)).reason, "busy");
+  await ws.sendFrame("ATTACH", { proof: second.proof, name: "Jo" });
+  assert.equal(ws.last("ERROR").reason, "expired");
+  assert.equal((await w.socket(first)).reason, "expired");
+  const guest = await w.attach(second, { name: "Jo" });
+  assert.equal(guest.last("WELCOME").member, 2);
+});
+
+test("ten pending joins leave a separate resume grant and socket for every seat", async t => {
+  const w = world(t), h = await w.host();
+  const seats = [h.ws];
+  for (let i = 1; i < 5; i++) seats.push(await w.attach(await w.join(h.code), { name: "Jo" }));
+  const joins = [];
+  for (let i = 0; i < 10; i++) {
+    const open = await w.join(h.code);
+    joins.push({ open, ws: await w.socket(open) });
+  }
+  assert.equal((await w.join(h.code)).reason, "busy");
+  await seats[1].lose();
+  const stale = await w.socket(await w.resume(h, seats[0]));
+  const resumes = await Promise.all(seats.map(ws => w.resume(h, ws)));
+  assert.equal(stale.last("ERROR").reason, "expired");
+  const sockets = await Promise.all(resumes.map(open => w.socket(open)));
+  const sixth = joins.pop();
+  await sixth.ws.sendFrame("ATTACH", { proof: sixth.open.proof, name: "Alex" });
+  const last = await w.resume(h, sixth.ws);
+  resumes.push(last);
+  sockets.push(await w.socket(last));
+  for (const [i, ws] of sockets.entries()) {
+    await ws.sendFrame("ATTACH", { proof: resumes[i].proof });
+    assert.equal(ws.last("WELCOME").member, i + 1);
+  }
+  assert.equal(sockets[0].last("PEOPLE").members.length, 6);
 });
 
 test("invalid file checks, salt, IDs and names cannot create a seat or invite", async t => {
@@ -109,7 +164,7 @@ test("reject duplicate keys, extra fields, binary, oversized, bad UTF-8, bad ver
   assert.equal((await bad.json()).reason, "invalid");
   const browser = await w.request("socket", { headers: { Origin: "https://test.invalid" } });
   assert.equal((await browser.json()).reason, "forbidden");
-  assert.equal((await w.socket(nonce())).reason, "expired");
+  assert.equal((await w.socket({ route: nonce(), slot: nonce() })).reason, "expired");
   assert.equal(w.env.ROOM.objects.size, 0);
 });
 
@@ -165,7 +220,7 @@ test("conflicting recovery copies fail closed", async t => {
 test("attach and grant deadlines, repeated alarms, heartbeat expiry and empty closure", async t => {
   const w = world(t), h = await w.host();
   const open = await w.join(h.code);
-  const ws = await w.socket(h.route);
+  const ws = await w.socket(open);
   assert.equal(ws.frames.length, 0);
   w.tick(5000);
   await ws.object.instance.alarm();
@@ -173,7 +228,7 @@ test("attach and grant deadlines, repeated alarms, heartbeat expiry and empty cl
   assert.equal(ws.last("ERROR").reason, "timeout");
   assert.equal(h.ws.last("PEOPLE").members.length, 1);
   w.tick(5000);
-  assert.equal((await w.attach(open, { name: "Jo" })).last("ERROR").reason, "expired");
+  assert.equal((await w.socket(open)).reason, "expired");
   await h.ws.sendFrame("PING", { a: 10, rev: 1 });
   w.tick(35000);
   await h.ws.object.instance.alarm();
@@ -182,7 +237,7 @@ test("attach and grant deadlines, repeated alarms, heartbeat expiry and empty cl
   assert.equal((await w.resume(h, h.ws)).type, "OPEN");
   w.tick(30000);
   await h.ws.object.instance.alarm();
-  assert.equal((await w.socket(h.route)).reason, "expired");
+  assert.equal((await w.socket(open)).reason, "expired");
   assert.equal(h.ws.object.db.size, 0);
 });
 
@@ -243,7 +298,7 @@ test("silent host is detached while a live guest stays and stale lease expiry wi
   assert.ok(h.ws.closed);
   w.tick(29000);
   const grant = await w.resume(h, h.ws);
-  const pending = await w.socket(h.route);
+  const pending = await w.socket(grant);
   w.tick(1000);
   await pending.sendFrame("ATTACH", { proof: grant.proof });
   assert.ok(!pending.last("WELCOME"));
@@ -267,15 +322,15 @@ test("passive joins and heartbeats do not renew an idle lobby, and old alarms ca
 test("bounded pending sockets, expired creation, missing attachments and reused grants fail closed", async t => {
   const w = world(t);
   const open = await w.create();
-  for (let i = 0; i < 12; i++) await w.socket(open.route);
-  assert.equal((await w.socket(open.route)).reason, "busy");
+  await w.socket(open);
+  assert.equal((await w.socket(open)).reason, "busy");
   w.tick(10000);
-  assert.equal((await w.socket(open.route)).reason, "expired");
+  assert.equal((await w.socket(open)).reason, "expired");
   const h = await w.host();
   const pending = await w.join(h.code);
   h.ws.close();
   h.ws.object.restart();
-  assert.equal((await w.socket(pending.route)).reason, "expired");
+  assert.equal((await w.socket(pending)).reason, "expired");
   assert.equal((await w.join(h.code)).reason, "expired");
 });
 
@@ -305,9 +360,10 @@ test("directory request headroom and six-hour hard expiry are enforced on access
   const store = w.env.DIRECTORY.objects.get("v1").db;
   store.get("directory").requests = 79999;
   assert.equal((await w.create("next")).reason, "busy");
-  assert.equal((await w.join(h.code)).type, "OPEN");
+  const grant = await w.join(h.code);
+  assert.equal(grant.type, "OPEN");
   w.tick(6 * 3600000);
-  assert.equal((await w.socket(h.route)).reason, "expired");
+  assert.equal((await w.socket(grant)).reason, "expired");
   await h.ws.object.instance.alarm();
   assert.equal(h.ws.last("CLOSED").reason, "expired");
 });
@@ -315,29 +371,29 @@ test("directory request headroom and six-hour hard expiry are enforced on access
 test("interrupted directory rotation cannot restore old grants or seats", async t => {
   const w = world(t), h = await w.host();
   const open = await w.join(h.code);
-  const waiting = await w.socket(open.route);
+  const waiting = await w.socket(open);
   h.ws.object.db.get("entry").rotating = true;
   await directory(w.env, "replace", { route: h.route, version: 1 });
   h.ws.object.restart();
   await waiting.sendFrame("ATTACH", { proof: open.proof, name: "Guest" });
   assert.equal(waiting.last("WELCOME"), undefined);
   assert.ok(h.ws.closed);
-  assert.equal((await w.socket(h.route)).reason, "expired");
+  assert.equal((await w.socket(open)).reason, "expired");
 });
 
 test("grant role mismatch, stale host term, unauthenticated traffic and server busy paths", async t => {
   const w = world(t), h = await w.host();
-  const pending = await w.socket(h.route);
+  const pending = await w.socket(await w.join(h.code));
   await pending.sendFrame("PING", { a: 1, rev: 1 });
   assert.ok(pending.closed);
   assert.deepEqual(pending.frames.map(m => m.type), ["ERROR"]);
   const open = await w.join(h.code);
   const bad = await w.attach(open, { name: "Guest", ...await title() });
   assert.equal(bad.last("ERROR").reason, "forbidden");
-  assert.equal((await w.attach(open, { name: "Guest" })).last("ERROR").reason, "expired");
+  assert.equal((await w.socket(open)).reason, "expired");
   await h.ws.sendFrame("END", { id: 1, term: 2, g: 1 });
   assert.equal(h.ws.last("ERROR").reason, "stale");
-  for (let i = 0; i < 16; i++) assert.equal((await w.join(h.code)).type, "OPEN");
+  for (let i = 0; i < 10; i++) assert.equal((await w.join(h.code)).type, "OPEN");
   assert.equal((await w.join(h.code)).reason, "busy");
   w.tick(10000);
   assert.equal((await w.join(h.code)).type, "OPEN");

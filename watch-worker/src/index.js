@@ -26,7 +26,8 @@ export default {
       }
       if (request.method === "GET" && url.pathname === "/socket" && h.get("Upgrade")?.toLowerCase() === "websocket") {
         const protocols = h.get("Sec-WebSocket-Protocol")?.split(",").map(p => p.trim());
-        if (protocols?.length !== 2 || protocols[0] !== "wt1" || !validRoute(protocols[1])) return json(error("version"));
+        if (protocols?.length !== 3 || protocols[0] !== "wt1" ||
+            !validRoute(protocols[1]) || !validRoute(protocols[2])) return json(error("version"));
         const found = await directory(env, "route", { route: protocols[1] });
         if (!found.route) return json(found);
         return await stub(env.ROOM, found.route).fetch(request);

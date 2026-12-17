@@ -70,8 +70,9 @@ export function world(t) {
     const { member, resume: proof } = ws.last("WELCOME");
     return post(frame("RESUME", { route: host.route, member, proof, g: 1, rev: 1 }));
   };
-  async function socket(route) {
-    const response = await request("socket", { headers: { Upgrade: "websocket", "Sec-WebSocket-Protocol": "wt1, " + route } });
+  async function socket({ route, slot }) {
+    const response = await request("socket", { headers: { Upgrade: "websocket",
+      "Sec-WebSocket-Protocol": "wt1, " + route + ", " + slot } });
     if (response.status !== 101) return response.json();
     assert.equal(response.headers.get("Sec-WebSocket-Protocol"), "wt1");
     const ws = response.webSocket;
@@ -82,7 +83,8 @@ export function world(t) {
   }
   async function attach(open, fields = {}) {
     assert.equal(open.type, "OPEN");
-    const ws = await socket(open.route);
+    const ws = await socket(open);
+    assert.ok(ws.sendFrame, ws.reason);
     await ws.sendFrame("ATTACH", { proof: open.proof, ...fields });
     return ws;
   }
