@@ -350,6 +350,17 @@ public class RoomScenes4Test {
         Settings.INSTANCE.setAppLanguage(RuntimeEnvironment.getApplication(), "");
     }
 
+    /** Leave Room is decided on the press: a friend who joined behind the open card keeps the room. */
+    @Test public void aFriendWhoJoinsBehindTheLoneHostsCardKeepsTheRoom() throws Exception {
+        LobbyActivity a = lobby(hostRoom(), null);
+        Dialog ask = pressLeave(a);
+        RoomUi.INSTANCE.show(hostRoom("sam:FILE_READY"));
+        idle(50);
+        assertTrue("the open card stays", ask.isShowing());
+        tap(ask, "Leave Room");
+        assertEquals(List.of("leaveRoom"), calls);
+    }
+
     @Test public void hostOnTheirOwnIsAskedStayOrLeaveRoom() throws Exception {
         LobbyActivity a = lobby(hostRoom(), null);
         View root = a.getWindow().getDecorView();

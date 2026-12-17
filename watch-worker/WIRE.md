@@ -41,7 +41,7 @@ The room serializes the final seat check with proof consumption, removal and inv
 
 ## Pairing a phone
 
-Render `session.pair.inviteLink()` for the invitation and `session.pair.state.link` for pairing, on the TV service's HTTPS origin. The first is `/#1.i.<code>` for reading or explicitly sharing four digits, with no server call. The second is `/#1.p.<route>.<challenge>` for a single verified TV seat. The page clears the fragment immediately. No room code in the pairing link. Never send either link to an external QR or shortening service.
+Render `session.pair.state.link` for pairing, on the TV service's HTTPS origin: `/#1.p.<route>.<challenge>` for a single verified TV seat. The host reads the room code out from the TV; there is no invite link (an old `/#1.i.<code>` link shows the expired page). The page clears the fragment immediately. No room code in the pairing link. Never send the link to an external QR or shortening service.
 
 | Direction | Type | Fields | Result |
 |---|---|---|---|
@@ -90,7 +90,7 @@ A successful attach receives WELCOME, TITLE, HOST, PEOPLE and STATE, in order. A
 |---|---|---|
 | PING | a, rev | Nonnegative elapsed realtime ms and known revision. Unicast PONG only. |
 | SNAPSHOT | id, g, rev | Refresh the current full snapshot, then ACK. |
-| INVITE | id, term, action | Current host only. Action is the literal string new. Replace the code after local confirmation. |
+| INVITE | id, term, action | Current host only. Action is the literal string new. Sent only when the host's TV has no code (a guest made host); never on reconnect. |
 | REMOVE | id, term, member | Current host only, targeting a guest. Revoke its seat, refresh roster and replace the code. |
 | LEAVE | id | Best effort, immediate local exit. Never wait for ACK. A valid LEAVE on the current socket always releases the seat, even with an already used id. |
 | END | id, term, g | Confirmed current host only, close everyone. No ACK on terminal close. |

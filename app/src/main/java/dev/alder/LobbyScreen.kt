@@ -380,7 +380,7 @@ class LobbyActivity : Screen() {
     private fun askRemove(p: Seat) = show(roomCard(getString(R.string.room_remove_q, p.name), getString(R.string.room_remove_body),
         buttons = arrayOf(getString(R.string.action_cancel) to {}, getString(R.string.room_remove) to { RoomUi.actions?.remove(p.id) })), p.id)
 
-    /** Leave Room? ([askLeaveRoom]): a host with nobody else here is asked to end the room instead. */
+    /** Leave Room? ([askLeaveRoom]): a host with nobody else here gets Stay or Leave Room, which ends the room. */
     internal fun askLeave(stay: (() -> Unit)? = null) { askLeaveRoom(stay)?.let(::show) }
 
     /** Change only this TV's paused copy. Recheck ownership if the title moved under the list. */

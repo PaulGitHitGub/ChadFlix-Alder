@@ -441,6 +441,7 @@ class ProfilesActivity : Screen() {
             val mark = View(this).apply {
                 foreground = tick(draftColor == color)
                 isFocusable = true
+                if (android.os.Build.VERSION.SDK_INT >= 26) defaultFocusHighlightEnabled = false // the gold ring alone shows focus
                 fun face(focused: Boolean) = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL; setColor(color)
                     if (focused) setStroke(dp(2), TUNGSTEN)

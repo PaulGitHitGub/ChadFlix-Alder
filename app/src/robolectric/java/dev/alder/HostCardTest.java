@@ -147,7 +147,12 @@ public class HostCardTest {
         LinearLayout chip = (LinearLayout) words.getParent();
         assertEquals("the chevron still shows", View.VISIBLE, chip.getChildAt(2).getVisibility());
         float dp = app.getResources().getDisplayMetrics().density;
-        assertEquals("a 22 px chevron", Math.round(11 * dp), chip.getChildAt(2).getLayoutParams().width);
+        View chevron = chip.getChildAt(2);
+        assertEquals("a 22 px chevron", Math.round(11 * dp), chevron.getLayoutParams().width);
+        // Laid out, not only VISIBLE: its full width, inside the pill, after the words (the 81cc4ab2 frame drew none).
+        assertEquals("drawn at its full width", Math.round(11 * dp), chevron.getWidth());
+        assertTrue("inside the pill", chevron.getRight() <= chip.getWidth() - chip.getPaddingRight());
+        assertTrue("after the words", chevron.getLeft() >= words.getRight());
         chip.requestFocus();
         shadowOf(Looper.getMainLooper()).idle();
         shot("H-host-card-long-name", card, null);

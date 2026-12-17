@@ -393,12 +393,14 @@ internal fun Screen.hostMovieCard(profile: Profile, chooseFile: () -> Unit) {
     var host = profile
     val label = getString(R.string.room_hosting_as)
     val chip = nameChip(label, host)
+    val profiles = hostProfiles()
+    // The chevron goes in before the card is measured: the card's window takes its width then, and a chevron added
+    // later found no room beside a long name.
+    val chevron = ImageView(this).apply { setImageResource(R.drawable.ic_chevron_down) } // a filter pill's
+    if (profiles.size >= 2) chip.addView(chevron, LinearLayout.LayoutParams(dp(11), dp(11)).apply { marginStart = dp(6) })
     roomCard(getString(R.string.room_host_movie), under = chip,
         buttons = arrayOf(getString(R.string.room_choose_file) to { RoomUi.host = host; chooseFile() }, getString(R.string.action_cancel) to {}))
-    val profiles = hostProfiles()
     if (profiles.size < 2) return
-    val chevron = ImageView(this).apply { setImageResource(R.drawable.ic_chevron_down) } // a filter pill's
-    chip.addView(chevron, LinearLayout.LayoutParams(dp(11), dp(11)).apply { marginStart = dp(6) })
     val rest = chip.background
     val white = rounded(HomeStyle.WHITE, Screen.BUTTON_H / 2)
     fun look(lit: Boolean) {

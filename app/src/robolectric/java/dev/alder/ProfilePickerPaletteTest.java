@@ -60,6 +60,41 @@ public class ProfilePickerPaletteTest {
         }
     }
 
+    /** The new-profile page's colour row: the picked swatch ticked in white, the focused one ringed in gold. */
+    @Test public void swatchRowTicksWhiteAndRingsGold() throws Exception {
+        new android.app.Instrumentation().setInTouchMode(false);
+        Context app = RuntimeEnvironment.getApplication();
+        app.getSharedPreferences("account", Context.MODE_PRIVATE).edit().clear().commit();
+        ProfilesActivity a = Robolectric.buildActivity(ProfilesActivity.class).setup().get();
+        shadowOf(Looper.getMainLooper()).idle();
+        List<View> swatches = new ArrayList<>();
+        swatches(a.getWindow().getDecorView(), swatches);
+        int[] colours = Profiles.INSTANCE.getCOLORS();
+        assertEquals(5, swatches.size());
+        swatches.get(2).performClick(); // blue picked
+        swatches.get(3).requestFocus(); // the remote on violet
+        shadowOf(Looper.getMainLooper()).idle();
+        for (int i = 0; i < 5; i++) {
+            assertEquals(colours[i], ((GradientDrawable) swatches.get(i).getBackground()).getColor().getDefaultColor());
+            assertEquals("only the picked one is ticked", i == 2, swatches.get(i).getForeground() != null);
+        }
+        assertTrue(swatches.get(3).isFocused());
+        assertFalse("no grey focus square behind the ring", swatches.get(3).getDefaultFocusHighlightEnabled());
+        String dir = System.getProperty("voiceFrames");
+        if (dir == null) return;
+        Bitmap b = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888);
+        a.getWindow().getDecorView().draw(new Canvas(b));
+        try (FileOutputStream out = new FileOutputStream(new File(dir, "H-profile-swatches.png"))) {
+            b.compress(Bitmap.CompressFormat.PNG, 100, out);
+        }
+    }
+
+    /** The colour row's swatches, in order: plain focusable views on a profile colour. */
+    private static void swatches(View v, List<View> out) {
+        if (!(v instanceof ViewGroup) && !(v instanceof TextView) && v.isFocusable() && v.getBackground() instanceof GradientDrawable) out.add(v);
+        if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) swatches(((ViewGroup) v).getChildAt(i), out);
+    }
+
     /** The tiles' initials, in order: one-letter TextViews that are a name's first letter. */
     private static void collect(View v, String[] names, List<TextView> out) {
         if (v instanceof TextView && out.size() < names.length
