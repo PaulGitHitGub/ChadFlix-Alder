@@ -3034,9 +3034,10 @@ class PlayerActivity : Screen() {
         val frame = view.findViewById<View>(androidx.media3.ui.R.id.exo_content_frame) ?: return 0
         val place = placeFor(Settings.subtitlePosition(this), shown) ?: return 0
         val m = captionPaint.fontMetricsInt // placeFor sized it
-        return subtitlesTop(player.currentCues.cues, frame.top, frame.bottom, frame.width, place.inBar, place.fraction, barLines,
-            dp(CAPTION_BAR_MARGIN), m.bottom - m.top, m.descent - m.ascent, (captionPaint.textSize * 0.125f + 0.5f).toInt(), dp(8),
-            captionPaint::measureText)
+        // Lines counted as the player decides the bar ([barShownLines]): at 90% of the width, so a wrapped line is never missed.
+        val wrap = if (place.inBar) barTextWidth else 0.9f * (frame.width - 2 * (captionPaint.textSize * 0.125f + 0.5f).toInt())
+        return subtitlesTop(player.currentCues.cues, frame.top, frame.bottom, place.inBar, place.fraction, barLines,
+            dp(CAPTION_BAR_MARGIN), m.bottom - m.top, m.descent - m.ascent, dp(8)) { cue -> shownLinesAt(cue, wrap) }
     }
 
     /** The room moved on: its buttons, who may seek and People's count follow it; once it is gone the player is its own again. */
@@ -4362,9 +4363,12 @@ class PlayerActivity : Screen() {
     }
 
     /** The lines [cue] shows in the bar, wrapped ones included ([shownLines]). Allocates nothing. */
-    private fun barShownLines(cue: Cue): Int {
+    private fun barShownLines(cue: Cue) = shownLinesAt(cue, barTextWidth)
+
+    /** The lines [cue] shows wrapped at [wrap] px (or its own share of it). Allocates nothing. */
+    private fun shownLinesAt(cue: Cue, wrap: Float): Int {
         val text = cue.text ?: return 1
-        val width = if (cue.size == Cue.DIMEN_UNSET) barTextWidth else barTextWidth * cue.size
+        val width = if (cue.size == Cue.DIMEN_UNSET) wrap else wrap * cue.size
         return shownLines(text, width) { start, end -> captionPaint.measureText(text, start, end) }
     }
 

@@ -397,30 +397,56 @@ public class RoomPlayScenesTest {
     }
 
     @Test public void subtitlesTopFollowsWhereEachCueReallyIs() {
-        // A 1920 x 1080 picture, 40 px lines (52 the first), 10 px a character, 24 px padding, an 8 px gap.
-        kotlin.jvm.functions.Function1<String, Float> measure = s -> s.length() * 10f;
+        // A 1920 x 1080 picture, 40 px lines (52 the first), 10 px a character wrapped at 1872 px, an 8 px gap.
+        kotlin.jvm.functions.Function1<Cue, Integer> measure = c -> {
+            int n = 0;
+            for (String part : c.text.toString().split("\n", -1)) n += Math.max(1, (int) Math.ceil(part.length() * 10 / 1872.0));
+            return n;
+        };
         Cue two = new Cue.Builder().setText("short line\nsecond line").build();
         Cue five = new Cue.Builder().setText("1\n2\n3\n4\n5").build();
         int foot = 1080 - (int) (0.08f * 1080) - 52 - 2 * 40 - 8; // three lines kept clear above Standard
-        assertEquals(foot, RoomPlayKt.subtitlesTop(List.of(), 0, 1080, 1920, false, 0.08f, 2, 14, 52, 40, 24, 8, measure));
-        assertEquals(foot, RoomPlayKt.subtitlesTop(List.of(two), 0, 1080, 1920, false, 0.08f, 2, 14, 52, 40, 24, 8, measure));
+        assertEquals(foot, RoomPlayKt.subtitlesTop(List.of(), 0, 1080, false, 0.08f, 2, 14, 52, 40, 8, measure));
+        assertEquals(foot, RoomPlayKt.subtitlesTop(List.of(two), 0, 1080, false, 0.08f, 2, 14, 52, 40, 8, measure));
         assertEquals("a five-line cue reaches higher", foot - 2 * 40,
-            RoomPlayKt.subtitlesTop(List.of(five), 0, 1080, 1920, false, 0.08f, 2, 14, 52, 40, 24, 8, measure));
+            RoomPlayKt.subtitlesTop(List.of(five), 0, 1080, false, 0.08f, 2, 14, 52, 40, 8, measure));
         Cue wide = new Cue.Builder().setText(new String(new char[400]).replace('\0', 'x')).build(); // 4000 px: three lines at 1872
-        assertEquals(foot, RoomPlayKt.subtitlesTop(List.of(wide), 0, 1080, 1920, false, 0.08f, 2, 14, 52, 40, 24, 8, measure));
+        assertEquals(foot, RoomPlayKt.subtitlesTop(List.of(wide), 0, 1080, false, 0.08f, 2, 14, 52, 40, 8, measure));
         Cue middle = new Cue.Builder().setText("placed by the file").setLine(0.5f, Cue.LINE_TYPE_FRACTION).setLineAnchor(Cue.ANCHOR_TYPE_MIDDLE).build();
         assertEquals("a mid-screen cue counts where it is", 540 - 26 - 8,
-            RoomPlayKt.subtitlesTop(List.of(middle), 0, 1080, 1920, false, 0.08f, 2, 14, 52, 40, 24, 8, measure));
+            RoomPlayKt.subtitlesTop(List.of(middle), 0, 1080, false, 0.08f, 2, 14, 52, 40, 8, measure));
         Cue low = new Cue.Builder().setText("low").setLine(0.9f, Cue.LINE_TYPE_FRACTION).setLineAnchor(Cue.ANCHOR_TYPE_END).build();
         assertEquals("a cue at 90% ending there is measured by its anchor too", Math.min(972 - 52, foot + 8) - 8,
-            RoomPlayKt.subtitlesTop(List.of(low), 0, 1080, 1920, false, 0.08f, 2, 14, 52, 40, 24, 8, measure));
+            RoomPlayKt.subtitlesTop(List.of(low), 0, 1080, false, 0.08f, 2, 14, 52, 40, 8, measure));
         Cue picture = new Cue.Builder().setBitmap(Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)).build();
         assertEquals("a picture cue with no place is the top", 0,
-            RoomPlayKt.subtitlesTop(List.of(picture), 0, 1080, 1920, false, 0.08f, 2, 14, 52, 40, 24, 8, measure));
+            RoomPlayKt.subtitlesTop(List.of(picture), 0, 1080, false, 0.08f, 2, 14, 52, 40, 8, measure));
         // Black Bar under an 800 px picture (140 to 940): two lines stay in the bar; three go into the picture, a margin above its edge.
-        assertEquals(940 - 8, RoomPlayKt.subtitlesTop(List.of(two), 140, 940, 1920, true, 0.9f, 2, 14, 52, 40, 24, 8, measure));
+        assertEquals(940 - 8, RoomPlayKt.subtitlesTop(List.of(two), 140, 940, true, 0.9f, 2, 14, 52, 40, 8, measure));
         Cue three = new Cue.Builder().setText("1\n2\n3").build();
-        assertEquals(940 - 14 - 52 - 2 * 40 - 8, RoomPlayKt.subtitlesTop(List.of(three), 140, 940, 1920, true, 0.9f, 2, 14, 52, 40, 24, 8, measure));
+        assertEquals(940 - 14 - 52 - 2 * 40 - 8, RoomPlayKt.subtitlesTop(List.of(three), 140, 940, true, 0.9f, 2, 14, 52, 40, 8, measure));
+    }
+
+    @Test public void blackBarClearanceCountsLinesAsThePlayerDoes() throws Exception {
+        open(plain(true), false);
+        android.text.TextPaint paint = getField(player, "captionPaint");
+        paint.setTextSize(48);
+        int pad = (int) (48 * 0.125f + 0.5f);
+        float wrap = 0.9f * (1920 - 2 * pad); // the player's bar width: 90% of the padded width
+        setField(player, "barTextWidth", wrap);
+        setField(player, "barLines", 2);
+        // A hard break after a span wider than 90% of the bar but narrower than all of it: 2 + 1 lines to the player.
+        StringBuilder first = new StringBuilder();
+        while (paint.measureText(first.toString()) <= wrap + 40) first.append('x');
+        assertTrue("(narrower than the whole bar)", paint.measureText(first.toString()) < 1920 - 2 * pad);
+        Cue cue = new Cue.Builder().setText(first + "\nshort").build();
+        List<Cue> placed = callInstanceMethod(player, "barCues", ClassParameter.from(List.class, List.of(cue)));
+        assertEquals("the player moves it into the picture", Cue.ANCHOR_TYPE_END, placed.get(0).lineAnchor);
+        kotlin.jvm.functions.Function1<Cue, Integer> lines = c -> callInstanceMethod(player, "shownLinesAt",
+            ClassParameter.from(Cue.class, c), ClassParameter.from(float.class, wrap));
+        assertEquals("and chat keeps clear of it there, three lines up from a margin over the picture's edge",
+            940 - 14 - 52 - 2 * 40 - 8, RoomPlayKt.subtitlesTop(List.of(cue), 140, 940, true, 0.9f, 2, 14, 52, 40, 8, lines));
+        done();
     }
 
     @Test public void backInChapterModeDropsTheChapterSeekInARoom() throws Exception {

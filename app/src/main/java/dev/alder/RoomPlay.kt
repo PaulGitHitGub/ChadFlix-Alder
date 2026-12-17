@@ -117,12 +117,13 @@ internal fun drainShare(seconds: Int, total: Int) = if (total <= 0) 0f else (sec
  * up now; a cue with no line of its own sits at the foot where the player puts it ([fraction] of the picture up, or in the black
  * bar under it, which holds [barLines] lines before a cue moves into the picture, [barMargin] above its edge), and three lines are
  * kept clear there so an ordinary next cue moves nothing. A cue the file places is measured where it puts it, by its anchor; a
- * picture cue it cannot place counts as the top (0). Text wraps at the picture's width less [padX] each side (or the cue's own
- * size); [firstLine] and [step] are the painter's line heights; [gap] is kept above it all.
+ * picture cue it cannot place counts as the top (0). [lines] is the player's own count of a text cue's lines (the same one that
+ * decides whether a cue fits the bar), or [Int.MAX_VALUE] when it can't tell: then nothing is safe (0). [firstLine] and [step]
+ * are the painter's line heights; [gap] is kept above it all.
  */
-internal fun subtitlesTop(cues: List<androidx.media3.common.text.Cue>, frameTop: Int, frameBottom: Int, frameWidth: Int, inBar: Boolean,
-                          fraction: Float, barLines: Int, barMargin: Int, firstLine: Int, step: Int, padX: Int, gap: Int,
-                          measure: (String) -> Float): Int {
+internal fun subtitlesTop(cues: List<androidx.media3.common.text.Cue>, frameTop: Int, frameBottom: Int, inBar: Boolean,
+                          fraction: Float, barLines: Int, barMargin: Int, firstLine: Int, step: Int, gap: Int,
+                          lines: (androidx.media3.common.text.Cue) -> Int): Int {
     val unset = androidx.media3.common.text.Cue.DIMEN_UNSET
     val h = frameBottom - frameTop
     fun anchored(y: Int, tall: Int, anchor: Int) = when (anchor) {
@@ -139,14 +140,12 @@ internal fun subtitlesTop(cues: List<androidx.media3.common.text.Cue>, frameTop:
             top = minOf(top, anchored(frameTop + (cue.line * h).toInt(), (cue.bitmapHeight * h).toInt(), cue.lineAnchor))
             continue
         }
-        val text = cue.text ?: continue
-        val width = (frameWidth - 2 * padX) * (if (cue.size != unset) cue.size else 1f)
-        if (width <= 0f) return 0
-        var lines = 0
-        for (part in text.toString().split('\n')) lines += maxOf(1, Math.ceil(measure(part) / width.toDouble()).toInt())
-        val tall = firstLine + (lines - 1) * step
+        if (cue.text == null) continue
+        val n = lines(cue)
+        if (n == Int.MAX_VALUE) return 0
+        val tall = firstLine + (n - 1) * step
         top = minOf(top, when {
-            cue.line == unset -> { footLines = maxOf(footLines, lines); Int.MAX_VALUE }
+            cue.line == unset -> { footLines = maxOf(footLines, n); Int.MAX_VALUE }
             fractional -> anchored(frameTop + (cue.line * h).toInt(), tall, cue.lineAnchor)
             cue.line < 0 -> frameBottom + ((cue.line + 1) * step).toInt() - tall // lines counted up from the foot
             else -> frameTop + (cue.line * step).toInt() // lines counted down from the top
