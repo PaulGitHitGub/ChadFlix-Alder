@@ -133,6 +133,8 @@
     <string name="ai_mysteries">90 के दशक की हल्की-फुल्की ब्रिटिश रहस्य कथाएँ</string>
     <string name="ai_heist">डकैती की फ़िल्में जिनमें योजना बिगड़ जाती है</string>
     <string name="ai_animated">आर्केन जैसे वयस्कों के लिए एनिमेटेड शो</string>
+    <string name="ai_auto">ऑटो</string>
+    <string name="ai_switched">%1$s पर बदला गया</string>
     <string name="ai_finding">नतीजे खोज रहे हैं…</string>
     <string name="ai_wait">एआई सर्च में आम तौर पर 10 से 30 सेकंड लगते हैं।</string>
     <string name="ai_empty">इस सवाल के लिए कोई नतीजा नहीं</string>
@@ -920,4 +922,39 @@
         <item quantity="one">%1$d महीने में अपेक्षित — अभी कोई नॉन-कैम सोर्स नहीं।</item>
         <item quantity="other">%1$d महीनों में अपेक्षित — अभी कोई नॉन-कैम सोर्स नहीं।</item>
     </plurals>
+
+    <!-- Ask AI: words that ask for a kind. One idea an item, its forms split by "|" (AiKindWords). -->
+    <string-array name="ai_words_shows">
+        <item>टीवी शो|टीवी शोज़|टीवी शोज|टीवी कार्यक्रम</item>
+        <item>शो|शोज़|शोज|कार्यक्रम</item>
+        <item>सीरीज़|सीरीज|सीरियल|धारावाहिक|वेब सीरीज़|वेब सीरीज</item>
+        <item>सिटकॉम</item>
+        <item>मिनी सीरीज़|मिनी सीरीज|मिनीसीरीज़</item>
+        <item>डॉक्यूसीरीज़|एनीमे सीरीज़|एनीमे सीरीज</item>
+    </string-array>
+    <string-array name="ai_words_show_hints">
+        <item>सीज़न|सीजन</item>
+        <item>एपिसोड|एपिसोड्स|कड़ी|कड़ियाँ</item>
+    </string-array>
+    <string-array name="ai_words_movies">
+        <item>फ़िल्म|फ़िल्में|फिल्म|फिल्में|टीवी फ़िल्म</item>
+        <item>मूवी|मूवीज़|मूवीज</item>
+        <item>पिक्चर|पिक्चरें|सिनेमा</item>
+        <item>फ़िल्म सीरीज़|फिल्म सीरीज|फ़िल्म श्रृंखला</item>
+    </string-array>
+    <string-array name="ai_words_ignore">
+        <item>मुझे दिखाओ|हमें दिखाओ</item>
+    </string-array>
+    <string-array name="ai_words_not">
+        <item>नहीं|न|ना</item>
+        <item>बिना</item>
+        <item>के अलावा|सिवाय</item>
+        <item>की बजाय|के बजाय</item>
+    </string-array>
+    <string-array name="ai_words_skip">
+        <item>कोई|एक</item>
+    </string-array>
+    <string-array name="ai_words_like">
+        <item>जैसी|जैसा|जैसे|की तरह</item>
+    </string-array>
 </resources>

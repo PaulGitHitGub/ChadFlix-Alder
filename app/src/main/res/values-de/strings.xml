@@ -133,6 +133,8 @@
     <string name="ai_mysteries">Gemütliche britische Krimis aus den 90ern</string>
     <string name="ai_heist">Filme über Raubzüge, bei denen der Plan schiefgeht</string>
     <string name="ai_animated">Animationsserien für Erwachsene wie Arcane</string>
+    <string name="ai_auto">Auto</string>
+    <string name="ai_switched">Zu %1$s gewechselt</string>
     <string name="ai_finding">Suche nach Treffern…</string>
     <string name="ai_wait">Die KI-Suche dauert meist 10 bis 30 Sekunden.</string>
     <string name="ai_empty">Keine Treffer für diese Anfrage</string>
@@ -920,4 +922,39 @@
         <item quantity="one">In %1$d Monat erwartet — noch keine Quelle ohne Mitschnitt.</item>
         <item quantity="other">In %1$d Monaten erwartet — noch keine Quelle ohne Mitschnitt.</item>
     </plurals>
+
+    <!-- Ask AI: words that ask for a kind. One idea an item, its forms split by "|" (AiKindWords). -->
+    <string-array name="ai_words_shows">
+        <item>tv show|tv shows|tv sendung|tv sendungen|fernsehsendung|fernsehsendungen</item>
+        <item>show|shows|sendung|sendungen</item>
+        <item>serie|serien|tv serie|tv serien|fernsehserie|fernsehserien|krimiserie|krimiserien|dramaserie|dramaserien</item>
+        <item>sitcom|sitcoms</item>
+        <item>miniserie|miniserien|mini serie</item>
+        <item>dokuserie|dokuserien|animeserie|animeserien|anime serie|animationsserie|animationsserien</item>
+    </string-array>
+    <string-array name="ai_words_show_hints">
+        <item>staffel|staffeln</item>
+        <item>folge|folgen|episode|episoden</item>
+    </string-array>
+    <string-array name="ai_words_movies">
+        <item>film|filme|filmen|fernsehfilm|fernsehfilme|tv film</item>
+        <item>spielfilm|spielfilme|kinofilm|kinofilme|actionfilm|actionfilme|horrorfilm|horrorfilme|movie|movies</item>
+        <item>streifen</item>
+        <item>filmreihe|filmreihen|filmserie|filmserien</item>
+    </string-array>
+    <string-array name="ai_words_ignore">
+        <item>zeig mir|zeige mir|zeigt mir|zeig uns</item>
+    </string-array>
+    <string-array name="ai_words_not">
+        <item>nicht|kein|keine|keinen|keiner</item>
+        <item>ohne</item>
+        <item>alles außer|außer</item>
+        <item>statt|anstatt|lieber als</item>
+    </string-array>
+    <string-array name="ai_words_skip">
+        <item>ein|eine|einen|der|die|das|den</item>
+    </string-array>
+    <string-array name="ai_words_like">
+        <item>wie|ähnlich wie|ähnlich|im stil von</item>
+    </string-array>
 </resources>

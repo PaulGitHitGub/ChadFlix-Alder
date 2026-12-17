@@ -989,13 +989,7 @@ class ReleasesActivity : Screen() {
 
     /** The switch: the mode's segment lit (row highlight, white words); with the remote on it the track white, the mode black. */
     private fun styleSwitch() {
-        val lit = switch.isFocused
-        (switch.background as android.graphics.drawable.GradientDrawable).setColor(if (lit) HomeStyle.WHITE else 0x12FFFFFF)
-        for (segment in listOf(moviesTab, tvTab)) {
-            val on = (segment === tvTab) == tv
-            (segment.background as android.graphics.drawable.GradientDrawable).setColor(if (!on) 0 else if (lit) HomeStyle.BLACK else ROW_FOCUSED)
-            segment.setTextColor(if (on) HomeStyle.WHITE else if (lit) HomeStyle.BLACK else TEXT_2)
-        }
+        HomeStyle.paintSwitch(switch, listOf(moviesTab, tvTab), if (tv) 1 else 0)
         switch.contentDescription = getString(R.string.cal_title) + ", " + getString(if (tv) R.string.cal_tv else R.string.tab_movies)
     }
 

@@ -135,6 +135,8 @@
     <string name="ai_mysteries">Cozy British Mysteries from the 90s</string>
     <string name="ai_heist">Heist Movies Where the Plan Goes Wrong</string>
     <string name="ai_animated">Animated Shows for Adults Like Arcane</string>
+    <string name="ai_auto">Auto</string>
+    <string name="ai_switched">Switched to %1$s</string>
     <string name="ai_finding">Finding Matches…</string>
     <string name="ai_wait">AI search usually takes 10 to 30 seconds.</string>
     <string name="ai_empty">No Matches for This Prompt</string>
@@ -925,4 +927,39 @@
         <item quantity="one">Expected in %1$d month — no non-cam source found yet.</item>
         <item quantity="other">Expected in %1$d months — no non-cam source found yet.</item>
     </plurals>
+
+    <!-- Ask AI: words that ask for a kind. One idea an item, its forms split by "|" (AiKindWords). -->
+    <string-array name="ai_words_shows">
+        <item>tv show|tv shows|tv program|tv programs|tv programme|tv programmes</item>
+        <item>show|shows</item>
+        <item>series|tv series|web series</item>
+        <item>sitcom|sitcoms</item>
+        <item>miniseries|mini series|limited series</item>
+        <item>docuseries|docu series|anime series</item>
+    </string-array>
+    <string-array name="ai_words_show_hints">
+        <item>season|seasons</item>
+        <item>episode|episodes</item>
+    </string-array>
+    <string-array name="ai_words_movies">
+        <item>movie|movies|tv movie|tv movies</item>
+        <item>film|films|feature film|feature films</item>
+        <item>flick|flicks</item>
+        <item>film series|movie series|film franchise|movie franchise</item>
+    </string-array>
+    <string-array name="ai_words_ignore">
+        <item>show me|show us</item>
+    </string-array>
+    <string-array name="ai_words_not">
+        <item>not|isn\'t|aren\'t|don\'t want</item>
+        <item>no</item>
+        <item>anything but|anything other than|other than</item>
+        <item>except|rather than|instead of|without</item>
+    </string-array>
+    <string-array name="ai_words_skip">
+        <item>a|an|the|any</item>
+    </string-array>
+    <string-array name="ai_words_like">
+        <item>like|similar to|such as</item>
+    </string-array>
 </resources>

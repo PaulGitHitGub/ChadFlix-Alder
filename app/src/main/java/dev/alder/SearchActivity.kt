@@ -1220,6 +1220,15 @@ class SearchActivity : ExploreScreen() {
         private lateinit var resultActions: LinearLayout
         private var art = aiExamples.first().art
         val listeningStage get() = mode == AiStage.LISTEN
+        // Movies · Shows · Auto: Auto on every visit. The words can move it ([search]); the results keep the kind they were asked for.
+        private var kind = AiKind.AUTO
+        private var searched = AiKind.AUTO
+        private var types: Set<String>? = null // the AI catalogs' types once read: a kind without one isn't offered
+        private val kindWords by lazy { AiKindWords.of(screen) }
+        private var idleSwitch: LinearLayout? = null
+        private val resultSwitch by lazy { kindSwitch() }
+        // A kind picked by hand over results asks the same words again, once the remote rests on it (or on OK).
+        private val rerun = Runnable { if (mode == AiStage.RESULTS && kind != searched) search(prompt, kind) }
 
         private fun action(label: Int, icon: Int = 0, quiet: Boolean = false, large: Boolean = false, click: () -> Unit) =
             aiText(getString(label), if (large) 12.5f else 11.5f, face = semiBoldFace).apply {
@@ -1266,8 +1275,64 @@ class SearchActivity : ExploreScreen() {
         }
 
         private fun again() = action(R.string.ai_again, R.drawable.ic_ai_mic) { listen() }
-        private fun edit(fromList: Boolean) = action(R.string.ai_refine, R.drawable.ic_ai_edit, quiet = fromList) {
-            type(prompt)
+        private fun edit() = action(R.string.ai_refine, R.drawable.ic_ai_edit) { type(prompt) }
+
+        private fun offered(k: AiKind) = k.type == null || types?.contains(k.type) != false
+
+        /** The Calendar's Movies | TV switch with Ask AI's three kinds: one focus stop, Left and Right pick ([key]). */
+        private fun kindSwitch() = LinearLayout(screen).apply {
+            isFocusable = true
+            if (android.os.Build.VERSION.SDK_INT >= 26) defaultFocusHighlightEnabled = false
+            background = HomeStyle.pill(0x12FFFFFF)
+            setPadding(dp(2), dp(2), dp(2), dp(2))
+            for (k in AiKind.values()) addView(aiText(getString(k.label), 13f, face = semiBoldFace).apply {
+                gravity = Gravity.CENTER
+                background = HomeStyle.pill(0)
+                setPadding(dp(14), 0, dp(14), 0)
+            }, LinearLayout.LayoutParams(-2, -1))
+            setOnFocusChangeListener { _, _ -> paintKind(this) }
+            setOnClickListener { main.removeCallbacks(rerun); rerun.run() }
+            paintKind(this)
+        }
+
+        private fun paintKind(track: LinearLayout) {
+            for (k in AiKind.values()) track.getChildAt(k.ordinal).visibility = if (offered(k)) View.VISIBLE else View.GONE
+            track.visibility = if (AiKind.values().count(::offered) > 1) View.VISIBLE else View.GONE
+            HomeStyle.paintSwitch(track, List(track.childCount) { track.getChildAt(it) as TextView }, kind.ordinal)
+            track.contentDescription = getString(R.string.ask_ai) + ", " + getString(kind.label)
+        }
+
+        private fun paintKinds() {
+            idleSwitch?.let(::paintKind)
+            paintKind(resultSwitch)
+        }
+
+        /** The add-on's AI catalogs as last read: a kind it has none of is hidden, and left for Auto if it was on. */
+        private fun offer(catalogs: List<Addon.Catalog>) {
+            types = catalogs.mapTo(HashSet()) { it.type }
+            if (!offered(kind)) kind = AiKind.AUTO
+            paintKinds()
+        }
+
+        /** Left or Right on the switch: the next kind offered, once a press. Left past the first goes on to the button before it. */
+        private fun step(track: View, dx: Int, repeat: Boolean): Boolean {
+            if (repeat) return true
+            val next = generateSequence(kind.ordinal + dx) { it + dx }.takeWhile { it in AiKind.values().indices }
+                .map { AiKind.values()[it] }.firstOrNull(::offered) ?: return dx > 0
+            kind = next
+            paintKinds()
+            track.announceForAccessibility(track.contentDescription)
+            main.removeCallbacks(rerun)
+            if (mode == AiStage.RESULTS) main.postDelayed(rerun, 600)
+            return true
+        }
+
+        /** The words moved the switch: it stays there, and a short note says so. */
+        private fun flip(next: AiKind) {
+            if (kind == next) return
+            kind = next
+            paintKinds()
+            screen.toast(getString(R.string.ai_switched, getString(next.label)))
         }
 
         fun open(root: FrameLayout) {
@@ -1290,7 +1355,7 @@ class SearchActivity : ExploreScreen() {
                 setOnClickListener { searchPage() }
             }
             heroButton = again()
-            resultActions = row(heroButton, edit(true), gap = 7)
+            resultActions = row(heroButton, resultSwitch, gap = 7)
             hero = listHero(root, "", actions = resultActions) {}
             listGrid(root)
             resultsScroll.isFocusable = false
@@ -1307,6 +1372,7 @@ class SearchActivity : ExploreScreen() {
             }
             results.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (mode == AiStage.RESULTS) followRow() }
             idle()
+            background({ Stremio.searchAddons(authKey.orEmpty()).flatMap { it.aiCatalogs() } }) { r -> r.getOrNull()?.let(::offer) }
         }
 
         private fun backdrop(url: String) {
@@ -1405,8 +1471,10 @@ class SearchActivity : ExploreScreen() {
             show(AiStage.IDLE)
             place(aiText(getString(R.string.ask_ai), 27f, face = aiFace).apply { letterSpacing = -.025f }, PAD, 76, 480, 29)
             place(aiText(getString(R.string.ai_hint), 13f, TEXT_2), PAD, 110, 480)
+            val kinds = kindSwitch().also { idleSwitch = it }
             actions = row(action(R.string.search_voice, R.drawable.ic_ai_mic, large = true) { listen() },
-                action(R.string.ex_keyboard, R.drawable.ic_ai_keyboard, quiet = true, large = true) { type("") })
+                action(R.string.ex_keyboard, R.drawable.ic_ai_keyboard, quiet = true, large = true) { type("") }, kinds)
+            (kinds.layoutParams as LinearLayout.LayoutParams).apply { height = dp(28); marginStart = dp(16) }
             place(actions, PAD, 92, h = 32, end = true)
             gallery()
             suggestions.requestFocus()
@@ -1546,14 +1614,15 @@ class SearchActivity : ExploreScreen() {
 
         private fun failed(error: Failure?) {
             if (error == null) return message(AiStage.EMPTY, getString(R.string.ai_empty),
-                getString(R.string.ai_rephrase), row(edit(false), again()))
+                getString(R.string.ai_rephrase), row(edit(), again()))
             message(AiStage.ERROR, getString(R.string.ai_unavailable, HomeStyle.titleCase(getString(error.message))),
                 getString(if (error == Failure.TIMEOUT) R.string.ai_timeout else error.advice),
-                row(action(R.string.action_try_again) { ask(prompt) }, again(),
+                row(action(R.string.action_try_again) { search(prompt, searched) }, again(),
                     action(R.string.ai_back_search, quiet = true) { searchPage() }))
         }
 
         fun cancelRequests() {
+            main.removeCallbacks(rerun)
             motion?.cancel()
             request++
             sections.forEach { it.cancel() }
@@ -1565,11 +1634,22 @@ class SearchActivity : ExploreScreen() {
             idle()
         }
 
-        fun ask(words: String) {
+        fun ask(words: String) = search(words, null)
+
+        /**
+         * [chosen]: the kind picked by hand for these words. Else the words pick: one kind named moves a Movies or Shows switch
+         * to it (on Auto, only this search), both kinds move it to Auto, neither leaves it as it is.
+         */
+        private fun search(words: String, chosen: AiKind?) {
             val query = words.trim()
             if (query.isEmpty()) { firstKey?.requestFocus(); return }
             cancelRequests()
             prompt = query
+            searched = chosen ?: when (val said = kindWords.kindOf(query)?.takeIf(::offered)) {
+                null -> kind
+                AiKind.AUTO -> AiKind.AUTO.also(::flip)
+                else -> said.also { if (kind != AiKind.AUTO) flip(it) }
+            }
             show(AiStage.WAIT)
             firstPoster = null
             results.removeAllViews()
@@ -1581,7 +1661,12 @@ class SearchActivity : ExploreScreen() {
             val token = request
             background({ Stremio.searchAddons(authKey.orEmpty()).flatMap { it.aiCatalogs() } }) { answer ->
                 if (request != token || isFinishing) return@background
-                sections = answer.getOrNull().orEmpty().map(::AiSection)
+                val catalogs = answer.getOrNull().orEmpty()
+                if (answer.isSuccess) offer(catalogs)
+                // Movies or Shows: that type's catalogs, and "all" ones kept to that type.
+                val only = searched.type
+                sections = catalogs.filter { only == null || it.type == only || it.type == "all" }
+                    .map { AiSection(it, only.takeIf { _ -> it.type == "all" }) }
                 if (sections.isEmpty()) return@background failed(answer.exceptionOrNull()?.let(::failureOf) ?: Failure.MISSING)
                 val firstPages = mutableMapOf<AiSection, List<Meta>>()
                 for (section in sections) section.load(main, searchPool, prompt) { first ->
@@ -1679,6 +1764,9 @@ class SearchActivity : ExploreScreen() {
 
         fun key(event: KeyEvent): Boolean {
             if (event.action != KeyEvent.ACTION_DOWN) return false
+            val dx = if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) -1 else if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else 0
+            val track = idleSwitch?.takeIf { it.isFocused } ?: resultSwitch.takeIf { it.isFocused }
+            if (dx != 0 && track != null) return step(track, dx, event.repeatCount > 0)
             if (event.keyCode == KeyEvent.KEYCODE_BACK) {
                 if (event.repeatCount == 0) when (mode) {
                     AiStage.IDLE -> { cancelRequests(); finish() }

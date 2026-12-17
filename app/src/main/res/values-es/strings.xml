@@ -134,6 +134,8 @@
     <string name="ai_mysteries">Misterios británicos acogedores de los 90</string>
     <string name="ai_heist">Películas de atracos en las que el plan sale mal</string>
     <string name="ai_animated">Series de animación para adultos como Arcane</string>
+    <string name="ai_auto">Auto</string>
+    <string name="ai_switched">Cambiado a %1$s</string>
     <string name="ai_finding">Buscando coincidencias…</string>
     <string name="ai_wait">La búsqueda con IA suele tardar de 10 a 30 segundos.</string>
     <string name="ai_empty">Sin coincidencias para esta consulta</string>
@@ -928,4 +930,39 @@
         <item quantity="one">Se espera en %1$d mes; aún no hay fuente sin grabación en sala.</item>
         <item quantity="other">Se espera en %1$d meses; aún no hay fuente sin grabación en sala.</item>
     </plurals>
+
+    <!-- Ask AI: words that ask for a kind. One idea an item, its forms split by "|" (AiKindWords). -->
+    <string-array name="ai_words_shows">
+        <item>programa de tv|programas de tv|programa de televisión|programas de televisión</item>
+        <item>show|shows|programa|programas</item>
+        <item>serie|series|serie de tv|series de tv|serie web</item>
+        <item>sitcom|sitcoms|comedia de situación</item>
+        <item>miniserie|miniseries|mini serie|serie limitada</item>
+        <item>docuserie|docuseries|serie de anime|series de anime</item>
+    </string-array>
+    <string-array name="ai_words_show_hints">
+        <item>temporada|temporadas</item>
+        <item>episodio|episodios|capítulo|capítulos</item>
+    </string-array>
+    <string-array name="ai_words_movies">
+        <item>película|películas|peli|pelis|película de tv</item>
+        <item>film|films|largometraje|largometrajes</item>
+        <item>cinta|cintas</item>
+        <item>saga de películas|sagas de películas|franquicia de películas</item>
+    </string-array>
+    <string-array name="ai_words_ignore">
+        <item>muéstrame|enséñame</item>
+    </string-array>
+    <string-array name="ai_words_not">
+        <item>no|nada de</item>
+        <item>ninguna|ningún|sin</item>
+        <item>cualquier cosa menos|todo menos|menos</item>
+        <item>excepto|en vez de|en lugar de</item>
+    </string-array>
+    <string-array name="ai_words_skip">
+        <item>un|una|unos|unas|el|la|los|las</item>
+    </string-array>
+    <string-array name="ai_words_like">
+        <item>como|parecida a|parecidas a|parecido a|parecidos a|similar a|al estilo de</item>
+    </string-array>
 </resources>

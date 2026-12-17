@@ -134,6 +134,8 @@
     <string name="ai_mysteries">Enquêtes britanniques douillettes des années 90</string>
     <string name="ai_heist">Films de braquage où le plan tourne mal</string>
     <string name="ai_animated">Séries animées pour adultes comme Arcane</string>
+    <string name="ai_auto">Auto</string>
+    <string name="ai_switched">Passé à %1$s</string>
     <string name="ai_finding">Recherche en cours…</string>
     <string name="ai_wait">La recherche IA prend généralement 10 à 30 secondes.</string>
     <string name="ai_empty">Aucun résultat pour cette demande</string>
@@ -928,4 +930,39 @@
         <item quantity="one">Attendu dans %1$d mois — pas encore de source hors cam.</item>
         <item quantity="other">Attendu dans %1$d mois — pas encore de source hors cam.</item>
     </plurals>
+
+    <!-- Ask AI: words that ask for a kind. One idea an item, its forms split by "|" (AiKindWords). -->
+    <string-array name="ai_words_shows">
+        <item>émission de télé|émissions de télé|émission tv|émissions tv|programme tv|programmes tv</item>
+        <item>show|shows|émission|émissions</item>
+        <item>série|séries|serie|series|série télé|séries télé</item>
+        <item>sitcom|sitcoms</item>
+        <item>minisérie|miniséries|mini série|mini séries|série limitée</item>
+        <item>docusérie|docuséries|série animée|séries animées</item>
+    </string-array>
+    <string-array name="ai_words_show_hints">
+        <item>saison|saisons</item>
+        <item>épisode|épisodes</item>
+    </string-array>
+    <string-array name="ai_words_movies">
+        <item>film|films|téléfilm|téléfilms</item>
+        <item>long métrage|longs métrages|movie|movies</item>
+        <item>nanar|nanars</item>
+        <item>saga de films|franchise de films</item>
+    </string-array>
+    <string-array name="ai_words_ignore">
+        <item>montre moi|montre nous|montrez moi|montrez nous</item>
+    </string-array>
+    <string-array name="ai_words_not">
+        <item>pas|pas de|pas d|ne pas</item>
+        <item>aucun|aucune|sans</item>
+        <item>tout sauf|n importe quoi sauf|sauf</item>
+        <item>plutôt que|au lieu de|à part</item>
+    </string-array>
+    <string-array name="ai_words_skip">
+        <item>un|une|le|la|les|l|des|de|d</item>
+    </string-array>
+    <string-array name="ai_words_like">
+        <item>comme|du genre|similaire à|similaires à|dans le style de|à la</item>
+    </string-array>
 </resources>

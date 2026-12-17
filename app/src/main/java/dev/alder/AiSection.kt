@@ -6,13 +6,17 @@ import java.util.concurrent.ExecutorService
 
 internal const val AI_SEARCH_WAIT = 60_000
 
-/** A BingeCat row. Skip counts provider slots, even when a repeat didn't get another card. */
-internal class AiSection(val catalog: Addon.Catalog) {
+/**
+ * A BingeCat row. Skip counts provider slots, even when a repeat didn't get another card. [only]: the one type an "all"
+ * catalog's row keeps while Ask AI's switch is on Movies or Shows; the rest still page it on.
+ */
+internal class AiSection(val catalog: Addon.Catalog, private val only: String? = null) {
     private val seen = mutableSetOf<Pair<String, String>>()
     private var skip = 0
     var more = true
         private set
-    val count get() = seen.size
+    var count = 0
+        private set
     val label get() = if (more && count > 0) "$count+" else "$count"
     var failure: Failure? = null
         private set
@@ -22,7 +26,7 @@ internal class AiSection(val catalog: Addon.Catalog) {
         val added = page.filter { seen.add(it.type to it.id) }
         // A short page can still have a successor. An ignored skip repeats a page.
         more = catalog.pages && slots > 0 && added.isNotEmpty()
-        return added
+        return added.filter { only == null || it.type == only }.also { count += it.size }
     }
 
     private var cancelRequest: (() -> Unit)? = null
