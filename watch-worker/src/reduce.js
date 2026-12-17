@@ -56,7 +56,14 @@ export function reduce(previous, { host, term, members, rosterChanged }, now, ac
   }
   function commit(mode, media, cause, by, at = now) {
     if (mode === "lobby") at = 0;
-    const wait = cause === "buffer" ? 10000 : 4000;
+    let wait = 10000;
+    if (mode === "hold") {
+      // Host reopen took 9.8 s through verification on the remux. Leave room for the handshake.
+      if (cause === "continue") wait = 12000;
+      if (cause === "continue" || cause === "buffer") t.quick = [];
+      else if (t.quick?.length === 2 && t.quick.every(jump =>
+        now - jump.at < 60000 && included.every(member => jump.seats.includes(member)))) wait = 4000;
+    }
     const until = mode === "running" ? at + t.duration - media : mode === "hold" ? now + wait : 0;
     t.interruptedSeek = mode === "paused" && t.state.mode === "hold" && t.state.cause !== "buffer";
     t.state = { g: t.state.g, rev: t.state.rev + 1, mode, media, at, until, cause, actor: by };
@@ -69,6 +76,11 @@ export function reduce(previous, { host, term, members, rosterChanged }, now, ac
     if (t.state.cause !== "buffer" && now >= until)
       t.nextStall = Math.max(t.nextStall, until + 60000);
     if (t.state.cause !== "buffer" && t.barrier.length) {
+      // Measure the slowest report including settle and network. A paused jump may
+      // already be decoded by Play, so never earn a shorter window from that.
+      if (now - t.state.at > 2500) t.quick = [];
+      else if (t.state.cause === "seek" || t.state.cause === "skip")
+        t.quick = [...(t.quick ?? []).slice(-1), { at: now, seats: t.barrier.map(m => m.member) }];
       // Reserve the whole landing window, then give every TV the same future anchor.
       commit("running", media, "continue", by, now + lead);
     } else if (t.barrier.some(m => m.ready)) {

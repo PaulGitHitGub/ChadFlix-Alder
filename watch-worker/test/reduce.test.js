@@ -175,7 +175,7 @@ test("fresh host seek and skip replace a wait, resetting reports but retaining t
     f.ready(1);
     f.now += 800;
     assert.equal(f.send(1, type, { media }), "ok");
-    assert.equal(f.s.until, f.now + 4000);
+    assert.equal(f.s.until, f.now + 10000);
     assert.equal(f.target, media);
     assert.equal(f.wakeAt, f.s.until);
   }
@@ -195,7 +195,7 @@ test("paused scrub stays paused until Play, then both land before scheduled resu
   }
   f.send(1, "PLAY");
   assert.equal(f.s.mode, "hold");
-  assert.equal(f.s.until, 9000);
+  assert.equal(f.s.until, 15000);
   f.ready(1);
   f.now += 3600;
   assert.equal(f.s.mode, "hold");
@@ -219,6 +219,57 @@ test("seek releases on departure and a superseded landing cannot release the nex
   assert.equal(f.target, 20000);
 });
 
+function quickRoom() {
+  const f = fixture();
+  for (const type of ["SEEK", "SKIP"]) {
+    f.send(1, type, { media: type === "SEEK" ? 9000 : 20000 });
+    assert.equal(f.wakeAt, f.now + 10000);
+    f.ready(1);
+    f.now += 2100;
+    f.ready(2);
+    f.now = f.s.at + 1000;
+  }
+  return f;
+}
+
+test("only two recent quick jumps with every seat shorten the next wait", () => {
+  for (const change of ["none", "new seat", "expired"]) {
+    const f = quickRoom();
+    if (change === "new seat") f.members[2].active = true;
+    if (change === "expired") f.now += 60000;
+    f.send(1, "SEEK", { media: 9000 });
+    assert.equal(f.wakeAt - f.now, change === "none" ? 4000 : 10000);
+  }
+});
+
+test("a slow report or timeout restores the full window for the next jump", () => {
+  for (const elapsed of [3772, 4000]) {
+    const f = quickRoom();
+    f.send(1, "SEEK", { media: 9000 });
+    f.ready(1);
+    f.now += elapsed;
+    f.ready(2);
+    assert.equal(f.s.mode, "running");
+    f.now = f.s.at + 1500;
+    f.send(1, "SEEK", { media: 5000 });
+    assert.equal(f.wakeAt, f.now + 10000);
+    f.ready(1);
+    f.now += 6250;
+    f.ready(2);
+    assert.equal(f.s.at, f.now + 500);
+  }
+});
+
+test("a quick room still bounds a host recheck separately", () => {
+  const f = quickRoom();
+  f.send(1, "STATUS", { phase: "checking" });
+  assert.equal(f.wakeAt, f.now + 12000);
+  f.ready(2);
+  f.now = f.wakeAt;
+  f.send();
+  assert.equal(f.s.at, f.now + 500);
+});
+
 test("a last-millisecond landing keeps the next real buffering hold available", () => {
   const f = fixture(350);
   f.send(1, "SEEK", { media: 9000 });
@@ -235,11 +286,11 @@ test("seek timeout reserves resume lead and suppresses an immediate second wait"
   const f = fixture(350);
   f.send(1, "SEEK", { media: 9000 });
   f.ready(1);
-  assert.equal(f.wakeAt, 9000);
+  assert.equal(f.wakeAt, 15000);
   f.now = f.wakeAt;
   f.send();
-  assert.equal(f.s.at, 9800);
-  f.now = 15100;
+  assert.equal(f.s.at, 15800);
+  f.now = 16100;
   assert.equal(f.stall(), "stale");
   f.now = 75000;
   assert.equal(f.stall(), "ok");
@@ -321,10 +372,10 @@ test("only the deadline can release past a missing viewer on a seek", () => {
   f.ready(1);
   f.now = 8000;
   assert.equal(f.send(1, "CONTINUE"), "stale");
-  f.now = 9000;
+  f.now = 15000;
   f.send();
-  assert.equal(f.s.at, 9500);
-  f.now = 68999;
+  assert.equal(f.s.at, 15500);
+  f.now = 74999;
   assert.equal(f.stall(), "stale");
   f.now++;
   assert.equal(f.stall(), "ok");

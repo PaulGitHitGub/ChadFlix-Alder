@@ -110,10 +110,10 @@ test("host source check freezes the current position until verification and both
   const anchor = guest.last("STATE");
   assert.equal(anchor.mode, "hold");
   assert.equal(anchor.media, 17343);
-  assert.equal(anchor.until, Date.now() + 4000);
+  assert.equal(anchor.until, Date.now() + 12000);
   assert.deepEqual(rows(guest)[0].slice(2), ["checking", false, true]);
   await status(guest, 3, "buffered");
-  w.tick(2400);
+  w.tick(9806);
   guest.object.restart();
   await status(h.ws, 3, "fileReady");
   assert.deepEqual(guest.last("STATE"), anchor);
@@ -151,7 +151,7 @@ test("an included catching guest gets the same bounded landing window", async t 
   assert.equal(h.ws.last("STATE").mode, "hold");
   await status(h.ws, 3, "buffered");
   assert.equal(h.ws.last("STATE").mode, "hold");
-  w.tick(4000);
+  w.tick(10000);
   await h.ws.object.instance.alarm();
   assert.equal(h.ws.last("STATE").mode, "running");
   assert.ok(h.ws.last("STATE").at - Date.now() <= 1500);
