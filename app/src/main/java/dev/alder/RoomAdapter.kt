@@ -15,6 +15,7 @@ internal class RoomAdapter(
     companion object {
         private const val ORIGIN = "https://chadflix-watch-staging.chadflix-watch.workers.dev"
         const val ENTRY = "roomPlayback"
+        const val CODE_RETRY_MS = 10_500L // past the server's 10 s cooldown shared by Invite and Remove
 
         fun install(app: Application) {
             val version = Updates.mine(app)
@@ -49,7 +50,9 @@ internal class RoomAdapter(
     private var host = false
     private var retryAt = 0L
     private var waitingForCode: Long? = null
-    private var noCode = false // a guest, or back after a drop: the server sends a code only to the TV that made it
+    private var noCode = false // a guest: made host, it has no code (the server sends one only to the TV that made the room)
+    private var codeRetried = false // a refused or unsent code request is tried once more, never again
+    private var codeAt = 0L // that once more waits for the cooldown (the session's clock), even across a dropped link
     private var startCommand: Long? = null
     private var cancelCommand: Long? = null
     private var lobbyScreen: LobbyActivity? = null
@@ -219,7 +222,6 @@ internal class RoomAdapter(
             if (session.reconnecting) {
                 discardMovie()
                 if (RoomUi.picker != null) RoomUi.pick(null)
-                noCode = true
             }
             if (session.reconnecting || draftId == null) discardPicker()
             waitingForCode = null
@@ -369,14 +371,15 @@ internal class RoomAdapter(
         if (!picking && RoomUi.step != null) RoomUi.step(null)
         if (RoomUi.state?.ref !== lobby || RoomUi.state != next) RoomUi.show(next)
         if (RoomUi.picker !== finishedOwner?.state?.picker) RoomUi.pick(finishedOwner?.state?.picker)
-        // A guest made host, or a host back after a drop, has no code (the server sends it only to the TV that made it): it
-        // asks for one, once, so the lobby and People show it.
+        // A guest made host has no code (the server sends it only to the TV that made the room): it asks for a new one, once,
+        // so the lobby and People show it. A host keeps its code through a drop or Home, so it never asks; asking replaces the code.
         if (session.invitation != null) { waitingForCode = null; noCode = false }
-        else if (lobby.you.host && noCode && waitingForCode == null) {
+        else if (lobby.you.host && noCode && waitingForCode == null && session.loop.now() >= codeAt) {
             noCode = false
             waitingForCode = session.command("INVITE", "term" to lobby.term, "action" to "new")
+            if (waitingForCode == null) retryCode(session)
         }
-        if (!lobby.you.host) noCode = true
+        if (!lobby.you.host) { noCode = true; codeRetried = false }
         bridge?.failed(failed)
         showRetry()
         enterPlayer()
@@ -463,7 +466,16 @@ internal class RoomAdapter(
     override fun remove(id: String) {
         val lobby = current(RoomUi.state ?: return) ?: return
         val target = lobby.seats.firstOrNull { !it.you && it.member.toString() == id } ?: return
-        if (lobby.you.host) session?.command("REMOVE", "term" to lobby.term, "member" to target.member)
+        if (lobby.you.host) session?.removeOnce("term" to lobby.term, "member" to target.member)
+    }
+
+    /** The code request was refused (the Remove/Invite cooldown, too many codes) or not sent: once more after the cooldown. */
+    private fun retryCode(room: RoomSession) {
+        if (codeRetried) return
+        codeRetried = true
+        noCode = true
+        codeAt = room.loop.now() + CODE_RETRY_MS
+        room.later(CODE_RETRY_MS) { if (session === room) changed(room) }
     }
 
     override fun audioAndSubtitles() {
@@ -590,11 +602,12 @@ internal class RoomAdapter(
         selected = null
         movie = null
         RoomUi.movie = null
+        RoomUi.host = null
         RoomUi.step(null)
     }
 
     override fun rejected(id: Long, reason: String) {
-        if (id == waitingForCode) waitingForCode = null
+        if (id == waitingForCode) { waitingForCode = null; session?.let(::retryCode) }
         if (id == sentReplacement?.id) sentReplacement = null
         if (id == draftId) failDraft()
         if (id == reportId && reopening != null) reopenFailed()
@@ -621,6 +634,8 @@ internal class RoomAdapter(
         lateTick = false
         waitingForCode = null
         noCode = false
+        codeRetried = false
+        codeAt = 0L
         discardPicker()
         player = null
         startCommand = null
@@ -631,6 +646,7 @@ internal class RoomAdapter(
         if (entered || reason == "left") {
             selected = null
             RoomUi.movie = null
+            RoomUi.host = null
         }
         if (!host && reason == "throttled") retryAt = SystemClock.elapsedRealtime() + retryMs
         if (entered && reason == "noMatch" && from !is PlayerActivity) {

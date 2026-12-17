@@ -77,7 +77,10 @@ internal fun Screen.roomCard(title: String, message: String? = null, note: Strin
     if (back != null) dialog.setOnCancelListener { back() }
     dialog.show()
     if (this !is PlayerActivity) restBehind(dialog)
-    pills.firstOrNull()?.let { first -> first.id = View.generateViewId(); under?.nextFocusDownId = first.id; first.requestFocus() } // Down from the chip
+    pills.firstOrNull()?.let { first ->
+        if (under != null) { first.id = View.generateViewId(); under.nextFocusDownId = first.id } // Down from the chip
+        first.requestFocus()
+    }
     return dialog
 }
 

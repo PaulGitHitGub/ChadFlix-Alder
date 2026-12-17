@@ -353,7 +353,7 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertEquals(0, released);
     }
 
-    @Test public void hostReusesPausedFileAndGetsANewCodeAfterLobbyReconnect() throws Exception {
+    @Test public void hostReusesPausedFileAndKeepsItsCodeAfterLobbyReconnect() throws Exception {
         host();
         RoomFile before = getField(adapter, "file");
         getLink().lose();
@@ -366,15 +366,43 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertSame(before, getField(adapter, "file"));
         assertEquals(0, released);
         assertEquals(List.of("fileReady"), phases());
-        // Back without a code (the server sends one only to the TV that made the room): it asks for a new one by itself, once.
-        assertEquals(View.GONE, ((View)getField(lobby.get(), "codeLine")).getVisibility());
-        assertEquals(1, sent("INVITE").size());
-        assertEquals("new", sent("INVITE").get(0).getString("action"));
-        getLink().receive("INVITATION", "\"code\":\"1089\",\"until\":1000000");
+        // The server never resends the code on RESUME: the TV keeps it, and never asks for a new one (that would replace it).
         assertEquals(View.VISIBLE, ((View)getField(lobby.get(), "codeLine")).getVisibility());
-        assertEquals("1089", ui.getState().getCode());
-        assertEquals(1, sent("INVITE").size());
-        assertNull(shadowOf(lobby.get()).getNextStartedActivity());
+        assertEquals("0042", ui.getState().getCode());
+        assertTrue(sent("INVITE").isEmpty());
+        tick(20000);
+        assertTrue(sent("INVITE").isEmpty());
+    }
+
+    @Test public void homeAndBackKeepsTheHostsCode() throws Exception {
+        host();
+        session.background();
+        assertEquals("0042", session.getInvitation());
+        session.foreground();
+        tick(1300);
+        getLink().grant();
+        getLink().welcome(5);
+        getLink().view(1,1);
+        roster(true,"joined",false,5);
+        for (int i=0;i<5;i++) { if (i>0) tick(150); getLink().pong(1); }
+        assertEquals("0042", ui.getState().getCode());
+        assertTrue(sent("INVITE").isEmpty());
+    }
+
+    @Test public void aThrottledRemoveIsSentOnceMore() throws Exception {
+        host();
+        Seat guest = null;
+        for (Seat x : ui.getState().getSeats()) if (!x.getYou()) guest = x;
+        adapter.remove(guest.getId());
+        long first = sent("REMOVE").get(0).getLong("id");
+        getLink().receive("ERROR", "\"id\":" + first + ",\"reason\":\"throttled\",\"retryMs\":800");
+        assertEquals(1, sent("REMOVE").size());
+        tick(800);
+        assertEquals(2, sent("REMOVE").size());
+        long second = sent("REMOVE").get(1).getLong("id");
+        getLink().receive("ERROR", "\"id\":" + second + ",\"reason\":\"throttled\",\"retryMs\":800");
+        tick(5000);
+        assertEquals("never a second retry", 2, sent("REMOVE").size());
     }
 
     @Test public void theRoomsOwnHostNeverAsksForANewCode() {
@@ -811,6 +839,44 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertEquals("1089",playUI.getState().getCode());
         timeline(8,"running","play",1000,1,4,1,now()+1000,"watching",true);
         assertEquals(1,sent("INVITE").size());
+    }
+
+    /** [ms] on the clock, the link answering every probe so it stays up. */
+    private void live(long ms) {
+        int pings = sent("PING").size();
+        for (long t = 0; t < ms; t += 500) {
+            tick(500);
+            if (sent("PING").size() > pings) { pings = sent("PING").size(); getLink().pong(1); }
+        }
+    }
+
+    /** A guest in the lobby made host: the old host (2) left. */
+    private void promotedInLobby() throws Exception {
+        adapter.join("0042");
+        handshake(false);
+        getLink().receive("HOST", "\"member\":1,\"term\":2,\"previous\":2,\"until\":0");
+        getLink().receive("PEOPLE", "\"g\":1,\"seq\":5,\"members\":[[1,\"Jo\",\"fileReady\",true,false],[2,\"Pat\",\"fileReady\",true,false]]");
+        getLink().receive("STATE", "\"g\":1,\"rev\":2,\"mode\":\"lobby\",\"at\":0,\"media\":0,\"until\":80000,\"actor\":1,\"cause\":\"create\"");
+        for (org.json.JSONObject status : sent("STATUS")) getLink().receive("ACK", "\"id\":" + status.getLong("id")); // the fake room answers
+    }
+
+    @Test public void aRefusedCodeRequestIsTriedOnceMore() throws Exception {
+        promotedInLobby();
+        assertEquals(1,sent("INVITE").size());
+        long first = sent("INVITE").get(0).getLong("id");
+        getLink().receive("ERROR", "\"id\":" + first + ",\"reason\":\"throttled\",\"retryMs\":10000");
+        live(10000);
+        assertEquals(1,sent("INVITE").size());
+        live(1000);
+        assertEquals("once more past the cooldown",2,sent("INVITE").size());
+        assertEquals(1,getLinks().size());
+        long second = sent("INVITE").get(1).getLong("id");
+        getLink().receive("ERROR", "\"id\":" + second + ",\"reason\":\"busy\",\"retryMs\":10000");
+        live(30000);
+        assertEquals("never a third",2,sent("INVITE").size());
+        assertEquals("",ui.getState().getCode());
+        getLink().receive("INVITATION", "\"code\":\"7310\",\"until\":1000000");
+        assertEquals("7310",ui.getState().getCode());
     }
 
     @Test public void toggleWorksOverLeave() {

@@ -81,8 +81,12 @@ internal class RoomSession(
     val closed get() = step == Step.CLOSED
     val reconnecting get() = deadline != 0L
     private var readyId = 0L
+    /** The host's room code. Kept through a drop or Home (the server never resends it on RESUME); a HOST frame naming someone
+     *  else clears it, and so does the room closing. */
     var invitation: String? = null
         private set
+    // The last [removeOnce]: refused as "throttled" (the cooldown it shares with a code request) it is sent once more.
+    private var removeSent: Pair<Long, Array<out Pair<String, Any>>>? = null
     var expiresAt = 0L
         private set
     private var observer: Listener? = listener
@@ -208,6 +212,12 @@ internal class RoomSession(
                         requestSnapshot(true)
                     }
                 }
+                return
+            }
+            val remove = removeSent?.takeIf { it.first == id }
+            if (remove != null) removeSent = null
+            if (remove != null && reason == "throttled" && pending.remove(id)) {
+                later(m.optLong("retryMs", 10000)) { command("REMOVE", *remove.second) } // checks the term again; never a second retry
                 return
             }
             if (pending.remove(id)) {
@@ -437,6 +447,10 @@ internal class RoomSession(
         return sendCommand(type, *fields)
     }
 
+    /** REMOVE for a caller that doesn't follow its answer (the lobby's and People's Remove): a "throttled" refusal is sent once
+     *  more after its wait, unseen; any other refusal, or a second one, is reported as usual. */
+    fun removeOnce(vararg fields: Pair<String, Any>): Long? = command("REMOVE", *fields)?.also { removeSent = it to fields }
+
     private fun sendCommand(type: String, vararg fields: Pair<String, Any>): Long? {
         val id = nextId
         val text = try { RoomWire.encode(type, "id" to id, *fields) } catch (_: Exception) { return null }
@@ -512,7 +526,6 @@ internal class RoomSession(
         snapshot = null
         lobby = null
         readyId = 0
-        invitation = null
         title = null
         change = null
         host = null
@@ -591,6 +604,7 @@ internal class RoomSession(
         val ending = step == Step.ENDING
         step = Step.CLOSED
         reset(sent || ending)
+        invitation = null
         route = ""
         resume = ""
         member = 0

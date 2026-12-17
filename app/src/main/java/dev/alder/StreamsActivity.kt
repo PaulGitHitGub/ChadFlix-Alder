@@ -39,7 +39,6 @@ class StreamsActivity : Screen() {
     private var stepCard: Dialog? = null
     private var stepFor: RoomStep? = null
     private val forMovie by lazy { intent.getBooleanExtra(ANOTHER_MOVIE, false) } // Choose Another Movie's list, for the movie its host chose
-    private var roomBefore = false // a room already exists: making none here, so no Room Created (read as a room list opens)
     private var answering = false // the room has this list's file (a step showed): its answer, the step back to null, is the lobby
     private var pickFor: RoomMoviePicker.Step? = null // the picker's step its card is for
     private var lastPicked: Stream? = null
@@ -178,7 +177,7 @@ class StreamsActivity : Screen() {
             })
         })
         val tv = Device.of(this)
-        if (together) { roomMovie = RoomUi.movie; roomBefore = RoomUi.state != null; RoomUi.listen(togetherSteps) }
+        if (together) { roomMovie = RoomUi.movie; RoomUi.listen(togetherSteps) }
 
         // Start the bounded TMDb lookup alongside source discovery. Automatic playback never waits for it.
         var originalReady = original != null

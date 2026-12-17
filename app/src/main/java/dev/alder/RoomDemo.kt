@@ -392,6 +392,6 @@ internal object RoomDemo : RoomActions {
         after(4000) { cancelled = false; publish() } // the note shows once
     }
 
-    override fun leaveRoom() { reset(); RoomUi.step(null); RoomUi.show(null) }
+    override fun leaveRoom() { reset(); RoomUi.host = null; RoomUi.step(null); RoomUi.show(null) }
     override fun endRoom() = leaveRoom()
 }

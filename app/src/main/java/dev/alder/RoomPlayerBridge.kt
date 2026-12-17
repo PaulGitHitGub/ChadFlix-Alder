@@ -172,7 +172,7 @@ internal class RoomPlayerBridge(
     override fun remove(seat: Seat) {
         val shown = roster?.takeIf { it === session.lobby && it.you.host } ?: return
         val target = shown.seats.firstOrNull { !it.you && it.member.toString() == seat.id } ?: return
-        session.command("REMOVE", "term" to shown.term, "member" to target.member)
+        session.removeOnce("term" to shown.term, "member" to target.member)
     }
     override fun leave() {
         exit.exit()
