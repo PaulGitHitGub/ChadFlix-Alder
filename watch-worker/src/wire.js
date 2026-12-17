@@ -74,12 +74,17 @@ export function parse(text, phase) {
 
 // Only a paired phone can supply text. Reject obvious links and credentials, never
 // interpret markup. The TV checks again and renders the original as literal text.
-const privateText = /:\/\/|www\.|(?:javascript|data|mailto|magnet|file):|[\p{L}\d-]+\.[a-z]{2,}\b|(?:\d{1,3}\.){3}\d{1,3}|\b(?:bearer\s+|(?:token|password|secret|api[_ -]?key)\s*[:=])|(?=[\w-]*\d)(?=[\w-]*[a-z])[\w-]{32,}|<\/?[a-z][^>]*>/iu;
+// Same explicit ASCII classes as RoomWire. Android's shorthand classes include other scripts.
+const privateText = new RegExp(
+  String.raw`://|www\.|(?:javascript|mailto|magnet):|(?:data|file):[^ ]|(?:[0-9]{1,3}\.){3}[0-9]{1,3}|` +
+  String.raw`[a-z0-9-]\.(?:(?:com|org|net|edu|gov|io|co|uk|ca|de|app|dev|tv|me|gg|xyz|info|biz|site|link|ai|us|invalid)(?![a-z0-9_-])|[a-z]{2,}/)|` +
+  String.raw`(?:^|[^a-z0-9_])(?:bearer +|api[_ -]?key *[:=]|(?:token|password|secret)(?:[:=][^ ]| *[:=] *[a-z0-9_-]{8,}))|` +
+  String.raw`(?=[a-z0-9_-]*[0-9])(?=[a-z0-9_-]*[a-z])[a-z0-9_-]{32,}|</?[a-z][^>]*>`);
 export function chatText(raw) {
-  if (/[\p{Cc}\p{Cs}\p{Cf}\p{Zl}\p{Zp}]/u.test(raw)) return null;
   const text = raw.trim();
   if (!text || [...text].length > 160 || utf8.encode(text).length > 512 ||
-      privateText.test(text.normalize("NFKC"))) return null;
+      /[\p{Cc}\p{Cs}\p{Cf}\p{Zl}\p{Zp}]/u.test(text) ||
+      privateText.test(text.normalize("NFKC").toLowerCase())) return null;
   return text;
 }
 

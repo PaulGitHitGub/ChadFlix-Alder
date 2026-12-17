@@ -28,8 +28,10 @@ public class RoomSocialAndroidTest extends RoomPlaybackFixture {
         tick(1200);
         assertTrue(social.getReactions().isEmpty());
         getLink().receive("MESSAGE", line + "\"seq\":4");
+        getLink().receive("REACTION", sender + "\"seq\":5,\"emoji\":0");
         assertEquals(1, social.getLines().size());
+        assertEquals(1, social.getReactions().size());
         getRoom().leave();
-        assertTrue(getJobs().isEmpty() && social.getLines().isEmpty());
+        assertTrue(getJobs().isEmpty() && social.getLines().isEmpty() && social.getReactions().isEmpty());
     }
 }

@@ -1,5 +1,6 @@
 package dev.alder
 
+import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -52,6 +53,21 @@ internal class RoomSocialTest : RoomPlaybackFixture() {
         assertTrue(sent("SNAPSHOT").isEmpty())
         timeline(3, "running", "play", included = false)
         assertNull(social.react(room.lobby!!, RoomReaction.LOVE))
+    }
+
+    @Test fun countdownRetainsSafeAreasWithoutShowingOrReplayingEarlyEvents() {
+        online()
+        timeline(2, "running", "start", at = time + 4000)
+        social.safeAreas(true, true)
+        tick(2000)
+        chat(1)
+        reaction(2)
+        tick(1000)
+        assertTrue(social.lines.isEmpty() && social.reactions.isEmpty())
+        chat(3)
+        reaction(4)
+        assertEquals(3L, social.lines.single().seq)
+        assertEquals(4L, social.reactions.single().seq)
     }
 
     @Test fun replaceOldestAndExpireIndividuallyEvenWithoutAnotherFrame() {
@@ -125,6 +141,12 @@ internal class RoomSocialTest : RoomPlaybackFixture() {
 
     @Test fun localValidationDropsUnsafeTextWithoutLosingTheRoom() {
         start()
+        val cases = JSONObject(javaClass.getResourceAsStream("/room-chat.json")!!.bufferedReader().use { it.readText() })
+        for (key in listOf("allow", "block")) {
+            val samples = cases.getJSONArray(key)
+            for (i in 0 until samples.length())
+                assertEquals(samples.getString(i), key == "allow", RoomWire.validChat(samples.getString(i)))
+        }
         for (text in listOf("a".repeat(160), "😂".repeat(128), "a: \"b\" & c <3"))
             assertTrue(RoomWire.validChat(text))
         for ((i, text) in listOf("", " ", "a".repeat(161), "😂".repeat(128) + "a", "\\ud800", "a\\nb",
@@ -136,26 +158,46 @@ internal class RoomSocialTest : RoomPlaybackFixture() {
         assertEquals("Hi", social.lines.single().value)
     }
 
-    @Test fun lossAndExitForgetVisibleContentAndFenceCallbacks() {
-        start()
-        chat(1)
-        reaction(2)
-        val previous = link
+    private fun reconnect() {
         link.lose()
         assertTrue(social.lines.isEmpty() && social.reactions.isEmpty())
         tick(1200)
         link.grant()
         link.welcome(2)
-        link.view(rev = 2)
+        // The one-person lobby fixture would mean Pat actually left. Resume with both seats.
+        link.receive("TITLE", """"movie":"tt1234567","g":1,"duration":80000,"salt":"${value(6)}","check":"${value(7,32)}"""")
+        timeline(2, "running", "play", phase = "joined", included = false)
         repeat(5) { if (it > 0) tick(150); link.pong(2) }
         timeline(3, "running", "play")
         social.safeAreas(true, true)
-        previous.receive("MESSAGE", """"seq":3,"member":2,"name":"Pat","text":"old"""")
-        assertTrue(social.lines.isEmpty())
+    }
+
+    @Test fun muteAndHideSurviveReconnection() {
+        start()
+        social.hide(reactions = true)
+        social.mute(2, true)
+        reconnect()
+        assertTrue(social.reactionsHidden && social.isMuted(2))
         chat(4)
-        assertEquals(1, social.lines.size)
+        social.mute(2, false)
+        reaction(5)
+        social.hide(reactions = false)
+        assertTrue(social.lines.isEmpty() && social.reactions.isEmpty())
+    }
+
+    @Test fun lossAndExitForgetVisibleContentAndFenceCallbacks() {
+        start()
+        chat(1)
+        reaction(2)
+        val previous = link
+        reconnect()
+        previous.receive("MESSAGE", """"seq":6,"member":2,"name":"Pat","text":"old"""")
+        assertTrue(social.lines.isEmpty() && social.reactions.isEmpty())
+        chat(7)
+        reaction(8)
+        assertTrue(social.lines.size == 1 && social.reactions.size == 1)
         room.leave()
-        assertTrue(jobs.isEmpty() && social.lines.isEmpty())
+        assertTrue(jobs.isEmpty() && social.lines.isEmpty() && social.reactions.isEmpty())
         assertEquals(listOf("left"), closes)
     }
 
