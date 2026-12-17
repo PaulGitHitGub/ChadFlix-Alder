@@ -270,8 +270,13 @@ public class RoomScenesTest {
     }
 
     private LobbyActivity lobby(RoomState state, String focusKey) throws Exception {
+        Bitmap logo = art("logo.png");
+        return lobby(state, focusKey, logo);
+    }
+
+    private LobbyActivity lobby(RoomState state, String focusKey, Bitmap logo) throws Exception {
         image("screens", "https://art.test/back#1920", art("back.jpg"));
-        image("cards", "https://art.test/logo#1000#trimmed", art("logo.png"));
+        if (logo != null) image("cards", "https://art.test/logo#1000#trimmed", Images.INSTANCE.getTrimmedLogo().getPaint().invoke(logo));
         RoomUi.INSTANCE.show(state);
         ActivityController<LobbyActivity> c = Robolectric.buildActivity(LobbyActivity.class).setup();
         controller = c;
@@ -283,6 +288,26 @@ public class RoomScenesTest {
             v.requestFocus();
         }
         return a;
+    }
+
+    @Test public void trimmedLogosStayLeftAndCentreOnTheSameLine() throws Exception {
+        for (int[] size : new int[][]{{480, 62}, {204, 136}}) {
+            Bitmap padded = Bitmap.createBitmap(size[0]+20, size[1]+40, Bitmap.Config.ARGB_8888);
+            android.graphics.Paint ink = new android.graphics.Paint();
+            ink.setColor(android.graphics.Color.WHITE);
+            new Canvas(padded).drawRect(10, 20, 10+size[0], 20+size[1], ink);
+            LobbyActivity a = lobby(host(0, false), null, padded);
+            android.widget.ImageView logo = getField(a, "logo");
+            android.graphics.RectF drawn = new android.graphics.RectF(logo.getDrawable().getBounds());
+            logo.getImageMatrix().mapRect(drawn);
+            drawn.offset(logo.getLeft(), logo.getTop());
+            assertEquals(96, drawn.left, 1);
+            assertEquals(148, drawn.centerY(), 1);
+            assertEquals(size[0], drawn.width(), 1);
+            assertEquals(size[1], drawn.height(), 1);
+            controller.pause().stop().destroy();
+            controller = null;
+        }
     }
 
     @Test public void hostLobbyScenes() throws Exception {
@@ -324,6 +349,9 @@ public class RoomScenesTest {
         Dialog card = ShadowDialog.getLatestDialog();
         assertTrue(card.isShowing());
         shot("H7-starting-host", a.getWindow().getDecorView(), card);
+        View panel = ((ViewGroup)card.getWindow().getDecorView().findViewById(android.R.id.content)).getChildAt(0);
+        panel.measure(View.MeasureSpec.makeMeasureSpec(760, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED);
+        assertEquals(369, panel.getMeasuredHeight()); // includes the glass rim on both edges
         // The digit follows the state in place; the same card stays up.
         RoomUi.INSTANCE.show(host(2, false, "sam:READY", "priya:READY", "jordan:READY"));
         idle(50);

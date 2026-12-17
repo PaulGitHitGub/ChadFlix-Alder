@@ -63,8 +63,8 @@ class LobbyActivity : Screen() {
         root.addView(text(R.string.room_watch_together, SMALL, color = TEXT_2).apply { includeFontPadding = false }, at(96, 51))
         titleText = text("", SERIF_HERO, bold = true).apply { includeFontPadding = false; visibility = View.GONE }
         root.addView(titleText, at(96, 120, 1100))
-        logo = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_START; visibility = View.GONE }
-        root.addView(logo, at(96, 84, 480, 136))
+        logo = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER; visibility = View.GONE }
+        root.addView(logo, at(96, 80, 480, 136))
         cert = text("", TAG_SP, bold = true, color = TEXT_2).apply {
             includeFontPadding = false
             background = rounded(0, 3).apply { setStroke(dp(1), GLASS_EDGE) }
@@ -207,7 +207,14 @@ class LobbyActivity : Screen() {
         val words = { titleText.visibility = View.VISIBLE; logo.visibility = View.GONE }
         if (s.logo == null) return words()
         titleText.visibility = View.GONE
-        Images.load(s.logo, logo, Images.TITLE_LOGO_PX, urgent = true, look = Images.trimmedLogo, failed = words) { logo.visibility = View.VISIBLE }
+        Images.load(s.logo, logo, Images.TITLE_LOGO_PX, urgent = true, look = Images.trimmedLogo, failed = words) {
+            // Centre the ink vertically. A tall logo needs a narrower box to keep its left edge at the title margin.
+            val d = logo.drawable
+            logo.layoutParams = at(96, 80, 480, 136).apply {
+                width = minOf(width, (height * d.intrinsicWidth / d.intrinsicHeight).coerceAtLeast(1))
+            }
+            logo.visibility = View.VISIBLE
+        }
     }
 
     /** The picture under the lobby: dark on the left where the words are, clearing to the right, and dark again toward the foot. */
@@ -307,9 +314,9 @@ class LobbyActivity : Screen() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             background = pickerSurface()
-            setPadding(dp(32), dp(28), dp(32), dp(24))
+            setPadding(dp(32), dp(26), dp(32), dp(24))
             addView(text(R.string.room_starting, SERIF_TITLE, bold = true), LinearLayout.LayoutParams(-2, -2))
-            addView(digit, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
+            addView(digit, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(13) / 2 })
             addView(stop, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(20) })
         })
         dialog.window?.apply {
