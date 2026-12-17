@@ -99,7 +99,7 @@ object Settings {
         listOf(
             "release", "dub", "audioLang", "audioFallback", "subLang", "subPref", "hidden", "blurThumbnails",
             "hiddenRows", "hiddenRowsMoved", "startTab", "showMovies", "showShows", "showLive", "showLibrary",
-            "watchlists", "likedParts", "quickSettings", "tabOrder", "featuredHome", "recentSubLangs", "recentAudioLangs", "hideWatched", "foreignVotes", EPISODE_ALERTS,
+            "watchlists", "likedParts", "quickSettings", "joinRoom", "tabOrder", "featuredHome", "recentSubLangs", "recentAudioLangs", "hideWatched", "foreignVotes", EPISODE_ALERTS,
         ).forEach { remove("$it@$profileId") }
         prefs.all.keys.filter { (it.startsWith("title:") || it.startsWith("showTab:") || it.startsWith("rowOrder:") ||
             it.startsWith("rowsOn:") || it.startsWith("rowsKnown:") || it.startsWith("showing:") ||
@@ -596,6 +596,7 @@ class SettingsActivity : Screen() {
                     val neighbour = detailRows.getChildAt(index + step)
                     detailRows.removeView(neighbour)
                     detailRows.addView(neighbour, index)
+                    updateQuickFocus()
                     // Layout still has the old bounds. Reveal the destination of this 42 dp row immediately.
                     val top = (index + step) * row.height
                     detailRows.requestRectangleOnScreen(android.graphics.Rect(0, top, row.width, top + row.height), true)
@@ -821,6 +822,11 @@ class SettingsActivity : Screen() {
                 add("appLanguage", ::appLanguageRow)
             }
             Group.PROFILE -> Profiles.active(this)?.let { me ->
+                if (RoomUi.available) add("joinRoom") {
+                    actionRow(getString(R.string.room_join), "", "${getString(R.string.room_joining_as)} ${me.name}.", openOnRight = true) {
+                        startActivity(Intent(this, JoinRoomActivity::class.java))
+                    }
+                }
                 add("shareStreams") {
                     choiceRow(Choice("shareStreams", getString(R.string.share_streams), getString(R.string.share_streams_hint),
                         listOf(false to off, true to on)), read = { Profiles.sharesStreams(this, me.id) },
@@ -1008,10 +1014,18 @@ class SettingsActivity : Screen() {
 
     private fun quickSettingsRows() {
         val toggle = Choice("reorder", getString(R.string.quick_reorder), getString(R.string.quick_reorder_hint), listOf(false to off, true to on))
-        choiceRow(toggle, read = { reordering }, write = { endQuickReorder(); reordering = it == true })
+        fun reorder() = choiceRow(toggle, read = { reordering }, write = { endQuickReorder(); reordering = it == true })
+        if (!RoomUi.available) reorder()
         quick.ids.forEach { id -> drawSetting(id, quickRows.getValue(id)) }
+        if (RoomUi.available) reorder()
         if (quick.ids.any { id -> subtitleLooks.any { it.key == id } })
             detailRows.addView(smallTv(null), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+    }
+
+    private fun updateQuickFocus() {
+        firstDetail?.nextFocusUpId = View.NO_ID
+        firstDetail = detailRows.getChildAt(0)
+        firstDetail?.nextFocusUpId = groupViews.getValue(Group.QUICK).id
     }
 
     private fun removeQuick(id: String) {
@@ -1022,6 +1036,7 @@ class SettingsActivity : Screen() {
         } else {
             detailRows.findViewWithTag<View>(next).requestFocus()
             detailRows.removeView(detailRows.findViewWithTag(id))
+            updateQuickFocus()
             // The last of the four looks unpinned: its small TV goes too.
             if (quick.ids.none { q -> subtitleLooks.any { it.key == q } })
                 (detailRows.getChildAt(detailRows.childCount - 1) as? LinearLayout)?.takeIf { it.getChildAt(0) is SubtitleScreen }

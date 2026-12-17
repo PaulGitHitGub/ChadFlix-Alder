@@ -1881,19 +1881,6 @@ class MainActivity : Screen() {
             setOnClickListener { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }
         }
         header.addView(settingsGear, FrameLayout.LayoutParams(dp(44), dp(32), Gravity.END or Gravity.CENTER_VERTICAL))
-        // Watch Together: Join Room, beside the gear; only while the room service is wired in.
-        joinRoom = if (!RoomUi.available) null else text(R.string.room_join, HomeStyle.TAB_SP).apply {
-            id = View.generateViewId()
-            gravity = Gravity.CENTER
-            isFocusable = true
-            minWidth = dp(104)
-            setPadding(dp(18), 0, dp(18), 0)
-            contentDescription = getString(R.string.room_join) // read out when it is only the glyph
-            joinLook(false)
-            setOnFocusChangeListener { _, has -> joinLook(has); if (has) styleNav() else main.post { styleNav() } } // as the gear's
-            setOnClickListener { startActivity(Intent(this@MainActivity, JoinRoomActivity::class.java)) }
-            header.addView(this, FrameLayout.LayoutParams(-2, dp(32), Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = dp(44 + 10) })
-        }
         val dot = View(this).apply {
             background = rounded(TUNGSTEN, 4)
             elevation = dp(4).toFloat()
@@ -1917,39 +1904,6 @@ class MainActivity : Screen() {
     private var lastAddons: List<Addon> = emptyList()
     private lateinit var navBar: LinearLayout
     private lateinit var settingsGear: ImageView
-    private var joinRoom: TextView? = null
-    private var joinGlyph = false // Join Room is only the glyph: the names need the room its words would take
-
-    /** Join Room's look: the words on a glass pill, or (glyph) bare like the magnifier and the gear; white and black while the remote is on it. */
-    private fun joinLook(on: Boolean) {
-        val join = joinRoom ?: return
-        join.background = if (on) HomeStyle.pill(HomeStyle.WHITE) else if (joinGlyph) null else glass(16)
-        join.setTextColor(if (on) HomeStyle.BLACK else HomeStyle.WHITE)
-        join.compoundDrawablesRelative[0]?.setTint(if (on) HomeStyle.BLACK else HomeStyle.WHITE)
-    }
-
-    /** Join Room as its words, or as the glyph in the magnifier's 44 dp slot (the same size as the gear beside it). */
-    private fun joinAsGlyph(glyph: Boolean) {
-        val join = joinRoom ?: return
-        if (joinGlyph == glyph) return
-        joinGlyph = glyph
-        val size = (GLYPH_DP * resources.displayMetrics.density).toInt()
-        if (glyph) {
-            join.text = ""
-            join.minWidth = 0
-            val room = dp(44) - size
-            join.setPaddingRelative(room / 2, 0, room - room / 2, 0)
-            join.setCompoundDrawablesRelative(getDrawable(R.drawable.ic_add)!!.mutate().apply { setBounds(0, 0, size, size) }, null, null, null)
-        } else {
-            join.text = getString(R.string.room_join)
-            join.minWidth = dp(104)
-            join.setPaddingRelative(dp(18), 0, dp(18), 0)
-            join.setCompoundDrawablesRelative(null, null, null, null)
-        }
-        join.layoutParams = join.layoutParams
-        joinLook(join.isFocused)
-    }
-
     /** A page's name in the top bar; OK on it opens it, or goes down into it when it's already open. */
     private fun navItem(p: Page) = text(pageName(p), HomeStyle.TAB_SP).apply {
         id = View.generateViewId()
@@ -2020,18 +1974,15 @@ class MainActivity : Screen() {
         }
         // ChadFlix: Home shows only when it's the start page (Settings › Default tab) or open.
         navItems[Page.HOME]?.visibility = if (page == Page.HOME || Settings.startTab(this) == "home") View.VISIBLE else View.GONE
-        clearJoinRoom() // the names' width first: the badge gaps below read their padding
         // Keep horizontal navigation in the header after tabs are hidden, revealed or reordered.
         val letterboxd = navItems.getValue(Page.LETTERBOXD)
-        val edge: View = joinRoom ?: settingsGear // the last stop in the bar, after the names
-        joinRoom?.let { it.nextFocusRightId = settingsGear.id; settingsGear.nextFocusLeftId = it.id }
-        var right: View = edge
+        var right: View = settingsGear
         for (i in navBar.childCount - 1 downTo 0) {
             val item = navBar.getChildAt(i)
             if (item.visibility != View.VISIBLE) continue
             if (item === letterboxd || item === navItems[Page.CALENDAR]) {
                 val id = if (item === letterboxd) "letterboxd" else "calendar"
-                val space = badgeGap(id, right === edge, notifyCount > 0, friendBadge, item.paddingEnd)
+                val space = badgeGap(id, right === settingsGear, notifyCount > 0, friendBadge, item.paddingEnd)
                 val params = item.layoutParams as LinearLayout.LayoutParams
                 if (params.marginEnd != space) {
                     params.marginEnd = space
@@ -2042,45 +1993,6 @@ class MainActivity : Screen() {
             right.nextFocusLeftId = item.id
             right = item
         }
-        clearJoinRoom() // last: the badge gaps above are part of the names' width
-    }
-
-    /**
-     * The names sit centred on the whole bar, as the design has them; Join Room is at its right end, 54 dp in. When the names
-     * would run under it (a few more tabs, or Large text) they first tighten their side padding (16 dp down to 6; the Calendar
-     * and Letterboxd marks keep their own), then move left by what is still over, no further than the avatar and a gap. When
-     * even that is not enough (8 or 9 names), Join Room becomes its glyph, in the magnifier's slot. Called twice by [arrangeTabs]:
-     * before the badge gaps are set (the padding) and after them (the shift); it only sets what changed.
-     */
-    private fun clearJoinRoom() {
-        val join = joinRoom ?: return
-        val wordsWidth = maxOf(dp(104), join.paint.measureText(getString(R.string.room_join)).toInt() + dp(36))
-        val fits = fitNames(wordsWidth)
-        if (!fits) fitNames(dp(44))
-        joinAsGlyph(!fits)
-    }
-
-    /** Places the names clear of a Join Room [joinWidth] wide; false when they can't be (the shift it needs is more than there is room for). */
-    private fun fitNames(joinWidth: Int): Boolean {
-        val bar = resources.displayMetrics.widthPixels - 2 * dp(PAD)
-        val ends = bar - dp(44 + 10) - joinWidth - dp(NAV_GAP) // where the names must end
-        val starts = dp(30 + NAV_GAP) // and no further left than the avatar and a gap
-        val names = navItems.values.filter { it.visibility == View.VISIBLE && it.length() > 0 } // the marks keep their own padding
-        fun pad(px: Int) = names.forEach { if (it.paddingStart != px) it.setPaddingRelative(px, it.paddingTop, px, it.paddingBottom) }
-        pad(dp(16))
-        navBar.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-        val tooWide = navBar.measuredWidth - (ends - starts)
-        if (tooWide > 0 && names.isNotEmpty()) {
-            pad(maxOf(dp(6), dp(16) - (tooWide + 2 * names.size - 1) / (2 * names.size)))
-            navBar.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-        }
-        val width = navBar.measuredWidth
-        val over = (bar + width) / 2 - ends
-        val room = (bar - width) / 2 - starts // how far left they can still go
-        val shift = over.coerceIn(0, maxOf(0, room))
-        val params = navBar.layoutParams as FrameLayout.LayoutParams
-        if (params.marginEnd != shift) { params.marginEnd = shift; navBar.layoutParams = params } // a centred child moves by its whole end margin
-        return over <= room
     }
 
     private fun showLiveTab(addons: List<Addon>) {

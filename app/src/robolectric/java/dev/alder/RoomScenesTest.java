@@ -34,7 +34,7 @@ import static org.robolectric.Shadows.shadowOf;
 import static org.robolectric.util.ReflectionHelpers.*;
 
 /**
- * Watch Together's first screens at 1920 x 1080 with fixture data: Home's Join Room, the title page's Watch Together, Host
+ * Watch Together's first screens at 1920 x 1080 with fixture data: Quick Settings' Join Room, the title page's Watch Together, Host
  * Movie, Join Room, the lobby and its countdown. With -PvoiceFrames (a folder) each scene is saved under the reference's own
  * name (G2-join-partial.png ...); with -PvoiceArt (the design's refs/img folder) the title's backdrop and logo are the mock's.
  */
@@ -550,43 +550,6 @@ public class RoomScenesTest {
         header.layout(0, 0, 1920, 152);
     }
 
-    @Test public void homeBarHasJoinRoomBesideTheGear() throws Exception {
-        MainActivity home = Robolectric.buildActivity(MainActivity.class).get();
-        setField(home, "profile", new Profile("1", "Alex", ALEX, "fixture", null));
-        setField(home, "lastAddons", List.of());
-        View header = callInstanceMethod(home, "header");
-        layoutHeader(header);
-        TextView join = (TextView) find(header, "Join Room");
-        assertNotNull(join);
-        join.setFocusableInTouchMode(true);
-        join.requestFocus();
-        assertTrue(join.isFocused());
-        layoutHeader(header);
-        View gear = getField(home, "settingsGear");
-        assertEquals(gear.getId(), join.getNextFocusRightId());
-        assertEquals(join.getId(), gear.getNextFocusLeftId());
-        shot("G1-home", header, null);
-        // More tabs than the design's bar (or Large text): the names move left, clear of Join Room, never under it.
-        android.widget.LinearLayout nav = getField(home, "navBar");
-        int before = nav.getRight();
-        for (int i = 0; i < 1; i++) {
-            TextView more = new TextView(home);
-            more.setText("Another Tab");
-            more.setTextSize(13);
-            more.setPadding(32, 10, 32, 10);
-            nav.addView(more);
-        }
-        callInstanceMethod(home, "arrangeTabs");
-        layoutHeader(header);
-        assertTrue("the names end before Join Room starts", nav.getRight() <= join.getLeft());
-        assertTrue("and are still clear of the avatar", nav.getLeft() > 60 + 30);
-        RoomUi.INSTANCE.setAvailable(false);
-        MainActivity bare = Robolectric.buildActivity(MainActivity.class).get();
-        setField(bare, "profile", new Profile("1", "Alex", ALEX, "fixture", null));
-        setField(bare, "lastAddons", List.of());
-        assertNull("no Join Room until the room service is wired in", find((View) callInstanceMethod(bare, "header"), "Join Room"));
-    }
-
     /** A Home bar showing exactly [tabs] (Settings › Tabs ids; Home is always there, as the open page), at Settings' text size [scale]. */
     private MainActivity homeBar(int scale, boolean room, String... tabs) throws Exception {
         RoomUi.INSTANCE.setAvailable(room);
@@ -604,7 +567,6 @@ public class RoomScenesTest {
     }
 
     private static final String[] SIX = {"movies", "shows", "calendar", "services", "library"};
-    private static final String[] EIGHT = {"movies", "shows", "calendar", "services", "library", "discover", "live"};
     private static final String[] ALL = {"movies", "shows", "calendar", "services", "library", "letterboxd", "discover", "live", "type:anime"};
 
     private static boolean says(View v, String words) {
@@ -620,66 +582,101 @@ public class RoomScenesTest {
         return null;
     }
 
-    /** The bar as the activity lays it out at 1920 x 152, with Join Room (null when there is none), the names and the frame saved. */
-    private View barFrame(MainActivity home, String frame) throws Exception {
-        View header = callInstanceMethod(home, "header");
-        layoutHeader(header);
-        if (frame != null) {
-            shot(frame, header, null);
-            java.nio.file.Files.copy(new File(System.getProperty("voiceFrames"), frame + ".png").toPath(),
-                new File(new File(System.getProperty("voiceFrames")).getParentFile(), "pairs/" + frame + "-build.png").toPath(),
-                java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+    @Test public void homeTabsLeadStraightToSettingsRegardlessOfRoomAvailability() throws Exception {
+        for (boolean enabled : new boolean[]{false,true}) for (String[] tabs : new String[][]{SIX,ALL}) {
+            MainActivity home = homeBar(100,enabled,tabs);
+            View header = callInstanceMethod(home,"header");
+            layoutHeader(header);
+            assertNull(named(header,"Join Room"));
+            LinearLayout nav = getField(home,"navBar");
+            View gear = getField(home,"settingsGear");
+            int i = nav.getChildCount() - 1;
+            while (nav.getChildAt(i).getVisibility() != View.VISIBLE) i--;
+            assertEquals(gear.getId(),nav.getChildAt(i).getNextFocusRightId());
+            assertEquals(nav.getChildAt(i).getId(),gear.getNextFocusLeftId());
         }
-        return header;
     }
 
-    private static android.widget.LinearLayout navOf(MainActivity home) { return getField(home, "navBar"); }
+    @Test public void quickJoinOpensAsActiveProfileAndBackKeepsFocus() {
+        ActivityController<SettingsActivity> settings = Robolectric.buildActivity(SettingsActivity.class).setup();
+        SettingsActivity a = settings.get();
+        ViewGroup rows = getField(a,"detailRows");
+        View row = rows.getChildAt(0);
+        assertEquals("joinRoom",row.getTag());
+        assertNotNull(find(row,"Join Room"));
+        press(a,KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertTrue(row.isFocused());
+        row.performClick();
+        Intent intent = shadowOf(a).getNextStartedActivity();
+        assertEquals(JoinRoomActivity.class.getName(),intent.getComponent().getClassName());
+        settings.pause().stop();
+        ActivityController<JoinRoomActivity> join = Robolectric.buildActivity(JoinRoomActivity.class,intent).setup();
+        assertNotNull(find(join.get().getWindow().getDecorView(),"Alex"));
+        press(join.get(),KeyEvent.KEYCODE_BACK);
+        assertTrue(join.get().isFinishing());
+        join.pause().stop().destroy();
+        settings.restart().start().resume();
+        assertTrue(row.isFocused());
+        settings.pause().stop().destroy();
+    }
 
-    @Test public void homeBarMarksKeepTheirOwnPaddingWhateverTheTabs() throws Exception {
-        // The Calendar and Letterboxd marks are the magnifier's 44 dp slot with or without Join Room, at any size.
-        for (int scale : new int[]{100, 115}) {
-            View bare = barFrame(homeBar(scale, false, ALL), null);
-            View with = barFrame(homeBar(scale, true, ALL), null);
-            for (String mark : new String[]{"Calendar", "Letterboxd"}) {
-                assertEquals(mark + " keeps its padding at " + scale, named(bare, mark).getPaddingStart(), named(with, mark).getPaddingStart());
-                assertEquals(mark + " keeps its width at " + scale, named(bare, mark).getWidth(), named(with, mark).getWidth());
+    private void togglePin(View row) {
+        idle(100);
+        assertTrue(row.requestFocus());
+        idle(100);
+        int ok = KeyEvent.KEYCODE_DPAD_CENTER;
+        row.dispatchKeyEvent(new KeyEvent(0,0,KeyEvent.ACTION_DOWN,ok,0));
+        assertTrue(row.dispatchKeyEvent(new KeyEvent(0,900,KeyEvent.ACTION_DOWN,ok,1)));
+        row.dispatchKeyEvent(new KeyEvent(0,950,KeyEvent.ACTION_UP,ok,0));
+        idle(100);
+        assertTrue(ShadowDialog.getLatestDialog().isShowing());
+        assertTrue(ShadowDialog.getLatestDialog().getCurrentFocus().performClick());
+        idle(100);
+    }
+
+    @Test public void quickJoinCanBeRemovedAndRepinnedFromProfileAndIsHiddenWhenOff() {
+        app.getSharedPreferences("settings",0).edit().putString("quickSettings@p1","[\"tabs\"]").commit();
+        for (int pass=0; pass<3; pass++) {
+            boolean enabled = pass != 1;
+            RoomUi.INSTANCE.setAvailable(enabled);
+            ActivityController<SettingsActivity> settings = Robolectric.buildActivity(SettingsActivity.class).setup();
+            SettingsActivity a = settings.get();
+            ViewGroup rows = getField(a,"detailRows");
+            View row = rows.findViewWithTag("joinRoom");
+            assertEquals(pass == 0,row != null);
+            if (pass == 0) {
+                assertSame(rows.getChildAt(0),row);
+                togglePin(row);
             }
+            assertNull(rows.findViewWithTag("joinRoom"));
+            assertNotNull(rows.findViewWithTag("tabs"));
+            Map<?,View> groups = getField(a,"groupViews");
+            for (Map.Entry<?,View> entry : groups.entrySet())
+                if ("PROFILE".equals(entry.getKey().toString())) entry.getValue().requestFocus();
+            View full = rows.findViewWithTag("joinRoom");
+            assertEquals(enabled,full != null);
+            if (pass == 2) {
+                togglePin(full);
+                for (Map.Entry<?,View> entry : groups.entrySet())
+                    if ("QUICK".equals(entry.getKey().toString())) entry.getValue().requestFocus();
+                assertEquals("tabs", rows.getChildAt(0).getTag());
+                assertEquals("joinRoom", rows.getChildAt(1).getTag());
+                idle(100);
+                rows.getChildAt(2).performClick(); // Reorder
+                assertTrue((Boolean)getField(a,"reordering"));
+                View join = rows.getChildAt(1);
+                assertTrue(join.requestFocus());
+                join.performClick();
+                assertSame(join,getField(a,"pickedSetting"));
+                assertSame(join,a.getWindow().getDecorView().findFocus());
+                shadowOf(a).setCurrentFocus(join); // Robolectric keeps Activity.currentFocus separate from the real view focus.
+                press(a,KeyEvent.KEYCODE_DPAD_UP);
+                assertSame(join,rows.getChildAt(0));
+                assertSame(join,getField(a,"firstDetail"));
+                assertNull(shadowOf(a).getNextStartedActivity());
+            }
+            settings.pause().stop().destroy();
         }
-    }
-
-    @Test public void joinRoomIsItsWordsWhileTheyFitAndTheGlyphWhenTheNamesNeedTheRoom() throws Exception {
-        // The design's bar, at normal size and in Large: the words.
-        for (int scale : new int[]{100, 115}) {
-            TextView words = named(barFrame(homeBar(scale, true, SIX), scale == 100 ? null : "G1-home-large"), "Join Room");
-            assertTrue("words at " + scale, words.getText().length() > 0);
-        }
-        // Eight tabs still have room for the words, clear of the last name.
-        MainActivity eight = homeBar(100, true, EIGHT);
-        View eightHeader = barFrame(eight, "G1-home-8-tabs");
-        TextView eightJoin = named(eightHeader, "Join Room");
-        assertTrue("words with eight tabs", eightJoin.getText().length() > 0);
-        assertTrue("the names end before the words start", navOf(eight).getRight() <= eightJoin.getLeft());
-        // Every tab on (nine names and marks, with Home the open page): the names would touch the words, so Join Room is only the
-        // glyph, 44 dp like the magnifier, read out as its words, and the names end before it.
-        MainActivity all = homeBar(100, true, ALL);
-        View allHeader = barFrame(all, "G1-home-all-tabs");
-        TextView glyph = named(allHeader, "Join Room");
-        assertEquals("only the glyph", 0, glyph.getText().length());
-        assertEquals("Join Room", glyph.getContentDescription().toString());
-        assertEquals("the magnifier's 44 dp", (int) (44 * allHeader.getResources().getDisplayMetrics().density), glyph.getWidth());
-        assertTrue("the names end before it starts", navOf(all).getRight() <= glyph.getLeft());
-        assertTrue("and stay clear of the avatar", navOf(all).getLeft() > 60 + 30);
-        barFrame(homeBar(100, false, ALL), "G1-home-all-tabs-stock"); // the same tabs without Join Room: what the tightened names are measured against
-        // Every tab at Large fills the bar even without Join Room (the names reach into the gear's slot): they sit no further
-        // right than they did before Watch Together, and Join Room is the glyph.
-        MainActivity large = homeBar(115, true, ALL);
-        View largeHeader = barFrame(large, "G1-home-all-tabs-large");
-        assertEquals(0, named(largeHeader, "Join Room").getText().length());
-        MainActivity before = homeBar(115, false, ALL);
-        barFrame(before, null);
-        assertTrue("no further right than before", navOf(large).getRight() <= navOf(before).getRight());
-        assertTrue("nor further left", navOf(large).getLeft() > 60 + 30);
-        app.getSharedPreferences("settings", 0).edit().putInt("uiScale", 100).commit();
     }
 
     /** The profile in use: the host's name (Maya) where the reference's host is the viewer, Alex everywhere else. */

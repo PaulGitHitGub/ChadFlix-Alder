@@ -8,6 +8,23 @@ class QuickSettingsTest {
     private val known = setOf("uiScale", "tabs", "hdrPref")
     private fun read() = QuickSettings(prefs, "quickSettings@me", known::contains)
 
+    @Test fun joinDefaultsFirstPerProfileAndSurvivesRemovingReorderingAndPlainBuilds() {
+        fun rooms(id: String = "me") = QuickSettings(prefs, "quickSettings@$id") { it in known || it == "joinRoom" }
+        read().add("tabs")
+        assertEquals(listOf("joinRoom", "tabs"), rooms().ids)
+        assertTrue(rooms().move("joinRoom", 1))
+        assertEquals(listOf("tabs"), read().ids)
+        assertEquals(listOf("tabs", "joinRoom"), rooms().ids)
+        assertEquals("tabs", rooms().remove("joinRoom"))
+        read().add("uiScale")
+        assertEquals(listOf("tabs", "uiScale"), rooms().ids)
+        assertEquals(listOf("joinRoom"), rooms("other").ids)
+        rooms().add("joinRoom")
+        assertEquals(listOf("tabs", "uiScale", "joinRoom"), rooms().ids)
+        Settings.forgetPrefs(prefs, "me")
+        assertEquals(listOf("joinRoom"), rooms().ids)
+    }
+
     @Test fun addingTwiceKeepsOneEntryAndPersistsInsertionOrder() {
         val store = read()
         listOf("tabs", "uiScale", "removed", "tabs").forEach(store::add)
