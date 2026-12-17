@@ -130,7 +130,6 @@
     <string name="ai_stop">إيقاف الاستماع</string>
     <string name="ai_switch">التبديل إلى لوحة المفاتيح</string>
     <string name="ai_clear">مسح</string>
-    <string name="ai_refine">تعديل الطلب</string>
     <string name="ai_back_search">العودة إلى البحث</string>
     <string name="ai_type_instead">الكتابة بدلًا من ذلك</string>
     <string name="ai_reading">قراءة طلبك</string>

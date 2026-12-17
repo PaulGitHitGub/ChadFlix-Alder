@@ -122,7 +122,6 @@
     <string name="ai_stop">Zuhören beenden</string>
     <string name="ai_switch">Zur Tastatur wechseln</string>
     <string name="ai_clear">Löschen</string>
-    <string name="ai_refine">Anfrage bearbeiten</string>
     <string name="ai_back_search">Zurück zur Suche</string>
     <string name="ai_type_instead">Stattdessen tippen</string>
     <string name="ai_reading">Anfrage wird gelesen</string>

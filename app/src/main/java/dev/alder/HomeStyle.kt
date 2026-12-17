@@ -179,20 +179,6 @@ internal object HomeStyle {
     fun pill(color: Int) = GradientDrawable().apply { setColor(color); cornerRadius = 999f }
 
     /**
-     * The Calendar's Movies | TV switch, and Ask AI's Movies · Shows · Auto: the [chosen] segment lit (row highlight, white
-     * words); with the remote on the [track], the track white and the chosen segment black. Track and segments are [pill]s.
-     */
-    fun paintSwitch(track: View, segments: List<TextView>, chosen: Int) {
-        val lit = track.isFocused
-        (track.background as GradientDrawable).setColor(if (lit) WHITE else 0x12FFFFFF)
-        segments.forEachIndexed { i, segment ->
-            val on = i == chosen
-            (segment.background as GradientDrawable).setColor(if (!on) 0 else if (lit) BLACK else Screen.ROW_FOCUSED)
-            segment.setTextColor(if (on) WHITE else if (lit) BLACK else Screen.TEXT_2)
-        }
-    }
-
-    /**
      * ChadFlix: More Episodes' hidden story (Blur Episode Thumbnails) drawn behind [text] with no words in it: soft blank lines
      * on its line spacing, one fewer than its line limit, the last one short. [width] keeps the empty text as wide as a story.
      */

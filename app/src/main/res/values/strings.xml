@@ -124,7 +124,6 @@
     <string name="ai_stop">Stop Listening</string>
     <string name="ai_switch">Switch to Keyboard</string>
     <string name="ai_clear">Clear</string>
-    <string name="ai_refine">Refine Prompt</string>
     <string name="ai_back_search">Back to Search</string>
     <string name="ai_type_instead">Type Instead</string>
     <string name="ai_reading">Reading Your Prompt</string>

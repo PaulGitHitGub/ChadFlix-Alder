@@ -123,7 +123,6 @@
     <string name="ai_stop">Dejar de escuchar</string>
     <string name="ai_switch">Cambiar al teclado</string>
     <string name="ai_clear">Borrar</string>
-    <string name="ai_refine">Ajustar consulta</string>
     <string name="ai_back_search">Volver a la búsqueda</string>
     <string name="ai_type_instead">Escribir en su lugar</string>
     <string name="ai_reading">Leyendo tu consulta</string>
