@@ -5969,7 +5969,7 @@ class MainActivity : Screen() {
         val progress = Library.progress(duration, offset)
         val type = item.optString("type")
         return Item(
-            id, type, item.text("name")?.takeIf { it.isNotBlank() } ?: getString(R.string.addons_unavailable), item.text("poster"),
+            id, type, item.text("name")?.takeIf { it.isNotBlank() } ?: getString(R.string.addons_unavailable), plainPoster(id, item.text("poster")),
             null, Images.logoFor(id), "", emptyList(), videoId, progress,
             resume = offset > 0 || library.any { it.optString("_id") == id },
             timeLeft = timeLeft(duration, offset), leftMs = if (offset > 0) (duration - offset).coerceAtLeast(0) else 0,

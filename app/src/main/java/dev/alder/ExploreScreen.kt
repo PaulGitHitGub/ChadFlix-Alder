@@ -856,9 +856,11 @@ abstract class ExploreScreen : Screen() {
             if (rail != null) rail.appendCard(card) else band.addView(card,LinearLayout.LayoutParams(cellWidth,cellHeight).apply { marginStart = if (column > 0) gap else dp(RING_ROOM / 2) })
             var resolving = false
             fun openTitle(id: String, save: Boolean) {
-                if (save) holdMenu(WatchTitle(id,meta.type,meta.name,poster,meta.background).withMeta(meta))
+                // Ask AI's poster has its ratings printed on: what's saved from here (Like, the title page, the player) gets the plain one.
+                val saved = if (aiSearch) plainPoster(id, poster) else poster
+                if (save) holdMenu(WatchTitle(id,meta.type,meta.name,saved,meta.background).withMeta(meta))
                 else startActivity(Intent(this@ExploreScreen,DetailsActivity::class.java).putExtra("id",id).putExtra("type",meta.type)
-                    .putExtra("name",meta.name).putExtra("poster",poster).putExtra("background",Tmdb.savedBackdrop(meta.id) ?: meta.background).apply { // the kept title-free one first
+                    .putExtra("name",meta.name).putExtra("poster",saved).putExtra("background",Tmdb.savedBackdrop(meta.id) ?: meta.background).apply { // the kept title-free one first
                         if (watchlist != null) putExtra("fromHome", true).putExtra("logo", Images.logoFor(id))
                     })
             }

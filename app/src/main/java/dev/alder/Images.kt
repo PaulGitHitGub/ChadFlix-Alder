@@ -436,6 +436,15 @@ private val metahub = Regex("""(images\.metahub\.space/(?:poster|background)/)(s
 internal fun sharpImageUrl(url: String) = url.replace(metahub, "$1large/")
 
 /**
+ * ChadFlix: the poster a saved title keeps and its Continue Watching card shows. MetaHub's and TMDB's (what the details add-ons
+ * send) stay; any other an IMDb title arrives with, such as Ask AI's with its ratings printed on, gives way to MetaHub's own
+ * (Cinemeta's address for it), so every card looks alike (owner, .25). Other ids keep theirs.
+ */
+internal fun plainPoster(id: String, url: String?): String? =
+    if (url == null || !id.startsWith("tt") || "images.metahub.space/" in url || "image.tmdb.org/" in url) url
+    else "https://images.metahub.space/poster/small/${id.substringBefore(':')}/img"
+
+/**
  * TMDB serves every picture in a few widths: a card needs the 780 px copy, full-screen art the 1280 px one (as NuvioTV
  * asks). Never the original: at 2-3 MB and 3840 px it took long to decode on the TV and filled the disk cache, pushing
  * posters out so they downloaded again.
