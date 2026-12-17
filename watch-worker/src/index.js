@@ -1,0 +1,37 @@
+import { bootstrap, digest, error, json, validRoute } from "./wire.js";
+import { directory, stub } from "./directory.js";
+export { Directory } from "./directory.js";
+export { Room } from "./room.js";
+
+export default {
+  async fetch(request, env) {
+    try {
+      const url = new URL(request.url), h = request.headers;
+      // Native TV endpoints only. A missing Origin grants no room permissions.
+      if (url.protocol !== "https:" || url.search || h.has("Origin") || h.has("Cookie")) return json(error("forbidden"));
+      const ip = await digest(h.get("CF-Connecting-IP") ?? "unknown");
+      if (!(await env.EDGE.limit({ key: ip })).success) return json(error("throttled"));
+      if (request.method === "POST" && url.pathname === "/open" &&
+          h.get("Content-Type")?.split(";")[0].trim().toLowerCase() === "application/json") {
+        const m = await bootstrap(request);
+        if (m.type === "ERROR") return json(m);
+        const found = m.type === "CREATE" ? await directory(env, "create", { ip }) :
+          m.type === "JOIN" ? await directory(env, "join", { ip, hash: await digest(m.code) }) :
+          await directory(env, "route", { route: m.route });
+        if (!found.route) return json(found);
+        const resume = m.type === "RESUME" ? { member: m.member, resume: await digest(m.proof) } : {};
+        return await stub(env.ROOM, found.route).fetch("https://internal/open", {
+          method: "POST", body: JSON.stringify({ kind: m.type, ...found, ...resume }),
+        });
+      }
+      if (request.method === "GET" && url.pathname === "/socket" && h.get("Upgrade")?.toLowerCase() === "websocket") {
+        const protocols = h.get("Sec-WebSocket-Protocol")?.split(",").map(p => p.trim());
+        if (protocols?.length !== 2 || protocols[0] !== "wt1" || !validRoute(protocols[1])) return json(error("version"));
+        const found = await directory(env, "route", { route: protocols[1] });
+        if (!found.route) return json(found);
+        return await stub(env.ROOM, found.route).fetch(request);
+      }
+      return json(error("invalid"));
+    } catch { return json(error("unavailable")); }
+  },
+};

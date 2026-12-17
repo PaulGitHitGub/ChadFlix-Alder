@@ -1,0 +1,81 @@
+const utf8 = new TextEncoder();
+export const LIMIT = 2048;
+export const LIFE = 6 * 3600000;
+export const alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+export const random = n => crypto.getRandomValues(new Uint8Array(n));
+const base64 = bytes => btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+export const nonce = () => base64(random(16));
+export const digest = async value => base64(new Uint8Array(await crypto.subtle.digest("SHA-256", utf8.encode(value))));
+export const validRoute = v => typeof v === "string" && /^[\w-]{21}[AQgw]$/.test(v);
+export const frame = (type, fields = {}) => ({ v: 1, type, ...fields });
+export const error = (reason, id) => frame("ERROR", { reason, id, retryMs: reason === "throttled" ? 1000 : 0 });
+export const json = data => Response.json(data, { headers: { "Cache-Control": "no-store" } });
+
+const positive = n => Number.isSafeInteger(n) && n > 0 && n < Number.MAX_SAFE_INTEGER;
+const name = s => typeof s === "string" && s.trim() === s && [...s].length <= 24 && utf8.encode(s).length <= 64 &&
+  /[\p{L}\p{N}\p{S}]/u.test(s) && !/[\p{Cc}\p{Cs}\p{Cf}\p{Zl}\p{Zp}]/u.test(s) &&
+  !/^(host|you|system|server|admin)$|:\/\/|www\./i.test(s.normalize("NFKC"));
+const fields = {
+  route: validRoute, member: positive, proof: validRoute, g: positive, rev: positive, id: positive, term: positive,
+  code: s => typeof s === "string" && /^[a-zA-Z0-9 -]{8,16}$/.test(s),
+  name, movie: s => typeof s === "string" && /^tt[0-9]{7,10}$/.test(s),
+  duration: n => positive(n) && n <= LIFE, salt: validRoute,
+  check: s => typeof s === "string" && /^[\w-]{42}[AEIMQUYcgkosw048]$/.test(s),
+  a: n => Number.isSafeInteger(n) && n >= 0, action: s => s === "new",
+};
+const post = { CREATE: "", JOIN: "code", RESUME: "route member proof g rev" };
+const commands = {
+  PING: "a rev", SNAPSHOT: "id g rev", INVITE: "id term action", REMOVE: "id term member",
+  LEAVE: "id", END: "id term g",
+};
+
+// All inbound objects in this phase are flat. Count separators outside strings before
+// JSON.parse can mask a repeated key, even one spelled with Unicode escapes.
+export function parse(text, phase) {
+  if (typeof text !== "string" || text.length > LIMIT || utf8.encode(text).length > LIMIT) return error("invalid");
+  const syntax = text.replace(/"(?:[^"\\]|\\.)*"/g, "");
+  if (/[[\].eE]/.test(syntax)) return error("invalid");
+  let m;
+  try { m = JSON.parse(text); } catch { return error("invalid"); }
+  if (!m || typeof m.type !== "string" || Object.keys(m).length !== syntax.split(":").length - 1) return error("invalid");
+  if (m.v !== 1) return error("version");
+  const schemas = phase === "post" ? post : phase === "attach" ?
+    { ATTACH: "movie" in m ? "proof movie duration salt check name" : "name" in m ? "proof name" : "proof" } : commands;
+  if (!Object.hasOwn(schemas, m.type)) return error("invalid");
+  const keys = schemas[m.type] ? schemas[m.type].split(" ") : [];
+  if (Object.keys(m).length !== keys.length + 2) return error("invalid");
+  for (const k of keys) {
+    if (!Object.hasOwn(m, k) || !fields[k](m[k])) return error(k === "name" ? "badName" : "invalid");
+  }
+  if (m.type === "JOIN") {
+    m.code = m.code.replace(/[ -]/g, "").toUpperCase();
+    if (m.code.length !== 8 || [...m.code].some(c => !alphabet.includes(c))) return error("invalid");
+  }
+  return m;
+}
+
+// A missing or false Content-Length cannot lift the body limit.
+export async function bootstrap(request) {
+  if (!request.body || Number(request.headers.get("Content-Length")) > LIMIT) return error("invalid");
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let size = 0, text = "", expired = false;
+  const timer = setTimeout(() => {
+    expired = true;
+    reader.cancel().catch(() => {});
+  }, 10000);
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (expired) return error("timeout");
+      if (done) return parse(text + decoder.decode(), "post");
+      size += value.byteLength;
+      if (size > LIMIT) return error("invalid");
+      text += decoder.decode(value, { stream: true });
+    }
+  } catch { return error("invalid"); }
+  finally {
+    clearTimeout(timer);
+    reader.cancel().catch(() => {});
+  }
+}
