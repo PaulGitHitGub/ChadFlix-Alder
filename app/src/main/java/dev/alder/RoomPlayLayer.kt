@@ -118,6 +118,7 @@ internal class RoomPlayLayer(
     fun subtitlesMoved() {
         drawn ?: return
         subTop = captionTop()
+        fitPeople()
         safeAreas()
         showChat()
         val top = subTop ?: return
@@ -183,6 +184,7 @@ internal class RoomPlayLayer(
         stack(s); notice(s); hold(s); chat(s); reactions(s); cards(s)
         pillBox.visibility = if (panel == RoomButton.PEOPLE) INVISIBLE else VISIBLE // People says it (the new host's count) itself
         (panelBox.getChildAt(0) as? PeoplePanel)?.bind(s)
+        fitPeople()
         if (panel == RoomButton.CHAT && chatShape != "${s.phonePaired}/${s.hideChat}") {
             val second = panelBox.findFocus()?.let { f -> (f.parent as? ViewGroup)?.indexOfChild(f) == 2 } == true
             openChatMenu()
@@ -712,6 +714,17 @@ internal class RoomPlayLayer(
             topMargin = screen.dp(27); bottomMargin = screen.dp(27); marginEnd = screen.dp(27)
         })
         people.firstFocus()?.requestFocus()
+    }
+
+    // Give the lower captions their measured band. High/unknown cues must not collapse the scrollable roster.
+    private fun fitPeople() {
+        if (panel != RoomButton.PEOPLE) return
+        val people = panelBox.getChildAt(0) ?: return
+        val params = people.layoutParams as LayoutParams
+        val margin = maxOf(screen.dp(27), height - maxOf(subTop ?: height, height / 2))
+        if (params.bottomMargin == margin) return
+        params.bottomMargin = margin
+        people.layoutParams = params
     }
 
     private fun show(which: RoomButton, v: View, params: LayoutParams) {

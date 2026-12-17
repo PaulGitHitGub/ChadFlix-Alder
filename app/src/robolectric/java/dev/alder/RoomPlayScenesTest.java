@@ -466,6 +466,25 @@ public class RoomPlayScenesTest {
         done();
     }
 
+    @Test public void peopleLeavesTheLowerCaptionBandClearAsCuesChange() throws Exception {
+        animations(false);
+        open(plain(true), true);
+        captionTop(832);
+        layer().openPeople();
+        idle(50);
+        View panel = ((ViewGroup)getField(layer(),"panelBox")).getChildAt(0);
+        assertEquals(832,panel.getBottom());
+        captionTop(760);
+        layer().subtitlesMoved();
+        idle(50);
+        assertEquals(760,panel.getBottom());
+        captionTop(null);
+        layer().subtitlesMoved();
+        idle(50);
+        assertTrue(panel.getBottom() > 832);
+        done();
+    }
+
     @Test public void subtitlesTopFollowsWhereEachCueReallyIs() {
         // A 1920 x 1080 picture, 40 px lines (52 the first), 10 px a character wrapped at 1872 px, an 8 px gap.
         kotlin.jvm.functions.Function1<Cue, Integer> measure = c -> {
