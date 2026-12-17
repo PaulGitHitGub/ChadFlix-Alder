@@ -103,39 +103,35 @@ for (const during of [false, true]) test("guest file failure " + (during ? "duri
   assert.equal(h.ws.last("STATE").at, Date.now() + 500);
 });
 
-test("host source check freezes the current position until verification and both landings", async t => {
+test("a source check mid-film stops nobody, during a host jump it is waited for with both landings", async t => {
   const { w, h, guest } = await screening(t);
   w.tick(20343);
+  const running = guest.last("STATE");
   await status(h.ws, 2, "checking");
+  assert.deepEqual(guest.last("STATE"), running);
+  assert.deepEqual(rows(guest)[0].slice(2), ["checking", false, true]);
+  await status(h.ws, 3, "fileReady");
+  assert.deepEqual(guest.last("STATE"), running);
+  assert.deepEqual(rows(guest)[0].slice(2), ["catching", true, true]);
+  await h.ws.sendFrame("SEEK", { id: 4, g: 1, rev: 2, term: 1, media: 17343 });
   const anchor = guest.last("STATE");
   assert.equal(anchor.mode, "hold");
-  assert.equal(anchor.media, 17343);
   assert.equal(anchor.until, Date.now() + 15000);
-  assert.deepEqual(rows(guest)[0].slice(2), ["checking", false, true]);
+  await status(h.ws, 5, "checking");
   await status(guest, 3, "buffered");
+  assert.deepEqual(guest.last("STATE"), anchor);
   w.tick(9806);
   guest.object.restart();
-  await status(h.ws, 3, "fileReady");
+  await status(h.ws, 6, "fileReady");
   assert.deepEqual(guest.last("STATE"), anchor);
-  await status(h.ws, 4, "buffered");
+  await status(h.ws, 7, "buffered");
   // The guest landed 9.8 s ago. It must answer again before the start is scheduled.
-  assert.deepEqual(guest.last("STATE"), { ...anchor, rev: anchor.rev + 1, at: Date.now() });
+  assert.deepEqual(guest.last("STATE"), { ...anchor, rev: anchor.rev + 1, at: Date.now(), cause: "continue" });
   await status(guest, 4, "buffered");
-  await status(h.ws, 5, "buffered");
+  await status(h.ws, 8, "buffered");
   assert.equal(guest.last("STATE").mode, "running");
   assert.equal(guest.last("STATE").media, 17343);
   assert.equal(h.ws.last("STATE").at, Date.now() + 500);
-  assert.deepEqual(guest.last("STATE"), h.ws.last("STATE"));
-  w.tick(1000);
-  await status(guest, 5, "checking");
-  const reopened = h.ws.last("STATE");
-  assert.equal(reopened.mode, "hold");
-  assert.equal(reopened.media, 17843);
-  await status(h.ws, 6, "buffered");
-  await status(guest, 6, "fileReady");
-  assert.deepEqual(h.ws.last("STATE"), reopened);
-  await status(guest, 7, "buffered");
-  assert.equal(h.ws.last("STATE").mode, "running");
   assert.deepEqual(guest.last("STATE"), h.ws.last("STATE"));
 });
 
@@ -295,8 +291,9 @@ test("only the missing seat becomes Catching Up on the alarm, even after object 
 for (const loss of ["disconnect", "leave"]) test(loss + " during recheck releases the other landed TV", async t => {
   const { w, h, guest } = await screening(t);
   w.tick(4000);
+  await h.ws.sendFrame("SEEK", { id: 2, g: 1, rev: 2, term: 1, media: 8500 });
   await status(guest, 3, "checking");
-  await status(h.ws, 2, "buffered");
+  await status(h.ws, 3, "buffered");
   assert.equal(h.ws.last("STATE").mode, "hold");
   if (loss === "disconnect") await guest.lose();
   else await guest.sendFrame("LEAVE", { id: 4 });

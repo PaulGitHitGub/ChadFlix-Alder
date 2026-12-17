@@ -148,22 +148,23 @@ test("AP3 then AR3: Play while a TV is still landing waits for that landing", ()
   assert.equal(r.position(r.start), 215312);
 });
 
-test("a return or recheck freezes the room only while the stall allowance is free", () => {
+test("a return or recheck freezes the room only when nobody else is in the film", () => {
   const r = room(100000);
   r.roster.rebind = 2;
+  const running = r.s;
   r.at(0, 0);
+  assert.equal(r.s, running, "the other TV plays on");
+  // After a deployment both links are gone. The first TV back holds the place for the other.
+  r.roster.members = [{ member: 1, missing: true }, { member: 2, checking: true }];
+  r.at(1000, 0);
   assert.equal(r.s.mode, "hold");
+  assert.equal(r.s.media, r.position(1000));
   delete r.roster.rebind;
-  r.landed(100, 1);
-  r.at(15000, 0); // the returning TV never landed: the cap charges the allowance for a minute
-  assert.equal(r.s.mode, "running");
-  for (const ms of [21000, 42000, 63000, 74999]) {
+  r.at(16000, 0); // neither landed: the cap charges the allowance for a minute
+  for (const ms of [21000, 42000, 63000, 75999]) {
     r.roster.rebind = 2;
-    const running = r.s;
+    const state = r.s;
     r.at(ms, 0);
-    assert.equal(r.s, running, "inside the minute it catches up on its own");
+    assert.equal(r.s, state, "inside the minute it catches up on its own");
   }
-  r.at(75000, 0);
-  assert.equal(r.s.mode, "hold");
-  assert.equal(r.s.media, r.position(75000));
 });

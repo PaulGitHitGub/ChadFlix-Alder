@@ -262,13 +262,14 @@ test("host live replacement changes term without moving anchor and requires rech
   const back = await w.attach(await w.resume(h, h.ws));
   assert.equal(h.ws.last("CLOSED").reason, "replaced");
   assert.equal(back.last("HOST").term, 2);
-  assert.equal(guest.last("STATE").mode, "hold");
-  assert.equal(guest.last("STATE").media, 1000);
-  await back.sendFrame("PAUSE", { id: 2, g: 1, rev: 3 });
+  // The guest is not stopped for the host's return.
+  assert.equal(guest.last("STATE").mode, "running");
+  assert.equal(guest.last("STATE").rev, 2);
+  await back.sendFrame("PAUSE", { id: 2, g: 1, rev: 2 });
   assert.equal(back.last("ERROR").reason, "forbidden");
-  await back.sendFrame("STATUS", { id: 3, g: 1, rev: 3, phase: "fileReady", rtt: 10 });
+  await back.sendFrame("STATUS", { id: 3, g: 1, rev: 2, phase: "fileReady", rtt: 10 });
   assert.equal(guest.last("PEOPLE").members[0][2], "catching");
-  await back.sendFrame("PAUSE", { id: 4, g: 1, rev: 3 });
+  await back.sendFrame("PAUSE", { id: 4, g: 1, rev: 2 });
   assert.equal(guest.last("STATE").mode, "paused");
   assert.equal(guest.last("STATE").media, 1000);
 });
