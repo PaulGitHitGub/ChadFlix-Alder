@@ -33,6 +33,27 @@ test("either closed runtime gate refuses CREATE during a rollout without consumi
   assert.equal(dir.db.get("directory").rooms.length, 0);
 });
 
+test("closing creates preserves a host-only lobby through hibernation and a clean disconnect", async t => {
+  const w = world(t), h = await w.host();
+  const code = h.code;
+  Object.assign(w.env, { ALLOW_CREATES: "false", RELEASE: { id: id(2) } });
+  w.env.DIRECTORY.objects.get("v1").restart();
+  h.ws.object.restart(); // hibernation retains authenticated sockets, unlike a forced deployment reset
+  assert.equal((await w.create()).reason, "busy");
+  const guest = await w.attach(await w.join(code), { name: "Guest" });
+  assert.equal(guest.last("HOST").member, 1);
+  assert.equal(h.ws.last("PEOPLE").members.length, 2);
+  await guest.lose();
+  await h.ws.lose(); // normal close handlers persist the 30-second hold
+  h.ws.object.restart();
+  const back = await w.attach(await w.resume(h, h.ws));
+  assert.equal(back.last("HOST").member, 1);
+  assert.equal(back.last("STATE").mode, "lobby");
+  await back.sendFrame("END", { id: 1, term: back.last("HOST").term, g: 1 });
+  const response = await w.request("drained", { headers: { "If-Match": id(2) } });
+  assert.deepEqual(await response.json(), { closed: true, drained: true });
+});
+
 test("empty proof checks both gates, the exact version, live rooms and reservations without writing", async t => {
   const w = world(t);
   const h = await w.host();
