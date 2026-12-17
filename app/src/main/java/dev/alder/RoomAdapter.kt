@@ -57,6 +57,7 @@ internal class RoomAdapter(
     private var transfer: RoomFile? = null
     private var failed = false
     private var retriedSource = 0L
+    private var reopening: RoomFile? = null
     private var retryCard: android.app.Dialog? = null
     private var reportId: Long? = null
     private var repeatReport = false
@@ -115,6 +116,7 @@ internal class RoomAdapter(
         retryCard = null
         failed = false
         reportId = null
+        reopening = null
         repeatReport = false
     }
 
@@ -128,7 +130,7 @@ internal class RoomAdapter(
         clearFile()
         val ticket = attempt
         val current = session
-        if (view != null) report("checking")
+        if (view != null && current?.lobby?.you?.phase != "checking") report("checking")
         if (ticket != attempt) return
         job = prepare(title, stream, current, view, player, { info ->
             if (ticket == attempt && current != null && current === session && info.id == movie?.id) {
@@ -178,9 +180,20 @@ internal class RoomAdapter(
             room.lobby?.inProgress != true || playback.controls == null) return false
         retriedSource = view.g
         playback.detach()
-        checkFile(copy.movie, copy.source.stream, view)
+        if (view.isHost && room.lobby?.mode == "running") {
+            // Direct links can open before the round trip. Wait for the frozen server anchor.
+            reopening = copy
+            report("checking")
+            room.later(3000) { if (reopening === copy) reopenFailed() }
+        } else checkFile(copy.movie, copy.source.stream, view)
         changed(room)
         return true
+    }
+
+    private fun reopenFailed() {
+        reopening = null
+        failed = true
+        bridge?.failed(true)
     }
 
     fun retryMatch() {
@@ -301,6 +314,10 @@ internal class RoomAdapter(
                 checkFile(movie!!, selected.takeIf { host && view.g == selectedGeneration }, view)
                 if (view !== session.snapshot) return
             }
+        }
+        reopening?.let { copy ->
+            if (lobby.you.phase == "checking" && copy.matches(view) && retriedSource == view.g)
+                checkFile(copy.movie, copy.source.stream, view)
         }
         if (session.checkFailed && job != null) {
             clearFile()
@@ -610,7 +627,8 @@ internal class RoomAdapter(
         if (id == waitingForCode) waitingForCode = null
         if (id == sentReplacement?.id) sentReplacement = null
         if (id == draftId) failDraft()
-        if (id == reportId && reason == "stale") repeatReport = true
+        if (id == reportId && reopening != null) reopenFailed()
+        else if (id == reportId && reason == "stale") repeatReport = true
         if (id == startCommand) {
             startCommand = null
             session?.let(::changed)

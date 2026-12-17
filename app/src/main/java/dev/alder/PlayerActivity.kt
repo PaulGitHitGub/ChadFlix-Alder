@@ -716,7 +716,7 @@ class PlayerActivity : Screen() {
         }
         exit.verified(view)
         if (session.snapshot !== view || session.exit !== exit) return null
-        return RoomPlayback(session, view, deck, changed).also { it.bind() }
+        return RoomPlayback(session, view, deck, changed).also { it.bind(boundRoomFile?.landingMs ?: 0) }
     }
     private lateinit var view: PlayerView
     private val type by lazy { intent.getStringExtra("type") ?: "movie" }

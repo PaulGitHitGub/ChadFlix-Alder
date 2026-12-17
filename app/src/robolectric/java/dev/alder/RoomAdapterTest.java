@@ -950,17 +950,40 @@ public class RoomAdapterTest extends RoomActivityFixture {
     @Test public void hostSourceRetryReopensOnceAndKeepsTheSameSeat() {
         playFilm();
         RoomFile copy = getField(screen, "boundRoomFile");
+        openingRow = null;
         assertTrue(adapter.retrySource(screen, copy));
-        assertSame(copy.getSource().getStream(), openingRow);
+        assertNull(openingRow);
         assertFalse(playing);
-        timeline(6,"paused","pause",1200,1,1,2,now()+1000,"checking",false);
+        getLink().receive("PEOPLE","\"g\":1,\"seq\":6,\"members\":[[1,\"Jo\",\"checking\",false,true],[2,\"Pat\",\"watching\",true,true]]");
+        getLink().receive("STATE","\"g\":1,\"rev\":6,\"mode\":\"hold\",\"media\":17343,\"at\":2100,\"until\":6100,\"actor\":1,\"cause\":\"continue\"");
+        assertSame(copy.getSource().getStream(), openingRow);
+        RoomPreparation check = new RoomPreparation(app, film, openingRow, session, session.getSnapshot(), screen,
+            unused -> Unit.INSTANCE, unused -> Unit.INSTANCE);
+        tick(2200);
+        position = check.reopenPosition();
+        assertEquals(17343L, position);
         RoomFile replacement = prepared();
         complete.invoke(replacement);
-        timeline(7,"paused","pause",1200,1,1,2,now()+1000,"catching",true);
-        tick(100);
+        timeline(6,"hold","continue",17343,1,1,1,2100,"catching",true);
+        assertEquals("buffered", phases().get(phases().size()-1));
+        assertFalse(playing);
+        timeline(7,"running","continue",17343,1,1,0,now()+1500,"catching",true);
+        tick(500);
+        assertTrue(playing);
         assertTrue(playUI.getState().getCanSeek());
-        assertEquals(List.of(1200L), seeks);
+        assertTrue(seeks.isEmpty());
         assertFalse(adapter.retrySource(screen, replacement));
+    }
+
+    @Test public void hostReopenWithoutAnAnchorOffersRetryAndStopStillExits() {
+        playFilm();
+        assertTrue(adapter.retrySource(screen, getField(screen, "boundRoomFile")));
+        tick(3000);
+        assertTrue(playUI.getState().getRetry());
+        assertFalse(playing);
+        press(KeyEvent.KEYCODE_MEDIA_STOP, false);
+        assertTrue(session.getClosed());
+        assertFalse(playing);
     }
 
     @Test public void retryEvidenceOnlyAppliesToTheBoundGuestRow() {

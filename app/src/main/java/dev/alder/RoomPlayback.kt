@@ -61,8 +61,12 @@ internal class RoomPlayback(
     var controls: RoomControls? = null
         private set
 
-    fun bind() {
+    fun bind(landingMs: Long = 0) {
         session.playback?.detach()
+        if (landingMs > 0) {
+            seekLead = (landingMs + 100).coerceIn(500, 10000)
+            barrierMedia = session.snapshot?.state?.getLong("media") ?: -1L
+        }
         session.playback = this
         sync()
     }

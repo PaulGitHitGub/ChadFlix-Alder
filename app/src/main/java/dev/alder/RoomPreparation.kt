@@ -7,8 +7,8 @@ import android.os.Handler
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
-import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.common.util.Util
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.audio.AudioSink
@@ -30,7 +30,8 @@ internal class RoomAudio(@Volatile var pcm: Boolean) : AnalyticsListener {
 internal data class RoomFile @JvmOverloads constructor(
     val movie: RoomMovie, val source: PlaybackSource, val opened: Opened, val decoder: ExoPlayer,
     val processor: DialogueAudioProcessor, val renderer: OffsettableTextRenderer?, val ownsDecoder: Boolean,
-    val timing: RoomTiming, val copy: RoomIdentity.Copy?, val audio: RoomAudio = RoomAudio(false)
+    val timing: RoomTiming, val copy: RoomIdentity.Copy?, val audio: RoomAudio = RoomAudio(false),
+    val landingMs: Long = 0
 ) {
     fun matches(view: RoomSession.Snapshot?) = view != null && movie.id == view.title.getString("movie") &&
         timing.matches(RoomTiming(view.title.getLong("duration"), view.title.getInt("fpsMilli")))
@@ -136,6 +137,8 @@ internal class RoomPreparation(
                     val http = DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true)
                         .setDefaultRequestProperties(link.headers).setReadTimeoutMs(link.readTimeoutMs)
                     val source = DefaultMediaSourceFactory(http).createMediaSource(MediaItem.fromUri(link.url))
+                    val start = reopenPosition()
+                    val began = android.os.SystemClock.elapsedRealtime()
                     listener = object : Player.Listener {
                         var frame = false
                         var checking = false
@@ -156,6 +159,7 @@ internal class RoomPreparation(
                             if (stale() || checking || !frame || player.playbackState != Player.STATE_READY) return
                             checking = true
                             main.removeCallbacks(timeout)
+                            val landing = if (start > 0) android.os.SystemClock.elapsedRealtime() - began else 0
                             val duration = player.duration
                             if (!player.isCurrentMediaItemSeekable || player.isCurrentMediaItemLive || player.playWhenReady ||
                                 player.currentManifest is androidx.media3.exoplayer.hls.HlsManifest) {
@@ -181,17 +185,24 @@ internal class RoomPreparation(
                                         kotlin.math.abs(duration - timing.duration) > 1000 ||
                                         player.playbackState != Player.STATE_READY) return@complete finish(null)
                                     finish(RoomFile(movie, PlaybackSource(row), link, player, processor, renderer,
-                                        owner == null, timing, evidence, audio))
+                                        owner == null, timing, evidence, audio, landing))
                                 }
                             }
                         }
                     }.also(player::addListener)
                     main.postDelayed(timeout, link.startWait ?: 12000L)
-                    player.setMediaSource(source)
+                    player.setMediaSource(source, start)
                     player.prepare()
                 } catch (_: Exception) { finish(null) }
             }
         }
+    }
+
+    // A local retry follows the latest room anchor, never the personal resume point.
+    fun reopenPosition(): Long {
+        if (owner == null || view == null || session?.snapshot?.g != view.g ||
+            session.lobby?.you?.included != true) return 0
+        return session.positionMs().coerceAtLeast(0)
     }
 
     private fun makePlayer(): ExoPlayer {
