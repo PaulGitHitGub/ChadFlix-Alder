@@ -1437,6 +1437,29 @@ public class RoomPlayScenesTest {
         assertFalse("no panel", layer().getOpen());
         assertEquals("OK can't continue without Sam", List.of("continueAlone"), calls);
         done();
+        // OK straight on the card's own Continue Alone (where the remote starts), Connection Lost and Couldn't Reconnect alike.
+        for (Link link : new Link[]{Link.LOST, Link.FAILED}) {
+            calls.clear();
+            RoomPlay down = new RoomPlay(v, null, null, hold, List.of(), List.of(), false, false, false, java.util.Set.of(), null, null, link, false);
+            open(down, false);
+            box = getField(layer(), "holdBox");
+            Dialog d = card();
+            assertTrue(link + ": the remote on Continue Alone", inCard("Continue Alone").isFocused());
+            d.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER));
+            d.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER));
+            idle(50);
+            RoomPlayUi.INSTANCE.show(new RoomPlay(v, null, new RoomNotice(70, NoticeKind.PLAYING, SAM_S, null), new Hold(SAM_S, 6, 10, false),
+                List.of(new ChatLine(71, SAM_S, "Still there?")), List.of(), false, false, false, java.util.Set.of(), null, null, link, false));
+            idle(50);
+            assertEquals(link + ": no card", 0, showing());
+            assertNotEquals(link + ": no wait card", View.VISIBLE, box.getVisibility());
+            View g = root.findFocus();
+            assertTrue(link + ": not the remote on Continue Without", g == null || !"continue".equals(g.getTag()));
+            assertNull(find(root, "Still there?"));
+            pressFocused(KeyEvent.KEYCODE_DPAD_CENTER);
+            assertEquals(link + ": one choice, and OK can't continue without Sam", List.of("continueAlone"), calls);
+            done();
+        }
     }
 
     @Test public void leavingFromLeaveRoomKeepsTheRecoveryCardDown() throws Exception {

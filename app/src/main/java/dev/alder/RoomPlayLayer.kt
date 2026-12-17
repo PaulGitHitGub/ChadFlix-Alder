@@ -811,7 +811,7 @@ internal class RoomPlayLayer(
 
     /** Room Closed: Exit (also Back) or Continue Alone, over the whole picture. */
     private fun askClosed() = ask(ASK_CLOSED, screen.getString(R.string.rp_room_closed), screen.getString(R.string.rp_host_ended), ::exit,
-        screen.getString(R.string.key_exit) to ::exit, screen.getString(R.string.rp_continue_alone) to { actions?.continueAlone() })
+        screen.getString(R.string.key_exit) to ::exit, screen.getString(R.string.rp_continue_alone) to ::goAlone)
 
     /** A card or question that no longer means what it says goes: a person's menu or Remove for someone who left, a menu whose
      *  choices changed (muted, or this TV no longer the host), Remove and End Room once this TV is not the host. */
@@ -827,7 +827,11 @@ internal class RoomPlayLayer(
 
     private fun here(seat: Seat) = drawn?.viewers?.any { it.seat.id == seat.id } == true
 
-    private fun exit() { actions?.leave(); exitPlayer() }
+    /** The two ways out of the room this TV chooses (Leave Room?, the connection cards, Room Closed): from here until the room
+     *  answers or the connection comes back, nothing of the room's shows ([departed]). */
+    private fun exit() { departed = true; actions?.leave(); exitPlayer() }
+
+    private fun goAlone() { departed = true; actions?.continueAlone() }
 
     /** Connection Lost (still trying) or Couldn't Reconnect: your face, then Exit or Continue Alone (the remote on the second).
      *  Back asks Leave Room?, which stays on top; Stay brings this back while the room is still out of reach. */
@@ -836,7 +840,7 @@ internal class RoomPlayLayer(
         val alone = screen.getString(R.string.rp_continue_alone)
         val d = screen.roomCard(screen.getString(if (lost) R.string.rp_conn_lost else R.string.rp_conn_failed),
             screen.getString(if (lost) R.string.rp_reconnecting_dots else R.string.rp_conn_failed_body), back = ::askLeave,
-            buttons = arrayOf(screen.getString(R.string.key_exit) to ::exit, alone to { actions?.continueAlone() }))
+            buttons = arrayOf(screen.getString(R.string.key_exit) to ::exit, alone to ::goAlone))
         (d.findViewById<ViewGroup>(android.R.id.content)?.getChildAt(0) as? LinearLayout)?.addView(
             face(s.you?.seat, Ring.CHECKING), 0, LinearLayout.LayoutParams(screen.dp(84), screen.dp(84)).apply {
                 topMargin = half(6); bottomMargin = half(23) }) // the face 55 px under the card's top, the title 52 px under its ring
@@ -958,8 +962,8 @@ internal class RoomPlayLayer(
         val s = drawn ?: return
         if (s.alone) return
         ask(ASK_LEAVE, screen.getString(R.string.room_leave_q), screen.getString(if (s.canSeek) R.string.room_leave_host_body else R.string.rp_leave_guest_body), {},
-            screen.getString(R.string.room_stay) to {}, screen.getString(R.string.key_exit) to { departed = true; exit() },
-            screen.getString(R.string.rp_continue_alone) to { departed = true; actions?.continueAlone() })
+            screen.getString(R.string.room_stay) to {}, screen.getString(R.string.key_exit) to ::exit,
+            screen.getString(R.string.rp_continue_alone) to ::goAlone)
     }
 
     private fun askEnd() = ask(ASK_END, screen.getString(R.string.room_end_q), screen.getString(R.string.room_end_body), {},
