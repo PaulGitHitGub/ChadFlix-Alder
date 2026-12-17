@@ -311,6 +311,44 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertEquals(0, released);
     }
 
+    @Test public void returningGuestKeepsTheSameVerifiedDecoderAcrossSocketLoss() {
+        adapter.join("0042");
+        handshake(false);
+        RoomFile held = prepared();
+        complete.invoke(held);
+        timeline(5,"running","play",0,2,1,2,now()+1000,"watching",true);
+        screen.setIntent(shadowOf(lobby.get()).getNextStartedActivity());
+        adapter.bind(screen,adapter.take(screen));
+        assertTrue(playing);
+        getLink().lose();
+        assertFalse(playing);
+        tick(1300);
+        getLink().grant();
+        getLink().welcome(5);
+        getLink().view(1,5);
+        getLink().receive("HOST","\"member\":2,\"term\":2,\"previous\":1,\"until\":0");
+        getLink().receive("PEOPLE","\"g\":1,\"seq\":6,\"members\":[[1,\"Jo\",\"joined\",false,true],[2,\"Pat\",\"watching\",true,true]]");
+        getLink().receive("STATE","\"g\":1,\"rev\":5,\"mode\":\"running\",\"media\":0,\"at\":1000,\"until\":81000,\"actor\":2,\"cause\":\"play\"");
+        for (int i=0;i<5;i++) { if (i>0) tick(150); getLink().pong(5); }
+        assertEquals(List.of("checking"), phases());
+        RoomPreparation check = new RoomPreparation(app, film, null, session, session.getSnapshot(), screen,
+            unused -> Unit.INSTANCE, complete);
+        check.begin();
+        shadowOf(android.os.Looper.getMainLooper()).idle();
+        RoomFile kept = getField(adapter, "file");
+        assertSame(held.getOpened(), kept.getOpened());
+        assertSame(held.getDecoder(), kept.getDecoder());
+        assertFalse(kept.getOwnsDecoder());
+        assertFalse(playing);
+        assertEquals(List.of("checking","fileReady"), phases());
+        timeline(6,"running","play",4000,2,2,2,now()+1000,"catching",true);
+        tick(500);
+        assertTrue(playing);
+        assertEquals(List.of(4500L), seeks);
+        assertEquals(0, stops);
+        assertEquals(0, released);
+    }
+
     @Test public void hostReusesPausedFileAndCanRequestANewCodeAfterLobbyReconnect() {
         host();
         RoomFile before = getField(adapter, "file");

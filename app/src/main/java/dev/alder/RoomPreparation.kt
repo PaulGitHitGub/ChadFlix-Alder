@@ -65,7 +65,10 @@ internal class RoomPreparation(
 
     fun begin() {
         main.postDelayed(deadline, 60000)
-        if (view?.isHost == true && previous != null) {
+        // A returning participant still owns the verified, paused decoder. RoomExit
+        // checks generation and inclusion. A new seat or a source retry needs its own check.
+        val rejoining = selected == null && session?.lobby?.needsFileCheck == true && session.exit?.canPlayAlone == true
+        if (previous != null && (view?.isHost == true || rejoining)) {
             main.post { finish(previous.copy(ownsDecoder = false)) }
             return
         }
