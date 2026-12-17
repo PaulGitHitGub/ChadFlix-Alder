@@ -1,5 +1,6 @@
 package dev.alder
 
+import android.app.Dialog
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
@@ -29,6 +30,13 @@ private const val PICKED_REQUEST = 1 // a source picked here plays; it comes bac
 class StreamsActivity : Screen() {
     private val sourcesTint by lazy { intent.getIntExtra("highlightTint", 0) }
     private val pick by lazy { intent.getBooleanExtra("pick", false) || Settings.alwaysList(this) }
+
+    /** Watch Together: the list in pick mode, to choose the file a room will watch ([FilePick.kt]); the same rows, with who can match. */
+    private val together by lazy { intent.getBooleanExtra("together", false) && RoomUi.available }
+    private val togetherSteps = { showStep() }
+    private var stepCard: Dialog? = null
+    private var stepFor: RoomStep? = null
+    private var panelRoot: FrameLayout? = null
 
     private val asAddonWrites by lazy { Settings.addonText(this) }
     private lateinit var audioPill: Pill
@@ -82,6 +90,11 @@ class StreamsActivity : Screen() {
         val where = episode?.split("·")?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
         val runtime = intent.getStringExtra("runtime")?.takeIf { it.isNotBlank() }?.let(::runtime)
         val info = column(Gravity.START).apply {
+            if (together) {
+                addView(text(R.string.room_choose_file, SERIF_TITLE, bold = true))
+                addView(text(R.string.room_pick_file, SMALL, color = TEXT_2))
+                return@apply
+            }
             val episodeTitle = where.drop(1).joinToString(" · ").takeIf { it.isNotBlank() }
             addView(text(episodeTitle ?: name, SERIF_TITLE, bold = true).apply {
                 maxLines = 2; ellipsize = TextUtils.TruncateAt.END // a long name at Large wraps rather than cut (tv-second)
@@ -123,6 +136,7 @@ class StreamsActivity : Screen() {
             art.enter().alpha(.30f).start()
         }
         setContentView(HighlightLayout(this).apply {
+            panelRoot = this
             highlightTint = sourcesTint
             setBackgroundColor(BASE)
             addView(art, FrameLayout.LayoutParams(-1, -1))
@@ -159,6 +173,7 @@ class StreamsActivity : Screen() {
             })
         })
         val tv = Device.of(this)
+        if (together) RoomUi.listen(togetherSteps)
 
         // Start the bounded TMDb lookup alongside source discovery. Automatic playback never waits for it.
         var originalReady = original != null
@@ -271,6 +286,7 @@ class StreamsActivity : Screen() {
                     addons[i].configureUrl != null && (failures[i]?.let(::refusedKey) ?: (torrents[i] > 0))
                 }?.let { i -> setupCode(addons[i], torrentsOnly = failures[i] == null)?.let { rows.addView(it, LinearLayout.LayoutParams(-1, -2)) } }
                 if (shown.isEmpty()) tryAgain() else focusTarget?.requestFocus()
+                if (together && shown.none(::canMatch)) noUsableFile(retry = { recreate() }, back = { finish() })
             }
             fun showList() {
                 listed = true
@@ -332,6 +348,12 @@ class StreamsActivity : Screen() {
                 }
             }
         }
+    }
+
+    override fun onDestroy() {
+        if (together) RoomUi.unlisten(togetherSteps)
+        stepCard?.dismiss()
+        super.onDestroy()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -442,22 +464,26 @@ class StreamsActivity : Screen() {
         val release = if (asAddonWrites) null else s.releaseType.let {
             text(it, BODY, color = TEXT_2).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
         }
-        val badge = if (asAddonWrites) null else if (now) tag(R.string.streams_playing) else if (best) tag(R.string.streams_best_match) else null
+        val can = !together || canMatch(s)
+        val badge = if (asAddonWrites) null else if (now) tag(R.string.streams_playing)
+            else if (best) (if (together) bestTogether() else tag(R.string.streams_best_match)) else null
+        val matchTag = if (together && !asAddonWrites) matchTag(can) else null
         // A P2P torrent can take half a minute to find peers (owner: keep the label for torrents; uncached debrid is hidden).
-        val warning = if (s.torrent != null && !asAddonWrites) text(R.string.streams_slow_start, LABEL_SP, bold = true, color = TEXT_3) else null
+        val warning = if (s.torrent != null && !asAddonWrites && !together) text(R.string.streams_slow_start, LABEL_SP, bold = true, color = TEXT_3) else null
         val size = text(sourceSize(s.size), BODY, bold = true, color = TEXT_2).apply {
             gravity = Gravity.END; minWidth = dp(46)
             if (asAddonWrites && SIZE_WORDS.containsMatchIn(s.description)) visibility = View.GONE // the add-on's text says it, unless cut there (A-037)
         }
         val sizeGap = dp(10)
         val releaseGap = if (release != null) dp(7) else 0
-        val line = if (badge == null || warning == null) LinearLayout(this) else object : LinearLayout(this) {
-            // At very large system text sizes Slow Start can wrap. Reserve the single-line badge and size first.
+        val tags = listOfNotNull(badge, matchTag)
+        val line = if (tags.isEmpty() || warning == null) LinearLayout(this) else object : LinearLayout(this) {
+            // At very large system text sizes Slow Start can wrap. Reserve the single-line tags and size first.
             val reserved: Int
             init {
-                badge.measure(0, 0)
+                tags.forEach { it.measure(0, 0) }
                 size.measure(0, 0)
-                reserved = qualityWidth + releaseGap + sizeGap + badge.measuredWidth + size.measuredWidth
+                reserved = qualityWidth + releaseGap + sizeGap + tags.sumOf { it.measuredWidth } + size.measuredWidth
             }
             override fun measureChildWithMargins(child: View, widthSpec: Int, widthUsed: Int, heightSpec: Int, heightUsed: Int) {
                 super.measureChildWithMargins(child, widthSpec, if (child === warning) reserved else widthUsed, heightSpec, heightUsed)
@@ -468,13 +494,13 @@ class StreamsActivity : Screen() {
         line.addView(text(quality, BODY, bold = true).apply { maxLines = 1 }, LinearLayout.LayoutParams(qualityWidth, -2))
         val detail = when {
             asAddonWrites -> addonRowText(s, best, now, size)
-            badge == null -> release ?: View(this)
+            tags.isEmpty() -> release ?: View(this)
             else -> FrameLayout(this).apply {
                 // Keep the badge beside a short release. Only the release shrinks when the pair is too wide.
                 val pair = LinearLayout(context).apply {
                     gravity = Gravity.CENTER_VERTICAL
                     release?.let { addView(it, wrap().apply { weight = 1f; marginEnd = releaseGap }) }
-                    addView(badge, wrap())
+                    tags.forEachIndexed { i, t -> addView(t, wrap().apply { if (i < tags.size - 1) marginEnd = dp(6) }) }
                 }
                 addView(pair, FrameLayout.LayoutParams(-2, -2))
             }
@@ -486,10 +512,14 @@ class StreamsActivity : Screen() {
 
         val video = if (asAddonWrites) null else s.videoFormat?.let { card(it, TEXT) }
         val sound = if (asAddonWrites) null else s.soundFormat?.let { card(soundWords(it, getString(R.string.audio_stereo)), TEXT_2) }
+        // Watch Together says Peer to Peer here, with the sound tag's look, where the list says Slow Start on the right.
+        val peer = if (together && s.torrent != null && !asAddonWrites) card(getString(R.string.room_peer_to_peer), TEXT_2) else null
         fun styleCards(focused: Boolean) {
             (video?.background as? GradientDrawable)?.setColor(if (focused) 0x42F3EEE6 else FormatCard.VIDEO_FILL)
-            (sound?.background as? GradientDrawable)?.setStroke(dp(1), if (focused) 0x4DFFF0DC else GLASS_EDGE)
-            sound?.setTextColor(if (focused) TEXT else TEXT_2)
+            for (outlined in listOfNotNull(sound, peer)) {
+                (outlined.background as? GradientDrawable)?.setStroke(dp(1), if (focused) 0x4DFFF0DC else GLASS_EDGE)
+                outlined.setTextColor(if (focused) TEXT else TEXT_2)
+            }
         }
         if (!asAddonWrites) {
             val cards = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(16) }
@@ -497,7 +527,7 @@ class StreamsActivity : Screen() {
             val language = spoken?.let { card(it, TUNGSTEN).apply {
                 (background as GradientDrawable).setStroke(dp(1), CHOSEN_EDGE)
             } }
-            listOfNotNull(video, sound, language).forEach { cards.addView(it, wrap().apply { marginEnd = dp(FormatCard.GAP) }) }
+            listOfNotNull(video, sound, language, peer).forEach { cards.addView(it, wrap().apply { marginEnd = dp(FormatCard.GAP) }) }
             // A row with no tags is one line high, so the list has no half-empty rows (A-034).
             if (cards.childCount > 0) row.addView(cards, LinearLayout.LayoutParams(-1, -2).apply { marginStart = qualityWidth; topMargin = dp(2) })
             styleCards(false)
@@ -508,14 +538,15 @@ class StreamsActivity : Screen() {
             minimumHeight = dp(if (asAddonWrites || childCount > 1) ROW_H2 else ROW_H)
             if (android.os.Build.VERSION.SDK_INT >= 28) outlineSpotShadowColor = TUNGSTEN_GLOW
             rowFocus { focused ->
-                alpha = if (!focused && s.height in 1..719) .48f else 1f
+                alpha = if ((!focused && s.height in 1..719) || !can) .48f else 1f
                 elevation = if (focused) dp(5).toFloat() else 0f
                 release?.setTextColor(if (focused) TEXT else TEXT_2)
                 size.setTextColor(if (focused) TEXT else TEXT_2)
                 styleCards(focused)
             }
-            alpha = if (s.height in 1..719) .48f else 1f
+            alpha = if (s.height in 1..719 || !can) .48f else 1f
             setOnClickListener {
+                if (together) return@setOnClickListener pickedTogether(s, can)
                 val chosen = JSONArray(listOf(s.toJson())).toString()
                 // Opened from the player (Change stream): it's still there, paused, and plays this from the same second.
                 if (intent.getBooleanExtra("fromPlayer", false)) {
@@ -544,6 +575,39 @@ class StreamsActivity : Screen() {
         failedLine = messageText(message).also {
             panel.addView(it, panel.indexOfChild(scroll), LinearLayout.LayoutParams(-1, -2).apply { leftMargin = dp(16); topMargin = dp(8) })
         }
+    }
+
+    /** The room's answer to Use File: its card over the list, then the lobby once the room is made. */
+    private fun showStep() {
+        if (isFinishing || isDestroyed) return
+        val step = RoomUi.step
+        if (step == null && RoomUi.state != null) {
+            startActivity(Intent(this, LobbyActivity::class.java))
+            return finish() // Back from the lobby (after Leave Room) lands on the title page
+        }
+        if (stepFor == step) return
+        stepCard?.dismiss(); stepCard = null; stepFor = step
+        val close = { RoomUi.step(null) }
+        stepCard = when (step) {
+            RoomStep.CHECKING, RoomStep.CREATING -> stepCard(step, first = { close(); RoomUi.actions?.cancelCreate() })
+            RoomStep.UNAVAILABLE, RoomStep.BUSY -> stepCard(step, first = { close(); RoomUi.actions?.retryCreate() }, second = { close() })
+            RoomStep.CANT_USE -> stepCard(step, first = { close() }, second = { close() })
+            RoomStep.UPDATE -> stepCard(step, first = { close(); finish() })
+            else -> null
+        }
+    }
+
+    private fun pickedTogether(s: Stream, can: Boolean) {
+        if (!can) return flash(getString(R.string.room_cant_match_msg))
+        confirmFile(s.torrent != null) { RoomUi.actions?.useFile(s) }
+    }
+
+    /** The light message pill at the panel's foot, for a couple of seconds. */
+    private fun flash(words: String) {
+        val root = panelRoot ?: return
+        val note = footNote(words).apply { elevation = dp(12).toFloat() } // above the panel, which stands off the page
+        root.addView(note, at(762, 937, -2, 66))
+        note.postDelayed({ root.removeView(note) }, 2500)
     }
 
     /** Settings › Source list › As the add-on writes it: the add-on's own lines, as Stremio shows them. */
@@ -578,7 +642,7 @@ class StreamsActivity : Screen() {
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) }) // two lines a row (A-037)
     }
 
-    private fun card(words: String, color: Int) = text(words, FormatCard.SP, bold = true, color = color).apply {
+    internal fun card(words: String, color: Int) = text(words, FormatCard.SP, bold = true, color = color).apply {
         includeFontPadding = false
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END

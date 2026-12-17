@@ -571,7 +571,7 @@ abstract class Screen : Activity() {
 
     internal fun rounded(color: Int, radiusDp: Int) = GradientDrawable().apply { setColor(color); cornerRadius = dp(radiusDp).toFloat() }
 
-    protected fun pickerSurface(): Drawable = LayerDrawable(arrayOf(
+    internal fun pickerSurface(): Drawable = LayerDrawable(arrayOf(
         rounded(0xF01E1A16.toInt(), 14).apply { setStroke(dp(1), GLASS_EDGE) }, Highlight(dp(14).toFloat())
     ))
 
