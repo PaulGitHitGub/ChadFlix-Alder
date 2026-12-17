@@ -653,6 +653,35 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         assertEquals(listOf(23343L), player.seeks)
     }
 
+    // Aims count toward a reopen only while one catch-up is still missing. In step again, the next
+    // correction starts fresh: from the buffer, and never as the fourth strike of a long evening.
+    @Test fun everyCorrectionAfterTheTvIsBackInStepStartsItsAimsAgain() {
+        bind(landed = false)
+        player.recovers = 0
+        player.ahead = 30000
+        timeline(2, "running", "start")
+        var answered = sent("PING").size
+        fun pass(ms: Int) = repeat(ms / 100) { // with the link's heartbeat answered
+            tick(100)
+            val pings = sent("PING").size
+            if (pings > answered) link.pong(2)
+            answered = pings
+        }
+        repeat(4) { n ->
+            player.base -= 1500
+            for (i in 1..150) if (player.seeks.size == n) pass(100)
+            assertEquals(n + 1, player.seeks.size)
+            assertTrue(player.seeks.last() - room.positionMs() in 900..1000)
+            ack()
+            pass(3000)
+            ack()
+            assertTrue(player.play)
+            assertEquals(room.positionMs(), player.position)
+        }
+        assertEquals(listOf(2, 2, 2, 2), player.timings.map { it.first })
+        assertEquals(0, player.recovers)
+    }
+
     @Test fun aTvFartherAheadThanALandingCostsSeeksBackInstead() {
         bind()
         player.base = 25000

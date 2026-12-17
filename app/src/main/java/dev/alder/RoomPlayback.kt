@@ -455,6 +455,7 @@ internal class RoomPlayback(
             }
             aligned = true
             aim = -1
+            aims = 0
             drift.interrupt(now)
             sampleAt = now + 2000
         }
