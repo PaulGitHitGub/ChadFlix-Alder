@@ -842,6 +842,10 @@
     <string name="background_wash">धुंधली पृष्ठभूमि</string>
     <string name="background_wash_hint">पंक्तियों के पीछे चुने गए शीर्षक का हल्का, धुंधला और गहरा रूप। बंद: सादा काला।</string>
     <string name="show_fps_hint">होम पेजों के ऊपर बाएँ कोने में फ़्रेम-प्रति-सेकंड गिनती।</string>
+    <string name="wait_alert">प्रतीक्षा सूचना</string>
+    <string name="wait_alert_card">कार्ड</string>
+    <string name="wait_alert_bar">ऊपरी पट्टी</string>
+    <string name="wait_alert_hint">जब कोई बफ़र हो रहा हो, तो प्रतीक्षा कैसे दिखे। कार्ड ऊपर दाईं ओर चेहरों के नीचे रहता है; ऊपरी पट्टी तस्वीर के ऊपर पूरी चौड़ाई में चलती है।</string>
     <string name="customize_home">होम बदलें</string>
     <string name="customize_general">सामान्य</string>
     <string name="always_first">हमेशा पहले</string>
@@ -954,7 +958,11 @@
     <string name="rp_press_play">जारी रखने के लिए चलाएँ दबाएँ।</string>
     <string name="rp_waiting_for">%1$s का इंतज़ार…</string>
     <string name="rp_continue_without">%1$s के बिना जारी रखें</string>
-    <string name="rp_host_can_continue">%1$s, %2$s के बिना जारी रख सकते हैं।</string>
+    <string name="rp_two_names">%1$s और %2$s</string>
+    <plurals name="rp_n_people">
+        <item quantity="one">%1$d व्यक्ति</item>
+        <item quantity="other">%1$d लोग</item>
+    </plurals>
     <string name="rp_pair_hint">संदेश लिखने के लिए अपना फ़ोन जोड़ें।</string>
     <string name="rp_type_on_phone">अपने फ़ोन पर लिखें।</string>
     <string name="rp_pair_phone">फ़ोन जोड़ें</string>
@@ -964,10 +972,6 @@
     <string name="rp_people_n">लोग (%1$d)</string>
     <string name="rp_hide_reactions">प्रतिक्रियाएँ छिपाएँ</string>
     <string name="rp_show_reactions">प्रतिक्रियाएँ दिखाएँ</string>
-    <plurals name="rp_continuing_in">
-        <item quantity="one">%1$d सेकंड में जारी।</item>
-        <item quantity="other">%1$d सेकंड में जारी।</item>
-    </plurals>
     <string name="rp_leave_guest_body">बाकी सब देखते रह सकते हैं।</string>
     <string name="rp_continue_alone">अकेले जारी रखें</string>
     <string name="rp_scan_to_pair">जोड़ने के लिए स्कैन करें</string>

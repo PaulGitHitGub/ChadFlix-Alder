@@ -842,6 +842,10 @@
     <string name="background_wash">Unscharfer Hintergrund</string>
     <string name="background_wash_hint">Eine weiche, abgedunkelte Unschärfe des ausgewählten Titels hinter den Zeilen. Aus: einfach schwarz.</string>
     <string name="show_fps_hint">Ein Bilder-pro-Sekunde-Zähler oben links auf den Startseiten.</string>
+    <string name="wait_alert">Warte-Hinweis</string>
+    <string name="wait_alert_card">Karte</string>
+    <string name="wait_alert_bar">Obere Leiste</string>
+    <string name="wait_alert_hint">Wie eine Wartezeit erscheint, wenn jemand lädt. Karte steht unter den Gesichtern oben rechts; Obere Leiste läuft oben über das Bild.</string>
     <string name="customize_home">Startseite anpassen</string>
     <string name="customize_general">Allgemein</string>
     <string name="always_first">Immer zuerst</string>
@@ -954,7 +958,11 @@
     <string name="rp_press_play">Drücke Wiedergabe, um fortzufahren.</string>
     <string name="rp_waiting_for">Warten auf %1$s…</string>
     <string name="rp_continue_without">Ohne %1$s weiter</string>
-    <string name="rp_host_can_continue">%1$s kann ohne %2$s weitermachen.</string>
+    <string name="rp_two_names">%1$s und %2$s</string>
+    <plurals name="rp_n_people">
+        <item quantity="one">%1$d Person</item>
+        <item quantity="other">%1$d Personen</item>
+    </plurals>
     <string name="rp_pair_hint">Koppel dein Handy, um Nachrichten zu schreiben.</string>
     <string name="rp_type_on_phone">Schreib auf deinem Handy.</string>
     <string name="rp_pair_phone">Handy koppeln</string>
@@ -964,10 +972,6 @@
     <string name="rp_people_n">Personen (%1$d)</string>
     <string name="rp_hide_reactions">Reaktionen ausblenden</string>
     <string name="rp_show_reactions">Reaktionen einblenden</string>
-    <plurals name="rp_continuing_in">
-        <item quantity="one">Weiter in %1$d Sekunde.</item>
-        <item quantity="other">Weiter in %1$d Sekunden.</item>
-    </plurals>
     <string name="rp_leave_guest_body">Die anderen können weiterschauen.</string>
     <string name="rp_continue_alone">Allein weiterschauen</string>
     <string name="rp_scan_to_pair">Zum Koppeln scannen</string>

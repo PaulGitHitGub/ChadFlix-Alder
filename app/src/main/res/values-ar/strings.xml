@@ -898,6 +898,10 @@
     <string name="background_wash">خلفية ضبابية</string>
     <string name="background_wash_hint">ضبابية خفيفة ومعتمة للعنوان المحدد خلف الصفوف. إيقاف: أسود سادة.</string>
     <string name="show_fps_hint">عدّاد للإطارات في الثانية في الزاوية العلوية اليسرى من الصفحات الرئيسية.</string>
+    <string name="wait_alert">تنبيه الانتظار</string>
+    <string name="wait_alert_card">بطاقة</string>
+    <string name="wait_alert_bar">شريط علوي</string>
+    <string name="wait_alert_hint">كيف يظهر الانتظار عندما يكون أحدهم قيد التحميل. البطاقة تظهر أسفل الوجوه أعلى اليمين؛ الشريط العلوي يمتد عبر أعلى الصورة.</string>
     <string name="customize_home">تخصيص الرئيسية</string>
     <string name="customize_general">عام</string>
     <string name="always_first">دائمًا أولًا</string>
@@ -1038,7 +1042,15 @@
     <string name="rp_press_play">اضغط تشغيل للمتابعة.</string>
     <string name="rp_waiting_for">في انتظار %1$s…</string>
     <string name="rp_continue_without">المتابعة بدون %1$s</string>
-    <string name="rp_host_can_continue">يمكن لـ%1$s المتابعة بدون %2$s.</string>
+    <string name="rp_two_names">%1$s و%2$s</string>
+    <plurals name="rp_n_people">
+        <item quantity="zero">لا أحد</item>
+        <item quantity="one">شخص واحد</item>
+        <item quantity="two">شخصان</item>
+        <item quantity="few">%1$d أشخاص</item>
+        <item quantity="many">%1$d شخصًا</item>
+        <item quantity="other">%1$d شخص</item>
+    </plurals>
     <string name="rp_pair_hint">اقرن هاتفك لكتابة الرسائل.</string>
     <string name="rp_type_on_phone">اكتب على هاتفك.</string>
     <string name="rp_pair_phone">إقران الهاتف</string>
@@ -1048,14 +1060,6 @@
     <string name="rp_people_n">الأشخاص (%1$d)</string>
     <string name="rp_hide_reactions">إخفاء التفاعلات</string>
     <string name="rp_show_reactions">إظهار التفاعلات</string>
-    <plurals name="rp_continuing_in">
-        <item quantity="zero">المتابعة الآن.</item>
-        <item quantity="one">المتابعة بعد ثانية واحدة.</item>
-        <item quantity="two">المتابعة بعد ثانيتين.</item>
-        <item quantity="few">المتابعة بعد %1$d ثوانٍ.</item>
-        <item quantity="many">المتابعة بعد %1$d ثانية.</item>
-        <item quantity="other">المتابعة بعد %1$d ثانية.</item>
-    </plurals>
     <string name="rp_leave_guest_body">يمكن للآخرين متابعة المشاهدة.</string>
     <string name="rp_continue_alone">المتابعة وحدك</string>
     <string name="rp_scan_to_pair">امسح للإقران</string>

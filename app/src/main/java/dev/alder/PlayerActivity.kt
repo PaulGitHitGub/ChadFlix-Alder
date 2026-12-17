@@ -2630,7 +2630,7 @@ class PlayerActivity : Screen() {
             }
             return super.dispatchKeyEvent(event)
         }
-        // Watch Together: a room panel or the wait card takes the keys; a guest's seek keys only say why nothing moves.
+        // Watch Together: a room panel or the wait's Continue Without takes the keys; a guest's seek keys only say why nothing moves.
         if (roomExit == null) room?.key(event, shown)?.let { return it || super.dispatchKeyEvent(event) }
         // ChadFlix (owner 2026-12-12): Back at the credits leaves at once, with no prompt, ahead of Next Episode and controls.
         // Use the checkpoint's position and recheck on an armed release in case a credits mark arrived late.
@@ -3396,7 +3396,6 @@ class PlayerActivity : Screen() {
             },
             toButton = { b -> showControls((roomCells[b.ordinal] as ViewGroup).getChildAt(0)) },
             hideControls = { hideControls(force = true) },
-            playPause = { if (roomExit != null) roomPlayback?.toggle() else if (player.playWhenReady) player.pause() else player.play() },
             changed = ::roomChanged,
             exitPlayer = { player.pause(); roomExit?.exit() ?: actOnExit(ExitAction.LEAVE) }, // silent at once, not when the player has gone
             openAudio = { showControls(audioButton); enterMenu() },

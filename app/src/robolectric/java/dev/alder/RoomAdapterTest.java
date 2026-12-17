@@ -812,7 +812,7 @@ public class RoomAdapterTest extends RoomActivityFixture {
 
     private RoomPlayLayer mountLayer() {
         RoomPlayLayer layer = new RoomPlayLayer(screen, () -> false, () -> false, () -> null, ms -> null,
-            which -> Unit.INSTANCE, () -> Unit.INSTANCE, () -> Unit.INSTANCE, state -> Unit.INSTANCE,
+            which -> Unit.INSTANCE, () -> Unit.INSTANCE, state -> Unit.INSTANCE,
             () -> Unit.INSTANCE, () -> Unit.INSTANCE, (words, size) -> null);
         org.robolectric.util.ReflectionHelpers.setField(screen, "room", layer);
         mounted = Robolectric.buildActivity(RoomPlayScenesTest.Host.class).setup();

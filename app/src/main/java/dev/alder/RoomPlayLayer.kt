@@ -35,7 +35,7 @@ internal fun movieClock(ms: Long): String {
 
 /**
  * Everything Watch Together puts over the movie, drawn from [RoomPlayUi.state] (the player adds it only while a room is open and
- * it takes itself off when the room goes): the faces in the corner, the one-line notice, the wait card, the chat lines, the
+ * it takes itself off when the room goes): the faces in the corner, the one-line notice, the wait alert, the chat lines, the
  * reactions, and the three panels the player's room buttons open (React, Chat, People). The player tells it what is on screen
  * through the lambdas, calls [sync] when its controls come or go, and asks [key] first about every key.
  */
@@ -50,7 +50,6 @@ internal class RoomPlayLayer(
     private val timelineX: (Long) -> Float?,
     private val toButton: (RoomButton) -> Unit,
     private val hideControls: () -> Unit,
-    private val playPause: () -> Unit,
     private val changed: (RoomPlay?) -> Unit,
     /** Exit on Leave Room?, Room Closed and Connection Lost: the player closes. */
     private val exitPlayer: () -> Unit,
@@ -81,15 +80,26 @@ internal class RoomPlayLayer(
     private val stackBox = LinearLayout(screen).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END; visibility = GONE; clipChildren = false }
     private val pillBox = FrameLayout(screen)
     private val markBox = FrameLayout(screen)
-    private val holdBox = FrameLayout(screen).apply { visibility = GONE }
     private val panelBox = FrameLayout(screen)
     private val askBox = FrameLayout(screen).apply { visibility = GONE; isClickable = true }
+    // The wait alert's two places (see hold): the card under the corner faces, or a trial build's bar across the top.
+    private val waitCard = LinearLayout(screen).apply {
+        orientation = LinearLayout.VERTICAL; visibility = GONE; clipChildren = false
+        background = screen.pickerSurface()
+        setPadding(screen.dp(10), screen.dp(10), screen.dp(10), screen.dp(10))
+    }
+    private val waitBar = FrameLayout(screen).apply {
+        visibility = GONE; clipChildren = false
+        setBackgroundColor(BAR_FILL)
+        addView(View(screen).apply { setBackgroundColor(Screen.GLASS_EDGE) }, LayoutParams(-1, screen.dp(1), Gravity.BOTTOM))
+    }
 
     init {
-        for (box in listOf(chatBox, reactBox, stackBox, pillBox, markBox, holdBox, panelBox, askBox)) addView(box, LayoutParams(-1, -1))
+        for (box in listOf(chatBox, reactBox, waitBar, stackBox, pillBox, markBox, panelBox, askBox)) addView(box, LayoutParams(-1, -1))
         chatBox.layoutParams = LayoutParams(screen.dp(CHAT_W), -2, Gravity.BOTTOM or Gravity.START).apply { marginStart = screen.dp(Screen.PAD) }
         stackBox.layoutParams = LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { topMargin = screen.dp(26); marginEnd = screen.dp(Screen.PAD) }
         pillBox.layoutParams = LayoutParams(-1, -2, Gravity.TOP)
+        waitBar.layoutParams = LayoutParams(-1, screen.dp(56), Gravity.TOP)
     }
 
     override fun onAttachedToWindow() {
@@ -140,10 +150,8 @@ internal class RoomPlayLayer(
     val inRoom get() = drawn?.alone == false
     /** A guest in the room: seek and skip are the host's. */
     val guest get() = drawn?.guest == true
-    /** A panel, a card, a question or the wait card is up and owns the remote. */
-    val open get() = panel != null || holding || card != null || asking
-    /** The wait card is up: it owns the remote and covers the picture, like a panel. */
-    val holding get() = holdBox.visibility == VISIBLE
+    /** A panel, a card or a question is up and owns the remote. */
+    val open get() = panel != null || card != null || asking
 
     private var rendering = false
     private var renderAgain = false
@@ -196,13 +204,13 @@ internal class RoomPlayLayer(
 
     /**
      * A key the room has a say in, asked before the player's own handling. Null: the player handles it as usual; true: done;
-     * false: it goes straight to the focused view (a panel's or the wait card's button), past the player's own keys.
+     * false: it goes straight to the focused view (a panel's button, or the host's Continue Without), past the player's own keys.
      */
     fun key(e: KeyEvent, shown: Boolean): Boolean? {
         val code = e.keyCode
         val down = e.action == KeyEvent.ACTION_DOWN
         if (code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || code == KeyEvent.KEYCODE_MEDIA_PLAY || code == KeyEvent.KEYCODE_MEDIA_PAUSE)
-            return if (e.repeatCount > 0 && (asking || holdKey != null)) true else null // held over a question or the wait: once
+            return if (e.repeatCount > 0 && (asking || waitIn != null)) true else null // held over a question or the wait: once
         if (code == KeyEvent.KEYCODE_MEDIA_STOP && (inRoom || askKey == ASK_CLOSED)) {
             // Stop: silent and out at once, on the first press, whatever is up and whether or not the room answers.
             if (down && e.repeatCount == 0) { dropCard(); exitPlayer(); actions?.leave() }
@@ -219,22 +227,9 @@ internal class RoomPlayLayer(
             closeAsk(back = true)
             return true
         }
-        if (holding) {
-            when (code) {
-                KeyEvent.KEYCODE_BACK -> if (!down) askLeave()
-                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
-                    if (holdBox.findFocus() != null) return false // the host's Continue Without
-                    val go = holdBox.findViewWithTag<View>("continue")
-                    if (go != null) { if (down) go.requestFocus(); return true } // the remote had wandered: back on it first
-                    if (down && e.repeatCount == 0) playPause() // a guest's OK pauses the wait, like Play/Pause
-                }
-                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
-                KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_NEXT,
-                KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_TAB -> {} // nothing moves under the card
-                else -> return null // Stop, volume and the rest as ever
-            }
-            return true
-        }
+        // The host's Continue Without has the remote: OK presses it, unless that OK went down before it came (every other key
+        // is the player's, as with nothing up).
+        if ((code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER) && waitPill?.isFocused == true) return e.downTime < waitFocusAt
         if (open) {
             if (code != KeyEvent.KEYCODE_BACK) return false
             if (!down) back()
@@ -266,10 +261,11 @@ internal class RoomPlayLayer(
         stackBox.addView(faces, LinearLayout.LayoutParams(-2, -2))
         stackBox.addView(together, LinearLayout.LayoutParams(-2, -2).apply { topMargin = screen.dp(5) })
         stackBox.addView(offNote, LinearLayout.LayoutParams(-2, -2).apply { topMargin = screen.dp(5) })
+        stackBox.addView(waitCard, 1, LinearLayout.LayoutParams(-2, -2).apply { topMargin = screen.dp(5) })
     }
 
-    /** A person's face in the corner: their circle with a dark rim, so the overlapping ones stay apart. */
-    private fun cornerFace() = face(null).apply {
+    /** A person's face in the corner (and on the wait alert): their circle with a dark rim, so the overlapping ones stay apart. */
+    private fun cornerFace(seat: Seat? = null, ring: Ring = Ring.NONE) = face(seat, ring).apply {
         background = InsetDrawable(GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xB30E0C0A.toInt()) }, 1)
     }
 
@@ -292,12 +288,13 @@ internal class RoomPlayLayer(
         }
         val shown = controlsShown()
         val off = s.off
+        val waiting = s.hold != null // the wait alert says it: no note under the faces meanwhile
         // "Watching Together · 4" with the controls; whoever is held up in their place, controls or not.
-        together.visibility = if (shown && off == null) VISIBLE else GONE
+        together.visibility = if (shown && off == null && !waiting) VISIBLE else GONE
         together.text = screen.getString(R.string.rp_watching_n, s.viewers.size)
-        offNote.visibility = if (off == null) GONE else VISIBLE
+        offNote.visibility = if (off == null || waiting) GONE else VISIBLE
         if (off != null) offNote.text = presenceWords(off)
-        val to = if (off == null && !shown) 0.55f else 1f // quiet while all is well and the controls are away
+        val to = if (off == null && !shown && !waiting) 0.55f else 1f // quiet while all is well and the controls are away
         if (to != stackTo) {
             stackTo = to
             with(screen) { stackBox.enter(Screen.IDLE_MS).alpha(to) }
@@ -425,58 +422,120 @@ internal class RoomPlayLayer(
 
     // ------------------------------------------------------------------ the wait
 
-    private var holdKey: String? = null
-    private var holdText: TextView? = null
-    private var holdRing: DrainRing? = null
+    // One unit, two places: the waited-for face (with "+1" for more), "Waiting for Priya…", and for the host Continue Without,
+    // whose own fill is the countdown (Skip Intro's button). The card sits under the corner faces; the bar (a trial build's
+    // Wait Alert › Top Bar, the host's only) runs across the top, the faces over it. The picture stays whole and every other key works.
+    private var waitIn: ViewGroup? = null // the card or the bar, while the wait shows
+    private var waitKey: String? = null
+    private var waitPill: DrainButton? = null
+    private var waitFocusAt = Long.MAX_VALUE // when the pill last took the remote
+    private var waitSeconds = -1
+    private var waitTotal = 10
+    private var waitAt = 0L // when the room last counted a second
+    private val waitClock = LoadingType.Readiness { waitGone() }
+
+    /** The share of the wait gone, smooth between the room's one-second counts and never past the next one. Read every frame. */
+    private fun waitGone(): Float {
+        if (waitTotal <= 0) return 1f
+        val within = minOf((SystemClock.uptimeMillis() - waitAt) / 1000f, 1f)
+        return ((waitTotal - waitSeconds + within) / waitTotal).coerceIn(0f, 1f)
+    }
 
     private fun hold(s: RoomPlay) {
         val h = s.hold
-        if (h == null || s.alone || departed || card != null || asking) { // one card at a time: under another it goes, and comes back if still due
-            if (holdBox.visibility == VISIBLE) { holdBox.visibility = GONE; holdBox.removeAllViews(); holdKey = null; holdText = null; holdRing = null }
-            return
-        }
-        val host = s.canSeek
-        val key = "${h.who.id}/${h.paused}/$host/${s.host?.name}"
-        if (key != holdKey) { holdKey = key; buildHold(s, h, host) }
-        holdText?.text = if (h.paused) screen.getString(R.string.rp_press_play)
-            else screen.resources.getQuantityString(R.plurals.rp_continuing_in, h.seconds, h.seconds)
-        holdRing?.share(drainShare(h.seconds, h.total))
+        if (h == null || s.alone || departed) { waitOff(); return }
+        // The setting is read as a wait begins; the Top Bar is the host's only, a guest always gets the card (owner 2026-12-17).
+        val bar = waitIn?.let { it === waitBar } ?: (s.canSeek && Settings.waitBar(screen))
+        // Who is waited for: the room's one first, then anyone else buffering (not this TV).
+        val who = listOf(h.who) + s.viewers.filter { it.presence == Presence.BUFFERING && !it.seat.you && it.seat.id != h.who.id }.map { it.seat }
+        val host = s.canSeek && !h.paused && !h.who.you
+        val key = "$bar/${who.joinToString { it.id + "=" + it.name }}/${h.paused}/$host"
+        if (h.seconds != waitSeconds || key != waitKey) { waitSeconds = h.seconds; waitTotal = h.total; waitAt = SystemClock.uptimeMillis() }
+        if (key != waitKey) { waitKey = key; buildWait(if (bar) waitBar else waitCard, h, who, host) }
+        focusWait()
     }
 
-    private fun buildHold(s: RoomPlay, h: Hold, host: Boolean) {
-        close()
-        if (controlsShown()) hideControls()
-        holdBox.removeAllViews()
-        holdBox.addView(View(screen).apply { setBackgroundColor(0x99000000.toInt()) }, LayoutParams(-1, -1))
-        val ring = if (h.paused) null else DrainRing(screen)
-        holdRing = ring
-        // A fixed width, one line: the second-by-second count redraws in place, with no new layout under the turning ring.
-        val text = label("", Screen.BODY, color = Screen.TEXT_2).apply { gravity = Gravity.CENTER; setSingleLine() }
-        holdText = text
-        val card = LinearLayout(screen).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
-            background = screen.pickerSurface()
-            setPadding(screen.dp(12), screen.dp(28), screen.dp(12), screen.dp(24))
-            addView(FrameLayout(screen).apply {
-                addView(face(h.who, if (h.paused) Ring.CHECKING else Ring.NONE), FrameLayout.LayoutParams(-1, -1))
-                if (ring != null) addView(ring, FrameLayout.LayoutParams(-1, -1))
-            }, LinearLayout.LayoutParams(screen.dp(84), screen.dp(84)))
-            addView(label(if (h.paused) screen.getString(R.string.rp_paused) else screen.getString(R.string.rp_waiting_for, h.who.name),
-                Screen.SERIF_TITLE, bold = true).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = screen.dp(14) })
-            addView(text, LinearLayout.LayoutParams(-1, -2).apply { topMargin = screen.dp(8) })
-            if (host) addView(RoomPill(screen, screen.getString(R.string.rp_continue_without, h.who.name), Screen.BUTTON_H, Screen.SMALL * 1.1f, 16)
-                .apply { tag = "continue"; setOnClickListener { isEnabled = false; actions?.continueWithout() } },
-                LinearLayout.LayoutParams(-2, -2).apply { topMargin = screen.dp(22) })
-            else s.host?.let { addView(label(screen.getString(R.string.rp_host_can_continue, it.name, h.who.name), Screen.BODY, color = Screen.TEXT_3)
-                .apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = screen.dp(3) }) }
+    private fun buildWait(box: ViewGroup, h: Hold, who: List<Seat>, host: Boolean) {
+        val bar = box === waitBar
+        if (waitIn !== box) box.animate().cancel() // leaving: it stays now (a rebuild mid-entrance lets the entrance finish)
+        while (box.childCount > (if (bar) 1 else 0)) box.removeViewAt(box.childCount - 1) // the bar keeps its edge line
+        val names = when (who.size) {
+            1 -> who[0].name
+            2 -> screen.getString(R.string.rp_two_names, who[0].name, who[1].name)
+            else -> screen.resources.getQuantityString(R.plurals.rp_n_people, who.size, who.size)
         }
-        holdBox.addView(card, LayoutParams(screen.dp(380), -2, Gravity.CENTER))
-        if (holdBox.visibility != VISIBLE) {
-            holdBox.visibility = VISIBLE
-            holdBox.alpha = 0f
-            with(screen) { holdBox.enter(Screen.FOCUS_MS).alpha(1f) }
+        val avatar = FrameLayout(screen).apply {
+            clipChildren = false
+            addView(cornerFace(h.who, if (h.paused) Ring.CHECKING else Ring.NONE), FrameLayout.LayoutParams(-1, -1))
+            if (who.size > 1) addView(label("+${who.size - 1}", BADGE_SP, color = Screen.BASE).apply {
+                typeface = screen.heavyFace; gravity = Gravity.CENTER; minWidth = screen.dp(19)
+                background = screen.rounded(HomeStyle.WHITE, 10).apply { setStroke(screen.dp(2), CARD_FILL) } // ringed in the card's fill
+                setPadding(screen.dp(5), 0, screen.dp(5), 0)
+            }, FrameLayout.LayoutParams(-2, screen.dp(19), Gravity.BOTTOM or Gravity.END).apply { rightMargin = -screen.dp(6); bottomMargin = -screen.dp(6) })
         }
-        if (!asking && this.card == null) card.findViewWithTag<View>("continue")?.requestFocus() // never under a question or card
+        val words = LinearLayout(screen).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(label(when { h.paused -> screen.getString(R.string.rp_paused); h.who.you -> screen.getString(R.string.rp_buffering)
+                else -> screen.getString(R.string.rp_waiting_for, names) }, Screen.SERIF_NAME).apply {
+                typeface = screen.heavyFace; setSingleLine(); ellipsize = TextUtils.TruncateAt.END; maxWidth = screen.dp(280)
+            })
+            if (h.paused) addView(label(screen.getString(R.string.rp_press_play), Screen.SMALL, color = Screen.TEXT_2))
+        }
+        val row = LinearLayout(screen).apply {
+            gravity = Gravity.CENTER_VERTICAL; clipChildren = false
+            addView(avatar, LinearLayout.LayoutParams(screen.dp(32), screen.dp(32)))
+            addView(words, LinearLayout.LayoutParams(-2, -2).apply { marginStart = screen.dp(8) })
+        }
+        val pill = if (!host) null else DrainButton(screen, screen.getString(R.string.rp_continue_without, names), null, screen.heavyFace,
+            screen.mediumFace, Screen.SMALL * 1.1f, Screen.BUTTON_H.toFloat(), 16f, 320f, waitClock).apply {
+            focusRing = true // the white ring alone shows focus
+            if (android.os.Build.VERSION.SDK_INT >= 26) defaultFocusHighlightEnabled = false
+            setOnClickListener { running = false; isEnabled = false; actions?.continueWithout() }
+        }
+        waitPill = pill
+        if (bar) box.addView(LinearLayout(screen).apply {
+            gravity = Gravity.CENTER_VERTICAL; clipChildren = false
+            addView(row)
+            if (pill != null) addView(pill, LinearLayout.LayoutParams(-2, -2).apply { marginStart = screen.dp(14) })
+        }, LayoutParams(-2, -1).apply { marginStart = screen.dp(Screen.PAD) })
+        else {
+            box.addView(row)
+            if (pill != null) box.addView(pill, LinearLayout.LayoutParams(-1, -2).apply { topMargin = screen.dp(8) }) // as wide as the card
+        }
+        if (waitIn !== box) moveWait(box, true)
+    }
+
+    /** The alert comes (rising 8 dp, or down from the top edge for the bar) or goes the way it came; the bar moves the corner faces
+     *  up onto its centre line and the line at the top down under it. Translations and fades only; from wherever they are. */
+    private fun moveWait(box: ViewGroup, come: Boolean) {
+        val bar = box === waitBar
+        val rise = screen.dp(if (bar) -8 else 8).toFloat()
+        waitIn = if (come) box else null
+        if (come && box.visibility != VISIBLE) { box.visibility = VISIBLE; box.alpha = 0f; box.translationY = rise }
+        with(screen) {
+            val go = box.enter(Screen.FOCUS_MS).alpha(if (come) 1f else 0f).translationY(if (come) 0f else rise)
+            if (!come) go.withEndAction { box.visibility = GONE; while (box.childCount > (if (bar) 1 else 0)) box.removeViewAt(box.childCount - 1) }
+            if (bar) {
+                stackBox.enter(Screen.FOCUS_MS).translationY(if (come) -screen.dp(11).toFloat() else 0f)
+                pillBox.enter(Screen.FOCUS_MS).translationY(if (come) screen.dp(36).toFloat() else 0f)
+            }
+        }
+    }
+
+    private fun waitOff() {
+        val box = waitIn ?: return
+        waitPill?.apply { isEnabled = false; isFocusable = false } // out of the remote's way at once, while it fades
+        waitPill = null; waitKey = null; waitSeconds = -1
+        moveWait(box, false)
+    }
+
+    /** The host's Continue Without takes the remote whenever nothing else wants it: not under the controls, a panel, a card or
+     *  a question (there it is drawn at rest and the remote cannot land on it). */
+    private fun focusWait() {
+        val pill = waitPill ?: return
+        val free = pill.isEnabled && !controlsShown() && !open && !covered()
+        pill.isFocusable = free
+        if (free && !pill.isFocused && pill.requestFocus()) waitFocusAt = SystemClock.uptimeMillis()
     }
 
     // ------------------------------------------------------------------ chat
@@ -1010,7 +1069,7 @@ internal class RoomPlayLayer(
     /** Leave Room?'s three shapes: 0 a guest, 1 the host with guests, 2 the host on their own. */
     private fun leaveShape(s: RoomPlay) = if (!s.canSeek) 0 else if (s.viewers.size > 1) 1 else 2
 
-    /** Back over the picture, Back on the wait card, or Leave Room in People: Stay, Exit and Continue Alone, with the host's End
+    /** Back over the picture, or Leave Room in People: Stay, Exit and Continue Alone, with the host's End
      *  for Everyone; the host on their own gets only Stay and Exit. The movie plays on. */
     fun askLeave() {
         val s = drawn ?: return
@@ -1073,8 +1132,8 @@ internal class RoomPlayLayer(
         askBox.removeAllViews()
         val from = askFrom
         askFrom = null
-        if (back && from != null && drawn?.alone == false) toButton(from) else holdBox.findViewWithTag<View>("continue")?.requestFocus()
-        sync()
+        if (back && from != null && drawn?.alone == false) toButton(from)
+        sync() // the host's Continue Without takes the remote back if the wait is still on
     }
 
     /** The People panel: everyone's face and how they are doing, then Hide Reactions, Leave Room, and the room's code (host). */
@@ -1228,6 +1287,9 @@ internal class RoomPlayLayer(
     private companion object {
         const val SHADE = 0xD10E0C0A.toInt() // BASE @ 82%: the small notes on the picture
         const val DIALOG_SURFACE = 0xF01E1A16.toInt() // pickerSurface's own fill, at the picker's rounder corner
+        const val CARD_FILL = 0xFF1E1A16.toInt() // the same fill, solid: the ring round the wait's "+1"
+        const val BAR_FILL = 0xF20E0C0A.toInt() // BASE @ 95%: the wait's top bar
+        const val BADGE_SP = 9f // 18 px: the wait's "+1"
         const val CHAT_W = 310 // dp: 620 px
         const val CHAT_GAP = 6
         const val CHAT_FADE_MS = 400L
@@ -1264,45 +1326,5 @@ internal class EmoTile(screen: Screen, emoji: String, word: String) : LinearLayo
             background = if (has) white else null
             words.setTextColor(if (has) Screen.BASE else Screen.TEXT_2)
         }
-    }
-}
-
-/** The wait's ring: a tungsten arc from the top, clockwise, that shortens as the seconds run out, on a faint full ring. */
-internal class DrainRing(context: Context) : View(context) {
-    private val px = context.resources.displayMetrics.density
-    private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = 0x33F3EEE6 }
-    private val arc = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Screen.TUNGSTEN; strokeCap = Paint.Cap.ROUND }
-    private val box = RectF()
-    private var share = 1f
-    private var from = 1f
-    private var target = 1f
-    private val tween = ValueAnimator.ofFloat(0f, 1f).apply {
-        interpolator = LinearInterpolator()
-        duration = 1000
-        addUpdateListener { share = from + (target - from) * it.animatedFraction; invalidate() }
-    }
-
-    /** Moves the arc to [to] over the next second (at once when animations are off, or before it is on screen). */
-    fun share(to: Float) {
-        if (to == target) return
-        from = share; target = to
-        tween.cancel()
-        if (!isAttachedToWindow || !animationsOn()) { share = to; invalidate(); return }
-        tween.start()
-    }
-
-    override fun onDetachedFromWindow() { tween.cancel(); share = target; super.onDetachedFromWindow() }
-
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        val r = w * 0.47f
-        val c = w / 2f
-        box.set(c - r, c - r, c + r, c + r)
-        val stroke = maxOf(1.5f * px, w * 0.03f)
-        track.strokeWidth = stroke; arc.strokeWidth = stroke
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        canvas.drawOval(box, track)
-        if (share > 0f) canvas.drawArc(box, -90f, 360f * share, false, arc)
     }
 }

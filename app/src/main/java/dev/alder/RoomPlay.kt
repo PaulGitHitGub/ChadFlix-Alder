@@ -1,7 +1,7 @@
 package dev.alder
 
 /**
- * The movie's room screens (the faces up in the corner, the one-line notice, the wait card, chat lines, reactions, the
+ * The movie's room screens (the faces up in the corner, the one-line notice, the wait alert, chat lines, reactions, the
  * People panel) read one [RoomPlay] and send what the viewer does to one [RoomPlayActions], as the lobby does with
  * [RoomState] and [RoomActions]. The room session fills [RoomPlayUi.state] while a room is open and sets it null when the room
  * is gone; while it is null nothing of this is built or runs in the player. Main thread only.
@@ -97,7 +97,7 @@ internal data class RoomPlay @JvmOverloads constructor(
 
 /** What the viewer can do on the movie's room screens. The room session implements it; every call comes from the main thread. */
 internal interface RoomPlayActions {
-    /** The host's button on the wait card: carry on without the viewer who is buffering. */
+    /** The host's Continue Without on the wait alert: carry on without the viewer who is buffering. */
     fun continueWithout()
     /** OK on a reaction in the picker: [emoji] indexes [REACTIONS]. */
     fun react(emoji: Int)
@@ -148,9 +148,6 @@ internal const val CHAT_SHOWN = 4
 
 /** How much of its colour a chat line keeps: the newest two in full, then 70%, then 40%. [age]: 0 is the newest. */
 internal fun chatAlpha(age: Int) = when (age) { 0, 1 -> 1f; 2 -> 0.7f; else -> 0.4f }
-
-/** The 10-second wait's ring: what is left of [total], as a share of the circle. */
-internal fun drainShare(seconds: Int, total: Int) = if (total <= 0) 0f else (seconds.coerceIn(0, total).toFloat() / total)
 
 /**
  * The highest point subtitles reach, in the player's px, so chat lines and reactions can stay above it (Q22). [cues] are the ones

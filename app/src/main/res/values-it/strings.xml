@@ -850,6 +850,10 @@
     <string name="background_wash">Sfondo sfocato</string>
     <string name="background_wash_hint">Una sfocatura morbida e scurita del titolo selezionato dietro le righe. Disattivato: nero pieno.</string>
     <string name="show_fps_hint">Un contatore di fotogrammi al secondo in alto a sinistra nelle pagine Home.</string>
+    <string name="wait_alert">Avviso di attesa</string>
+    <string name="wait_alert_card">Scheda</string>
+    <string name="wait_alert_bar">Barra in alto</string>
+    <string name="wait_alert_hint">Come appare un\'attesa quando qualcuno sta caricando. Scheda sta sotto i volti in alto a destra; Barra in alto attraversa la parte superiore dell\'immagine.</string>
     <string name="customize_home">Personalizza Home</string>
     <string name="customize_general">Generale</string>
     <string name="always_first">Sempre per primo</string>
@@ -962,7 +966,11 @@
     <string name="rp_press_play">Premi Riproduci per continuare.</string>
     <string name="rp_waiting_for">In attesa di %1$s…</string>
     <string name="rp_continue_without">Continua senza %1$s</string>
-    <string name="rp_host_can_continue">%1$s può continuare senza %2$s.</string>
+    <string name="rp_two_names">%1$s e %2$s</string>
+    <plurals name="rp_n_people">
+        <item quantity="one">%1$d persona</item>
+        <item quantity="other">%1$d persone</item>
+    </plurals>
     <string name="rp_pair_hint">Associa il telefono per scrivere messaggi.</string>
     <string name="rp_type_on_phone">Scrivi sul telefono.</string>
     <string name="rp_pair_phone">Associa telefono</string>
@@ -972,10 +980,6 @@
     <string name="rp_people_n">Persone (%1$d)</string>
     <string name="rp_hide_reactions">Nascondi reazioni</string>
     <string name="rp_show_reactions">Mostra reazioni</string>
-    <plurals name="rp_continuing_in">
-        <item quantity="one">Si continua tra %1$d secondo.</item>
-        <item quantity="other">Si continua tra %1$d secondi.</item>
-    </plurals>
     <string name="rp_leave_guest_body">Gli altri possono continuare a guardare.</string>
     <string name="rp_continue_alone">Continua da solo</string>
     <string name="rp_scan_to_pair">Scansiona per associare</string>

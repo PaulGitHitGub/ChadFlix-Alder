@@ -850,6 +850,10 @@
     <string name="background_wash">Fondo difuminado</string>
     <string name="background_wash_hint">Un difuminado suave y oscurecido del título seleccionado detrás de las filas. Desactivado: negro liso.</string>
     <string name="show_fps_hint">Un contador de fotogramas por segundo en la esquina superior izquierda de las páginas de inicio.</string>
+    <string name="wait_alert">Aviso de espera</string>
+    <string name="wait_alert_card">Tarjeta</string>
+    <string name="wait_alert_bar">Barra superior</string>
+    <string name="wait_alert_hint">Cómo se muestra una espera cuando alguien está cargando. Tarjeta aparece bajo las caras arriba a la derecha; Barra superior cruza la parte de arriba de la imagen.</string>
     <string name="customize_home">Personalizar inicio</string>
     <string name="customize_general">General</string>
     <string name="always_first">Siempre primero</string>
@@ -962,7 +966,11 @@
     <string name="rp_press_play">Pulsa Reproducir para continuar.</string>
     <string name="rp_waiting_for">Esperando a %1$s…</string>
     <string name="rp_continue_without">Continuar sin %1$s</string>
-    <string name="rp_host_can_continue">%1$s puede continuar sin %2$s.</string>
+    <string name="rp_two_names">%1$s y %2$s</string>
+    <plurals name="rp_n_people">
+        <item quantity="one">%1$d persona</item>
+        <item quantity="other">%1$d personas</item>
+    </plurals>
     <string name="rp_pair_hint">Vincula tu teléfono para escribir mensajes.</string>
     <string name="rp_type_on_phone">Escribe en tu teléfono.</string>
     <string name="rp_pair_phone">Vincular teléfono</string>
@@ -972,10 +980,6 @@
     <string name="rp_people_n">Personas (%1$d)</string>
     <string name="rp_hide_reactions">Ocultar reacciones</string>
     <string name="rp_show_reactions">Mostrar reacciones</string>
-    <plurals name="rp_continuing_in">
-        <item quantity="one">Continúa en %1$d segundo.</item>
-        <item quantity="other">Continúa en %1$d segundos.</item>
-    </plurals>
     <string name="rp_leave_guest_body">Los demás pueden seguir viendo.</string>
     <string name="rp_continue_alone">Seguir solo</string>
     <string name="rp_scan_to_pair">Escanea para vincular</string>
