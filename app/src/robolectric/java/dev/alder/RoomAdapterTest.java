@@ -686,6 +686,12 @@ public class RoomAdapterTest extends RoomActivityFixture {
             getLink().receive("STATE","\"g\":1,\"rev\":5,\"mode\":\"running\",\"media\":0,\"at\":1000,\"until\":81000,\"actor\":1,\"cause\":\"play\"");
             assertEquals(!included ? Presence.WAITING : phase.equals("catching") ? Presence.CATCHING_UP : Presence.WATCHING,
                 playUI.getState().getViewers().get(1).getPresence());
+            if (!included) {
+                RoomPlay play = playUI.getState();
+                assertNull(play.getOff());
+                Viewer reconnecting = new Viewer(play.getViewers().get(0).getSeat(), Presence.RECONNECTING);
+                assertSame(reconnecting, new RoomPlay(List.of(play.getViewers().get(1), reconnecting)).getOff());
+            }
         }
     }
 

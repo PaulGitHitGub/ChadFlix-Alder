@@ -286,7 +286,7 @@ internal class RoomPlayLayer(
         s.viewers.forEachIndexed { i, v ->
             (faces.getChildAt(i) as RoomFace).apply {
                 letter = v.seat.name.take(1).uppercase(); color = v.seat.color
-                ring = when (v.presence) { Presence.WATCHING -> Ring.NONE; Presence.RECONNECTING -> Ring.AWAY; else -> Ring.CHECKING }
+                ring = when (v.presence) { Presence.WATCHING, Presence.WAITING -> Ring.NONE; Presence.RECONNECTING -> Ring.AWAY; else -> Ring.CHECKING }
                 background.alpha = if (ring == Ring.AWAY) 0 else 255 // an away face is see-through (38%): no dark backing under it
             }
         }
@@ -307,7 +307,6 @@ internal class RoomPlayLayer(
     private fun presenceWords(v: Viewer): String {
         val you = v.seat.you
         return when (v.presence) {
-            Presence.WAITING -> screen.getString(R.string.rp_waiting_for, v.seat.name)
             Presence.BUFFERING -> if (you) screen.getString(R.string.rp_buffering) else screen.getString(R.string.rp_name_buffering, v.seat.name)
             Presence.CATCHING_UP -> if (you) screen.getString(R.string.rp_catching_up) else screen.getString(R.string.rp_name_catching_up, v.seat.name)
             else -> if (you) screen.getString(R.string.room_reconnecting) else screen.getString(R.string.rp_name_reconnecting, v.seat.name)
