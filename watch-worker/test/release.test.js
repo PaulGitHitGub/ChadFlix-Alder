@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
-import { options, release } from "../release.js";
+import { options, release, wrangler } from "../release.js";
 import { world } from "../test-support/world.js";
 
 const id = n => "00000000-0000-0000-0000-" + String(n).padStart(12, "0");
@@ -53,6 +53,24 @@ test("staging by default, production requires a terminal, explicit bounds and ro
   }
 });
 
+test("secret list and generator pipe use exactly the configured name in both environments", () => {
+  for (const prod of [false, true]) {
+    const calls = [];
+    const cli = wrangler(".", prod ? opts("--production") : opts(), (file, args, options) => {
+      assert.equal(options.env.WRANGLER_WRITE_LOGS, "false");
+      calls.push([file, ...args]);
+      return { status: 0, stdout: args.includes("--version") ? "4.175.0" : "[]" };
+    });
+    cli("secret", "list", "--format", "json");
+    cli("secret", "put", "LOOKUP_SECRET");
+    const npx = ["npx", "--offline", "--yes", "--logs-max=0", "--loglevel=silent", "wrangler@4.175.0"];
+    const env = prod ? "--env=production" : "--env=";
+    assert.deepEqual(calls[1], [...npx, "secret", "list", "--format", "json", env]);
+    assert.deepEqual(calls[2], ["/bin/bash", "-c", 'set -eo pipefail; openssl rand -base64 32 | "$@"',
+      "generate", ...npx, "secret", "put", "LOOKUP_SECRET", env]);
+  }
+});
+
 // Stub only Wrangler's metadata surface. A generated value never enters this fixture.
 function operator({ first = false, split = false, gateCode = "old", legacy = false, missing = false } = {}) {
   const events = [];
@@ -72,21 +90,23 @@ function operator({ first = false, split = false, gateCode = "old", legacy = fal
       assert.ok(!lookup && param === "LOOKUP_SECRET");
       events.push("put");
       lookup = true;
-    } else if (cmd === "rollback") {
-      events.push("restore " + action.slice(-1));
-      active = action;
     } else if (cmd === "deploy") {
       assert.equal(param, "ALLOW_CREATES:false");
       events.push("deploy closed");
       return active = id(4);
     } else if (cmd === "versions" && action === "upload") {
+      if (rest[0] === "ALLOW_CREATES:false") {
+        events.push("upload stop");
+        return id(2);
+      }
       assert.equal(rest[0], "ALLOW_CREATES:true");
       events.push("upload");
       return id(5);
     } else if (cmd === "versions" && action === "deploy") {
-      assert.equal(param, id(5) + "@100%");
-      events.push("enable");
-      active = id(5);
+      assert.match(param, /@100%$/);
+      assert.ok(!rest.includes("--force"));
+      active = param.split("@")[0];
+      events.push(active === id(5) ? "enable" : "restore " + active.slice(-1));
     } else assert.fail("unexpected operation");
   }
   return { cli, events };
@@ -108,7 +128,8 @@ test("restore identical stopped code first, then drain before replacing, never r
   await release(opts("--gate", id(2)), cli, async (_, v) => {
     assert.equal(v, id(2));
     events.push("check");
-    return clock > 0;
+    if (clock === 0) throw Error("transient network failure");
+    return true;
   }, async ms => { clock += ms; }, () => clock);
   assert.deepEqual(events, ["restore 2", "check", "check", "deploy closed"]);
 });
@@ -119,16 +140,36 @@ test("a partial rollout, unexpected gate, failed proof or elapsed deadline canno
     await assert.rejects(release(opts("--gate", id(2)), cli, async () => true));
     assert.deepEqual(events, []);
   }
-  for (const legacy of [false, true]) {
-    const { cli, events } = operator({ legacy });
+  for (const probe of [async () => false, async () => { throw Error(); }]) {
+    const { cli, events } = operator();
     let clock = 0;
-    await assert.rejects(release(opts("--gate", id(2), "--wait", "2"), cli, async () => false,
+    await assert.rejects(release(opts("--gate", id(2), "--wait", "2"), cli, probe,
       async ms => { clock += ms; }, () => clock), /timed out/);
     assert.deepEqual(events, ["restore 2"]);
   }
-  const { cli, events } = operator();
-  await assert.rejects(release(opts("--gate", id(2)), cli, async () => { throw Error(); }));
-  assert.deepEqual(events, ["restore 2"]);
+});
+
+test("a hand-opened build gets a verified stopped twin without a hash or unsafe routing", async () => {
+  const stop = options("install", ["--from", id(1), "--stop"]);
+  const trial = operator();
+  await release(stop, trial.cli);
+  assert.deepEqual(trial.events, ["upload stop", "restore 2"]);
+  const wrong = operator({ gateCode: "other" });
+  await assert.rejects(release(stop, wrong.cli));
+  assert.deepEqual(wrong.events, ["upload stop"]);
+});
+
+test("an empty legacy handoff binds to one stopped deployment, never overrides a live gate or proof", async () => {
+  const old = operator({ legacy: true });
+  const legacy = v => options("install", ["--sha256", "a".repeat(64), "--from", id(2), "--legacy-empty", id(v)]);
+  await assert.rejects(release(opts("--legacy-empty", id(9)), old.cli));
+  await release(opts("--gate", id(2), "--stop"), old.cli);
+  await assert.rejects(release(legacy(8), old.cli));
+  await release(legacy(9), old.cli, async () => assert.fail(), async () => assert.fail());
+  assert.deepEqual(old.events, ["restore 2", "deploy closed"]);
+  const aware = operator();
+  await release(opts("--gate", id(2), "--stop"), aware.cli);
+  await assert.rejects(release(legacy(9), aware.cli));
 });
 
 test("operator stop leaves the same code off and rollback restores only an explicit closed target", async () => {

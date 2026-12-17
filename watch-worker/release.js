@@ -1,12 +1,11 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
-import { LIFE } from "./src/wire.js";
 
 const pin = "4.175.0", secret = "LOOKUP_SECRET";
 const version = id => typeof id === "string" && /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id);
@@ -19,28 +18,29 @@ export function options(action, args) {
   const flag = { type: "boolean" }, value = { type: "string" };
   requireState(["install", "rollback"].includes(action));
   const { values: o } = parseArgs({ args, options: {
-    production: flag, check: flag, sha256: value, from: value, gate: value, wait: value,
+    production: flag, check: flag, sha256: value, from: value, gate: value, wait: value, "legacy-empty": value,
     ...(action === "install" ? { stop: flag, enable: flag } : { to: value }),
   } });
   o.name = "chadflix-watch" + (o.production ? "" : "-staging");
   if (o.check) return o;
-  requireState(/^[a-f0-9]{64}$/.test(o.sha256) && (version(o.from) ||
+  requireState(((o.stop && !o.sha256) || /^[a-f0-9]{64}$/.test(o.sha256)) && (version(o.from) ||
     (action === "install" && o.from === "new" && !o.stop && !o.gate)), "Supply the reviewed --sha256 and --from version.");
   requireState(action !== "rollback" || version(o.to), "Specify the reviewed stopped --to version.");
   requireState((!o.gate || version(o.gate)) && !(o.stop && o.enable));
+  if ("legacy-empty" in o) requireState(version(o["legacy-empty"]) && version(o.from) && !o.stop && !o.gate);
   o.wait = Number(o.wait ?? 21720);
   requireState(Number.isInteger(o.wait) && o.wait >= 1 && o.wait <= 21720);
   return o;
 }
 
-function wrangler(cwd, o) {
+export function wrangler(cwd, o, spawn = spawnSync) {
   const env = { ...process.env, CI: "true", NO_COLOR: "1", WRANGLER_WRITE_LOGS: "false",
     WRANGLER_SEND_METRICS: "false", WRANGLER_LOG_SANITIZE: "true" };
   for (const key of ["WRANGLER_OUTPUT_FILE_DIRECTORY", "WRANGLER_OUTPUT_FILE_PATH", "CLOUDFLARE_ENV",
     "CLOUDFLARE_API_BASE_URL", "CF_API_BASE_URL", "NODE_DEBUG", "DEBUG", "BASH_ENV", "SHELLOPTS", "BASH_XTRACEFD"]) delete env[key];
   const cli = ["npx", "--offline", "--yes", "--logs-max=0", "--loglevel=silent", "wrangler@" + pin];
   const run = (argv, missing = false) => {
-    const r = spawnSync(argv[0], argv.slice(1), { cwd, env, encoding: "utf8", timeout: 120000,
+    const r = spawn(argv[0], argv.slice(1), { cwd, env, encoding: "utf8", timeout: 120000,
       stdio: ["ignore", "pipe", "pipe"], killSignal: "SIGKILL" });
     if (missing && r.status === 1 && r.stderr?.includes('Worker "' + o.name + '"' +
         (o.production ? " (env: production)" : "") + " not found.")) return null;
@@ -49,7 +49,8 @@ function wrangler(cwd, o) {
   };
   requireState(run([...cli, "--version"]).trim() === pin);
   return (...args) => {
-    const cmd = [...cli, ...args, "--env=" + (o.production ? "production" : ""), "--name", o.name];
+    // Wrangler's secret commands append the environment to an explicit --name.
+    const cmd = [...cli, ...args, "--env=" + (o.production ? "production" : "")];
     if (args[0] === "secret" && args[1] === "put") {
       // Only the pipe carries the random value. Neither Node nor the command line receives it.
       run(["/bin/bash", "-c", 'set -eo pipefail; openssl rand -base64 32 | "$@"', "generate", ...cmd]);
@@ -100,10 +101,21 @@ export async function release(o, cli, probe = empty, wait = sleep, now = () => p
     requireState(Array.isArray(list) && list.every(s => typeof s?.name === "string" && s.name.length));
     return list.some(s => s.name === secret);
   };
-  const revert = id => {
-    cli("rollback", id, "--message", "Watch Together stopped", "--durable-objects-code-update-mode", "immediate");
+  const activate = id => {
+    // Unlike rollback in CI, versions deploy never retries a changed-secret refusal with force.
+    cli("versions", "deploy", id + "@100%", "--yes", "--durable-objects-code-update-mode", "immediate");
     requireState(current() === id);
   };
+  async function drain(id) {
+    const deadline = now() + o.wait * 1000;
+    for (;;) {
+      const ready = await probe(o.name, id).catch(() => false);
+      const left = deadline - now();
+      if (ready === true && left >= 0) return;
+      requireState(left > 0, "Drain timed out. Creates remain off.");
+      await wait(Math.min(30000, left));
+    }
+  }
   let live;
   if (o.from === "new") {
     requireState(secrets() === null, "First install requires a confirmed missing Worker.");
@@ -113,29 +125,33 @@ export async function release(o, cli, probe = empty, wait = sleep, now = () => p
     const target = o.to && inspect(o.to);
     if (target) requireState(target.off && target.lookup, "Rollback requires a protected, stopped version.");
     if (!live.off) {
-      requireState(o.gate, "Supply --gate with this release's stopped version.");
-      const gate = inspect(o.gate);
-      requireState(gate.off && gate.lookup && live.lookup && live.etag === gate.etag,
+      requireState(live.lookup && !o["legacy-empty"] && (o.gate || o.stop),
+        "Use --stop from the running source or supply the matching --gate version.");
+      // A hand-opened build may not have a stopped twin. Upload without routing traffic first.
+      const gate = inspect(o.gate || cli("versions", "upload", "--var", "ALLOW_CREATES:false",
+        "--message", "Watch Together stop for " + live.id));
+      requireState(gate.off && gate.lookup && live.etag === gate.etag,
         "The stop version must have the same script and a protected, closed admission gate.");
       requireState(current() === live.id);
-      revert(gate.id);
+      activate(gate.id);
       live = gate;
     }
     console.log("Creates off at", live.id);
     if (o.stop) return;
     const closed = deployment();
     requireState(closed.active === live.id);
-    const start = now(), deadline = start + o.wait * 1000;
-    // Pre-tooling releases have no empty signal. Observe a full maximum lifetime plus grace.
-    if (!live.aware) console.log("Legacy release. Waiting six hours plus one minute with creates off.");
-    while (live.aware ? !await probe(o.name, live.id) : now() - start < LIFE + 60000) {
-      requireState(now() < deadline, "Drain timed out. Creates remain off.");
-      await wait(Math.min(30000, deadline - now()));
+    if (live.aware) {
+      requireState(!o["legacy-empty"]);
+      await drain(live.id);
+    } else {
+      // Old versions cannot answer /drained. Require independent proof for this stopped deployment.
+      requireState(o["legacy-empty"] === closed.id,
+        "Legacy deployment. Confirm no remaining rooms or reservations before supplying --legacy-empty DEPLOYMENT_ID.");
     }
     const after = deployment();
-    requireState(now() <= deadline && after.id === closed.id && after.active === live.id);
+    requireState(after.id === closed.id && after.active === live.id);
     if (target) {
-      revert(target.id);
+      activate(target.id);
       console.log("Restored with creates off at", target.id);
       return;
     }
@@ -158,9 +174,9 @@ export async function release(o, cli, probe = empty, wait = sleep, now = () => p
   if (!o.enable) return;
   const active = inspect(cli("versions", "upload", "--var", "ALLOW_CREATES:true", "--message", message));
   requireState(!active.off && active.lookup && active.etag === base.etag && active.aware);
-  requireState(await probe(o.name, base.id) && current() === base.id);
-  cli("versions", "deploy", active.id + "@100%", "--yes", "--durable-objects-code-update-mode", "immediate");
-  requireState(current() === active.id);
+  await drain(base.id);
+  requireState(current() === base.id);
+  activate(active.id);
   console.log("Enabled version", active.id, "stop version", base.id);
 }
 
@@ -171,7 +187,7 @@ async function main() {
   const hash = createHash("sha256").update(archive.stdout).digest("hex");
   console.log(o.name, "HEAD archive SHA-256", hash);
   if (o.check) return;
-  requireState(hash === o.sha256, "Wrong source archive.");
+  requireState(o.stop && !o.sha256 || hash === o.sha256, "Wrong source archive.");
   if (o.production) {
     requireState(process.stdin.isTTY && process.stdout.isTTY, "Production requires a terminal.");
     const rl = createInterface({ input: process.stdin, output: process.stdout });
@@ -184,7 +200,10 @@ async function main() {
   const dir = mkdtempSync(join(tmpdir(), "watch-release-"));
   try {
     requireState(spawnSync("tar", ["-xf", "-", "-C", dir], { input: archive.stdout }).status === 0);
-    await release(o, wrangler(join(dir, "watch-worker"), o));
+    const cwd = join(dir, "watch-worker");
+    const config = JSON.parse(readFileSync(join(cwd, "wrangler.jsonc"), "utf8"));
+    requireState((o.production ? config.env.production : config).name === o.name, "Unexpected configured Worker.");
+    await release(o, wrangler(cwd, o));
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
