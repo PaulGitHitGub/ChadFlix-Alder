@@ -755,6 +755,7 @@ class PlayerActivity : Screen() {
         player.addListener(object : Player.Listener {
             override fun onCues(cueGroup: CueGroup) { // after PlayerView's own listener, which gave the subtitles these cues as they are
                 if (captionsInBar) view.subtitleView?.setCues(barCues(cueGroup.cues))
+                room?.subtitlesMoved() // a taller or file-placed cue: what is up moves or goes, nothing else is rebuilt
             }
 
             override fun onPlayerError(e: PlaybackException) {
@@ -925,7 +926,7 @@ class PlayerActivity : Screen() {
                     return trailerFailed("missing or unsupported track")
                 tracksAt = System.currentTimeMillis()
                 trackStatus.text = trackStatus(tracks)
-                room?.sync() // subtitles on or off: chat and reactions move
+                room?.subtitlesMoved() // subtitles on or off: chat and reactions move
                 refreshBadges(tracks)
                 if (selectAddonSub) tracks.groups.firstOrNull(::isAddonSub)?.let { g ->
                     selectAddonSub = false
@@ -2391,7 +2392,7 @@ class PlayerActivity : Screen() {
                 return true
             }
             if (chapterSnapMode) {
-                if (!down) setChapterSnapMode(false)
+                if (!down) { if (room?.inRoom == true) dropScrub() else setChapterSnapMode(false) } // in a room the chapter seek goes too
                 return true
             }
             if (!down) hideControls(force = true)
@@ -2752,13 +2753,7 @@ class PlayerActivity : Screen() {
         val nextButton = button(getString(R.string.player_next_episode), R.drawable.ic_next_episode) { playNext() }
         val inRoom = !isTrailer && RoomPlayUi.state != null
         val reactButton = if (inRoom) button(getString(R.string.rp_react), R.drawable.ic_room_react) { room?.openPicker() } else null
-        var chatButton: TextView? = null
-        chatButton = if (inRoom) button(getString(R.string.rp_chat), R.drawable.ic_room_chat) {
-            val layer = room ?: return@button
-            val at = IntArray(2).also { chatButton!!.getLocationInWindow(it) }[0] - IntArray(2).also(layer::getLocationInWindow)[0]
-            layer.chatX = at + chatButton!!.width / 2f // the card centres over the button
-            layer.openChatMenu()
-        } else null
+        val chatButton = if (inRoom) roomChatButton() else null
         peopleButton = if (inRoom) button(getString(R.string.rp_people_n, 0), R.drawable.ic_room_people) { room?.openPeople() } else null
         val cells = if (inRoom) ArrayList<View>(3) else null
         // ChadFlix: OK does nothing here (it used to open the title page): the Info pop-up shows while this button has focus.
@@ -2800,7 +2795,7 @@ class PlayerActivity : Screen() {
                     gravity = Gravity.START or Gravity.TOP
                     addView(View(context).apply { setBackgroundColor(GLASS_EDGE) },
                         LinearLayout.LayoutParams(dp(1), dp(22)).apply { topMargin = dp(14); marginStart = dp(10) })
-                    for (b in listOfNotNull(chatButton, peopleButton)) addView(buttonCell(b).also { dimmed += it; cells!! += it })
+                    if (cells != null) for (b in arrayOf(chatButton!!, peopleButton!!)) addView(buttonCell(b).also { dimmed += it; cells += it })
                     addView(nextCell.also { dimmed += it })
                     addView(buttonCell(infoButton).also { dimmed += it })
                 }.also { if (inRoom) roomGroups = roomGroups + it }, if (inRoom) LinearLayout.LayoutParams(-2, -2) else LinearLayout.LayoutParams(0, -2, 1f))
@@ -2998,6 +2993,18 @@ class PlayerActivity : Screen() {
         layoutParams = LinearLayout.LayoutParams(dp(if (primary) 70 else 62), dp(76))
     }
 
+    /** Chat: its card centres over the button. Made only in a room. */
+    private fun roomChatButton(): TextView {
+        lateinit var chat: TextView
+        chat = button(getString(R.string.rp_chat), R.drawable.ic_room_chat) {
+            val layer = room ?: return@button
+            val at = IntArray(2).also(chat::getLocationInWindow)[0] - IntArray(2).also(layer::getLocationInWindow)[0]
+            layer.chatX = at + chat.width / 2f
+            layer.openChatMenu()
+        }
+        return chat
+    }
+
     /** Watch Together over the movie: the room's layer, wired to these controls. Built only when the player opens in a room. */
     private fun buildRoom() {
         val layer = RoomPlayLayer(this,
@@ -3020,26 +3027,16 @@ class PlayerActivity : Screen() {
 
     /**
      * Watch Together: the highest point the subtitles can reach now, in the player's px (null: none are on). Chat lines and
-     * reactions stay above it. It is where [placeCaptions] puts them, at their size, for the current cue or three lines,
-     * whichever is more; a cue the file places itself (other than at the foot) may be anywhere, so then it is the top (0).
+     * reactions stay above it. It is [subtitlesTop] on where [placeCaptions] puts them, at their size, with the current cues.
      */
     private fun captionTop(): Int? {
         if (!player.currentTracks.groups.any { it.type == C.TRACK_TYPE_TEXT && it.isSelected }) return null
         val frame = view.findViewById<View>(androidx.media3.ui.R.id.exo_content_frame) ?: return 0
         val place = placeFor(Settings.subtitlePosition(this), shown) ?: return 0
         val m = captionPaint.fontMetricsInt // placeFor sized it
-        val step = m.descent - m.ascent
-        val width = 0.9f * frame.width
-        var lines = 3
-        for (cue in player.currentCues.cues) {
-            if (cue.line != Cue.DIMEN_UNSET && !(cue.lineType == Cue.LINE_TYPE_FRACTION && cue.line >= 0.8f)) return 0
-            val text = cue.text ?: continue
-            var n = 0
-            for (part in text.split('\n')) n += maxOf(1, Math.ceil(captionPaint.measureText(part.toString()) / width.toDouble()).toInt())
-            lines = maxOf(lines, n)
-        }
-        val bottom = if (place.inBar) frame.bottom + (view.height - frame.bottom) / 2 + step else frame.bottom - (place.fraction * frame.height).toInt()
-        return (bottom - (m.bottom - m.top) - (lines - 1) * step - dp(8)).coerceAtLeast(0)
+        return subtitlesTop(player.currentCues.cues, frame.top, frame.bottom, frame.width, place.inBar, place.fraction, barLines,
+            dp(CAPTION_BAR_MARGIN), m.bottom - m.top, m.descent - m.ascent, (captionPaint.textSize * 0.125f + 0.5f).toInt(), dp(8),
+            captionPaint::measureText)
     }
 
     /** The room moved on: its buttons, who may seek and People's count follow it; once it is gone the player is its own again. */
@@ -4321,7 +4318,7 @@ class PlayerActivity : Screen() {
         applySubtitleSize()
         if (place.inBar) subs.setCues(barCues(player.currentCues.cues))
         else if (wasInBar) subs.setCues(player.currentCues.cues)
-        room?.sync() // chat and reactions keep clear of where the subtitles now are
+        room?.subtitlesMoved() // chat and reactions keep clear of where the subtitles now are
     }
 
     /**

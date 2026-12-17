@@ -15,6 +15,7 @@ import android.widget.ImageView;
 import android.widget.TextView;
 import androidx.media3.common.PlaybackParameters;
 import androidx.media3.common.Tracks;
+import androidx.media3.common.text.Cue;
 import androidx.media3.common.text.CueGroup;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.ui.PlayerView;
@@ -380,17 +381,79 @@ public class RoomPlayScenesTest {
         assertEquals(View.VISIBLE, chat.getVisibility());
         View burst = ((ViewGroup) getField(layer(), "reactBox")).getChildAt(0);
         assertTrue("the reaction ends above them", burst.getBottom() <= 700);
-        idle(1_300); // the first reaction is over
-        captionTop(300); // high on the picture, or placed by the file: hidden rather than over them (Q22)
+        assertEquals("(the reaction is still up)", View.VISIBLE, burst.getVisibility());
+        // A new cue placed high (or by the file), with no room event: what is up moves off it at once.
+        captionTop(300);
+        layer().subtitlesMoved(); // what the player's onCues and placeCaptions call
+        idle(50);
+        assertEquals("chat hides rather than cover them (Q22)", View.INVISIBLE, chat.getVisibility());
+        assertEquals("and the reaction on its way goes", View.GONE, burst.getVisibility());
         RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null,
             List.of(new ChatLine(1, SAM_S, "Look at that."), new ChatLine(3, SAM_S, "Again!")), List.of(new Reaction(2, PRIYA_S, 1), new Reaction(4, PRIYA_S, 2)), false, false));
         idle(50);
         assertEquals(View.INVISIBLE, chat.getVisibility());
-        int shown = 0;
-        ViewGroup bursts = getField(layer(), "reactBox");
-        for (int i = 0; i < bursts.getChildCount(); i++) if (bursts.getChildAt(i).getVisibility() == View.VISIBLE) shown++;
-        assertEquals("no reaction over them either", 0, shown);
+        assertEquals("no new reaction over them either", View.GONE, burst.getVisibility());
         done();
+    }
+
+    @Test public void subtitlesTopFollowsWhereEachCueReallyIs() {
+        // A 1920 x 1080 picture, 40 px lines (52 the first), 10 px a character, 24 px padding, an 8 px gap.
+        kotlin.jvm.functions.Function1<String, Float> measure = s -> s.length() * 10f;
+        Cue two = new Cue.Builder().setText("short line\nsecond line").build();
+        Cue five = new Cue.Builder().setText("1\n2\n3\n4\n5").build();
+        int foot = 1080 - (int) (0.08f * 1080) - 52 - 2 * 40 - 8; // three lines kept clear above Standard
+        assertEquals(foot, RoomPlayKt.subtitlesTop(List.of(), 0, 1080, 1920, false, 0.08f, 2, 14, 52, 40, 24, 8, measure));
+        assertEquals(foot, RoomPlayKt.subtitlesTop(List.of(two), 0, 1080, 1920, false, 0.08f, 2, 14, 52, 40, 24, 8, measure));
+        assertEquals("a five-line cue reaches higher", foot - 2 * 40,
+            RoomPlayKt.subtitlesTop(List.of(five), 0, 1080, 1920, false, 0.08f, 2, 14, 52, 40, 24, 8, measure));
+        Cue wide = new Cue.Builder().setText(new String(new char[400]).replace('\0', 'x')).build(); // 4000 px: three lines at 1872
+        assertEquals(foot, RoomPlayKt.subtitlesTop(List.of(wide), 0, 1080, 1920, false, 0.08f, 2, 14, 52, 40, 24, 8, measure));
+        Cue middle = new Cue.Builder().setText("placed by the file").setLine(0.5f, Cue.LINE_TYPE_FRACTION).setLineAnchor(Cue.ANCHOR_TYPE_MIDDLE).build();
+        assertEquals("a mid-screen cue counts where it is", 540 - 26 - 8,
+            RoomPlayKt.subtitlesTop(List.of(middle), 0, 1080, 1920, false, 0.08f, 2, 14, 52, 40, 24, 8, measure));
+        Cue low = new Cue.Builder().setText("low").setLine(0.9f, Cue.LINE_TYPE_FRACTION).setLineAnchor(Cue.ANCHOR_TYPE_END).build();
+        assertEquals("a cue at 90% ending there is measured by its anchor too", Math.min(972 - 52, foot + 8) - 8,
+            RoomPlayKt.subtitlesTop(List.of(low), 0, 1080, 1920, false, 0.08f, 2, 14, 52, 40, 24, 8, measure));
+        Cue picture = new Cue.Builder().setBitmap(Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)).build();
+        assertEquals("a picture cue with no place is the top", 0,
+            RoomPlayKt.subtitlesTop(List.of(picture), 0, 1080, 1920, false, 0.08f, 2, 14, 52, 40, 24, 8, measure));
+        // Black Bar under an 800 px picture (140 to 940): two lines stay in the bar; three go into the picture, a margin above its edge.
+        assertEquals(940 - 8, RoomPlayKt.subtitlesTop(List.of(two), 140, 940, 1920, true, 0.9f, 2, 14, 52, 40, 24, 8, measure));
+        Cue three = new Cue.Builder().setText("1\n2\n3").build();
+        assertEquals(940 - 14 - 52 - 2 * 40 - 8, RoomPlayKt.subtitlesTop(List.of(three), 140, 940, 1920, true, 0.9f, 2, 14, 52, 40, 24, 8, measure));
+    }
+
+    @Test public void backInChapterModeDropsTheChapterSeekInARoom() throws Exception {
+        open(plain(true), false);
+        controls(button("bar"));
+        callInstanceMethod(player, "setChapterSnapMode", ClassParameter.from(boolean.class, true));
+        setField(player, "scrubTo", AT + 600_000L); // Right on the next chapter
+        android.os.Handler main = getField(player, "main");
+        main.postDelayed((Runnable) getField(player, "seekTask"), 600);
+        press(KeyEvent.KEYCODE_BACK);
+        idle(1_000);
+        assertFalse("Back leaves chapters and drops the seek", calls.contains("seekTo"));
+        assertFalse((Boolean) getField(player, "chapterSnapMode"));
+        done();
+    }
+
+    @Test public void sixPeopleAtLargeSizeScrollToTheRemote() throws Exception {
+        RuntimeEnvironment.getApplication().getSharedPreferences("settings", 0).edit().putString("appLanguage", "fr").putInt("uiScale", 115).commit();
+        List<Viewer> six = new ArrayList<>(people(true, Presence.WATCHING));
+        six.add(new Viewer(seat("Riley", false, false), Presence.WATCHING));
+        six.add(new Viewer(seat("Casey", false, false), Presence.WATCHING));
+        open(play(six, null, null, null, List.of(), List.of(), false, false), true);
+        layer().openPeople();
+        idle(400);
+        View last = root.findViewWithTag("p-casey");
+        last.requestFocus();
+        idle(400);
+        ViewGroup scroll = (ViewGroup) last.getParent().getParent();
+        int[] at = new int[2], box = new int[2];
+        last.getLocationInWindow(at); scroll.getLocationInWindow(box);
+        assertTrue("the sixth person is wholly in view", at[1] >= box[1] && at[1] + last.getHeight() <= box[1] + scroll.getHeight());
+        done();
+        RuntimeEnvironment.getApplication().getSharedPreferences("settings", 0).edit().putString("appLanguage", "en-US").putInt("uiScale", 100).commit();
     }
 
     @Test public void aScrubNotYetSoughtIsDroppedByBackAndByLosingTheTimeline() throws Exception {

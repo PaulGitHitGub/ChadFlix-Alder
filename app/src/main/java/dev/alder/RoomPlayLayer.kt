@@ -92,6 +92,21 @@ internal class RoomPlayLayer(
     /** Back over the picture: the room's Leave Room?. */
     fun askLeave() { actions?.askLeave() }
 
+    /** Where the subtitles reach, measured once a pass ([render], [subtitlesMoved]) and shared by chat and reactions. */
+    private var subTop: Int? = null
+
+    /**
+     * The subtitles moved, or a new cue came (it may be taller, or placed by the file): chat moves or hides, and a reaction on the
+     * way that would now be over them goes. Nothing else is rebuilt.
+     */
+    fun subtitlesMoved() {
+        drawn ?: return
+        subTop = captionTop()
+        showChat()
+        val top = subTop ?: return
+        for (b in bursts) if (b != null && b.view.visibility == VISIBLE && (b.view.bottom > top || b.low == -1 && top < height / 2)) stop(b)
+    }
+
     /** The player's controls came or went, or something over the picture did: what depends on them moves. */
     fun sync() { if (drawn != null) render() }
 
@@ -116,6 +131,7 @@ internal class RoomPlayLayer(
             return
         }
         drawn = s
+        subTop = captionTop()
         if (s.alone) close()
         stack(s); notice(s); hold(s); chat(s); reactions(s)
         (panelBox.getChildAt(0) as? PeoplePanel)?.bind(s)
@@ -381,7 +397,7 @@ internal class RoomPlayLayer(
 
     /** The chat stack's distance from the bottom: its usual place, or above the subtitles; null when they leave no room for it. */
     private fun chatBottom(): Int? {
-        val top = captionTop() ?: return screen.dp(Screen.PAD)
+        val top = subTop ?: return screen.dp(Screen.PAD)
         if (top < height / 2) return null // subtitles high on the picture, or placed by the file: Q22, hidden rather than over them
         return maxOf(screen.dp(Screen.PAD), height - top + screen.dp(CHAT_GAP))
     }
@@ -403,8 +419,13 @@ internal class RoomPlayLayer(
         // Clear of the subtitles: with them on, the whole stack sits above where they can reach.
         chatBottom()?.let { bottom -> (chatBox.layoutParams as LayoutParams).let { if (it.bottomMargin != bottom) { it.bottomMargin = bottom; chatBox.layoutParams = it } } }
         for (id in rows.keys.toList()) if (live.none { it.id == id }) rows.remove(id)?.let { row ->
-            // Its 6 seconds are up: it fades. Pushed out by a newer line: it goes at once, so no more than four are ever up.
-            if (now - (chatSeen[id] ?: 0L) >= CHAT_MS) fadeOut(row) else { row.animate().cancel(); chatBox.removeView(row) }
+            // Its 6 seconds are up: it fades. Pushed out by a newer line (or gone from the room's list): it goes at once.
+            val at = chatSeen[id]
+            if (at != null && now - at >= CHAT_MS) { fading += row; fadeOut(row) } else { row.animate().cancel(); chatBox.removeView(row) }
+        }
+        if (live.size >= CHAT_SHOWN && fading.isNotEmpty()) { // never more than four lines on screen, fading or not
+            for (v in fading) { v.animate().cancel(); chatBox.removeView(v) }
+            fading.clear()
         }
         live.forEachIndexed { i, line ->
             val row = rows.getOrPut(line.id) {
@@ -431,9 +452,11 @@ internal class RoomPlayLayer(
         }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = screen.dp(6) })
     }
 
+    private val fading = ArrayList<View>(CHAT_SHOWN)
+
     private fun fadeOut(v: View) {
         v.animate().cancel()
-        v.animate().alpha(0f).setDuration(CHAT_FADE_MS).withEndAction { chatBox.removeView(v) }.start()
+        v.animate().alpha(0f).setDuration(CHAT_FADE_MS).withEndAction { fading -= v; chatBox.removeView(v) }.start()
     }
 
     // ------------------------------------------------------------------ reactions
@@ -441,6 +464,7 @@ internal class RoomPlayLayer(
     /** One of the three places a reaction pops up in; its animator and its timer are its own, reused for every reaction. */
     private class Burst(val view: LinearLayout, val emoji: TextView, val name: TextView, val face: RoomFace) {
         var id = -1L
+        var reusing = false
         var low: Int? = null // where it was last placed: -1 high, else its distance from the bottom
         val off = Runnable { view.visibility = GONE }
         // The mock's keyframes in one pass: in over the first 12% (fading up from 80% size), held, out over the last 20%.
@@ -454,7 +478,7 @@ internal class RoomPlayLayer(
                 view.scaleX = grow; view.scaleY = grow
             }
             addListener(object : AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: Animator) { view.visibility = GONE }
+                override fun onAnimationEnd(animation: Animator) { if (!reusing) view.visibility = GONE }
             })
         }
     }
@@ -464,7 +488,7 @@ internal class RoomPlayLayer(
     private fun reactions(s: RoomPlay) {
         var newest = reacted
         val off = s.alone || s.hideReactions || covered()
-        if (off) for (b in bursts) if (b != null && b.view.visibility == VISIBLE) { b.anim.cancel(); removeCallbacks(b.off); b.view.visibility = GONE }
+        if (off) for (b in bursts) if (b != null && b.view.visibility == VISIBLE) stop(b)
         for (r in s.reactions) if (r.id > reacted) {
             if (r.id > newest) newest = r.id
             if (!off) burst(r)
@@ -475,13 +499,13 @@ internal class RoomPlayLayer(
     /** A reaction pops up at the upper end (with captions on, low on the picture, clear of them) for 1.2 seconds; three at most. */
     private fun burst(r: Reaction) {
         // High on the right as drawn; with subtitles on, low in the middle just above them, unless they reach too high.
-        val top = captionTop()
+        val top = subTop
         val bottom = top?.let { maxOf(screen.dp(200), height - it + screen.dp(8)) }
         if (bottom != null && height - bottom - screen.dp(BURST_H) < screen.dp(86)) return
         var slot = bursts.indexOfFirst { it == null || it.view.visibility != VISIBLE }
         if (slot < 0) slot = bursts.indices.minByOrNull { bursts[it]!!.id }!! // the oldest goes first
         val b = bursts[slot] ?: burstView().also { bursts[slot] = it; reactBox.addView(it.view) }
-        b.anim.cancel(); removeCallbacks(b.off)
+        b.reusing = true; b.anim.cancel(); b.reusing = false; removeCallbacks(b.off)
         b.id = r.id
         b.emoji.text = REACTIONS[r.emoji.coerceIn(0, REACTIONS.lastIndex)].first
         b.name.text = name(r.who)
@@ -498,6 +522,8 @@ internal class RoomPlayLayer(
         if (animationsOn()) b.anim.start()
         else { b.view.alpha = 1f; b.view.scaleX = 1f; b.view.scaleY = 1f; postDelayed(b.off, BURST_MS) } // still, for as long
     }
+
+    private fun stop(b: Burst) { b.anim.cancel(); removeCallbacks(b.off); b.view.visibility = GONE }
 
     private fun burstView(): Burst {
         val emoji = label("", Screen.SERIF_HERO).apply { gravity = Gravity.CENTER } // a colour emoji draws larger than its size
@@ -621,6 +647,7 @@ internal class RoomPlayLayer(
     /** The People panel: everyone's face and how they are doing, then Invite People (host), Hide Reactions, Leave Room, End Room (host). */
     private inner class PeoplePanel(s: RoomPlay) : LinearLayout(screen) {
         private val list = LinearLayout(screen).apply { orientation = VERTICAL }
+        private val scroll = android.widget.ScrollView(screen).apply { isVerticalScrollBarEnabled = false; isFocusable = false; addView(list) }
         private val title = label("", Screen.SERIF_NAME, bold = true)
         private val foot = LinearLayout(screen).apply { orientation = VERTICAL }
         private var key = ""
@@ -631,7 +658,7 @@ internal class RoomPlayLayer(
             setPadding(screen.dp(12), screen.dp(15), screen.dp(12), screen.dp(12))
             addView(title, LayoutParams(-2, -2).apply { marginStart = screen.dp(6); bottomMargin = screen.dp(9) })
             addView(View(screen).apply { setBackgroundColor(Screen.GLASS_EDGE) }, LayoutParams(-1, screen.dp(1)))
-            addView(list, LayoutParams(-1, 0, 1f).apply { topMargin = screen.dp(5) })
+            addView(scroll, LayoutParams(-1, 0, 1f).apply { topMargin = screen.dp(5) }) // taller than its room: it follows the remote
             addView(View(screen).apply { setBackgroundColor(Screen.GLASS_EDGE) }, LayoutParams(-1, screen.dp(1)))
             addView(foot, LayoutParams(-1, -2).apply { topMargin = screen.dp(8) })
             bind(s)
