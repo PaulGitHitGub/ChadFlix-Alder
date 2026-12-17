@@ -120,7 +120,7 @@ internal data class RoomFile @JvmOverloads constructor(
     val movie: RoomMovie, val source: PlaybackSource, val opened: Opened, val decoder: ExoPlayer,
     val processor: DialogueAudioProcessor, val renderer: OffsettableTextRenderer?, val ownsDecoder: Boolean,
     val timing: RoomTiming, val copy: RoomIdentity.Copy?, val audio: RoomAudio = RoomAudio(false),
-    val landingMs: Long = 0
+    val aimedRev: Long = 0
 ) {
     fun matches(view: RoomSession.Snapshot?) = view != null && movie.id == view.title.getString("movie") &&
         timing.matches(RoomTiming(view.title.getLong("duration"), view.title.getInt("fpsMilli")))
@@ -231,6 +231,7 @@ internal class RoomPreparation(
                     val item = MediaItem.fromUri(link.url)
                     val source = DefaultMediaSourceFactory(RoomRanges(item.localConfiguration!!.uri, http)).createMediaSource(item)
                     val start = reopenPosition()
+                    val aimedRev = if (start > 0) session?.snapshot?.rev ?: 0 else 0
                     val began = SystemClock.elapsedRealtime()
                     roomPhase { "prepare reopen=${start > 0}" }
                     listener = object : Player.Listener {
@@ -253,7 +254,6 @@ internal class RoomPreparation(
                             if (stale() || checking || !frame || player.playbackState != Player.STATE_READY) return
                             checking = true
                             main.removeCallbacks(timeout)
-                            val landing = if (start > 0) SystemClock.elapsedRealtime() - began else 0
                             roomPhase { "verify frameReadyMs=${SystemClock.elapsedRealtime() - began}" }
                             val duration = player.duration
                             if (!player.isCurrentMediaItemSeekable || player.isCurrentMediaItemLive || player.playWhenReady ||
@@ -282,7 +282,7 @@ internal class RoomPreparation(
                                         player.playbackState != Player.STATE_READY) return@complete finish(null)
                                     if (start > 0) session?.landings?.record(SystemClock.elapsedRealtime() - began, open = true)
                                     finish(RoomFile(movie, PlaybackSource(row), link, player, processor, renderer,
-                                        owner == null, timing, evidence, audio, landing))
+                                        owner == null, timing, evidence, audio, aimedRev))
                                 }
                             }
                         }

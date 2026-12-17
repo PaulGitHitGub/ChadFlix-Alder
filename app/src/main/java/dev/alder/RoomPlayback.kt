@@ -18,8 +18,10 @@ internal class RoomLandings {
     fun lead(open: Boolean = false): Long {
         val recent = if (open) opens else seeks
         val p90 = if (recent.isEmpty()) (if (open) 12000L else 5000L) else recent.sorted()[(recent.size * 9 - 1) / 10]
-        return (p90 + 1000).coerceAtMost(25000)
+        return (p90 + 1000).coerceAtMost(FARTHEST)
     }
+
+    companion object { const val FARTHEST = 25000L }
 }
 
 /** Rendered by the room overlay. The seat number also disambiguates equal names. */
@@ -83,6 +85,7 @@ internal class RoomPlayback(
     private var started = false
     private var seekingAt = -1L
     private var aim = -1L
+    private var aimRev = 0L
     private var aims = 0
     private var newRange = false
     private var seekLead = session.landings.lead()
@@ -97,11 +100,13 @@ internal class RoomPlayback(
     var controls: RoomControls? = null
         private set
 
-    fun bind(landingMs: Long = 0) {
+    /** [aimedRev] is the room revision a reopen aimed its landing in, and 0 when it aimed nowhere. */
+    fun bind(aimedRev: Long = 0) {
         session.playback?.detach()
-        if (landingMs > 0) {
+        if (aimedRev > 0) {
             barrierMedia = session.snapshot?.state?.getLong("media") ?: -1L
             aim = deck.position // a reopen lands where it aimed, ahead of a moving room
+            aimRev = aimedRev
         }
         session.playback = this
         sync()
@@ -434,9 +439,11 @@ internal class RoomPlayback(
                 seekingAt = -1
             }
             // Ahead of a moving room where this TV aimed, by a seek or a reopen: the landing is kept
-            // however early it came, and the TV waits for the room to arrive. Ahead for any other
-            // reason, it waits when that is sooner than a landing.
-            val parked = aim >= 0 && abs(position - aim) <= 200
+            // however early it came, and the TV waits for the room to arrive. An aim holds only for
+            // the revision it was made in, and never reaches past the farthest lead: after a host's
+            // jump the room is not coming. Ahead for any other reason, it waits when that is sooner
+            // than a landing.
+            val parked = aim >= 0 && aimRev == v.rev && abs(position - aim) <= 200 && error <= RoomLandings.FARTHEST
             if (running && lead <= 0 && error > LATE && (parked || error <= seekLead)) return wake(error)
             // A start that reaches this TV late begins from the frame it already holds.
             if (abs(error) > LATE || force && error != 0L) {
@@ -509,6 +516,7 @@ internal class RoomPlayback(
         val to = minOf(if (aims++ == 0 && buffered(near)) near else target + seekLead, v.title.getLong("duration") - 1)
         seek(to, now)
         aim = to
+        aimRev = v.rev
     }
 
     private fun buffered(target: Long) = target >= deck.position && deck.buffered - target >= 2000

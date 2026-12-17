@@ -729,7 +729,7 @@ class PlayerActivity : Screen() {
         exit.verified(view)
         if (session.snapshot !== view || session.exit !== exit) return null
         roomPhase { "bind" }
-        return RoomPlayback(session, view, deck, changed).also { it.bind(boundRoomFile?.landingMs ?: 0) }
+        return RoomPlayback(session, view, deck, changed).also { it.bind(boundRoomFile?.aimedRev ?: 0) }
     }
 
     private fun traceRoomVideo(phase: String) = roomPhase {

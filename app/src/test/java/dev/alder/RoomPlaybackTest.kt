@@ -624,7 +624,7 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         player.recovers = 0
         timeline(2, "running", "continue", 20000, at = time, phase = "catching")
         playback = RoomPlayback(room, room.snapshot!!, player, notices::add)
-        playback.bind(6100)
+        playback.bind(2)
         tick(6899)
         assertFalse(player.play)
         tick(1)
@@ -651,6 +651,58 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         assertTrue(player.play)
         assertEquals(room.positionMs(), player.position)
         assertEquals(listOf(23343L), player.seeks)
+    }
+
+    // Neon's re-check of fix 13: the room was at 30:00 when this TV reopened 13 s ahead of it, and
+    // the host jumped back to 5:00 before the reopen landed. Staging 10 parked there for 25 minutes.
+    @Test fun aReopenThatLandsAfterTheHostJumpedBackGoesToTheRoom() {
+        online()
+        film()
+        room.landings.record(2500)
+        player.base = 1813000
+        timeline(3, "running", "continue", 300000, at = time, phase = "catching")
+        playback = RoomPlayback(room, room.snapshot!!, player, notices::add)
+        playback.bind(2)
+        assertEquals(listOf(304500L), player.seeks)
+        tick(3499)
+        assertFalse(player.play)
+        tick(1)
+        assertTrue(player.play)
+        assertEquals(room.positionMs(), player.position)
+        assertEquals(listOf(304500L), player.seeks)
+    }
+
+    // A jump of ten seconds while a catch-up seek is still loading: what lands is the old room's
+    // frame, 14 s ahead of the new one. A fresh aim is in step in 6 s.
+    @Test fun aCatchUpThatLandsAfterTheHostJumpedBackGoesToTheRoom() {
+        bind(landed = false)
+        player.base = 7343
+        player.seekMs = 3000
+        timeline(2, "running", "continue", 50000, at = time, phase = "catching")
+        assertEquals(listOf(57000L), player.seeks)
+        ack()
+        tick(1000)
+        timeline(3, "running", "continue", 40000, at = time, phase = "catching")
+        tick(2000)
+        assertEquals(listOf(57000L, 49000L), player.seeks)
+        ack()
+        tick(5999)
+        assertFalse(player.play)
+        tick(1)
+        assertTrue(player.play)
+        assertEquals(room.positionMs(), player.position)
+        assertEquals(listOf(57000L, 49000L), player.seeks)
+    }
+
+    // No aim reaches past the farthest lead, whatever the revision says.
+    @Test fun aTvParkedFartherAheadThanAnyAimReachesGoesToTheRoom() {
+        online()
+        room.landings.record(2500)
+        player.base = 47001
+        timeline(2, "running", "continue", 20000, at = time, phase = "catching")
+        playback = RoomPlayback(room, room.snapshot!!, player, notices::add)
+        playback.bind(2)
+        assertEquals(listOf(24500L), player.seeks)
     }
 
     // Aims count toward a reopen only while one catch-up is still missing. In step again, the next
