@@ -21,15 +21,13 @@ internal data class Seat(
     val holdSeconds: Int? = null,
 )
 
-/** Why a guest's TV can't use the room's file yet (the file match screen, before the lobby). */
-internal enum class MatchFault { UNAVAILABLE, NOT_CACHED, PROBABLE, CANT_USE }
-
 /**
  * What the lobby shows: [cert] and [facts] are the title's rating and the words after it (year, genre, length, quality).
  * [seconds]: the 3, 2, 1 of a start under way. [cancelled]: the last start was stopped, a general note shown
  * once (the room doesn't say who). [updating]: your Ready is on its way to the room, so the button waits.
- * [matching]: a guest's TV is still finding the room's file, so the lobby shows where that stands (and, with a [fault],
- * why it can't, with Retry); [startedWithout]: the movie began without this guest. [muted]: seat ids this TV has muted.
+ * [matching]: a guest's TV is still finding its own copy of the room's movie, so the lobby shows where that stands (Joined,
+ * Checking File…, File Ready); [noMatch]: none of its copies match the host's, so it says so and the guest can only leave.
+ * [muted]: seat ids this TV has muted.
  */
 internal data class RoomState(
     val title: String,
@@ -45,8 +43,7 @@ internal data class RoomState(
     /** The room's own lobby this was drawn from (opaque here): a command goes back with the state the viewer saw. */
     val ref: Any? = null,
     val matching: Boolean = false,
-    val fault: MatchFault? = null,
-    val startedWithout: Boolean = false,
+    val noMatch: Boolean = false,
     val muted: Set<String> = emptySet(),
 ) {
     val you get() = seats.firstOrNull { it.you }
@@ -57,23 +54,18 @@ internal data class RoomState(
     private val guests get() = seats.filter { !it.host }
     val notReady get() = guests.filter { it.status != SeatStatus.READY }
 
-    /** Why Start for Everyone waits (null: it can go). */
+    /**
+     * Why Start waits (null: it can go). It starts with everyone who is Ready; whoever is still getting ready joins late by
+     * themselves, so it needs the host's own file and one guest who is Ready.
+     */
     val startBlock: StartBlock? get() = when {
         seats.firstOrNull { it.host }?.status != SeatStatus.READY -> StartBlock.CHECKING_YOUR_FILE
         guests.isEmpty() -> StartBlock.NOBODY
-        notReady.isNotEmpty() -> StartBlock.WAITING
+        guests.none { it.status == SeatStatus.READY } -> StartBlock.WAITING
         else -> null
     }
 
-    /**
-     * Everyone still short of Ready is stuck (no file, or off the network) and the host's own file is ready: the host may start
-     * without them (the room also wants the host Ready, as Start for Everyone does). The room would take the exclusion for any
-     * unready guest, and always means all of them, so the names are [notReady], never a pick.
-     */
-    val canStartWithout get() = isHost && startBlock == StartBlock.WAITING && notReady.all { it.status in STUCK }
-
     companion object {
-        val STUCK = setOf(SeatStatus.UNAVAILABLE, SeatStatus.RECONNECTING)
         const val MAX_SEATS = 6
     }
 }
@@ -88,7 +80,7 @@ internal class RoomMovie(val id: String, val title: String, val cert: String?, v
  * say). The host's list and Join Room each handle the steps that are theirs.
  */
 internal enum class RoomStep {
-    CHECKING, CREATING, UNAVAILABLE, BUSY, CANT_USE, UPDATE, // the host's: Use File on the list
+    CHECKING, CREATING, UNAVAILABLE, BUSY, UPDATE, // the host's: Use File on the list
     JOINING, NO_ROOM, EXPIRED, FULL, REMOVED, TOO_MANY, SERVICE_DOWN, // the guest's: Join Room
 }
 
@@ -104,8 +96,6 @@ internal interface RoomActions {
     fun cancelCreate()
     /** Retry on Watch Together Is Unavailable, or Rooms Are Busy. */
     fun retryCreate()
-    /** Retry on a guest's file match (File Unavailable, Not Cached…). */
-    fun retryMatch()
     /** Mute or unmute [id] on this TV only. */
     fun mute(id: String, mute: Boolean)
     /** The host confirmed Remove: [id] leaves and the room code changes. */
@@ -113,8 +103,6 @@ internal interface RoomActions {
     /** These take the [RoomState] the viewer was looking at: the room refuses a command made on an older lobby. */
     fun toggleReady(shown: RoomState)
     fun start(shown: RoomState)
-    /** Confirmed: the screen asked first (Start Without …?), naming everyone in [RoomState.notReady]. */
-    fun startWithout(shown: RoomState)
     /** The host's Cancel during the countdown. A guest's Not Ready there is [toggleReady]. */
     fun cancelStart(shown: RoomState)
     fun invitePeople()
@@ -138,8 +126,6 @@ internal object RoomUi {
         private set
     /** The title Watch Together was pressed on, until the room is made (the file list and the lobby are for it). */
     var movie: RoomMovie? = null
-    /** Which files of the list the room can check on every TV (Can Match); null until the room service says, then the guests' own rule. */
-    var canMatch: ((Stream) -> Boolean)? = null
     var step: RoomStep? = null
         private set
     private val listeners = ArrayList<() -> Unit>()

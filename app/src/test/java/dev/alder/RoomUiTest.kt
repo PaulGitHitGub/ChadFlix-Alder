@@ -22,28 +22,20 @@ class RoomUiTest {
         assertEquals(listOf("jordan"), r.notReady.map { it.id })
     }
 
-    @Test fun startForEveryoneWaitsForTheHostsOwnFileThenForSomeoneToJoinThenForEveryone() {
+    @Test fun startWaitsForTheHostsOwnFileThenForSomeoneToJoinThenForOneGuestToBeReady() {
         assertEquals(StartBlock.CHECKING_YOUR_FILE, host("sam" to SeatStatus.READY, ready = SeatStatus.CHECKING).startBlock)
         assertEquals(StartBlock.NOBODY, host().startBlock)
         assertEquals(StartBlock.WAITING, host("sam" to SeatStatus.FILE_READY).startBlock)
         assertNull(host("sam" to SeatStatus.READY, "priya" to SeatStatus.READY).startBlock)
     }
 
-    @Test fun startWithoutIsOnlyForGuestsWhoAreStuckAndNamesEveryOneOfThem() {
-        assertFalse("a guest who is only slow", host("sam" to SeatStatus.CHECKING).canStartWithout)
-        assertTrue(host("sam" to SeatStatus.UNAVAILABLE).canStartWithout)
-        assertTrue(host("sam" to SeatStatus.READY, "priya" to SeatStatus.RECONNECTING, "jordan" to SeatStatus.UNAVAILABLE).canStartWithout)
-        assertFalse("one stuck and one slow", host("sam" to SeatStatus.UNAVAILABLE, "priya" to SeatStatus.CHECKING).canStartWithout)
-        assertFalse("everyone is ready", host("sam" to SeatStatus.READY).canStartWithout)
-        assertEquals(listOf("sam", "priya"), host("sam" to SeatStatus.UNAVAILABLE, "priya" to SeatStatus.RECONNECTING).notReady.map { it.id })
-        val guest = room(seat("maya", SeatStatus.READY, host = true), seat("alex", SeatStatus.UNAVAILABLE, you = true))
-        assertFalse("a guest never starts anything", guest.canStartWithout)
-    }
-
-    @Test fun startWithoutAlsoNeedsTheHostsOwnFileToBeReady() {
-        // The host is on Choose Another File (their own seat is checking) and Jordan's file is gone: nothing to start yet.
-        assertFalse(host("jordan" to SeatStatus.UNAVAILABLE, ready = SeatStatus.CHECKING).canStartWithout)
-        assertTrue(host("jordan" to SeatStatus.UNAVAILABLE).canStartWithout)
+    @Test fun startGoesWithWhoeverIsReadyAndTheRestJoinLate() {
+        // One guest Ready is enough, whatever the others are doing (checking, short of Ready, reconnecting, without a copy).
+        for (other in SeatStatus.values().filter { it != SeatStatus.READY }) {
+            assertNull("$other", host("sam" to SeatStatus.READY, "priya" to other).startBlock)
+        }
+        assertEquals(listOf("priya", "jordan"), host("sam" to SeatStatus.READY, "priya" to SeatStatus.CHECKING, "jordan" to SeatStatus.FILE_READY).notReady.map { it.id })
+        assertEquals(StartBlock.WAITING, host("sam" to SeatStatus.RECONNECTING, "priya" to SeatStatus.UNAVAILABLE).startBlock)
     }
 
     @Test fun everyoneIsPaintedOneOfTheFiveProfileColoursByMemberNumber() {

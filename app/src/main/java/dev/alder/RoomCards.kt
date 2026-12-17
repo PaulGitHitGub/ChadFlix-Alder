@@ -6,7 +6,6 @@ import android.view.Gravity
 import android.view.View
 import android.view.Window
 import android.widget.LinearLayout
-import android.widget.TextView
 
 /**
  * The room's cards: a centred question or message with one to three buttons (Leave Room?, Use This File?, the join and
@@ -60,8 +59,6 @@ private fun words(step: RoomStep) = when (step) {
     RoomStep.UNAVAILABLE, RoomStep.SERVICE_DOWN ->
         StepWords(R.string.room_unavailable, R.string.room_try_later, R.string.room_retry, R.string.action_cancel, backIsSecond = true)
     RoomStep.BUSY -> StepWords(R.string.room_busy, R.string.room_try_later, R.string.room_retry, R.string.action_cancel, backIsSecond = true)
-    RoomStep.CANT_USE -> StepWords(R.string.room_cant_use, R.string.room_cant_use_host, R.string.room_choose_another,
-        R.string.action_cancel, backIsSecond = true)
     RoomStep.UPDATE -> StepWords(R.string.room_update, R.string.room_update_body, R.string.key_exit)
     RoomStep.NO_ROOM -> StepWords(R.string.room_err_unavailable, R.string.room_err_unavailable_body, R.string.room_edit_code, R.string.action_cancel)
     RoomStep.EXPIRED -> StepWords(R.string.room_err_expired, R.string.room_err_unavailable_body, R.string.room_edit_code, R.string.action_cancel)
@@ -82,10 +79,15 @@ internal fun Screen.stepCard(step: RoomStep, first: () -> Unit, second: () -> Un
         back = if (w.backIsSecond) second else first, buttons = buttons.toTypedArray())
 }
 
-/** One line of a person's menu: its words, the line under them, and whether it can be used now. */
-internal class RoomOption(val label: String, val sub: String, val off: Boolean = false, val go: () -> Unit)
+/** Can't Play This Movie (a guest's TV has no copy that matches the host's): the error card's look, one button that leaves the room. */
+internal fun Screen.noMatchCard(leave: () -> Unit): Dialog =
+    roomCard(getString(R.string.room_cant_play), getString(R.string.room_cant_play_body), back = leave,
+        buttons = arrayOf(getString(R.string.room_leave) to leave))
 
-/** A menu row: dark on the app's white while the remote is on it. A row that can't be used is dimmed, never hidden. */
+/** One line of a person's menu: its words and the line under them. */
+internal class RoomOption(val label: String, val sub: String, val go: () -> Unit)
+
+/** A menu row: dark on the app's white while the remote is on it. */
 private class OptionRow(private val screen: Screen, private val option: RoomOption) : LinearLayout(screen) {
     private val label = screen.text(option.label, PICKER_ROW, color = Screen.TEXT).apply { includeFontPadding = false }
     private val sub = screen.text(option.sub, Screen.LABEL_SP, color = Screen.TEXT_2).apply { includeFontPadding = false }
@@ -105,17 +107,17 @@ private class OptionRow(private val screen: Screen, private val option: RoomOpti
 
     private fun look(has: Boolean) {
         background = if (has) white else null
-        label.setTextColor(when { has && option.off -> 0x9E141414.toInt(); has -> 0xFF141414.toInt(); option.off -> Screen.TEXT_3; else -> Screen.TEXT })
-        sub.setTextColor(when { has -> 0xAD141414.toInt(); option.off -> Screen.TEXT_3; else -> Screen.TEXT_2 })
+        label.setTextColor(if (has) 0xFF141414.toInt() else Screen.TEXT)
+        sub.setTextColor(if (has) 0xAD141414.toInt() else Screen.TEXT_2)
     }
 
     companion object { const val PICKER_ROW = 13.5f }
 }
 
-/** Who they are and where their file stands, then what the host or a guest can do about them. */
+/** Who they are and where they stand, then what the host or a guest can do about them. */
 internal fun Screen.personMenu(name: String, line: String, options: List<RoomOption>): Dialog {
     lateinit var dialog: Dialog
-    val rows = options.map { o -> OptionRow(this, o).apply { setOnClickListener { if (!o.off) { dialog.dismiss(); o.go() } } } }
+    val rows = options.map { o -> OptionRow(this, o).apply { setOnClickListener { dialog.dismiss(); o.go() } } }
     val card = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         background = pickerSurface()
@@ -134,12 +136,4 @@ internal fun Screen.personMenu(name: String, line: String, options: List<RoomOpt
     dialog.show()
     rows.firstOrNull()?.requestFocus()
     return dialog
-}
-
-/** The light message pill at the foot of a panel ("Others can't match this file."), which goes on its own. */
-internal fun Screen.footNote(words: String): TextView = text(words, Screen.SMALL * 1.04f, bold = true, color = Screen.BASE).apply {
-    includeFontPadding = false
-    gravity = Gravity.CENTER
-    background = rounded(HomeStyle.WHITE, 17)
-    setPadding(dp(17), dp(8), dp(17), dp(8))
 }
