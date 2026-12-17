@@ -21,6 +21,7 @@ import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.BooleanSupplier;
 import org.json.*;
+import kotlin.jvm.functions.Function1;
 import org.junit.*;
 import org.junit.runner.RunWith;
 import org.robolectric.*;
@@ -68,6 +69,7 @@ public class VoiceTest {
         Map.entry("shogun","Shōgun"), Map.entry("succession","Succession"), Map.entry("breakingbad","Breaking Bad"),
         Map.entry("sherlock","Sherlock"), Map.entry("arcane","Arcane"), Map.entry("aot","Attack on Titan"),
         Map.entry("omitb","Only Murders in the Building"));
+    private final List<JSONObject> libraryPuts = new CopyOnWriteArrayList<>();
 
     @Before public void fixture() throws Exception {
         new android.app.Instrumentation().setInTouchMode(false);
@@ -111,6 +113,125 @@ public class VoiceTest {
 
     private String base() { return "http://127.0.0.1:" + server.getLocalPort(); }
 
+    private static final String CUSTOM_POSTER = "https://art.example.org/custom.jpg";
+
+    /** Clicks the row of the newest list that says [words]. */
+    private void pickLibraryRow(String words) {
+        View root = org.robolectric.shadows.ShadowDialog.getLatestDialog().getWindow().getDecorView();
+        ArrayList<View> found = new ArrayList<>();
+        root.findViewsWithText(found, words, View.FIND_VIEWS_WITH_TEXT);
+        TextView row = (TextView) found.stream().filter(v -> ((TextView) v).getText().toString().equals(words)).findFirst().orElseThrow();
+        row.performClick();
+        advance(300);
+    }
+
+    /**
+     * cwposter (owner, .25; fix 2): what's saved from Ask AI keeps the poster it came with on every real save path, so a MetaHub
+     * poster that turns out missing still has the working one behind it: Like and the title page's list button (each a new library
+     * entry, through Stremio's own calls against a loopback fixture), Add to a Watchlist, and the player's checkpoint. Reopened, Home
+     * draws such an entry with MetaHub's plain poster and the saved one as its fallback; once MetaHub's is known missing, the saved
+     * one only.
+     */
+    @Test public void askAiSavesKeepTheirPosterAndHomeDrawsItPlain() throws Exception {
+        String rated = "https://api.ratingposterdb.com/k/imdb/poster-default/tt0000000.jpg?fallback=https://image.tmdb.org/t/p/w342/a.jpg";
+        String plain = "https://images.metahub.space/poster/small/tt0000000/img";
+        String api = getField(Stremio.INSTANCE, "API");
+        Stremio.INSTANCE.setAPI$app(base() + "/api/");
+        try {
+            Watchlists store = Settings.INSTANCE.watchlists$app(activity);
+            assertTrue(store.create("Fixture", null));
+            submit("rated");
+            View first = focus();
+            assertEquals("tt0000000", ((Meta) first.getTag()).getId());
+            assertEquals(rated, ((Meta) first.getTag()).getPoster());
+
+            // OK to the title page and on to the player, before anything is saved for the title: the player creates its entry
+            // from the poster it's given.
+            first.performClick();
+            Intent details = shadowOf(activity).getNextStartedActivity();
+            assertEquals(DetailsActivity.class.getName(), details.getComponent().getClassName());
+            assertEquals(rated, details.getStringExtra("poster"));
+            DetailsActivity page = Robolectric.buildActivity(DetailsActivity.class, details).get();
+            setField(page, "key", "fixture");
+            callInstanceMethod(page, "openSources", ClassParameter.from(String.class, "tt0000000"), ClassParameter.from(boolean.class, false),
+                ClassParameter.from(String.class, null), ClassParameter.from(String.class, null), ClassParameter.from(boolean.class, false));
+            Intent play = shadowOf(page).getNextStartedActivity();
+            assertEquals(rated, play.getStringExtra("poster"));
+            var player = Robolectric.buildActivity(PlayerActivity.class, play).create();
+            until(() -> getField(player.get(), "item") != null);
+            JSONObject created = getField(player.get(), "item");
+            assertTrue(created.optBoolean("temp")); // its own new entry, not one found at Stremio
+            assertEquals(rated, created.getString("poster"));
+            assertTrue(libraryPuts.isEmpty());
+            // Ten minutes in, Home is pressed: the player's checkpoint is kept on the TV and sent to Stremio with that poster.
+            ProgressSaves.INSTANCE.init(app);
+            long duration = 100 * 60_000L, position = 10 * 60_000L;
+            setField(player.get(), "started", true);
+            setField(player.get(), "watched", true);
+            setField(player.get(), "player", java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{androidx.media3.exoplayer.ExoPlayer.class}, (proxy, method, args) -> {
+                    Class<?> type = method.getReturnType();
+                    if (method.getName().equals("getDuration")) return duration;
+                    if (method.getName().equals("getCurrentPosition") || method.getName().equals("getBufferedPosition")) return position;
+                    if (type == boolean.class) return false;
+                    if (type == int.class) return 0;
+                    if (type == long.class) return 0L;
+                    if (type == float.class) return 0f;
+                    return null;
+                }));
+            player.pause();
+            until(() -> libraryPuts.size() == 1 && ProgressSaves.INSTANCE.pending("fixture").isEmpty());
+            JSONObject checkpoint = libraryPuts.get(0);
+            assertEquals(rated, checkpoint.getString("poster"));
+            assertEquals(position, checkpoint.getJSONObject("state").getLong("timeOffset"));
+            player.stop().destroy();
+
+            // Like, from the hold menu: Stremio receives a new entry with the poster as listed.
+            Stremio.INSTANCE.clearSavingForTest$app(); // each save path starts with nothing saved for the title
+            assertTrue(first.performLongClick());
+            advance(300);
+            pickLibraryRow(app.getString(R.string.add_liked_movies));
+            until(() -> libraryPuts.size() == 2);
+            assertEquals(rated, libraryPuts.get(1).getString("poster"));
+            assertFalse(libraryPuts.get(1).optBoolean("removed", true)); // liked: in the list
+
+            // Add to a Watchlist, from the hold menu.
+            assertTrue(first.performLongClick());
+            advance(300);
+            pickLibraryRow(app.getString(R.string.add_to_a_watchlist));
+            pickLibraryRow("Fixture");
+            org.robolectric.shadows.ShadowDialog.getLatestDialog().dismiss(); // the picker stays open for more ticks
+            advance(300);
+            assertEquals(rated, store.all().get(0).getItems().get(0).getPoster());
+
+            // The title page's list button before its details arrive: another new entry, same poster.
+            Stremio.INSTANCE.clearSavingForTest$app();
+            Function1<JSONObject, kotlin.Unit> add = entry -> { Library.INSTANCE.setInList(entry, true); return kotlin.Unit.INSTANCE; };
+            callInstanceMethod(page, "editLibrary", ClassParameter.from(Function1.class, add), ClassParameter.from(int.class, R.string.library_edit_failed),
+                ClassParameter.from(Failure.class, null), ClassParameter.from(android.content.SharedPreferences.class, null),
+                ClassParameter.from(kotlin.jvm.functions.Function0.class, (kotlin.jvm.functions.Function0<kotlin.Unit>) () -> kotlin.Unit.INSTANCE));
+            until(() -> libraryPuts.size() == 3);
+            assertEquals(rated, libraryPuts.get(2).getString("poster"));
+
+            // The player's checkpoint, reopened on Home: drawn with MetaHub's plain poster, the saved one behind it; after MetaHub's is
+            // found missing (a 404 marks it), the saved one alone, and no card or prefetch asks for MetaHub's again.
+            MainActivity home = Robolectric.buildActivity(MainActivity.class).get();
+            Object item = callInstanceMethod(home, "libraryItem", ClassParameter.from(JSONObject.class, checkpoint));
+            assertEquals(plain, getField(item, "poster"));
+            assertEquals(rated, getField(item, "posterFallback"));
+            assertEquals(rated, callInstanceMethod(item, "getSavedPoster"));
+            java.util.Set<String> gone = getField(Images.INSTANCE, "gone");
+            gone.add(plain);
+            Object again = callInstanceMethod(home, "libraryItem", ClassParameter.from(JSONObject.class, checkpoint));
+            assertEquals(rated, getField(again, "poster"));
+            assertNull(getField(again, "posterFallback"));
+        } finally {
+            Stremio.INSTANCE.setAPI$app(api);
+            ProgressSaves.INSTANCE.forget("fixture");
+            ((java.util.Set<String>) getField(Images.INSTANCE, "gone")).remove(plain);
+        }
+    }
+
     private void catalogs(String... types) throws Exception {
         JSONArray entries = new JSONArray();
         for (String type : types) entries.put(new JSONObject().put("type", type).put("id", "test_" + type)
@@ -127,10 +248,20 @@ public class VoiceTest {
                 client.setSoTimeout(3000);
                 var reader = new BufferedReader(new InputStreamReader(client.getInputStream()));
                 String path = reader.readLine().split(" ")[1];
-                while (!reader.readLine().isEmpty()) {}
+                int length = 0;
+                for (String line; !(line = reader.readLine()).isEmpty(); )
+                    if (line.regionMatches(true, 0, "content-length:", 0, 15)) length = Integer.parseInt(line.substring(15).trim());
                 byte[] data;
                 int code = 200;
-                if (path.matches("/[a-z0-9-]+[.]jpg")) {
+                if (path.startsWith("/api/")) { // cwposter: Stremio's library, offline; what's saved is recorded
+                    char[] body = new char[length];
+                    for (int read = 0, r; read < length && (r = reader.read(body, read, length - read)) > 0; ) read += r;
+                    if (path.endsWith("/datastorePut")) {
+                        JSONArray changes = new JSONObject(new String(body)).getJSONArray("changes");
+                        for (int i = 0; i < changes.length(); i++) libraryPuts.add(changes.getJSONObject(i));
+                    }
+                    data = "{\"result\":[]}".getBytes();
+                } else if (path.matches("/[a-z0-9-]+[.]jpg")) {
                     if (art == null) { code = 404; data = new byte[0]; }
                     else {
                         if (path.startsWith("/slow-")) { Thread.sleep(600); path = "/" + path.substring(6); }
@@ -201,6 +332,9 @@ public class VoiceTest {
                                 : "Taking place after alien crafts land around the world, an expert linguist is recruited by the military to determine whether they come in peace or are a threat.");
                         if (art != null && (mode.equals("shots") || grid)) item.put("poster", base()+"/"+posters[i % posters.length]+".jpg")
                             .put("background", type.equals("channel") ? null : base()+(!grid ? "/arrival-b.jpg" : movie ? "/dune2-b.jpg" : "/dark-b.jpg"));
+                        // cwposter: IMDb titles whose posters have ratings printed on (a rated wrapper), the second a plain custom picture.
+                        if (mode.equals("rated")) item.put("id", "tt000000" + (skip+i)).put("poster", i == 1 ? CUSTOM_POSTER
+                            : "https://api.ratingposterdb.com/k/imdb/poster-default/tt000000" + (skip+i) + ".jpg?fallback=https://image.tmdb.org/t/p/w342/a.jpg");
                         items.put(item);
                     }
                     data = new JSONObject().put("metas", items).toString().getBytes();

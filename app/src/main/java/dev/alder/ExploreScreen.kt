@@ -859,10 +859,12 @@ abstract class ExploreScreen : Screen() {
             }
             val band = row
             val column = band.childCount
-            val poster = meta.letterboxdPoster?.picture ?: meta.poster
+            val listed = meta.letterboxdPoster?.picture ?: meta.poster
+            // A watchlist shows a rated poster saved from Ask AI plain, as Home does, falling back to it.
+            val poster = if (watchlist != null) Images.shownPoster(meta.id, listed) else listed
             val card = MediaCardView(this@ExploreScreen,meta.name,poster,null,widthPx = cellWidth,heightPx = cellHeight,
                 dimAlpha = 0f,fadeIn = false,home = true).apply {
-                posterFallback = meta.letterboxdPoster?.wrapper
+                posterFallback = meta.letterboxdPoster?.wrapper ?: listed.takeIf { it != poster }
                 saved?.part?.let(::showPart)
                 if (watchlist != null) bindWatchState(this, meta)
                 // ChadFlix: "In Cinemas" or "Watched" (a Letterboxd list, a watchlist, a filmography)
@@ -884,9 +886,11 @@ abstract class ExploreScreen : Screen() {
             if (rail != null) rail.appendCard(card) else band.addView(card,LinearLayout.LayoutParams(cellWidth,cellHeight).apply { marginStart = if (column > 0) gap else dp(RING_ROOM / 2) })
             var resolving = false
             fun openTitle(id: String, save: Boolean) {
-                if (save) holdMenu(WatchTitle(id,meta.type,meta.name,poster,meta.background).withMeta(meta))
+                // What's saved from here (Like, a watchlist, the title page, the player) keeps the listed poster, never only MetaHub's
+                // guess; Home and watchlists draw a rated one plain ([Images.shownPoster]).
+                if (save) holdMenu(WatchTitle(id,meta.type,meta.name,listed,meta.background).withMeta(meta))
                 else startActivity(Intent(this@ExploreScreen,DetailsActivity::class.java).putExtra("id",id).putExtra("type",meta.type)
-                    .putExtra("name",meta.name).putExtra("poster",poster).putExtra("background",Tmdb.savedBackdrop(meta.id) ?: meta.background).apply { // the kept title-free one first
+                    .putExtra("name",meta.name).putExtra("poster",listed).putExtra("background",Tmdb.savedBackdrop(meta.id) ?: meta.background).apply { // the kept title-free one first
                         if (watchlist != null) putExtra("fromHome", true).putExtra("logo", Images.logoFor(id))
                     })
             }
@@ -916,7 +920,7 @@ abstract class ExploreScreen : Screen() {
             card.setOnClickListener { resolve(false) }
             card.setOnLongClickListener {
                 if (watchlist == null) resolve(true) // A-910: the poster menu, once the IMDb id is known
-                else holdMenu(WatchTitle(meta.id, meta.type, meta.name, poster, meta.background).withMeta(meta),
+                else holdMenu(WatchTitle(meta.id, meta.type, meta.name, listed, meta.background).withMeta(meta),
                     first = watchlist.name, changed = ::refreshCatalogue)
                 true
             }

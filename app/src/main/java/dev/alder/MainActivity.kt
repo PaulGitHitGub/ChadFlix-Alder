@@ -871,7 +871,9 @@ class MainActivity : Screen() {
         val newActivity: Boolean = false,
         val rowGenres: Set<String> = emptySet(),
         val release: ReleaseMovie? = null,
+        val posterFallback: String? = null, // ChadFlix: the saved poster, when [plainPoster] shows another
     ) {
+        val savedPoster get() = posterFallback ?: poster // what's handed on and saved: never only the guessed plain one
         var onContinue = false // a Continue Watching card's title ([Row])
         var nextCode: String? = null // the episode a show's "Ends at" is about, set with [timing]
         var timingMeta: Meta? = null
@@ -4727,7 +4729,7 @@ class MainActivity : Screen() {
         }
     }
 
-    private fun watchTitle(item: Item) = WatchTitle(item.id, item.type, item.name, item.poster, item.art,
+    private fun watchTitle(item: Item) = WatchTitle(item.id, item.type, item.name, item.savedPoster, item.art,
         description = item.about.takeIf { it.isNotBlank() }, score = item.letterboxdPoster?.score).withMeta(metas[item.id])
 
     /** The card's poster rows ([posterActions], A-910) with [like] as its Like row; My Lists redraws after a change. */
@@ -4881,7 +4883,7 @@ class MainActivity : Screen() {
     }
 
     private fun setCardLiked(item: Item, liked: Boolean) =
-        setLiked(profile, WatchTitle(item.id, item.type, item.name, item.poster, item.art), liked, ::forgetIfSessionGone) { updated ->
+        setLiked(profile, WatchTitle(item.id, item.type, item.name, item.savedPoster, item.art), liked, ::forgetIfSessionGone) { updated ->
             library = library.filterNot { it.optString("_id") == item.id } + updated
             if (page == Page.LIBRARY) redrawLibrary()
         }
@@ -5410,6 +5412,7 @@ class MainActivity : Screen() {
                 }
                 return@apply
             }
+            posterFallback = item.posterFallback
             if (page == Page.LETTERBOXD) {
                 posterFallback = item.letterboxdPoster?.wrapper
                 item.activity?.takeIf { it.name != null }?.let { friend ->
@@ -5968,8 +5971,10 @@ class MainActivity : Screen() {
         val pending = Library.nextEpisodePending(item)
         val progress = Library.progress(duration, offset)
         val type = item.optString("type")
+        val saved = item.text("poster")
+        val poster = Images.shownPoster(id, saved)
         return Item(
-            id, type, item.text("name")?.takeIf { it.isNotBlank() } ?: getString(R.string.addons_unavailable), item.text("poster"),
+            id, type, item.text("name")?.takeIf { it.isNotBlank() } ?: getString(R.string.addons_unavailable), poster,
             null, Images.logoFor(id), "", emptyList(), videoId, progress,
             resume = offset > 0 || library.any { it.optString("_id") == id },
             timeLeft = timeLeft(duration, offset), leftMs = if (offset > 0) (duration - offset).coerceAtLeast(0) else 0,
@@ -5977,6 +5982,7 @@ class MainActivity : Screen() {
             finished = Library.finished(item),
             newEpisodeCount = newEpisodeCount(id, metas[id], item),
             showRowRating = false, // Saved titles and Continue Watching use libraryItem; catalog copies keep their badge.
+            posterFallback = saved.takeIf { it != poster },
         )
     }
 
@@ -5996,7 +6002,7 @@ class MainActivity : Screen() {
         val episode = episodeLabel(item)
         val intent = Intent(this, StreamsActivity::class.java)
             .putExtra("fromHome", true) // no title page under the player, even through Sources
-            .putExtra("type", item.type).putExtra("id", item.id).putExtra("name", item.name).putExtra("poster", item.poster)
+            .putExtra("type", item.type).putExtra("id", item.id).putExtra("name", item.name).putExtra("poster", item.savedPoster)
             .putExtra("videoId", videoId).putExtra("nextVideoId", next?.id).putExtra("pick", pick)
             .putExtra("background", item.art ?: metas[item.id]?.background) // the title-free picture the card shows (review-rc6)
             .putExtra("logo", metas[item.id]?.logo ?: item.logo)
@@ -6021,7 +6027,7 @@ class MainActivity : Screen() {
         leftForTitle = true
         main.removeCallbacks(factsTask)
         main.removeCallbacks(titleTask) // ChadFlix: the title page asks for its pictures itself now
-        val details = homeDetailsIntent(item.type, item.id, item.name, item.poster, item.art, item.videoId, item.logo)
+        val details = homeDetailsIntent(item.type, item.id, item.name, item.savedPoster, item.art, item.videoId, item.logo)
         item.notify?.episode?.let {
             details.putExtra("savedSeason", it.season).putExtra("savedEpisode", it.number)
             val store = NotifyMe.store(this)

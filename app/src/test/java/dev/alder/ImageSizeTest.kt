@@ -22,4 +22,31 @@ class ImageSizeTest {
         assertEquals("https://images.metahub.space/background/large/tt1/img",
             sizedImageUrl("https://images.metahub.space/background/medium/tt1/img", 1920))
     }
+
+    @Test
+    fun onlyRatedPostersGiveWayToMetahubs() {
+        val plain = "https://images.metahub.space/poster/small/tt2/img"
+        // Rated-poster services, matched from the address's start, whatever the query carries: MetaHub's for the IMDb title.
+        for (rated in listOf(
+            "https://api.ratingposterdb.com/k/imdb/poster-default/tt2.jpg",
+            "https://api.ratingposterdb.com/k/imdb/poster-default/tt2.jpg?fallback=https://image.tmdb.org/t/p/w342/a.jpg",
+            "https://api.top-posters.com/k/imdb/poster/tt2.jpg?fallback=true",
+            "https://api.top-streaming.stream/k/imdb/poster-default/tt2.jpg",
+            "https://apiv2.aioratings.com/k/imdb/poster-default/tt2.jpg",
+            "https://api.aioratings.com/k/imdb/poster-default/tt2.jpg",
+            "https://bingecat.com/p/tt2.webp",
+            "HTTPS://WWW.BINGECAT.COM/p/tt2.webp",
+        )) assertEquals(rated, plain, plainPoster("tt2", rated))
+        assertEquals(plain, plainPoster("tt2:1:3", "https://api.ratingposterdb.com/k/imdb/poster-default/tt2.jpg"))
+        // Left alone: MetaHub's and TMDB's own, any other picture (even one naming a rated service later in its address),
+        // look-alike hosts, add-on ids that only start with "tt", other ids, and no poster.
+        for (kept in listOf(plain, "https://image.tmdb.org/t/p/w342/a.jpg", "https://a.ltrbxd.com/resized/film-poster/2.jpg",
+            "https://art.example.org/p.jpg?src=https://api.ratingposterdb.com/k/imdb/poster-default/tt2.jpg",
+            "https://api.ratingposterdb.com.example.org/tt2.jpg", "https://notbingecat.com/p.jpg"))
+            assertEquals(kept, kept, plainPoster("tt2", kept))
+        val rated = "https://api.ratingposterdb.com/k/imdb/poster-default/tt2.jpg"
+        assertEquals(rated, plainPoster("ttlocal:42", rated))
+        assertEquals(rated, plainPoster("kitsu:1", rated))
+        assertEquals(null, plainPoster("tt2", null))
+    }
 }
