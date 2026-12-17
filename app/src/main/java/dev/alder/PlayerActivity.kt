@@ -599,7 +599,7 @@ class PlayerActivity : Screen() {
 
     private var boundRoomFile: RoomFile? = null
     internal fun retainedRoomFile() = boundRoomFile?.takeIf {
-        opened === it.opened && player.playbackState == Player.STATE_READY && !player.playWhenReady
+        opened === it.opened && player.playerError == null && player.playbackState == Player.STATE_READY && !player.playWhenReady
     }
 
     internal fun roomDecoder(): ExoPlayer? {

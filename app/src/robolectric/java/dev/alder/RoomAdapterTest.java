@@ -901,6 +901,22 @@ public class RoomAdapterTest extends RoomActivityFixture {
         }
     }
 
+    @Test public void hostSourceRetryReopensOnceAndKeepsTheSameSeat() {
+        playFilm();
+        RoomFile copy = getField(screen, "boundRoomFile");
+        assertTrue(adapter.retrySource(screen, copy));
+        assertSame(copy.getSource().getStream(), openingRow);
+        assertFalse(playing);
+        timeline(6,"paused","pause",1200,1,1,2,now()+1000,"checking",false);
+        RoomFile replacement = prepared();
+        complete.invoke(replacement);
+        timeline(7,"paused","pause",1200,1,1,2,now()+1000,"catching",true);
+        tick(100);
+        assertTrue(playUI.getState().getCanSeek());
+        assertEquals(List.of(1200L), seeks);
+        assertFalse(adapter.retrySource(screen, replacement));
+    }
+
     @Test public void guestSourceRetryReopensOnceAndLandsAtTheLatestPause() {
         adapter.join("0042");
         handshake(false);

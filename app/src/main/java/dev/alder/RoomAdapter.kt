@@ -169,12 +169,12 @@ internal class RoomAdapter(
         }
     }
 
-    // Reopen the verified guest row once per title, with a fresh MediaSource and the latest room anchor.
+    // Reopen the verified row once per title, with a fresh MediaSource and the latest room anchor.
     fun retrySource(owner: PlayerActivity, copy: RoomFile?): Boolean {
         val room = session ?: return false
         val view = room.snapshot ?: return false
         val playback = room.playback ?: return false
-        if (owner !== player || view.isHost || retriedSource == view.g || copy == null || !copy.matches(view) ||
+        if (owner !== player || retriedSource == view.g || copy == null || !copy.matches(view) ||
             room.lobby?.inProgress != true || playback.controls == null) return false
         retriedSource = view.g
         playback.detach()
