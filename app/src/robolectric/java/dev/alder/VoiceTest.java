@@ -618,6 +618,7 @@ public class VoiceTest {
             // Substitute the catalogue data before Search schedules its first discover request.
             setField(activity, "searched", "");
             regular.start().resume().visible().windowFocusChanged(true);
+            assertFirstFrameOn(activity, getField(activity, "voice")); // before the looper runs anything posted
             advance(500);
             var grid = activity.new PosterGrid();
             String[] images = {"dune2","interstellar","shawshank","darkknight","inception","parasite","matrix","oppenheimer",
@@ -637,7 +638,6 @@ public class VoiceTest {
             View voice = getField(activity,"voice");
             View movies = ((LinearLayout)getField(activity,"nav")).getChildAt(1);
             assertSame(voice, focus()); // owner 2026-12-16: Search opens on Voice, the AI button beside it or not
-            assertSame(voice, getField(getField(activity,"topPill"),"on"));
             assertEquals(voice.getId(), ((View)getField(activity,"heroButton")).getNextFocusUpId());
             assertEquals(installed ? View.VISIBLE : View.GONE, aiSegment.getVisibility());
             assertHomeTabs(homeBar(false),activity);
@@ -699,12 +699,91 @@ public class VoiceTest {
             var page = regular.create().get();
             setField(page, "searched", ""); // skip the catalogue request
             regular.start().resume().visible().windowFocusChanged(true);
-            advance(500);
             View keyboard = getField(page, "keyboardButton");
             assertNull(getField(page, "voice"));
+            assertFirstFrameOn(page, keyboard);
+            advance(500);
             assertTrue(keyboard.isFocused());
-            assertSame(keyboard, getField(getField(page,"topPill"),"on"));
             assertEquals(keyboard.getId(), ((View)getField(page,"heroButton")).getNextFocusUpId());
+        }
+    }
+
+    /** Laid out, nothing posted run yet: the first frame's pill already rests on [start], the remote there. */
+    private void assertFirstFrameOn(SearchActivity page, View start) {
+        assertTrue(getField(page, "arrived"));
+        assertTrue(start.isFocused());
+        assertSame(start, getField(getField(page, "topPill"), "on"));
+        assertEquals(1f, (Float)getField(getField(page, "topPill"), "blackA"), 0.01f);
+    }
+
+    private ActivityController<SearchActivity> openSearch() {
+        var regular = Robolectric.buildActivity(SearchActivity.class, new Intent(app, SearchActivity.class));
+        setField(regular.create().get(), "searched", ""); // skip the catalogue request
+        regular.start().resume().visible().windowFocusChanged(true);
+        activity = regular.get();
+        advance(600);
+        return regular;
+    }
+
+    @Test public void askAiMagnifierLandsOnVoiceBackStaysOnAi() throws Exception {
+        for (boolean speech : new boolean[]{true, false}) {
+            if (speech) enableSpeech(); else shadowOf(app.getPackageManager()).removeResolveInfosForIntent(
+                new Intent(android.speech.RecognitionService.SERVICE_INTERFACE), "test.recognizer");
+            try (var regular = openSearch()) {
+                var page = regular.get();
+                View segment = getField(page, "aiButton");
+                View start = speech ? getField(page, "voice") : getField(page, "keyboardButton");
+                assertNotNull(start);
+                for (boolean magnifier : new boolean[]{false, true}) {
+                    assertTrue(segment.requestFocus());
+                    segment.performClick();
+                    Intent asked = shadowOf(page).getNextStartedActivity();
+                    var ask = Robolectric.buildActivity(SearchActivity.class, asked).create().get();
+                    if (magnifier) ((View)getField(ask, "tabSlot")).performClick(); else ask.finish(); // Back from idle
+                    assertTrue(ask.isFinishing());
+                    regular.pause();
+                    shadowOf(page).receiveResult(asked, shadowOf(ask).getResultCode(), null);
+                    regular.resume();
+                    // Before the looper runs: no glide from AI, the pill already on the button.
+                    View expected = magnifier ? start : segment;
+                    assertSame(expected, focus());
+                    assertSame(expected, getField(getField(page, "topPill"), "on"));
+                    advance(500);
+                    assertSame(expected, focus());
+                }
+            }
+        }
+    }
+
+    @Test public void sidewaysIntoTheCapsuleLandsOnVoice() throws Exception {
+        for (boolean speech : new boolean[]{true, false}) {
+            if (speech) enableSpeech(); else shadowOf(app.getPackageManager()).removeResolveInfosForIntent(
+                new Intent(android.speech.RecognitionService.SERVICE_INTERFACE), "test.recognizer");
+            try (var regular = openSearch()) {
+                View keyboard = getField(activity, "keyboardButton");
+                View segment = getField(activity, "aiButton");
+                View voice = getField(activity, "voice");
+                View start = speech ? voice : keyboard;
+                View movies = ((LinearLayout)getField(activity, "nav")).getChildAt(1);
+                View avatar = getField(activity, "avatar");
+                assertEquals(View.VISIBLE, segment.getVisibility()); // the AI button beside Keyboard
+                assertSame(start, focus());
+                if (!speech) { press(KEYCODE_DPAD_RIGHT); assertSame(segment, focus()); }
+                press(KEYCODE_DPAD_RIGHT);
+                assertSame(movies, focus());
+                press(KEYCODE_DPAD_LEFT);
+                assertSame(start, focus()); // back in from Movies: Voice, or Keyboard with no Voice, never the AI button
+                if (speech) {
+                    press(KEYCODE_DPAD_LEFT);
+                    assertSame(segment, focus());
+                    press(KEYCODE_DPAD_LEFT);
+                    assertSame(keyboard, focus());
+                }
+                press(KEYCODE_DPAD_LEFT);
+                assertSame(avatar, focus());
+                press(KEYCODE_DPAD_RIGHT);
+                assertSame(start, focus()); // back in from the avatar: Voice, not the nearest button
+            }
         }
     }
 

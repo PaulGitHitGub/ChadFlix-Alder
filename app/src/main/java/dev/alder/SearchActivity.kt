@@ -404,7 +404,7 @@ class SearchActivity : ExploreScreen() {
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
         updateHeading()
         // The remote starts on Voice (owner, 2026-12-16; Keyboard with no Voice), focused now so the first frame lights it.
-        (voice ?: keyboardButton).let { start -> toggleKeys(false, start); start.post { start.requestFocus() } }
+        toggleKeys(false, voice ?: keyboardButton)
         // The first frame is only the top bar and its pill (the page is hidden under it): the catalogue and the recent
         // searches start once it's drawn, so the pill moves as soon as the page opens.
         root.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
@@ -484,10 +484,10 @@ class SearchActivity : ExploreScreen() {
             contentDescription = getString(R.string.ask_ai)
             setOnClickListener {
                 cancelVoice()
-                startActivity(Intent(this@SearchActivity, SearchActivity::class.java)
+                startActivityForResult(Intent(this@SearchActivity, SearchActivity::class.java)
                     .putExtra("aiSearch", true)
                     .putExtra("calendar", intent.getBooleanExtra("calendar", false))
-                    .withBarCounts(intent))
+                    .withBarCounts(intent), ASK_AI)
                 @Suppress("DEPRECATION") overridePendingTransition(0, 0)
             }
         }
@@ -549,7 +549,7 @@ class SearchActivity : ExploreScreen() {
             // capsule at rest, the remote's button lit (owner: no opening animation, nothing to wait for).
             if (!arrived && capsule.width > 0) {
                 arrived = true
-                topPill.openAtRest(window.decorView.findFocus()?.takeIf { it === voice || it === keyboardButton || it === aiButton })
+                topPill.openAtRest(currentFocus?.takeIf { it === voice || it === keyboardButton || it === aiButton })
             }
         }
         nav.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> place() }
@@ -562,7 +562,7 @@ class SearchActivity : ExploreScreen() {
     private fun updateAiButton() {
         if (!::aiButton.isInitialized) return
         val available = searchAiAvailable(this)
-        if (!available && aiButton.hasFocus()) keyboardButton.requestFocus()
+        if (!available && aiButton.hasFocus()) (voice ?: keyboardButton).requestFocus()
         aiButton.visibility = if (available) View.VISIBLE else View.GONE
         linkCapsule()
     }
@@ -578,6 +578,8 @@ class SearchActivity : ExploreScreen() {
             left.nextFocusRightId = right.id
             right.nextFocusLeftId = left.id
         }
+        // Into the capsule from the avatar or the first page's name: Voice (owner, 2026-12-16), Keyboard with no Voice.
+        (voice ?: keyboardButton).let { start -> avatar.nextFocusRightId = start.id; buttons.last().nextFocusLeftId = start.id }
     }
 
     /**
@@ -677,6 +679,11 @@ class SearchActivity : ExploreScreen() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == PICK_PROFILE && !isFinishing) {
             if (resultCode == RESULT_OK) avatar.requestFocus() else finishAffinity()
+        }
+        // Back to Search from Ask AI's magnifier: on Voice as on arrival (owner, 2026-12-16), the pill already there.
+        if (requestCode == ASK_AI && resultCode == RESULT_OK && !isFinishing) (voice ?: keyboardButton).let { start ->
+            start.requestFocus()
+            if (arrived) topPill.openAtRest(start)
         }
     }
 
@@ -1260,6 +1267,7 @@ class SearchActivity : ExploreScreen() {
         }
 
         private fun searchPage() {
+            setResult(RESULT_OK) // the magnifier, not Back: Search again on Voice ([onActivityResult])
             finish()
             @Suppress("DEPRECATION") overridePendingTransition(0, 0)
         }
@@ -2177,6 +2185,7 @@ class SearchActivity : ExploreScreen() {
         const val PANEL_RESULTS_W = 634
         const val ACTION_H = 28 // Voice Search's pill in the Directors & Cast pop-up
         private const val PICK_PROFILE = 391
+        private const val ASK_AI = 392
         const val ARRIVAL_DROP = 40 // dp the page sits lower while the remote is in the top bar
         const val ARRIVE_MS = 200L
         const val ACTION_PAD = 12 // Voice's and Keyboard's sides inside their focus pill
