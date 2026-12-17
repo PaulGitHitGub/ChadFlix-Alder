@@ -111,6 +111,11 @@ export class Directory {
       const store = this.ctx.storage;
       const d = await store.get("directory") ?? { rooms: [], attempts: [] };
       const now = Date.now(), day = now - now % DAY;
+      if (m?.op === "drained") {
+        // Reservations can still become live rooms. Read behind CREATE's gate without any writes.
+        return json({ drained: this.env.ALLOW_CREATES === "false" && !!this.env.RELEASE?.id &&
+          this.env.RELEASE.id === m.version && d.rooms.every(r => r.until <= now) });
+      }
       if (d.day !== day) Object.assign(d, { day, used: 0, requests: 0 });
       d.retired = (d.retired ?? []).filter(r => r.until > now);
       d.misses = (d.misses ?? []).filter(t => t > now - 10 * MINUTE);

@@ -4,6 +4,7 @@
   "compatibility_date": "2026-01-01",
   "observability": { "enabled": false },
   "preview_urls": false,
+  "version_metadata": { "binding": "RELEASE" },
   "ratelimits": [{ "name": "EDGE", "namespace_id": "1101", "simple": { "limit": 60, "period": 60 } }],
   "vars": { "ALLOW_CREATES": "false", "RESERVED_MINUTES": "0" },
   "durable_objects": {
@@ -16,6 +17,7 @@
   "env": {
     "production": {
       "name": "chadflix-watch",
+      "version_metadata": { "binding": "RELEASE" },
       "observability": { "enabled": false },
       "ratelimits": [{ "name": "EDGE", "namespace_id": "1102", "simple": { "limit": 60, "period": 60 } }],
       "vars": { "ALLOW_CREATES": "false", "RESERVED_MINUTES": "0" },
