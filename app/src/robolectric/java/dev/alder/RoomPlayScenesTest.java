@@ -1412,22 +1412,50 @@ public class RoomPlayScenesTest {
     @Test public void leavingFromLeaveRoomKeepsTheRecoveryCardDown() throws Exception {
         animations(false);
         List<Viewer> me = List.of(new Viewer(MAYA_HOST, W), new Viewer(SAM_S, W), new Viewer(ALEX_YOU, Presence.RECONNECTING));
-        RoomPlay lost = with(me, null, false, java.util.Set.of(), null, null, Link.LOST, false);
-        for (String choice : new String[]{"Continue Alone", "Exit"}) {
+        RoomNotice track = new RoomNotice(40, NoticeKind.TRACK_MISSING, null, null);
+        // Nothing else pending, a missing track owed, a pairing step held: none comes up while the room answers late.
+        RoomPlay[] lost = {
+            with(me, null, false, java.util.Set.of(), null, null, Link.LOST, false),
+            with(me, track, false, java.util.Set.of(), null, null, Link.LOST, false),
+            with(me, null, false, java.util.Set.of(), SCAN, null, Link.LOST, false)};
+        String[] pending = {"nothing", "a track", "a pairing step"};
+        for (int k = 0; k < lost.length; k++) for (String choice : new String[]{"Continue Alone", "Exit"}) {
+            String what = choice + " with " + pending[k] + " pending";
             calls.clear();
-            open(lost, false);
+            open(lost[k], false);
             recordPlayer();
+            assertNotNull(what, inCard("Connection Lost"));
             card().cancel(); // Back: Leave Room?
             idle(50);
             View b = find(root, choice);
             b.requestFocus();
             pressFocused(KeyEvent.KEYCODE_DPAD_CENTER);
-            RoomPlayUi.INSTANCE.show(lost); // the room has not answered yet
+            assertEquals(what, 0, showing());
+            RoomPlayUi.INSTANCE.show(lost[k]); // the room has not answered yet
             idle(50);
-            assertEquals(choice + ": no Connection Lost again", 0, showing());
+            assertEquals(what + ": no card while the room answers", 0, showing());
             assertEquals(choice.equals("Exit") ? List.of("leave", "exitPlayer") : List.of("continueAlone"), calls);
+            if (choice.equals("Continue Alone")) {
+                RoomPlayUi.INSTANCE.show(play(List.of(), null, new RoomNotice(41, NoticeKind.ALONE, null, null), null, List.of(), List.of(), false, false));
+                idle(50);
+                assertEquals(what + ": answered, on your own", 0, showing());
+            }
             done();
         }
+        // Back in the room before it answered: what is still owed comes up, the card its key names.
+        calls.clear();
+        open(lost[1], false);
+        recordPlayer();
+        card().cancel();
+        idle(50);
+        find(root, "Continue Alone").requestFocus();
+        pressFocused(KeyEvent.KEYCODE_DPAD_CENTER);
+        RoomPlayUi.INSTANCE.show(with(me, track, false, java.util.Set.of(), null, null, null, false));
+        idle(50);
+        assertEquals(1, showing());
+        assertNotNull(inCard("Your preferred track isn’t available."));
+        assertNull("not Connection Lost", inCard("Connection Lost"));
+        done();
     }
 
     @Test public void pairPhoneIsSentOnceUntilTheRoomAnswers() throws Exception {

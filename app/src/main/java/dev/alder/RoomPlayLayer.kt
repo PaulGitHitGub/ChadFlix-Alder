@@ -790,8 +790,8 @@ internal class RoomPlayLayer(
         if (pairing != null) pairSent = false // the room answered Pair Phone
         if (link == null) departed = false
         val want = when {
-            s.alone || s.closed -> null
-            link != null && !departed -> "$LINK$link"
+            s.alone || s.closed || departed -> null // leaving: no card of the room's comes up while it answers
+            link != null -> "$LINK$link"
             pairing != null -> "$PAIR${pairing.step}/${pairing.link}/${pairing.number}"
             trackDue -> TRACK
             else -> null
@@ -804,7 +804,7 @@ internal class RoomPlayLayer(
         pairingUp = pairing != null
         if (wasPairing && pairing == null && s.phonePaired && panel == RoomButton.CHAT) back() // paired: the Chat card has said its piece
         if (now == null || now == cardKey || (now == TRACK && card != null)) return
-        showCard(now) { if (link != null) linkCard(s, link) else if (pairing != null) pairCard(pairing) else trackCard() }
+        showCard(now) { if (link != null && now.startsWith(LINK)) linkCard(s, link) else if (pairing != null && now.startsWith(PAIR)) pairCard(pairing) else trackCard() } // the card its key names
     }
 
     /** Room Closed: Exit (also Back) or Continue Alone, over the whole picture. */
