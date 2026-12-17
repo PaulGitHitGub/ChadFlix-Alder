@@ -89,10 +89,17 @@ async function exercise(mount) {
   await scan();
   $("cancel").click();
   check(ws.closed && sent.at(-1).action === "cancel", "cancel");
+  for (const name of [undefined, "x".repeat(25), "界".repeat(22), "Jo\u202e", { id: 1 }]) {
+    await scan();
+    $("approve").click();
+    ws.receive("PAIRED", { active: true, member: 7, name, resume });
+    check(ws.closed && !sessionStorage.length && $("chat").hidden, "reject invalid display name");
+  }
+  const name = "界".repeat(20) + "😃";
   await scan();
   $("approve").click();
   check(sent.at(-1).type === "CONFIRM" && sent.at(-1).request === 2 && $("chat").hidden, "approve");
-  ws.receive("PAIRED", { active: true, member: 7, resume });
+  ws.receive("PAIRED", { active: true, member: 7, name, resume });
   check(!$("chat").hidden && $("send").disabled && !$("comparison").textContent, "waiting");
   ws.receive("PONG", { a: 100, b: 200, c: 300, rev: 0 });
   ws.receive("MESSAGE", { name: "Jo", member: 2, seq: 4, text: "late" });
@@ -130,7 +137,7 @@ async function exercise(mount) {
     await flush();
     check(resumes === expected && !ws.closed, "resume attempt " + expected);
     ws.onopen();
-    ws.receive("PAIRED", { active: true, member: 7 });
+    ws.receive("PAIRED", { active: true, member: 7, name });
     ws.receive("CHAT_READY", { value: true });
     check(!$("chat").hidden && !$("send").disabled && !$("messages").textContent, "silent resume");
   };
@@ -148,12 +155,12 @@ async function exercise(mount) {
   check(ws.closed && !$("disconnected").hidden && !sessionStorage.length, "room ended");
   await scan();
   $("approve").click();
-  ws.receive("PAIRED", { active: true, member: 7, resume });
+  ws.receive("PAIRED", { active: true, member: 7, name, resume });
   $("disconnect").click();
   check(ws.closed && sent.at(-1).action === "revoke" && !sessionStorage.length, "disconnect");
   await scan();
   $("approve").click();
-  ws.receive("PAIRED", { active: true, member: 7, resume });
+  ws.receive("PAIRED", { active: true, member: 7, name, resume });
   revoked = true;
   await start("");
   check(!$("disconnected").hidden && resumes === 4, "revoked during sleep");

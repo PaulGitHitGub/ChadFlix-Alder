@@ -8,6 +8,22 @@ internal class RoomPairTest : RoomFixture() {
     private val pair get() = room.pair
     private val page get() = pair.state.page
 
+    @Test fun pairingUsesTheAdmittedDisplayNameWithoutResendingProfileData() {
+        val name = "界".repeat(20) + "😃"
+        room.join(name, "0042")
+        link.online()
+        assertEquals(name, link.sent.first().getString("name"))
+        val fields = """"g":1,"seq":4,"members":[[1,"$name","fileReady",true,false]]"""
+        link.receive("PEOPLE", fields)
+        link.receive("STATE", """"g":1,"rev":1,"mode":"lobby","at":0,"media":0,"until":80000,"actor":1,"cause":"create"""")
+        assertEquals(name, room.lobby!!.you.name)
+        val rows = """{"v":1,"type":"PEOPLE",$fields}"""
+        for (invalid in listOf("a".repeat(25), name + "a", "Jo\u202e"))
+            assertNull(RoomWire.decode(rows.replace(name, invalid)))
+        pair.offer()
+        assertEquals(setOf("v", "type", "id", "action"), link.sent.last().keys().asSequence().toSet())
+    }
+
     private fun scan() {
         join()
         link.online()

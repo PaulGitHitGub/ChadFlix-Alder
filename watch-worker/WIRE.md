@@ -52,10 +52,12 @@ Render `session.pair.inviteLink()` for the invitation and `session.pair.state.li
 | Phone → room | ATTACH | proof | Same 5 s deadline, capped by OPEN and any offer expiry. No seat or TV authority. A failed first attachment retires the spent QR. A valid resume replaces the previous phone socket and skips comparison. |
 | Room → both | PAIR_CHECK | request, comparison, until | Positive room-specific request number, same four ASCII digits and original deadline. Phone also receives remainingMs to avoid wall clock skew. This is the pending state. |
 | Either → room | CONFIRM | id, request, allow | Boolean true from both sockets for the same request before expiry. False cancels. Wrong requests fail with pairExpired. |
-| Room → both | PAIRED | member, active, optional resume | Own number only. True enables social access subject to playback. Only the phone's initial confirmation includes a fresh random 16-byte resume proof. False revokes access and closes the phone. |
+| Room → both | PAIRED | member, active, phone-only name and resume as specified | Own seat only. True enables social access subject to playback. The active phone receives name on both initial confirmation and resume. Only initial confirmation on the phone includes a fresh random 16-byte resume proof. The TV and all inactive frames carry only member and active. False revokes access and closes the phone. |
 | Room → phone | CHAT_READY | value | Boolean. Disable sending while waiting. Only live MESSAGE and REACTION events when eligible. Without the social relay the phone stays waiting. |
 | Phone → room | PING | a | Every 15 s from comparison or resume. PONG always has rev 0. Ignore early heartbeats under 10 s apart. Detach a silent socket at 35 s without revoking approval. |
 | Phone → room | PHONE | id, action | cancel or revoke disconnects immediately. No TV commands. Phone command ids are independent and increasing on this socket. |
+
+`PAIRED.name` comes from the bound seat's validated TV roster name (1–24 Unicode scalars, at most 64 UTF-8 bytes). Render it as plain text only. Never persist it on the phone or send any other profile data. The phone cannot choose the name.
 
 Store only digests of challenges and proofs on the service, including during the TV's ordinary recovery hold. The phone socket attachment holds just member and request. Retain approval across movie changes, network changes, phone sleep and same-seat TV recovery. Revoke on explicit disconnect from either side, seat departure or removal, hold expiry or room closure. Disconnect the old phone before approving another. Each phone socket starts with its own command sequence.
 
