@@ -35,7 +35,7 @@ internal data class TvPage(val episodes: List<TvEpisode> = emptyList(), val next
 }
 
 /** Worker thread only. Reuse the movie calendar's bounded calls, 429 handling and hashed disk cache. */
-internal class TvReleases(private val current: () -> Boolean) {
+internal class TvReleases(private val genre: Int = 0, private val current: () -> Boolean) {
     var since = 0L // the Calendar's Refresh: six-hour answers kept before then read again (once: later slices reuse them)
     private var deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
 
@@ -107,9 +107,11 @@ internal class TvReleases(private val current: () -> Boolean) {
                 page = page.copy(last = 1)
                 watchingShows(library, System.currentTimeMillis()).map { it.id }
             } else {
-                val discover = get(Tmdb.exploreUrl("discover/tv", mapOf("air_date.gte" to window.first.toString(),
+                val params = mutableMapOf("air_date.gte" to window.first.toString(),
                     "air_date.lte" to window.last.toString(), "include_adult" to "false",
-                    "sort_by" to "popularity.desc", "page" to page.next.toString())))
+                    "sort_by" to "popularity.desc", "page" to page.next.toString())
+                if (genre != 0) params["with_genres"] = genre.toString()
+                val discover = get(Tmdb.exploreUrl("discover/tv", params))
                 page = page.copy(last = discover.getInt("total_pages").coerceIn(0, 500))
                 discover.getJSONArray("results").objects().filter { it.opt("adult") == false && it.optInt("id") > 0 }
                     .map { "tmdb:${it.optInt("id")}" }

@@ -187,10 +187,10 @@ public class CalendarTvTest {
         Http.INSTANCE.keep(Tmdb.INSTANCE.seasonUrl$app(tmdb,2),null,new JSONObject().put("season_number",2).put("episodes",rows).toString());
     }
 
-    private boolean daily;
+    private int discoverGenre, dailyGenre = -1;
     private void dayPage(int days, int number, int pages, int... ids) throws Exception {
-        if (!daily) {
-            daily = true;
+        if (dailyGenre != discoverGenre) {
+            dailyGenre = discoverGenre;
             for (int d=0; d<53*7; d++) page(today.plusDays(d),today.plusDays(d),1,1);
         }
         LocalDate day = today.plusDays(days);
@@ -213,6 +213,7 @@ public class CalendarTvTest {
         q.put("include_adult","false");
         q.put("sort_by","popularity.desc");
         q.put("page",String.valueOf(page));
+        if (discoverGenre != 0) q.put("with_genres",String.valueOf(discoverGenre));
         return Tmdb.INSTANCE.exploreUrl$app("discover/tv",q);
     }
 
@@ -1520,36 +1521,78 @@ public class CalendarTvTest {
         assertNull(text(root,"No Upcoming Episodes"));
     }
 
-    @Test public void emptyGenreThisMonth() throws Exception {
+    /** First drama premiere at rank 107 overall, still in batch three at rank 47 after narrowing. */
+    @Test public void deepGenreThisMonth() throws Exception {
         quiet();
-        for (int n : QUIET) episode(n,"Drama "+n,"p-dark.jpg",null,"Netflix",1,1,0,"Pilot",null,null);
-        for (int p=1; p<=4; p++) page(p,4,QUIET);
+        genre = 35;
+        episode(722,"Comedy","p-dark.jpg",null,"Netflix",1,2,0,"Next",null,null);
+        int[] comedy = new int[20];
+        java.util.Arrays.fill(comedy,722);
+        for (int p=1; p<=3; p++) page(p,6,comedy);
+        page(4,6,QUIET);
+        page(5,6,QUIET);
+        page(6,6,701,702,703,704,705,706,721);
+        discoverGenre = 18;
+        page(1,3,QUIET);
+        page(2,3,QUIET);
+        page(3,3,701,702,703,704,705,706,721);
         launch(false);
-        new TvFilters(false,true,35).save(app);
+        new TvFilters(false,true,18).save(app);
+        int start = getField(activity,"generation");
         toTv();
-        assertNotNull(text(activity.getWindow().getDecorView(),"No Matches"));
-        assertEquals(3,((TvPage)getField(activity,"tvPage")).getNext());
-        ok();
-        assertSame(text(activity.getWindow().getDecorView(),"Later Results"),focus());
-        ok();
-        await(() -> !(boolean)getField(activity,"loading"));
-        assertEquals(4,((TvPage)getField(activity,"tvPage")).getNext());
+        assertEquals(3,(int)getField(activity,"generation") - start - 1); // exclude mode switch
+        assertNotNull(cardOf("Show 721"));
     }
 
-    @Test public void emptyGenreWeekWaitsForLaterResults() throws Exception {
+    @Test public void emptyGenreThisMonth() throws Exception {
         quiet();
-        page(1,1);
-        episode(722,"Next Week","p-dark.jpg",null,"Netflix",1,1,7,"Pilot",null,null);
-        dayPage(7,1,1,722);
+        for (int p=1; p<=100; p++) page(p,100,QUIET);
+        discoverGenre = 35;
+        page(1,0);
+        launch(false);
+        new TvFilters(false,true,35).save(app);
+        int start = getField(activity,"generation");
+        toTv();
+        int days = Math.min(7,today.lengthOfMonth()-today.getDayOfMonth()+1);
+        assertEquals((days+4)/5,(int)getField(activity,"generation") - start - 1);
+        assertNotNull(text(activity.getWindow().getDecorView(),"No Matches"));
+        assertNull(text(activity.getWindow().getDecorView(),"Later Results"));
+        assertFalse(((TvPage)getField(activity,"tvPage")).getMore());
+    }
+
+    @Test public void longGenreSearchResumesWithinDay() throws Exception {
+        quiet();
+        discoverGenre = 18;
+        for (int p=1; p<=8; p++) page(p,9,QUIET);
+        page(9,9,721);
+        launch(false);
+        new TvFilters(false,true,18).save(app);
+        toTv();
+        assertEquals(9,((TvPage)getField(activity,"tvPage")).getNext());
+        laterResults();
+        assertEquals("Show 721",focused());
+    }
+
+    @Test public void longGenreSearchResumesAcrossWeeks() throws Exception {
+        quiet();
+        discoverGenre = 18;
+        episode(722,"Week Five","p-dark.jpg",null,"Netflix",1,1,28,"Pilot",null,null);
+        dayPage(28,1,1,722);
         launch(false);
         new TvFilters(false,false,18).save(app);
         toTv();
-        assertNotNull(text(activity.getWindow().getDecorView(),"No Matches"));
+        assertEquals(today.plusDays(27),tvReach().getReach());
+        laterResults();
+        assertEquals("Week Five",focused());
+    }
+
+    private void laterResults() throws Exception {
+        assertNotNull(text(activity.getWindow().getDecorView(),"Nothing Found Yet"));
+        assertNull(text(activity.getWindow().getDecorView(),"No Matches"));
         ok();
         assertSame(text(activity.getWindow().getDecorView(),"Later Results"),focus());
         ok();
         await(() -> !(boolean)getField(activity,"loading"));
-        assertEquals("Next Week",focused());
     }
 
     /** Neon fix: All Upcoming TV with a genre reads on until shows of that genre are found, not stopping at premieres of others. */
@@ -1558,6 +1601,7 @@ public class CalendarTvTest {
         for (int i=0; i<6; i++) episode(501+i,"Comedy "+i,"p-dark.jpg",null,"Netflix",1,1,i % 3,"Pilot",null,null);
         genre = 18;
         for (int i=0; i<3; i++) episode(507+i,"Drama "+i,"p-dark.jpg",null,"Netflix",1,1,0,"Pilot",null,null);
+        discoverGenre = 18;
         page(1,2,501,502,503,504,505,506,507,508);
         page(2,2,509);
         library();

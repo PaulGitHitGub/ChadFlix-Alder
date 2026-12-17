@@ -485,7 +485,10 @@ class ReleasesActivity : Screen() {
         if (at >= 0) focus(at) else (if (actionShown) action else filter).requestFocus()
         if (!tvStopped) return readOn()
         tvStopped = false // what the bar stopped goes on
-        if (tv && !loading && tvPage.more && !tvPage.failed && tvRead == tvKey()) load(merge = true, keepWeek = true)
+        if (tv && !loading && !tvPage.failed && tvRead == tvKey()) {
+            if (tvPage.more) load(merge = true, keepWeek = true)
+            else if (actionShown && later) ahead(press = true)
+        }
     }
 
     /**
@@ -717,13 +720,13 @@ class ReleasesActivity : Screen() {
      */
     private fun load(start: Int = 1, merge: Boolean = false, refresh: Boolean = false, keepWeek: Boolean = false,
                      old: Any? = current, kept: ReleasePage? = null, keptTv: Pair<TvPage, List<CalShow>>? = null,
-                     extra: ReleaseWindow? = null) {
+                     extra: ReleaseWindow? = null, tvBatch: Int = 1) {
         // A fresh read starts at the week; the week kept from before a single date was chosen has the weeks it had read.
         // (A week moved on by midnight meanwhile starts at its new first date.)
         if (!merge && extra == null) reached = previousReach?.takeIf { kept != null || keptTv != null }
             ?.let { if (it.past) it else it.copy(since = maxOf(it.since, dates.first)) } ?: Reach(dates.first, dates.last, dates)
         if (!merge && extra == null) { previousReach = null; waiting = false; upFrom = null; tvKnown = HashMap() }
-        if (tv) return loadTv(merge || extra != null, keepWeek, old, refresh, keptTv, extra)
+        if (tv) return loadTv(merge || extra != null, keepWeek, old, refresh, keptTv, extra, tvBatch)
         val token = ++generation
         if (!merge && extra == null) moviesRead = null // a read on adds to the page shown: kept for a switch back
         moviesMerge = merge || extra != null
@@ -834,7 +837,7 @@ class ReleasesActivity : Screen() {
      * premieres), a few batches of [TvReleases] at a time; Down past the last date or Later Results reads on ([more]).
      */
     private fun loadTv(merge: Boolean, keepWeek: Boolean, old: Any?, refresh: Boolean, kept: Pair<TvPage, List<CalShow>>?,
-                       extra: ReleaseWindow? = null) {
+                       extra: ReleaseWindow?, batch: Int) {
         val token = ++generation
         val query = tvFilters
         val reach = reached
@@ -846,7 +849,8 @@ class ReleasesActivity : Screen() {
         if (!merge) { tvRead = null; tvFresh = if (refresh) System.currentTimeMillis() else 0L }
         val since = tvFresh
         val paged = tvPage
-        val chronological = dates.day == null && !query.watching && (extra == null || !reach.earlier(extra))
+        val allUpcoming = dates.day == null && !query.watching
+        val chronological = allUpcoming && (extra == null || !reach.earlier(extra))
         // Another week from its first (the week before's from where its last read stopped).
         val rest = (reach.rest as? TvPage)?.takeIf { extra != null && reach.earlier(extra) }
         val prior = if (extra != null) TvPage(tvPage.episodes, rest?.next ?: 1, rest?.offset ?: 0, rest?.last ?: 500)
@@ -873,7 +877,7 @@ class ReleasesActivity : Screen() {
                 // Shows I'm Watching with no history on this device yet: Couldn't Load, never "no episodes".
                 if (query.watching) checkNotNull(library)
                 val watching = library?.let { showProgress(it, System.currentTimeMillis()) }
-                val reader = TvReleases { token == generation }.apply { this.since = since }
+                val reader = TvReleases(if (allUpcoming) query.genre else 0) { token == generation }.apply { this.since = since }
                 var next = prior
                 var reads = 0
                 var found: List<CalShow>? = null
@@ -911,7 +915,7 @@ class ReleasesActivity : Screen() {
                 if (earlier) tvPage = paged.copy(episodes = tvPage.episodes)
             }
             if (!tvPage.failed) tvRead = key
-            render(if (merge) show else old, keepWeek, merge)
+            render(if (merge) show else old, keepWeek, merge, batch)
             readOn()
         } }
     }
@@ -1131,7 +1135,7 @@ class ReleasesActivity : Screen() {
     private fun keyOf(item: Any?): Any? = when (item) { is CalShow -> item.key; is ReleaseMovie -> item.key; else -> null }
     private fun dayOf(item: Any): LocalDate = if (item is CalShow) item.day else (item as ReleaseMovie).day
 
-    private fun render(old: Any?, keepWeek: Boolean, merged: Boolean = false) {
+    private fun render(old: Any?, keepWeek: Boolean, merged: Boolean = false, tvBatch: Int = 0) {
         waiting = false
         // A merge asked from a poster (not a pick such as Later Results), the remote gone since to a pill or a dialog: it stays there.
         // The empty week's pill (Later Results), gone with what's now found: the remote goes on to the first of it.
@@ -1157,12 +1161,12 @@ class ReleasesActivity : Screen() {
         // Upcoming: on through the week being read (never from the first week again) until a title or its end.
         if (!tv && movies.isEmpty() && page.more && !page.failed && page.staleHours == null && (endless || block == 1))
             return if (endless) load(block, merge = true, keepWeek = keepWeek, old = old) else load(page.next, keepWeek = keepWeek, old = old)
-        // A genre can miss all year. Try two batches, then let Later Results continue one batch at a time.
+        // Even empty dates cost a discover read. Pause a genre search after eight batches across weeks.
         val allUpcoming = tv && dates.day == null && !tvFilters.watching
         val filteredAll = allUpcoming && tvFilters.genre != 0
-        val autoRead = if (allUpcoming) !filteredAll else endless
-        if (tv && items.isEmpty() && tvPage.more && !tvPage.failed && (!merged || autoRead)) {
-            if (!inBar()) return load(merge = true, keepWeek = keepWeek, old = old)
+        val limit = filteredAll && tvBatch >= 8
+        if (tv && items.isEmpty() && tvPage.more && !tvPage.failed && !limit && (!merged || endless || allUpcoming)) {
+            if (!inBar()) return load(merge = true, keepWeek = keepWeek, old = old, tvBatch = tvBatch + 1)
             tvStopped = true // at the bar: Nothing Found Yet, read on with Down
         }
         header()
@@ -1184,7 +1188,10 @@ class ReleasesActivity : Screen() {
         if (held >= 0 && nearest >= 0) top = maxOf(0, lineOf[nearest] - held)
         // Upcoming with nothing read yet: on to the next week by itself, up to a year on.
         val onward = reach.after(today)?.takeIf { nearest < 0 && endless && !(if (tv) tvPage.failed || tvPage.more else page.failed || page.more) }
-        if (onward != null && !filteredAll) return load(keepWeek = keepWeek, old = old, extra = onward)
+        if (onward != null && !limit) {
+            if (!filteredAll || !inBar()) return load(keepWeek = keepWeek, old = old, extra = onward, tvBatch = tvBatch + 1)
+            tvStopped = true
+        }
         if (nearest < 0 && tv) {
             show = null
             info(null)
@@ -1194,7 +1201,7 @@ class ReleasesActivity : Screen() {
             val offer = tvFilters.watching && tvFilters.genre == 0 && !tvPage.failed
             when {
                 tvPage.failed -> blank(R.string.cal_failed)
-                partial -> blank(if (filteredAll) R.string.cal_none else R.string.cal_tv_partial, readOn = true)
+                partial -> blank(R.string.cal_tv_partial, readOn = true)
                 offer -> blank(R.string.cal_no_episodes, when {
                     dates.day != null -> R.string.cal_no_episodes_day
                     dates.month -> R.string.cal_no_episodes_month
