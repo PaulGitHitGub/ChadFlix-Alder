@@ -200,20 +200,68 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         assertEquals(2, player.seeks.size)
     }
 
-    @Test fun lateReopenUsesTheMeasuredOpenAndNeverChasesASecondTime() {
+    @Test fun leadUsesThisTvsRollingP90WithColdOpenFallbackAndBounds() {
+        val history = RoomLandings()
+        assertEquals(500L, history.lead())
+        assertEquals(10000L, history.lead(12000))
+        history.record(6100)
+        history.record(5400)
+        repeat(8) { history.record(200) }
+        assertEquals(5500L, history.lead(8876))
+        history.record(200)
+        assertEquals(500L, history.lead())
+    }
+
+    @Test fun lateReopenPrefersRecentSeeksToColdSetupAndTheLastFastSample() {
+        online()
+        player.base = 17343
+        room.landings.record(3400)
+        room.landings.record(80)
+        timeline(2, "running", "continue", 17343, at = time, phase = "catching")
+        playback = RoomPlayback(room, room.snapshot!!, player, notices::add)
+        playback.bind(8876)
+        assertEquals(listOf(21843L), player.seeks)
+        ack()
+        tick(3500)
+        assertTrue(player.play)
+        assertEquals(room.positionMs(), player.position)
+    }
+
+    @Test fun lateReopenUsesTheMeasuredOpenThenLandsOnItsSecondAim() {
         online()
         player.base = 17343
         player.seekMs = 2900
         timeline(2, "running", "continue", 17343, at = time, phase = "catching")
         playback = RoomPlayback(room, room.snapshot!!, player, notices::add)
         playback.bind(2200)
-        // Already one second late. One measured aim, then Retry if even that misses by 600 ms.
+        // Already one second late. The first aim misses by 600 ms.
         assertEquals(listOf(20643L), player.seeks)
         ack()
+        tick(2900)
+        assertEquals(listOf(20643L, 24243L), player.seeks)
+        assertFalse(playback.controls!!.retry || player.play)
         tick(3000)
+        assertTrue(player.play)
+        assertEquals(room.positionMs(), player.position)
+    }
+
+    @Test fun aTimedOutJumpStopsAfterTwoMissedMovingAims() {
+        bind()
+        player.seekMs = 5500
+        timeline(2, "hold", "seek", 24000)
+        tick(4000)
+        timeline(3, "running", "continue", 24000, at = time + 1500)
+        ack()
+        player.seekMs = 6400
+        tick(1500)
+        ack()
+        player.seekMs = 7500
+        tick(6400)
+        assertFalse(playback.controls!!.retry || player.play)
+        tick(7500)
         assertTrue(playback.controls!!.retry)
         assertFalse(player.play)
-        assertEquals(listOf(20643L), player.seeks)
+        assertEquals(listOf(24000L, 30600L, 37900L), player.seeks)
     }
 
     @Test fun oldWorkerPlayOvertakingPausedSeekDoesNotStartOneSecondBehind() {

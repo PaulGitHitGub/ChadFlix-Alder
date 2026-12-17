@@ -72,6 +72,8 @@ internal class RoomSession(
     var checkFailed = false
         private set
     var playback: RoomPlayback? = null
+    var landings = RoomLandings()
+        private set
     var exit: RoomExit? = null
     val closed get() = step == Step.CLOSED
     val reconnecting get() = deadline != 0L
@@ -251,6 +253,7 @@ internal class RoomSession(
                 state = null
                 if (g != next) {
                     g = next
+                    landings = RoomLandings()
                     matchId++
                     checkFailed = false
                     snapshot = null

@@ -2,6 +2,22 @@ package dev.alder
 
 import kotlin.math.abs
 
+/** Keep this TV's seek costs across a decoder reopen, but never across file generations. */
+internal class RoomLandings {
+    private val recent = ArrayDeque<Long>()
+
+    fun record(ms: Long) {
+        if (recent.size == 10) recent.removeFirst()
+        recent.addLast(ms)
+    }
+
+    fun lead(openMs: Long = 0): Long {
+        // Nearest-rank p90. A cold open includes setup work, so use it only before the first seek.
+        val p90 = if (recent.isEmpty()) openMs else recent.sorted()[(recent.size * 9 - 1) / 10]
+        return (p90 + 100).coerceIn(500, 10000)
+    }
+}
+
 /** Rendered by the room overlay. The seat number also disambiguates equal names. */
 internal data class RoomControls(
     val rev: Long, val term: Long, val mode: String, val pausedBy: RoomViewer?, val waitingFor: RoomViewer?,
@@ -48,7 +64,7 @@ internal class RoomPlayback(
     private var started = false
     private var seekingAt = -1L
     private var aim = -1L
-    private var seekLead = 500L
+    private var seekLead = session.landings.lead()
     private var misses = 0
     private var recoverBy = 0L
     private var catching = false
@@ -64,7 +80,7 @@ internal class RoomPlayback(
     fun bind(landingMs: Long = 0) {
         session.playback?.detach()
         if (landingMs > 0) {
-            seekLead = (landingMs + 100).coerceIn(500, 10000)
+            seekLead = session.landings.lead(landingMs)
             barrierMedia = session.snapshot?.state?.getLong("media") ?: -1L
         }
         session.playback = this
@@ -345,7 +361,8 @@ internal class RoomPlayback(
                 val elapsed = now - seekingAt
                 deck.seekLanded(misses + 1, elapsed, seekLead)
                 overranLead = elapsed > seekLead
-                seekLead = (elapsed + 100).coerceIn(500, 10000)
+                session.landings.record(elapsed)
+                seekLead = session.landings.lead()
                 seekingAt = -1
             }
             if (landed && error > 0) return wake(error)
@@ -357,11 +374,10 @@ internal class RoomPlayback(
                 pauseDeck()
                 if (running && lead <= 0) {
                     if (aim >= 0) {
-                        // One extra aim only if the second seek reached its mark but took longer.
                         misses++
                         val lateLanding = landed && overranLead && error < -100
-                        // A late barrier participant gets one measured aim, never a chain of seeks.
-                        if (barrierMedia >= 0 || misses >= 3 || misses == 2 && !lateLanding) {
+                        // Two moving aims after a barrier. Only ordinary drift recovery can earn a third.
+                        if (misses >= 3 || misses == 2 && (barrierMedia >= 0 || !lateLanding)) {
                             retry = true
                             status(v, "catching")
                             return
