@@ -51,15 +51,10 @@ export function reduce(previous, { host, term, members, rosterChanged, rebind },
     }
   }
   const lead = Math.min(1500, Math.max(500, 2 * rtt + 100));
-  function liftFloor() {
-    if (now < t.resumeFloor) t.nextStall = Math.max(t.nextStall, now + 60000);
-    t.resumeFloor = 0;
-  }
-  function commit(mode, media, cause, by, at = now) {
+  function commit(mode, media, cause, by, at = now, until) {
     if (mode === "lobby") at = 0;
-    const wait = cause === "buffer" ? 10000 : 15000;
-    const until = mode === "running" ? at + t.duration - media : mode === "hold" ? now + wait : 0;
-    t.interruptedSeek = mode === "paused" && t.state.mode === "hold" && t.state.cause !== "buffer";
+    until ??= mode === "running" ? at + t.duration - media :
+      mode === "hold" ? now + (cause === "buffer" ? 10000 : 15000) : 0;
     t.state = { g: t.state.g, rev: t.state.rev + 1, mode, media, at, until, cause, actor: by };
     const seats = cause === "buffer" ? watching : included;
     const pending = t.barrier?.filter(m => m.missing) ?? [];
@@ -67,10 +62,15 @@ export function reduce(previous, { host, term, members, rosterChanged, rebind },
     t.wakeAt = until;
   }
   function release(by = 0) {
-    const { media, until } = t.state;
-    if (t.state.cause !== "buffer" && now >= until)
-      t.nextStall = Math.max(t.nextStall, until + 60000);
-    if (t.state.cause !== "buffer" && t.barrier.length) {
+    const { media, until, actor: owner } = t.state;
+    const landing = t.state.cause !== "buffer";
+    if (landing && now >= until) t.nextStall = Math.max(t.nextStall, until + 60000);
+    if (landing && t.barrier.length) {
+      // A landing reported more than one lead ago says nothing about that TV's link now.
+      // Ask every seat again on a fresh revision, same target and deadline, so the
+      // scheduled start only goes to TVs that answered within the last lead.
+      if (now + lead < until && t.barrier.some(m => now - m.at > lead))
+        return commit("hold", media, "continue", owner, now, until);
       result.late = t.barrier.filter(m => !m.ready).map(m => m.member);
       // Reserve the whole landing window, then give every TV the same future anchor.
       commit("running", media, "continue", by, now + lead);
@@ -84,9 +84,8 @@ export function reduce(previous, { host, term, members, rosterChanged, rebind },
     if (now >= t.wakeAt || t.barrier.every(m => m.ready)) release();
   }
   if (rosterChanged && t.state.cause === "start" && now < t.state.at) commit("lobby", 0, "cancelStart", 0);
-  if (rebind && (t.state.mode === "running" || t.state.cause === "buffer")) {
+  if (rebind && t.state.mode === "running")
     commit("hold", position(t, now), "continue", rebind);
-  } else if (rebind && t.state.mode === "paused") t.interruptedSeek = true;
   if (t.barrier) {
     if (t.state.cause === "buffer") t.barrier = t.barrier.filter(m => watching.includes(m.member));
     else {
@@ -96,8 +95,10 @@ export function reduce(previous, { host, term, members, rosterChanged, rebind },
       const pending = members.filter(p => p.missing && (sharedLoss ||
         t.barrier.some(m => m.missing && m.member === p.member)))
         .map(p => ({ member: p.member, ready: false, missing: true }));
-      t.barrier = included.map(member => ({ member, ready: members.some(p => p.member === member && p.active) &&
-        t.barrier.some(m => m.member === member && m.ready) })).concat(pending);
+      t.barrier = included.map(member => {
+        const was = t.barrier.find(m => m.member === member);
+        return { member, ready: !!was?.ready && members.some(p => p.member === member && p.active), at: was?.at };
+      }).concat(pending);
     }
     checkHold();
   }
@@ -121,7 +122,6 @@ export function reduce(previous, { host, term, members, rosterChanged, rebind },
   const starting = s.cause === "start" && now < s.at;
   const target = position(t, now);
   if (type === "PAUSE") {
-    if (t.barrier) t.resumeFloor = s.cause === "buffer" ? s.until : 0;
     if (starting) commit("lobby", 0, "cancelStart", actor);
     else if (s.mode !== "paused") commit("paused", target, "pause", actor);
     return result;
@@ -129,11 +129,9 @@ export function reduce(previous, { host, term, members, rosterChanged, rebind },
   if (starting) return fail("stale");
   // A landing hold already has start intent. Never move its deadline or discard reports.
   if (type === "PLAY" && t.barrier && s.cause !== "buffer") return result;
-  if (type === "PLAY" && s.mode === "paused") {
-    if (actor === host) liftFloor();
-    if (t.interruptedSeek || s.cause === "seek" || s.cause === "skip") commit("hold", target, "play", actor);
-    else commit("running", target, "play", actor, Math.max(now + lead, t.resumeFloor ?? 0));
-  } else if (type === "SEEK" || type === "SKIP") {
+  // Every Play is a landing hold. Aligned TVs answer at once, a TV still landing is waited for.
+  if (type === "PLAY" && s.mode === "paused") commit("hold", target, "play", actor);
+  else if (type === "SEEK" || type === "SKIP") {
     if (!Number.isSafeInteger(media)) return fail("invalid");
     const max = Math.max(0, t.duration - 1000);
     if (type === "SKIP" && (media <= target || media > max)) return fail("invalid");
@@ -141,13 +139,9 @@ export function reduce(previous, { host, term, members, rosterChanged, rebind },
       type === "SKIP" ? "skip" : "seek", actor);
   } else if (type === "CONTINUE" && t.barrier && s.cause === "buffer") {
     release(actor);
-  } else if (type === "CONTINUE" && s.cause === "play" && s.at === t.resumeFloor && now < s.at) {
-    // Guest Pause then Play keeps the original wait floor. The host can still release it.
-    liftFloor();
-    commit("running", target, "continue", actor, Math.min(s.at, now + lead));
   } else if (type === "STATUS" && t.barrier && (phase === "buffered" || phase === "buffering")) {
     if (!t.barrier.some(m => m.member === actor)) return result;
-    t.barrier = t.barrier.map(m => m.member === actor ? { member: actor, ready: phase === "buffered" } : m);
+    t.barrier = t.barrier.map(m => m.member === actor ? { member: actor, ready: phase === "buffered", at: now } : m);
     checkHold();
   } else if (type === "STATUS" && phase === "buffering") {
     // Reported only after 1.5 s continuous rebuffer. Explicit seeks have their own barrier.

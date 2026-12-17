@@ -60,9 +60,11 @@ test("mid-play reset keeps the latest anchor, host term, admission, chat window 
   w.tick(4000);
   await guest.sendFrame("PAUSE", { id: 3, g: 1, rev: 2 });
   await h.ws.sendFrame("PLAY", { id: 2, g: 1, rev: 3 });
+  for (const [ws, n] of [[guest, 4], [h.ws, 3]])
+    await ws.sendFrame("STATUS", { id: n, g: 1, rev: 4, phase: "buffered", rtt: 40 });
   w.tick(1000);
   w.env.PAIR = { limit: () => ({ success: true }) };
-  let id = 3;
+  let id = 4;
   const phone = await pair(w, h.route, h.ws, (ws, type, fields) =>
     ws.sendFrame(type, type === "ATTACH" ? fields : { id: id++, ...fields }));
   await phone.sendFrame("CHAT", { id: id++, text: "No replay" });
@@ -73,14 +75,14 @@ test("mid-play reset keeps the latest anchor, host term, admission, chat window 
   assert.equal(host.last("HOST").term, 2);
   assert.equal(host.last("WELCOME").paired, true);
   assert.equal(back.last("MESSAGE"), undefined);
-  assert.equal(back.last("STATE").rev, 5);
+  assert.equal(back.last("STATE").rev, 6);
   assert.equal(back.last("STATE").mode, "hold");
   assert.equal(back.last("STATE").media, 1500);
   assert.ok(back.last("PEOPLE").members.every(m => m[4]));
   assert.equal(host.object.instance.live.members[0].chatSlots.length, 1);
   assert.ok(!JSON.stringify([...host.object.db]).includes("No replay"));
-  await back.sendFrame("STATUS", { id: 4, g: 1, rev: 5, phase: "fileReady", rtt: 40 });
-  await back.sendFrame("REACT", { id: 5, emoji: 0 });
+  await back.sendFrame("STATUS", { id: 5, g: 1, rev: 6, phase: "fileReady", rtt: 40 });
+  await back.sendFrame("REACT", { id: 6, emoji: 0 });
   assert.equal(back.last("REACTION").seq, 2);
   assert.equal((await w.resume(h, guest)).reason, "expired");
 });
@@ -95,7 +97,7 @@ test("closing creates with abrupt socket loss preserves the running room until E
   const hold = back.last("STATE");
   assert.equal(hold.mode, "hold");
   assert.equal(hold.media, 2000);
-  const report = (ws, id, phase) => ws.sendFrame("STATUS", { id, g: 1, rev: hold.rev, phase, rtt: 50 });
+  const report = (ws, id, phase, rev = hold.rev) => ws.sendFrame("STATUS", { id, g: 1, rev, phase, rtt: 50 });
   await report(back, 3, "fileReady");
   await report(back, 4, "buffered");
   w.tick(2400);
@@ -106,12 +108,15 @@ test("closing creates with abrupt socket loss preserves the running room until E
   await report(host, 3, "fileReady");
   assert.deepEqual(back.last("STATE"), hold);
   await report(host, 4, "buffered");
+  assert.deepEqual(back.last("STATE"), { ...hold, rev: hold.rev + 1, at: Date.now() });
+  await report(back, 5, "buffered", hold.rev + 1);
+  await report(host, 5, "buffered", hold.rev + 1);
   assert.equal(back.last("STATE").at, Date.now() + 500);
   assert.equal(back.last("STATE").media, 2000);
   assert.deepEqual(host.last("STATE"), back.last("STATE"));
   assert.equal(back.last("HOST").member, 1);
   assert.equal((await w.join(h.code)).type, "OPEN");
-  await host.sendFrame("END", { id: 5, term: 2, g: 1 });
+  await host.sendFrame("END", { id: 6, term: 2, g: 1 });
   assert.equal(back.last("CLOSED").reason, "ended");
   assert.equal(host.object.db.size, 0);
 });

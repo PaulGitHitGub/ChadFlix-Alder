@@ -21,6 +21,7 @@ function fixture(rtt = 50) {
     },
     stall(actor = 2) { return this.send(actor, "STATUS", { phase: "buffering" }); },
     ready(actor) { return this.send(actor, "STATUS", { phase: "buffered" }); },
+    land(...actors) { for (const actor of actors) this.ready(actor); },
   };
 }
 
@@ -53,6 +54,9 @@ test("simultaneous pauses coalesce, first current resume wins and a fresh stale 
   assert.equal(f.send(2, "PAUSE", { rev: paused.rev }), "ok");
   assert.equal(f.s.mode, "paused");
   assert.equal(f.send(2, "PLAY"), "ok");
+  assert.equal(f.s.mode, "hold");
+  assert.equal(f.target, 2000);
+  f.land(1, 2);
   assert.equal(f.s.at, 5500);
   f.now = 5600;
   assert.equal(f.target, 2100);
@@ -64,6 +68,7 @@ test("resume uses the largest active RTT and caps lead, without waiting for the 
     f.members[2].rtt = 1500;
     f.send(1, "PAUSE");
     f.send(2, "PLAY");
+    f.land(1, 2);
     assert.equal(f.s.at, f.now + lead);
   }
 });
@@ -152,20 +157,22 @@ test("a late alarm never skips film and a renewed stall retracts readiness", () 
   assert.equal(g.s.actor, 0);
 });
 
-test("only the host can bypass a paused wait, even after another pause during the lead", () => {
+test("Pause then Play during a buffering wait becomes one landing hold for every TV", () => {
   const f = fixture();
   f.stall();
   f.now = 6000;
   f.send(2, "PAUSE");
   f.now = 6200;
   assert.equal(f.send(2, "PLAY"), "ok");
-  assert.equal(f.s.at, 15000);
-  f.send(2, "PAUSE");
-  f.send(2, "PLAY");
-  assert.equal(f.s.at, 15000);
-  f.send(2, "PAUSE");
-  f.send(1, "PLAY");
-  assert.equal(f.s.at, 6700);
+  assert.equal(f.s.cause, "play");
+  assert.equal(f.s.until, 21200);
+  assert.equal(f.send(1, "CONTINUE"), "stale");
+  f.ready(1);
+  assert.equal(f.s.mode, "hold");
+  f.now = 6400;
+  f.ready(2);
+  assert.equal(f.s.at, 6900);
+  assert.equal(f.target, 2000);
 });
 
 test("fresh host seek and skip replace a wait, resetting reports but retaining the stall limit", () => {
@@ -199,7 +206,11 @@ test("paused scrub stays paused until Play, then both land before scheduled resu
   f.ready(1);
   f.now += 3600;
   assert.equal(f.s.mode, "hold");
+  const first = f.s;
   f.ready(2);
+  // The first landing is 3.6 s old. Both must answer again before the start is scheduled.
+  assert.deepEqual(f.s, { ...first, rev: first.rev + 1, at: f.now, cause: "continue" });
+  f.land(2, 1);
   assert.equal(f.s.mode, "running");
   assert.equal(f.s.at, 9100);
   assert.equal(f.target, 15000);
@@ -230,6 +241,9 @@ test("two quick jumps cannot shorten a rewind, Play cannot bypass or restart its
     assert.equal(f.send(1, "PLAY"), "ok");
     assert.equal(f.s, hold);
     f.ready(2);
+    assert.equal(f.s.until, hold.until);
+    assert.equal(f.send(1, "PLAY"), "ok");
+    f.land(1, 2);
     assert.equal(f.s.at, f.now + 500);
     assert.equal(f.target, media);
     f.now = f.s.at + 1000;
@@ -284,6 +298,7 @@ test("a catching viewer retains pause and play but cannot stall or delay the gro
   assert.equal(f.stall(), "stale");
   assert.equal(f.send(2, "PAUSE"), "ok");
   assert.equal(f.send(2, "PLAY"), "ok");
+  f.land(1, 2);
   f.now += 1000;
   assert.equal(f.stall(1), "ok");
   f.ready(1);
@@ -298,6 +313,7 @@ test("host continue with nobody buffered pauses by host, resume lead rejects sta
   assert.equal(f.s.actor, 1);
   f.now = 66000;
   f.send(2, "PLAY");
+  f.land(1, 2);
   assert.equal(f.stall(), "stale");
   assert.equal(f.send(1, "SEEK", { media: 9000 }), "ok");
   assert.equal(f.s.mode, "hold");
@@ -316,21 +332,6 @@ test("only the current host can release early, and replay cannot restore the old
   assert.equal(f.stall(), "stale");
   f.now += 1000;
   assert.equal(f.send(2, "STATUS", { id: 1, phase: "buffering" }), "duplicate");
-});
-
-test("one current host Continue lifts a guest's scheduled resume floor", () => {
-  const f = fixture();
-  f.stall();
-  const deadline = f.s.until;
-  f.send(2, "PAUSE");
-  f.send(2, "PLAY");
-  assert.equal(f.s.at, deadline);
-  assert.equal(f.send(2, "CONTINUE"), "forbidden");
-  assert.equal(f.send(1, "CONTINUE", { term: 3 }), "stale");
-  assert.equal(f.send(1, "CONTINUE"), "ok");
-  assert.equal(f.s.at, f.now + 500);
-  assert.equal(f.target, 2000);
-  assert.equal(f.send(1, "CONTINUE"), "stale");
 });
 
 for (const actor of [1, 2]) {
@@ -376,6 +377,7 @@ test("vacant host preserves deadline, no ready member means paused even after a 
   f.send();
   assert.equal(f.s.mode, "paused");
   assert.equal(f.send(2, "PLAY"), "ok");
+  f.ready(2);
   assert.equal(f.send(2, "SEEK", { media: 5000 }), "forbidden");
   f.now += 2000;
   assert.equal(f.target, 3500);

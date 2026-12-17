@@ -189,6 +189,8 @@ test("a paused movie has no lobby idle timeout, finished selection does and pass
   }
   await keepAlive();
   await guest.sendFrame("PLAY", { id: 4, g: 1, rev: 3 });
+  for (const [ws, id] of [[guest, 5], [h.ws, 2]])
+    await ws.sendFrame("STATUS", { id, g: 1, rev: 4, phase: "buffered", rtt: 20 });
   assert.equal(h.ws.last("STATE").mode, "running");
   w.tick(4500);
   await guest.object.instance.alarm();
