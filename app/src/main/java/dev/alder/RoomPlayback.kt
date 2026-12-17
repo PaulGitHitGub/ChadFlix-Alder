@@ -196,6 +196,7 @@ internal class RoomPlayback(
         if (id == reportId && reason == "throttled") session.later(1000) {
             if (id == reportId) {
                 report = ""
+                silentRevision = 0 // A covered TV answers again too, or the room waits out its hold.
                 mediaChanged()
             }
         }

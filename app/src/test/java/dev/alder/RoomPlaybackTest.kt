@@ -317,6 +317,23 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         assertFalse(player.play)
     }
 
+    // review-int11 (Opus SHOULD 4, Neon SHOULD 2): two holds within a second throttled the covered
+    // TV's answer, it was never sent again and the room waited its full 15 s.
+    @Test fun aCoveredTvSendsItsThrottledAnswerAgain() {
+        bind()
+        timeline(2, "paused", "pause")
+        player.foreground = false
+        timeline(3, "hold", "play")
+        assertEquals(listOf("catching", "buffered"), phases())
+        link.receive("ERROR", """"id":2,"reason":"throttled","retryMs":1000""")
+        tick(999)
+        assertEquals(2, phases().size)
+        tick(1)
+        assertEquals(listOf("catching", "buffered", "catching", "buffered"), phases())
+        assertEquals(listOf(3L, 3L, 3L, 3L), sent("STATUS").map { it.getLong("rev") })
+        assertFalse(player.play)
+    }
+
     @Test fun throttledLandingReportIsSentAgain() {
         bind()
         timeline(2, "hold", "seek", 24000)
