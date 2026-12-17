@@ -10,8 +10,9 @@ internal data class RoomViewer(
 internal data class RoomLobby(
     val g: Long, val rev: Long, val term: Long, val seq: Long,
     val seats: List<RoomViewer>, val mode: String, val seconds: Int, val cancelled: Boolean,
-    val pendingReady: Boolean?
+    val pendingReady: Boolean?, val change: Change?
 ) {
+    enum class Change { MOVIE, FILE }
     val you = seats.first { it.you }
     val total = seats.size
     val readyCount = seats.count { it.ready }
@@ -23,6 +24,7 @@ internal data class RoomLobby(
     val inProgress = seconds == 0 && mode != "lobby" && mode != "finished"
     val waiting = inProgress && !you.included
     val updating = pendingReady != null
+    val needsFileCheck = mode != "finished" && you.phase == "joined"
     val canReady = !updating && !you.ready && you.phase == "fileReady" && mode != "finished" &&
         (!you.host || waiting)
     // Back can still withdraw a Ready on its way to the server. Disable repeated OK while updating.

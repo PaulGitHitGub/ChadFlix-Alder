@@ -1,5 +1,8 @@
 package dev.alder
 
+import dev.alder.TitleSearch.PER_TYPE
+import dev.alder.TitleSearch.SEARCH_WAIT
+import dev.alder.TitleSearch.searchPool
 import android.animation.ValueAnimator
 import android.content.ComponentName
 import android.content.Intent
@@ -69,6 +72,23 @@ internal fun voiceErrorName(code: Int): String = when (code) {
 }
 
 internal fun <T> searchAnswersInAddonOrder(answers: Array<List<T>?>): List<T> = answers.filterNotNull().flatten()
+
+internal object TitleSearch {
+    const val PER_TYPE = 12
+    const val SEARCH_WAIT = 6000L
+    val searchPool = Images.newestFirst(8)
+
+    fun ranked(answers: Array<List<Meta>?>, query: String): List<Meta> {
+        // A card with no poster, or a broken link to one, is a stub (an add-on's "Inception" that opened "Untitled
+        // Project", owner A-020): left out before the duplicates, so a title another add-on also names keeps the
+        // copy with its poster.
+        val found = searchAnswersInAddonOrder(answers)
+            .filter { (it.type == "movie" || it.type == "series") && !it.poster.isNullOrBlank() && !Images.missing(it.poster) }
+            .filterNot { isAddonMessage(it.name) }
+            .distinctBy { it.type to it.id }
+        return rankSearchTitles(found, query, rating = { it.rating?.toDoubleOrNull() }) { it.name }
+    }
+}
 
 /** Keep this search's cards across late answers, even if its only film just got a hidden verdict. */
 internal fun searchMovies(ranked: List<Meta>, shown: Set<String>?, limit: Int) =
@@ -1913,14 +1933,7 @@ class SearchActivity : ExploreScreen() {
             var titlesFound = false // an add-on found titles: what Search holds goes ANSWER_WAIT later at most
             fun update() {
                 if (isDestroyed || token != request || drawn) return
-                // A card with no poster, or a broken link to one, is a stub (an add-on's "Inception" that opened "Untitled
-                // Project", owner A-020): left out before the duplicates, so a title another add-on also names keeps the
-                // copy with its poster.
-                val found = searchAnswersInAddonOrder(answers)
-                    .filter { (it.type == "movie" || it.type == "series") && !it.poster.isNullOrBlank() && !Images.missing(it.poster) }
-                    .filterNot { isAddonMessage(it.name) }
-                    .distinctBy { it.type to it.id }
-                val ranked = rankSearchTitles(found, query, rating = { it.rating?.toDoubleOrNull() }) { it.name }
+                val ranked = TitleSearch.ranked(answers, query)
                 val movies = getString(R.string.tab_movies)
                 val sections = linkedMapOf(
                     movies to searchMovies(ranked, shownGroups[movies]?.ids, PER_TYPE),
@@ -2185,10 +2198,8 @@ class SearchActivity : ExploreScreen() {
         const val KEY_W = 33
         const val KEY_H = 32
         const val KEYS_W = KEY_W * 6
-        const val PER_TYPE = 12
         const val TYPING_PAUSE = 500L
         const val ANSWER_WAIT = 300L // ms at most held results stay after the first add-on that finds titles ([resultsHold])
-        const val SEARCH_WAIT = 6000L
         const val MIC_REQUEST = 102
         const val MISSED_SHOWN = 2000L
         const val VOICE_TAG = "ChadFlixVoice"
@@ -2197,6 +2208,5 @@ class SearchActivity : ExploreScreen() {
         const val KATNISS = "com.google.android.katniss"
         // Insufficient permissions, server, client, server disconnected (API 31): the binding itself failed.
         val RETRY_ERRORS = setOf(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS, SpeechRecognizer.ERROR_SERVER, SpeechRecognizer.ERROR_CLIENT, 11)
-        val searchPool = Images.newestFirst(8)
     }
 }

@@ -499,9 +499,19 @@ class PlayerActivity : Screen() {
             !paused && !stopped && !isFinishing && !isDestroyed && ::player.isInitialized &&
                 player.playbackState == Player.STATE_READY && player.currentPosition < player.duration
         }, discard = {
-            player.pause()
-            player.stop()
-            player.clearMediaItems()
+            if (::player.isInitialized) {
+                player.pause()
+                player.stop()
+                player.clearMediaItems()
+            }
+            main.removeCallbacks(startTimeout)
+            pendingForegroundAction = null
+            // Invalidate callbacks keyed by attempt identity without leaving a gap in the source list.
+            sources = sources.map { it.copy() }
+            resolvingStreams?.cancel()
+            resolvingStreams = null
+            opening = null
+            openedFor = null
             opened?.close()
             opened = null
             started = false
@@ -525,13 +535,15 @@ class PlayerActivity : Screen() {
     }
 
     /** The room handoff owns file verification. Bind only its paused decoder for this generation. */
-    internal fun bindRoomPlayback(session: RoomSession, changed: (RoomControls?) -> Unit): RoomPlayback? {
+    internal fun bindRoomPlayback(session: RoomSession, source: PlaybackSource, changed: (RoomControls?) -> Unit): RoomPlayback? {
         val view = session.snapshot ?: return null
         if (paused || stopped || isFinishing || isDestroyed || !::player.isInitialized || player.playWhenReady ||
             exitPanel != null || session.lobby?.mode == "finished" || session.exit !== roomExit ||
             roomExit?.session?.let { it !== session } == true) return null
         val exit = attachRoom(session)
         roomPlayback?.detach()
+        sources = listOf(source) // Continue Alone and stall recovery must use this film's verified source.
+        at = 0
         main.removeCallbacks(tickTask)
         main.removeCallbacks(startTimeout)
         pendingForegroundAction = null

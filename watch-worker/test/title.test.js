@@ -198,3 +198,44 @@ test("a paused movie has no lobby idle timeout, finished selection does and pass
   await keepAlive();
   assert.equal(h.ws.last("CLOSED").reason, "idle");
 });
+
+test("host lost during selection, successor and between-film joiner start and finish a second movie", async t => {
+  const { w, h, guest } = await screening(t, 5000);
+  const hardEnd = h.ws.last("WELCOME").until;
+  const code = h.code;
+  w.tick(8000);
+  await guest.object.instance.alarm();
+  const idle = guest.last("STATE").until;
+  const late = await w.attach(await w.join(code), { name: "Late" });
+  assert.equal(late.last("STATE").mode, "finished");
+  await h.ws.lose();
+  w.tick(15000);
+  for (const ws of [guest, late]) await ws.sendFrame("PING", { a: 1, rev: 3 });
+  w.tick(15000);
+  await late.object.instance.alarm();
+  assert.equal(late.last("HOST").member, 2);
+  assert.equal(late.last("STATE").until, idle);
+  await guest.sendFrame("SET_TITLE", await draft(3, { term: 2, rev: 3, duration: LIFE - 3000 }));
+  assert.equal(guest.last("ERROR").reason, "tooLong");
+  assert.equal(late.last("STATE").until, idle);
+  await guest.sendFrame("SET_TITLE", await draft(4, { term: 2, rev: 3, duration: 5000, movie: "tt7654321" }));
+  assert.equal(late.last("STATE").until, Date.now() + 600000);
+  assert.equal(late.last("STATE").until, idle + 30000);
+  assert.deepEqual(late.last("PEOPLE").members.map(m => m.slice(2)),
+    [["fileReady", true, false], ["joined", false, false]]);
+  const next = { g: 2, rev: 4 };
+  await late.sendFrame("READY", { ...next, id: 1, value: true });
+  assert.equal(late.last("ERROR").reason, "forbidden");
+  await late.sendFrame("STATUS", { ...next, id: 2, phase: "fileReady", rtt: 20 });
+  assert.equal(late.last("PEOPLE").members[1][3], false);
+  await late.sendFrame("READY", { ...next, id: 3, value: true });
+  w.tick(1000);
+  await guest.sendFrame("START", { ...next, term: 2, id: 5, seq: guest.last("PEOPLE").seq, exclude: [] });
+  assert.equal(late.last("STATE").until, Date.now() + 8000);
+  late.object.restart();
+  w.tick(8100);
+  const third = await w.attach(await w.join(code), { name: "Third" });
+  assert.equal(third.last("WELCOME").until, hardEnd);
+  assert.equal(third.last("STATE").mode, "finished");
+  assert.equal(third.last("STATE").until, Date.now() + 599900);
+});

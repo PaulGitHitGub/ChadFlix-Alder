@@ -41,6 +41,7 @@ abstract class RoomActivityFixture extends RoomPlaybackFixture {
                     case "getDuration": return 80000L;
                     case "getPlaybackParameters": return androidx.media3.common.PlaybackParameters.DEFAULT;
                     case "getPlaybackState": return buffering ? Player.STATE_BUFFERING : Player.STATE_READY;
+                    case "getTotalBufferedDuration": return 0L;
                     case "getPlaybackSuppressionReason": return Player.PLAYBACK_SUPPRESSION_REASON_NONE;
                     case "isCurrentMediaItemSeekable": return true;
                     case "getPlayWhenReady": case "isPlaying": return playing;
@@ -64,10 +65,14 @@ abstract class RoomActivityFixture extends RoomPlaybackFixture {
             0L, host, term, 2, now() + 1000, "watching", true);
     }
 
+    protected PlaybackSource source(String title) {
+        return new PlaybackSource(new Stream(title, "", "", java.util.Map.of(), 0, null, null, null), null);
+    }
+
     protected RoomPlayback bind(int host) {
         online();
         state(2, "running", host, 1);
-        return screen.bindRoomPlayback$app(getRoom(), c -> {
+        return screen.bindRoomPlayback$app(getRoom(), source("First"), c -> {
             if (c != null && c.getHostOnly()) refused++;
             return Unit.INSTANCE;
         });

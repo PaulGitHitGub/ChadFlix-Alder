@@ -10,7 +10,7 @@ internal object RoomWire {
     private const val MAX = 9007199254740991L
     private val handle = Regex("[A-Za-z0-9_-]{21}[AQgw]")
     private val digest = Regex("[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]")
-    private val movie = Regex("tt[0-9]{7,10}")
+    val movie = Regex("tt[0-9]{7,10}")
     private val invite = Regex("[0-9]{4}")
     private val visible = Regex("[\\p{L}\\p{N}\\p{S}]")
     private val unsafe = Regex("[\\p{Cc}\\p{Cs}\\p{Cf}\\p{Zl}\\p{Zp}]")
