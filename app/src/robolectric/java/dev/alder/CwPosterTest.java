@@ -1,7 +1,11 @@
 package dev.alder;
 
 import android.app.Application;
+import android.content.ContentProvider;
+import android.content.ContentValues;
 import android.content.Context;
+import android.content.Intent;
+import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -9,6 +13,9 @@ import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Shader;
 import android.graphics.drawable.BitmapDrawable;
+import android.media.tv.TvContract;
+import android.net.Uri;
+import android.os.Looper;
 import android.util.LruCache;
 import android.view.View;
 import android.widget.ImageView;
@@ -16,6 +23,9 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.FutureTask;
+import kotlin.jvm.functions.Function1;
 import org.json.JSONObject;
 import org.junit.Before;
 import org.junit.Test;
@@ -25,24 +35,29 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
+import org.robolectric.shadows.ShadowContentResolver;
 import org.robolectric.util.ReflectionHelpers.ClassParameter;
 import static org.junit.Assert.*;
+import static org.robolectric.Shadows.shadowOf;
 import static org.robolectric.util.ReflectionHelpers.callInstanceMethod;
 import static org.robolectric.util.ReflectionHelpers.getField;
 import static org.robolectric.util.ReflectionHelpers.setField;
 
 /**
- * Owner (.25): a Continue Watching card for a title opened from Ask AI showed Ask AI's poster, its ratings printed on, unlike
- * every other card. Home's card for it must draw the same plain poster a normal title's does. Fixture titles and pictures only.
+ * Owner (.25): a Continue Watching card for a title opened from Ask AI showed Ask AI's poster with its ratings printed on. Only a
+ * rated-poster address is swapped, for MetaHub's, and the saved one stays the card's fallback; every other picture is left alone.
+ * Fixture titles and pictures only. Ask AI's own hand-offs are in [VoiceTest.askAiHandsOnThePlainPoster].
  */
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 29, application = Application.class, qualifiers = "en-rUS-w960dp-h540dp-land-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class CwPosterTest {
     private static final String NORMAL = "https://images.metahub.space/poster/small/tt0000001/img";
-    private static final String AI_PLAIN = "https://images.metahub.space/poster/small/tt0000002/img";
-    private static final String AI_RATED = "https://posters.example/rated/tt0000002.jpg";
-    private static final String OTHER = "https://images.metahub.space/poster/small/tt0000003/img";
+    // A rated wrapper whose query carries a TMDB address: matched from its start, so it's still rated.
+    private static final String RATED = "https://api.ratingposterdb.com/k/imdb/poster-default/tt0000002.jpg?fallback=https://image.tmdb.org/t/p/w342/a.jpg";
+    private static final String PLAIN = "https://images.metahub.space/poster/small/tt0000002/img";
+    private static final String LETTERBOXD = "https://a.ltrbxd.com/resized/film-poster/3/tt0000003-0-230-0-345-crop.jpg";
+    private static final String CUSTOM = "https://art.example.org/tt0000004.jpg?src=https://api.ratingposterdb.com/k/imdb/poster-default/tt0000004.jpg";
 
     private final Context app = RuntimeEnvironment.getApplication();
 
@@ -51,15 +66,16 @@ public class CwPosterTest {
         app.getSharedPreferences("account", 0).edit().putString("authKey", "fixture").commit();
     }
 
-    private static JSONObject entry(String id, String name, String poster, long offset) throws Exception {
+    private static JSONObject entry(String id, String name, String poster) throws Exception {
         JSONObject e = Library.INSTANCE.newItem(id, "movie", name, poster);
-        e.getJSONObject("state").put("timeOffset", offset).put("duration", 6_000_000L).put("video_id", id);
+        e.getJSONObject("state").put("timeOffset", 1_000_000L).put("duration", 6_000_000L).put("video_id", id);
         return e;
     }
 
     private MainActivity home() {
         MainActivity home = Robolectric.buildActivity(MainActivity.class).get();
         setField(home, "profile", new Profile("1", "Alice", 0, "fixture", null));
+        setField(home, "header", new android.widget.FrameLayout(home)); // the top bar, which row() asks about focus
         return home;
     }
 
@@ -67,66 +83,142 @@ public class CwPosterTest {
         return callInstanceMethod(home, "libraryItem", ClassParameter.from(JSONObject.class, entry));
     }
 
-    @Test public void askAiTitlesCardMatchesANormalOne() throws Exception {
+    @Test public void onlyRatedPostersGiveWayAndNothingSavedChanges() throws Exception {
         MainActivity home = home();
-        Object normal = item(home, entry("tt0000001", "Normal Title", NORMAL, 1_000_000L));
-        Object fromAi = item(home, entry("tt0000002", "Asked Title", AI_RATED, 1_000_000L));
-        // The saved entry keeps Ask AI's address (nothing saved is changed); the card draws MetaHub's, as the normal one does.
-        assertEquals(NORMAL, getField(normal, "poster"));
-        assertEquals(AI_PLAIN, getField(fromAi, "poster"));
-        assertEquals(((String) getField(normal, "poster")).replace("tt0000001", "tt0000002"), getField(fromAi, "poster"));
-        for (String field : new String[] {"showRowRating", "progress", "timeLeft", "resume", "finished"})
-            assertEquals(field, (Object) getField(normal, field), getField(fromAi, field));
+        List<JSONObject> entries = List.of(entry("tt0000001", "Normal", NORMAL), entry("tt0000002", "Asked", RATED),
+            entry("tt0000003", "Liked From Letterboxd", LETTERBOXD), entry("tt0000004", "Custom Art", CUSTOM),
+            entry("ttlocal:42", "Add-on Only", RATED), entry("kitsu:1", "Anime", RATED), entry("tt0000006", "No Poster", null));
+        List<String> before = new ArrayList<>();
+        for (JSONObject e : entries) before.add(e.toString());
+        List<Object> items = new ArrayList<>();
+        for (JSONObject e : entries) items.add(item(home, e));
+        for (int i = 0; i < entries.size(); i++) assertEquals("saved entry " + i + " untouched", before.get(i), entries.get(i).toString());
 
-        // Rendered as Home's Continue Watching cards: the Ask AI title shows the plain fixture picture, not the rated one.
-        Bitmap plain = poster(0xFF2E4A62, "ASKED", false);
-        Bitmap rated = poster(0xFF2E4A62, "ASKED", true);
-        List<MediaCardView> after = row(home, List.of(NORMAL, (String) getField(fromAi, "poster"), OTHER), plain, rated);
-        assertSame(plain, shown(after.get(1)));
-        List<MediaCardView> before = row(home, List.of(NORMAL, AI_RATED, OTHER), plain, rated);
-        assertSame(rated, shown(before.get(1)));
+        String[] shown = {NORMAL, PLAIN, LETTERBOXD, CUSTOM, RATED, RATED, null};
+        String[] fallback = {null, RATED, null, null, null, null, null};
+        for (int i = 0; i < shown.length; i++) {
+            assertEquals("poster " + i, shown[i], getField(items.get(i), "poster"));
+            assertEquals("fallback " + i, fallback[i], getField(items.get(i), "posterFallback"));
+        }
+        // Everything else on the swapped card matches the normal one.
+        for (String field : new String[] {"showRowRating", "progress", "timeLeft", "leftMs", "resume", "resumeAt", "finished"})
+            assertEquals(field, (Object) getField(items.get(0), field), getField(items.get(1), field));
+    }
+
+    @Test public void continueWatchingCardsDrawThePlainPosterAndFallBack() throws Exception {
+        MainActivity home = home();
+        List<Object> items = List.of(item(home, entry("tt0000001", "Normal", NORMAL)), item(home, entry("tt0000002", "Asked", RATED)),
+            item(home, entry("tt0000003", "Liked From Letterboxd", LETTERBOXD)));
+        List<MediaCardView> cards = continueRow(home, items);
+        assertEquals(List.of(NORMAL, PLAIN, LETTERBOXD), List.of(cards.get(0).getPosterUrl(), cards.get(1).getPosterUrl(), cards.get(2).getPosterUrl()));
+        assertNull(cards.get(0).getPosterFallback());
+        assertEquals(RATED, cards.get(1).getPosterFallback());
+        assertNull(cards.get(2).getPosterFallback());
+
+        Bitmap plain = poster(0xFF2E4A62, "ASKED", false), rated = poster(0xFF2E4A62, "ASKED", true);
+        Map<String, Bitmap> pictures = Map.of(NORMAL, poster(0xFF5A3A2A, "NORMAL", false), PLAIN, plain, RATED, rated,
+            LETTERBOXD, poster(0xFF3F5A3A, "LETTERBOXD", false));
+        show(cards, pictures);
+        assertSame(plain, shown(cards.get(1)));
+        // A Letterboxd picture is asked for under its own address, as before: a warm copy is used, nothing new is fetched.
+        assertSame(pictures.get(LETTERBOXD), shown(cards.get(2)));
+
+        // .25 drew the saved address as it was: the same cards with it, for the before picture.
+        List<MediaCardView> old = continueRow(home, items);
+        for (MediaCardView c : old) if (c.getPosterFallback() != null) { c.setPosterUrl(c.getPosterFallback()); c.setPosterFallback(null); }
+        show(old, pictures);
+        assertSame(rated, shown(old.get(1)));
+
+        // MetaHub without that poster: the card falls back to the saved picture instead of showing only the name.
+        List<MediaCardView> missing = continueRow(home, items);
+        failInFlight(PLAIN, missing.get(1));
+        show(missing, Map.of(NORMAL, pictures.get(NORMAL), RATED, rated, LETTERBOXD, pictures.get(LETTERBOXD)));
+        for (int i = 0; i < 100 && shown(missing.get(1)) == null; i++) { Thread.sleep(20); shadowOf(Looper.getMainLooper()).idle(); }
+        assertSame(rated, shown(missing.get(1)));
 
         String dir = System.getProperty("voiceFrames");
         if (dir != null) {
             File out = new File(dir);
             out.mkdirs();
-            save(new File(out, "cw-before.png"), frame(before, "Before: the Ask AI title shows Ask AI's rated poster"));
-            save(new File(out, "cw-after.png"), frame(after, "After: every card shows the plain poster"));
+            save(new File(out, "cw-before.png"), frame(old, "Before (.25): the Ask AI title shows Ask AI's rated poster"));
+            save(new File(out, "cw-after.png"), frame(cards, "After: the plain poster; the Letterboxd picture is left as it was"));
+            save(new File(out, "cw-fallback.png"), frame(missing, "After, MetaHub without that poster: the saved one shows"));
         }
+    }
+
+    @Test public void watchNextOpensWithThePlainPoster() throws Exception {
+        List<ContentValues> rows = new ArrayList<>();
+        ContentProvider provider = new ContentProvider() {
+            @Override public boolean onCreate() { return true; }
+            @Override public Cursor query(Uri u, String[] p, String s, String[] a, String o) { return null; }
+            @Override public String getType(Uri u) { return null; }
+            @Override public Uri insert(Uri u, ContentValues v) { rows.add(v); return Uri.withAppendedPath(u, String.valueOf(rows.size())); }
+            @Override public int delete(Uri u, String s, String[] a) { return 0; }
+            @Override public int update(Uri u, ContentValues v, String s, String[] a) { return 0; }
+        };
+        ShadowContentResolver.registerProviderInternal(TvContract.AUTHORITY, provider);
+        Map<String, List<Addon>> addons = getField(Stremio.INSTANCE, "addonsCache");
+        addons.put("fixture", List.of());
+        Profile me = Profiles.INSTANCE.active(app);
+        assertEquals("fixture", me.getAuthKey());
+        // sync returns a Result, so Kotlin gives it a mangled name: the 4-argument one.
+        java.lang.reflect.Method sync = java.util.Arrays.stream(WatchNext.class.getDeclaredMethods())
+            .filter(m -> m.getName().startsWith("sync-") && m.getParameterCount() == 4).findFirst().orElseThrow();
+        sync.invoke(WatchNext.INSTANCE, app, "fixture", List.of(entry("tt0000002", "Asked", RATED), entry("tt0000003", "Liked", LETTERBOXD)), false);
+        assertEquals(2, rows.size());
+        Intent asked = Intent.parseUri(rows.get(0).getAsString(TvContract.WatchNextPrograms.COLUMN_INTENT_URI), Intent.URI_INTENT_SCHEME);
+        Intent liked = Intent.parseUri(rows.get(1).getAsString(TvContract.WatchNextPrograms.COLUMN_INTENT_URI), Intent.URI_INTENT_SCHEME);
+        assertEquals("https://images.metahub.space/poster/large/tt0000002/img", asked.getStringExtra("poster"));
+        assertEquals(LETTERBOXD, liked.getStringExtra("poster"));
+    }
+
+    // ---------- helpers ----------
+
+    /** Home's Continue Watching row for [items], built by Home's own row and card code. */
+    private static List<MediaCardView> continueRow(MainActivity home, List<Object> items) {
+        Object row = callInstanceMethod(home, "row", ClassParameter.from(String.class, "Continue Watching"),
+            ClassParameter.from(List.class, items), ClassParameter.from(Function1.class, null), ClassParameter.from(boolean.class, false),
+            ClassParameter.from(boolean.class, false), ClassParameter.from(boolean.class, true), ClassParameter.from(String.class, null),
+            ClassParameter.from(String.class, null), ClassParameter.from(String.class, null));
+        // Home's follow-up work for a live page (image window, next row, focus) needs its whole screen: not part of this check.
+        ((android.os.Handler) getField(home, "main")).removeCallbacksAndMessages(null);
+        return new ArrayList<>(callInstanceMethod(row, "getCards"));
+    }
+
+    private static String key(MediaCardView card, String url) {
+        Object look = callInstanceMethod(card, "getPictureLook");
+        return callInstanceMethod(Images.INSTANCE, "key", ClassParameter.from(String.class, url),
+            ClassParameter.from(int.class, card.getWidthPx()), ClassParameter.from(Images.Look.class, look));
+    }
+
+    /** Puts [pictures] in the image memory as if already downloaded, then lays out and loads each card. */
+    private static void show(List<MediaCardView> cards, Map<String, Bitmap> pictures) {
+        LruCache<String, Bitmap> memory = getField(Images.INSTANCE, "cards");
+        memory.evictAll();
+        for (MediaCardView card : cards) {
+            pictures.forEach((url, b) -> memory.put(key(card, url), b));
+            card.measure(View.MeasureSpec.makeMeasureSpec(card.getWidthPx(), View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(card.getHeightPx(), View.MeasureSpec.EXACTLY));
+            card.layout(0, 0, card.getWidthPx(), card.getHeightPx());
+            card.load(null);
+        }
+        shadowOf(Looper.getMainLooper()).idle();
+    }
+
+    /** MetaHub answering without a picture for [url]: the loader's own in-flight answer, finished empty. */
+    private static void failInFlight(String url, MediaCardView card) {
+        Map<String, FutureTask<Bitmap>> inFlight = getField(Images.INSTANCE, "inFlight");
+        FutureTask<Bitmap> none = new FutureTask<>(() -> null);
+        none.run();
+        inFlight.put(key(card, url), none);
     }
 
     private static Bitmap shown(MediaCardView card) {
         ImageView image = getField(card, "image");
-        return ((BitmapDrawable) image.getDrawable()).getBitmap();
+        return image.getDrawable() instanceof BitmapDrawable ? ((BitmapDrawable) image.getDrawable()).getBitmap() : null;
     }
 
-    /** Home's Continue Watching cards for [urls], their pictures put in the image memory as if already downloaded. */
-    private List<MediaCardView> row(MainActivity home, List<String> urls, Bitmap aiPlain, Bitmap aiRated) {
-        float d = home.getResources().getDisplayMetrics().density;
-        int w = (int) (HomeStyle.CARD_W * d), h = (int) (HomeStyle.CARD_H * d);
-        LruCache<String, Bitmap> cards = getField(Images.INSTANCE, "cards");
-        cards.evictAll();
-        List<MediaCardView> row = new ArrayList<>();
-        String[] names = {"NORMAL", "ASKED", "OTHER"};
-        int[] fills = {0xFF5A3A2A, 0xFF2E4A62, 0xFF3F5A3A};
-        for (int i = 0; i < urls.size(); i++) {
-            String url = urls.get(i);
-            MediaCardView card = new MediaCardView(home, names[i], url, null, w, h, false, false, 0f, 0.4f, false, 0, false, true,
-                false, true, true, true, 0, true, null, HomeStyle.CARD_RADIUS);
-            Bitmap picture = url.equals(AI_PLAIN) ? aiPlain : url.equals(AI_RATED) ? aiRated : poster(fills[i], names[i], false);
-            Object look = callInstanceMethod(card, "getPictureLook");
-            String key = callInstanceMethod(Images.INSTANCE, "key", ClassParameter.from(String.class, url),
-                ClassParameter.from(int.class, w), ClassParameter.from(Images.Look.class, look));
-            cards.put(key, picture);
-            card.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
-            card.layout(0, 0, w, h);
-            card.load(null);
-            row.add(card);
-        }
-        return row;
-    }
-
-    /** A fixture poster: a plain fill and a name, and with [rated] a strip of ratings printed along its foot, as Ask AI's has. */
+    /** A fixture poster: a plain fill and a name, and with [rated] a strip of ratings along its foot, as Ask AI's has. */
     private static Bitmap poster(int fill, String name, boolean rated) {
         Bitmap b = Bitmap.createBitmap(304, 496, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
@@ -135,7 +227,7 @@ public class CwPosterTest {
         c.drawRect(0, 0, 304, 496, p);
         p.setShader(null);
         p.setColor(Color.WHITE);
-        p.setTextSize(40f);
+        p.setTextSize(name.length() > 8 ? 30f : 40f);
         p.setFakeBoldText(true);
         c.drawText(name, (304 - p.measureText(name)) / 2, 300, p);
         if (rated) {

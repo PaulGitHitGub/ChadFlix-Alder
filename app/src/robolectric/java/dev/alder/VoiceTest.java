@@ -94,6 +94,54 @@ public class VoiceTest {
 
     private String base() { return "http://127.0.0.1:" + server.getLocalPort(); }
 
+    private static final String CUSTOM_POSTER = "https://art.example.org/custom.jpg";
+
+    /** Clicks the row of the newest list that says [words]. */
+    private void pick(String words) {
+        View root = org.robolectric.shadows.ShadowDialog.getLatestDialog().getWindow().getDecorView();
+        ArrayList<View> found = new ArrayList<>();
+        root.findViewsWithText(found, words, View.FIND_VIEWS_WITH_TEXT);
+        TextView row = (TextView) found.stream().filter(v -> ((TextView) v).getText().toString().equals(words)).findFirst().orElseThrow();
+        row.performClick();
+        advance(300);
+    }
+
+    /**
+     * cwposter (owner, .25): an Ask AI title is handed on with the plain poster, not Ask AI's rated one, on every save path: OK to
+     * the title page and on to the player (whose new library entry takes that poster), and hold to the poster menu (Like and Add to
+     * a Watchlist save that same title). A plain custom picture is handed on as it is.
+     */
+    @Test public void askAiHandsOnThePlainPoster() throws Exception {
+        String plain = "https://images.metahub.space/poster/small/tt0000000/img";
+        Watchlists store = Settings.INSTANCE.watchlists$app(activity);
+        assertTrue(store.create("Fixture", null));
+        submit("rated");
+        View first = focus();
+        assertEquals("tt0000000", ((Meta) first.getTag()).getId());
+        assertTrue(((Meta) first.getTag()).getPoster().startsWith("https://api.ratingposterdb.com/"));
+
+        first.performClick();
+        Intent details = shadowOf(activity).getNextStartedActivity();
+        assertEquals(DetailsActivity.class.getName(), details.getComponent().getClassName());
+        assertEquals(plain, details.getStringExtra("poster"));
+        // The title page before its details arrive plays with that poster; the player saves a new entry with the one it's given.
+        DetailsActivity page = Robolectric.buildActivity(DetailsActivity.class, details).get();
+        callInstanceMethod(page, "openSources", ClassParameter.from(String.class, "tt0000000"), ClassParameter.from(boolean.class, false),
+            ClassParameter.from(String.class, null), ClassParameter.from(String.class, null), ClassParameter.from(boolean.class, false));
+        assertEquals(plain, shadowOf(page).getNextStartedActivity().getStringExtra("poster"));
+
+        assertTrue(first.performLongClick());
+        advance(300);
+        pick(app.getString(R.string.add_to_a_watchlist));
+        pick("Fixture");
+        assertEquals(plain, store.all().get(0).getItems().get(0).getPoster());
+
+        press(KEYCODE_DPAD_RIGHT);
+        assertEquals("tt0000001", ((Meta) focus().getTag()).getId());
+        focus().performClick();
+        assertEquals(CUSTOM_POSTER, shadowOf(activity).getNextStartedActivity().getStringExtra("poster"));
+    }
+
     private void catalogs(String... types) throws Exception {
         JSONArray entries = new JSONArray();
         for (String type : types) entries.put(new JSONObject().put("type", type).put("id", "test_" + type)
@@ -145,6 +193,9 @@ public class VoiceTest {
                             .put("description", "Taking place after alien crafts land around the world, an expert linguist is recruited by the military to determine whether they come in peace or are a threat.");
                         if (art != null && mode.equals("shots")) item.put("poster", base()+"/"+posters[i % posters.length]+".jpg")
                             .put("background", type.equals("channel") ? null : base()+"/arrival-b.jpg");
+                        // cwposter: IMDb titles whose posters have ratings printed on (a rated wrapper), the second a plain custom picture.
+                        if (mode.equals("rated")) item.put("id", "tt000000" + (skip+i)).put("poster", i == 1 ? CUSTOM_POSTER
+                            : "https://api.ratingposterdb.com/k/imdb/poster-default/tt000000" + (skip+i) + ".jpg?fallback=https://image.tmdb.org/t/p/w342/a.jpg");
                         items.put(item);
                     }
                     data = new JSONObject().put("metas", items).toString().getBytes();

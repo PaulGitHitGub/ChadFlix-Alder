@@ -436,13 +436,22 @@ private val metahub = Regex("""(images\.metahub\.space/(?:poster|background)/)(s
 internal fun sharpImageUrl(url: String) = url.replace(metahub, "$1large/")
 
 /**
- * ChadFlix: the poster a saved title keeps and its Continue Watching card shows. MetaHub's and TMDB's (what the details add-ons
- * send) stay; any other an IMDb title arrives with, such as Ask AI's with its ratings printed on, gives way to MetaHub's own
- * (Cinemeta's address for it), so every card looks alike (owner, .25). Other ids keep theirs.
+ * ChadFlix: pictures with ratings printed on them, matched from the address's start: RPDB, Top Posters (both its addresses), AIO
+ * Ratings and BingeCat's own (its rated designs; its plain choice sends TMDB's and Cinemeta's addresses instead). Ask AI's come from
+ * one of these, and a title saved from there kept its picture (owner, .25).
  */
-internal fun plainPoster(id: String, url: String?): String? =
-    if (url == null || !id.startsWith("tt") || "images.metahub.space/" in url || "image.tmdb.org/" in url) url
-    else "https://images.metahub.space/poster/small/${id.substringBefore(':')}/img"
+private val ratedPoster = Regex("""^https?://(?:api\.ratingposterdb\.com|api\.top-posters\.com|api\.top-streaming\.stream|(?:api|apiv2)\.aioratings\.com|(?:www\.)?bingecat\.com)/""", RegexOption.IGNORE_CASE)
+
+/**
+ * ChadFlix: the poster a saved title's card shows: MetaHub's own (Cinemeta's address for it) in place of a [ratedPoster] for an IMDb
+ * title, so every Continue Watching card looks alike. Any other picture, and any title without an IMDb id, keeps what it has. A card
+ * that swaps keeps [url] as its fallback.
+ */
+internal fun plainPoster(id: String, url: String?): String? {
+    val imdb = id.substringBefore(':')
+    return if (url == null || !imdbMovie.matches(imdb) || !ratedPoster.containsMatchIn(url)) url
+    else "https://images.metahub.space/poster/small/$imdb/img"
+}
 
 /**
  * TMDB serves every picture in a few widths: a card needs the 780 px copy, full-screen art the 1280 px one (as NuvioTV

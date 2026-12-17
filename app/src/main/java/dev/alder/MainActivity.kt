@@ -871,6 +871,7 @@ class MainActivity : Screen() {
         val newActivity: Boolean = false,
         val rowGenres: Set<String> = emptySet(),
         val release: ReleaseMovie? = null,
+        val posterFallback: String? = null, // ChadFlix: the saved poster, when [plainPoster] shows another
     ) {
         var onContinue = false // a Continue Watching card's title ([Row])
         var nextCode: String? = null // the episode a show's "Ends at" is about, set with [timing]
@@ -5410,6 +5411,7 @@ class MainActivity : Screen() {
                 }
                 return@apply
             }
+            posterFallback = item.posterFallback
             if (page == Page.LETTERBOXD) {
                 posterFallback = item.letterboxdPoster?.wrapper
                 item.activity?.takeIf { it.name != null }?.let { friend ->
@@ -5968,8 +5970,10 @@ class MainActivity : Screen() {
         val pending = Library.nextEpisodePending(item)
         val progress = Library.progress(duration, offset)
         val type = item.optString("type")
+        val saved = item.text("poster")
+        val poster = plainPoster(id, saved)
         return Item(
-            id, type, item.text("name")?.takeIf { it.isNotBlank() } ?: getString(R.string.addons_unavailable), plainPoster(id, item.text("poster")),
+            id, type, item.text("name")?.takeIf { it.isNotBlank() } ?: getString(R.string.addons_unavailable), poster,
             null, Images.logoFor(id), "", emptyList(), videoId, progress,
             resume = offset > 0 || library.any { it.optString("_id") == id },
             timeLeft = timeLeft(duration, offset), leftMs = if (offset > 0) (duration - offset).coerceAtLeast(0) else 0,
@@ -5977,6 +5981,7 @@ class MainActivity : Screen() {
             finished = Library.finished(item),
             newEpisodeCount = newEpisodeCount(id, metas[id], item),
             showRowRating = false, // Saved titles and Continue Watching use libraryItem; catalog copies keep their badge.
+            posterFallback = saved.takeIf { it != poster },
         )
     }
 

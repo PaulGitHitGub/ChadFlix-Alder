@@ -831,10 +831,12 @@ abstract class ExploreScreen : Screen() {
             }
             val band = row
             val column = band.childCount
-            val poster = meta.letterboxdPoster?.picture ?: meta.poster
+            val listed = meta.letterboxdPoster?.picture ?: meta.poster
+            // A watchlist shows a rated poster saved from Ask AI before .25-cwposter as Home does, falling back to it.
+            val poster = if (watchlist != null) plainPoster(meta.id, listed) else listed
             val card = MediaCardView(this@ExploreScreen,meta.name,poster,null,widthPx = cellWidth,heightPx = cellHeight,
                 dimAlpha = 0f,fadeIn = false,home = true).apply {
-                posterFallback = meta.letterboxdPoster?.wrapper
+                posterFallback = meta.letterboxdPoster?.wrapper ?: listed.takeIf { it != poster }
                 saved?.part?.let(::showPart)
                 if (watchlist != null) bindWatchState(this, meta)
                 // ChadFlix: "In Cinemas" or "Watched" (a Letterboxd list, a watchlist, a filmography)
@@ -857,10 +859,10 @@ abstract class ExploreScreen : Screen() {
             var resolving = false
             fun openTitle(id: String, save: Boolean) {
                 // Ask AI's poster has its ratings printed on: what's saved from here (Like, the title page, the player) gets the plain one.
-                val saved = if (aiSearch) plainPoster(id, poster) else poster
-                if (save) holdMenu(WatchTitle(id,meta.type,meta.name,saved,meta.background).withMeta(meta))
+                val savedPoster = if (aiSearch) plainPoster(id, poster) else poster
+                if (save) holdMenu(WatchTitle(id,meta.type,meta.name,savedPoster,meta.background).withMeta(meta))
                 else startActivity(Intent(this@ExploreScreen,DetailsActivity::class.java).putExtra("id",id).putExtra("type",meta.type)
-                    .putExtra("name",meta.name).putExtra("poster",saved).putExtra("background",Tmdb.savedBackdrop(meta.id) ?: meta.background).apply { // the kept title-free one first
+                    .putExtra("name",meta.name).putExtra("poster",savedPoster).putExtra("background",Tmdb.savedBackdrop(meta.id) ?: meta.background).apply { // the kept title-free one first
                         if (watchlist != null) putExtra("fromHome", true).putExtra("logo", Images.logoFor(id))
                     })
             }
