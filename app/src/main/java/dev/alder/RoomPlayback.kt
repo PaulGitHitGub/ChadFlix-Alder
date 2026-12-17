@@ -360,7 +360,7 @@ internal class RoomPlayback(
             // Each revision may wait for this seat. Tell it again that this TV is out.
             if (retry) status(v, "loading")
         } else if (now < seekAfter) wake(seekAfter - now)
-        else apply(v, now, running, hold, at - server, explicitSeek && checkingUntil == 0L)
+        else apply(v, now, running, hold, at - server, explicitSeek && checkingUntil == 0L, if (hold) left else 0)
         if (current() == null) return
         schedule(delay)
         val actor = lobby.seats.firstOrNull { it.member == state.getLong("actor") }
@@ -376,7 +376,8 @@ internal class RoomPlayback(
         if (resumeSeek && controls === next) play()
     }
 
-    private fun apply(v: RoomSession.Snapshot, now: Long, running: Boolean, hold: Boolean, lead: Long, force: Boolean) {
+    /** [held]: what is left of the wait the room is holding, if it is. */
+    private fun apply(v: RoomSession.Snapshot, now: Long, running: Boolean, hold: Boolean, lead: Long, force: Boolean, held: Long) {
         val target = session.positionMs()
         val position = deck.position
         val error = position - target
@@ -384,10 +385,13 @@ internal class RoomPlayback(
         if (checkingUntil > now) return wake(checkingUntil - now)
         if (!deck.ready) {
             // A decoder that stays empty this long will not fill on the connection it has. Whatever
-            // the room does meanwhile, this TV's next step is a reopen.
+            // the room does meanwhile, this TV's next step is a reopen. A wait the room is already
+            // holding comes first: the others are standing still for this landing until it runs out,
+            // and a reopen would only make them start without this TV.
             if (stuckAt == 0L) stuckAt = now + maxOf(10000, seekLead)
-            if (now >= stuckAt) return miss(v)
-            wake(stuckAt - now)
+            val patience = maxOf(stuckAt - now, held)
+            if (patience <= 0) return miss(v)
+            wake(patience)
             if (hold && report == "buffered") {
                 aligned = false
                 status(v, "buffering")

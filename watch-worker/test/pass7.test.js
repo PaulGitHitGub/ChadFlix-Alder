@@ -99,8 +99,9 @@ test("automatic reopen: the room plays on, and a host jump meanwhile does not wa
 });
 
 // 21:20:41. TV2 ran dry and asked for the buffering wait, TV3 failed 70 ms later, the room
-// restarted with the host alone after 9.6 s and TV2 sat on Catching Up for 47 s.
-test("the split: a TV that gives up on its copy releases the wait at once and both come back", async t => {
+// restarted with the host alone after 9.6 s and TV2 sat on Catching Up for 47 s. TV2 now stays
+// in the wait it asked for, and reopens its copy when that runs out with its decoder still empty.
+test("the split: the wait runs its ten seconds, then both TVs reopen and come back on their own", async t => {
   const { tvs, status, pass, state } = await three(t);
   assert.equal(await status(2, "buffering"), "ok");
   const wait = state();
@@ -110,12 +111,15 @@ test("the split: a TV that gives up on its copy releases the wait at once and bo
   await pass(25);
   assert.equal(await status(3, "loading"), "ok");
   assert.equal(state().mode, "hold", "still waiting for the TV that stalled");
-  // Its decoder is still empty 10 s after the stall began, 8.5 s into the wait. It reopens.
-  await pass(8430);
-  assert.equal(await status(2, "loading"), "ok");
+  // The host is ready, so the room goes on one start lead before the ten seconds are up.
+  await pass(9430);
+  await tvs[0].object.instance.alarm();
   const resumed = state();
   assert.deepEqual([resumed.mode, resumed.cause, resumed.at, resumed.media],
     ["running", "continue", Date.now() + 500, wait.media]);
+  await pass(500);
+  assert.equal(await status(2, "loading"), "ok");
+  assert.deepEqual(state(), resumed);
   await pass(12000);
   assert.equal(await status(2, "fileReady"), "ok");
   assert.equal(await status(3, "fileReady"), "ok");

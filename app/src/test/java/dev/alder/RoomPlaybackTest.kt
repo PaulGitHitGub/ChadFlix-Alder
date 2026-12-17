@@ -623,7 +623,8 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
     }
 
     // Pass 7, 9:20 PM: one TV sat on Catching Up for 47 s with no next step while the room went on.
-    @Test fun aDecoderStillEmptyAfterTenSecondsReopensWhateverTheRoomDoes() {
+    // It now reopens when the wait it asked for runs out, and not before: the others are waiting for it.
+    @Test fun aDecoderStillEmptyWhenItsBufferingWaitRunsOutReopensWhateverTheRoomDoes() {
         bind()
         player.recovers = 0
         timeline(2, "running", "start")
@@ -634,7 +635,9 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         assertEquals(listOf("buffering"), phases())
         ack()
         timeline(3, "hold", "buffer", room.positionMs(), actor = 1)
-        tick(8499)
+        tick(8500) // empty for 10 s now, with 1.5 s of the wait left
+        assertEquals(0, player.recovers)
+        tick(1499)
         assertEquals(0, player.recovers)
         tick(1)
         assertEquals(1, player.recovers)
@@ -642,23 +645,84 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         assertFalse("loading" in phases())
     }
 
-    @Test fun aJumpThatNeverLandsReopensAfterTenSecondsInsteadOfWaitingOutTheHold() {
+    @Test fun aBufferThatFillsLateInItsWaitIsNeverCutShortByAReopen() {
         bind()
         player.recovers = 0
-        player.seekMs = 16500
-        timeline(2, "hold", "seek", 24000)
-        tick(10049)
+        timeline(2, "running", "start")
+        tick(5000)
+        player.buffering = true
+        playback.mediaChanged()
+        tick(1500)
+        ack()
+        timeline(3, "hold", "buffer", room.positionMs(), actor = 1)
+        tick(9000) // 10.5 s after the stream went quiet
+        player.buffering = false
+        playback.mediaChanged()
+        tick(100)
         assertEquals(0, player.recovers)
+        assertNotNull(room.playback)
+        assertEquals("buffered", phases().last())
+    }
+
+    // Pass 6 had an 8.2 s landing. One that takes 11 s is still inside the 15 s the room gives a jump.
+    @Test fun aJumpThatLandsAfter11sStaysInTheHoldAndStartsWithTheOthers() {
+        bind()
+        player.recovers = 0
+        player.seekMs = 11000
+        timeline(2, "hold", "seek", 24000)
+        tick(11000)
+        assertEquals(0, player.recovers)
+        assertEquals(listOf("buffered"), phases())
+        ack()
+        timeline(3, "running", "continue", 24000, at = time + 1500)
+        tick(500)
+        assertTrue(player.play)
+        assertEquals(listOf(24000L), player.seeks)
+        assertEquals(0, player.recovers)
+    }
+
+    @Test fun aJumpThatNeverLandsReopensWhenTheHoldRunsOutNotBefore() {
+        bind()
+        player.recovers = 0
+        player.seekMs = 30000
+        timeline(2, "hold", "seek", 24000)
+        tick(14999)
+        assertEquals(0, player.recovers)
+        assertTrue(phases().isEmpty())
         tick(1)
         assertEquals(1, player.recovers)
         assertEquals(listOf(24000L), player.seeks)
     }
 
+    // The room moved on at the deadline. The reopen is still this TV's next step.
+    @Test fun aLandingStillEmptyWhenTheRoomStartsWithoutItReopensThen() {
+        bind()
+        player.recovers = 0
+        player.seekMs = 30000
+        timeline(2, "hold", "seek", 24000)
+        tick(12000)
+        timeline(3, "running", "continue", 24000, at = time + 1500)
+        assertEquals(1, player.recovers)
+    }
+
+    // Outside a wait nobody is standing still for this TV, so ten seconds is all it gets.
+    @Test fun aDecoderEmptyForTenSecondsWhileTheRoomRunsReopens() {
+        bind()
+        player.recovers = 0
+        player.seekMs = 30000
+        timeline(2, "running", "continue", 24000, at = time, phase = "catching")
+        ack()
+        tick(10049)
+        assertEquals(0, player.recovers)
+        tick(1)
+        assertEquals(1, player.recovers)
+    }
+
     @Test fun whereAReopenCannotBeTriedTheCardIsShown() {
         bind()
-        player.seekMs = 16500
+        player.seekMs = 30000
         timeline(2, "hold", "seek", 24000)
-        tick(10050)
+        tick(15000)
         assertTrue(playback.controls!!.retry)
         assertEquals("loading", phases().last())
     }
