@@ -172,6 +172,76 @@ public class CwPosterTest {
         assertEquals(LETTERBOXD, liked.getStringExtra("poster"));
     }
 
+    /** Fable's NIT: a named watchlist's page and its cover draw a rated poster plain, with the saved one behind it. */
+    @Test public void watchlistPageAndCoverDrawPlainWithTheSavedBehind() throws Exception {
+        WatchTitle asked = new WatchTitle("tt0000002", "movie", "Asked", RATED, null, null, null, List.of(), null, null, null, null);
+        WatchTitle liked = new WatchTitle("tt0000003", "movie", "Liked", LETTERBOXD, null, null, null, List.of(), null, null, null, null);
+        MainActivity home = home();
+        MediaCardView cover = continueRow(home, List.of(item(home, entry("tt0000001", "Normal", NORMAL)))).get(0);
+        cover.showWatchlist(new Watchlist("Fixture", List.of(asked, liked)), "2 Titles", null, null);
+        List<?> pictures = getField(cover, "watchlistPictures");
+        assertEquals(PLAIN, getField(pictures.get(0), "url"));
+        assertEquals(RATED, getField(pictures.get(0), "fallback"));
+        assertEquals(LETTERBOXD, getField(pictures.get(1), "url"));
+        assertNull(getField(pictures.get(1), "fallback"));
+
+        Watchlists store = Settings.INSTANCE.watchlists$app(app);
+        assertTrue(store.create("Fixture", asked));
+        store.toggle("Fixture", liked);
+        var page = Robolectric.buildActivity(LetterboxdListActivity.class,
+            new Intent(app, LetterboxdListActivity.class).putExtra(LetterboxdListActivity.WATCHLIST, "Fixture")).setup();
+        try {
+            List<MediaCardView> cards = new ArrayList<>();
+            for (int i = 0; i < 100 && cards.size() < 2; i++) {
+                Thread.sleep(20);
+                shadowOf(Looper.getMainLooper()).idle();
+                cards = getField(page.get(), "catalogueCards");
+            }
+            assertEquals(2, cards.size());
+            MediaCardView first = cards.stream().filter(c -> ((Meta) c.getTag()).getId().equals("tt0000002")).findFirst().orElseThrow();
+            MediaCardView second = cards.stream().filter(c -> ((Meta) c.getTag()).getId().equals("tt0000003")).findFirst().orElseThrow();
+            assertEquals(PLAIN, first.getPosterUrl());
+            assertEquals(RATED, first.getPosterFallback());
+            assertEquals(LETTERBOXD, second.getPosterUrl());
+            assertNull(second.getPosterFallback());
+            assertEquals(RATED, store.all().get(0).getItems().get(0).getPoster()); // nothing saved is changed
+        } finally {
+            page.pause().stop().destroy();
+        }
+    }
+
+    /**
+     * Astra's re-check: once MetaHub's poster is found missing (a 404 marks it, Images.kt), it isn't asked for again this session:
+     * a card loaded again goes straight to the saved picture, a prefetch does nothing, and Home's next build shows the saved one.
+     */
+    @Test public void aMissingPlainPosterIsNotAskedForAgain() throws Exception {
+        java.util.Set<String> gone = getField(Images.INSTANCE, "gone");
+        java.util.concurrent.ThreadPoolExecutor pool = getField(Images.INSTANCE, "pool"), ahead = getField(Images.INSTANCE, "aheadPool");
+        MainActivity home = home();
+        Bitmap rated = poster(0xFF2E4A62, "ASKED", true);
+        try {
+            List<MediaCardView> cards = continueRow(home, List.of(item(home, entry("tt0000002", "Asked", RATED))));
+            MediaCardView card = cards.get(0);
+            assertEquals(PLAIN, card.getPosterUrl());
+            gone.add(PLAIN);
+            long asked = pool.getTaskCount(), ahead0 = ahead.getTaskCount();
+            show(cards, Map.of(RATED, rated));
+            assertSame(rated, shown(card)); // straight from memory: no request for MetaHub's
+            card.unload();
+            card.load(null);
+            shadowOf(Looper.getMainLooper()).idle();
+            assertSame(rated, shown(card));
+            Images.INSTANCE.prefetch(PLAIN, card.getWidthPx(), false, null, false, null);
+            assertEquals(asked, pool.getTaskCount());
+            assertEquals(ahead0, ahead.getTaskCount());
+            Object again = item(home, entry("tt0000002", "Asked", RATED));
+            assertEquals(RATED, getField(again, "poster"));
+            assertNull(getField(again, "posterFallback"));
+        } finally {
+            gone.remove(PLAIN);
+        }
+    }
+
     // ---------- helpers ----------
 
     /** Home's Continue Watching row for [items], built by Home's own row and card code. */

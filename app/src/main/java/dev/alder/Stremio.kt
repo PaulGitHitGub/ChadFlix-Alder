@@ -10,7 +10,7 @@ import java.net.URLEncoder
  * so run them off the main thread.
  */
 object Stremio {
-    private const val API = "https://api.strem.io/api/"
+    @Volatile internal var API = "https://api.strem.io/api/" // tests point it at a loopback fixture
     private const val LINK = "https://link.stremio.com/api/v2/"
 
     class Link(val code: String, val url: String)

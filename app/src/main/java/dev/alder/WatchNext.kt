@@ -81,7 +81,7 @@ object WatchNext {
                     // IMDb id. A poster sent as the art gets cropped to a strip of its middle by the launcher.
                     val art = (resolvedBackdrop ?: item.text("background") ?: Images.backgroundFor(item.optString("_id")))
                         ?.let { Images.sized(it, ART_PX) }
-                    val poster = plainPoster(item.optString("_id"), item.text("poster"))?.let(Images::sharp)
+                    val poster = Images.shownPoster(item.optString("_id"), item.text("poster"))?.let(Images::sharp)
                     val open = Intent(context, ProfilesActivity::class.java)
                         .putExtra("type", item.optString("type")).putExtra("id", item.optString("_id"))
                         .putExtra("name", item.optString("name")).putExtra("poster", poster)
