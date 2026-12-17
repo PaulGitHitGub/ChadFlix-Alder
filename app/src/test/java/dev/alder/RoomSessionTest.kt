@@ -298,6 +298,33 @@ internal class RoomSessionTest : RoomFixture() {
         assertEquals(listOf("LEAVE"), link.sent.filter { it.has("id") }.map { it.getString("type") })
     }
 
+    @Test fun failedCheckKeepsTheSeatAndAllowsAnotherAttempt() {
+        join()
+        link.online()
+        roster("""[1,"Jo","checking",false,false],$otherHost""", 4, host = 2)
+        val invalid = Stream("[TB+] 1080p", "", "bad", emptyMap(), 0, null, null)
+        room.matchGuest(room.snapshot!!, listOf(invalid), 0, null, { it.run() }) { fail() }
+        tick()
+        assertTrue(room.checkFailed && closes.isEmpty() && !link.stopped)
+        assertFalse(link.sent.any { it.getString("type") == "LEAVE" })
+        room.matchGuest(room.snapshot!!, emptyList(), 0, null, { it.run() }) { fail() }
+        assertFalse(room.checkFailed)
+        tick()
+        clean("noMatch")
+    }
+
+    @Test fun readyDuringMatchCannotEvictTheGuest() {
+        join()
+        link.online()
+        roster("""[1,"Jo","checking",false,false],$otherHost""", 4, host = 2)
+        lateinit var delayed: Runnable
+        room.matchGuest(room.snapshot!!, emptyList(), 0, null, { delayed = it }) { fail() }
+        roster("$prepared,$otherHost", 5, host = 2)
+        delayed.run()
+        tick()
+        assertTrue(closes.isEmpty() && room.lobby!!.you.ready && !room.checkFailed)
+    }
+
     @Test fun promotionDuringMatchCannotEvictTheNewHost() {
         join()
         link.online()

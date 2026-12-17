@@ -54,7 +54,8 @@ internal class RoomTimingTest {
 
     private fun probe(bytes: ByteArray, host: RoomTiming? = null, stream: Stream = row("1080p"),
                       old: RoomIdentity.Copy? = null, change: Boolean = false) =
-        RoomIdentity.inspect(movie, stream, link(bytes, change), emptyMap(), 5000, host, old) { false }
+        RoomIdentity.inspect(movie, stream, link(bytes, change), emptyMap(), 5000, old) { false }
+            ?.takeIf { host == null || host.matches(it.timing) }
 
     @Test fun differentContainersAndResolutionsMatchWithoutSendingFileIdentity() {
         val host = probe(file("cinema.mp4"))!!
@@ -110,7 +111,7 @@ internal class RoomTimingTest {
         val cached = row("[RD+] 720p")
         val prior = probe(bytes, cinema, cached)!!
         assertNull(probe(bytes, cinema.copy(fpsMilli = 25000), cached, prior))
-        assertNull(RoomIdentity.inspect(movie, cached, link(bytes), emptyMap(), 7200000, cinema, prior) { false })
+        assertNull(RoomIdentity.inspect(movie, cached, link(bytes), emptyMap(), 7200000, prior) { false })
     }
 
     @Test fun invalidSizesMissingTimingAndVariableFrameRatesFailClosed() {
@@ -127,18 +128,79 @@ internal class RoomTimingTest {
         assertNull(probe(ByteArray(140000)))
     }
 
-    @Test fun cachedOnlyAndBestMatchingHeightInFirstThreeEligibleRows() {
+    @Test fun firstVideoWithMissingDurationDoesNotUseAnotherVideoTrack() {
+        val bytes = file("cinema.mkv")
+        bytes[320] = 1 // First track now video
+        bytes[323] = 0x84.toByte() // Replace its DefaultDuration with an unknown element
+        assertNull(probe(bytes))
+    }
+
+    @Test fun acceptsOnlyASingleClippedLastSampleAfterAnOtherwiseConstantTrack() {
+        val raw = file("pal.mp4")
+        val text = String(raw, Charsets.ISO_8859_1)
+        val at = text.lastIndexOf("stts")
+        val bytes = raw.copyOf(raw.size + 8)
+        raw.copyInto(bytes, at + 28, at + 20)
+        val data = ByteBuffer.wrap(bytes)
+        for (box in listOf("moov", "trak", "mdia", "minf", "stbl", "stts")) {
+            val size = text.lastIndexOf(box, at) - 4
+            data.putInt(size, data.getInt(size) + 8)
+        }
+        val count = data.getInt(at + 12)
+        val delta = data.getInt(at + 16)
+        data.putInt(at + 8, 2).putInt(at + 12, count - 1).putInt(at + 20, 1).putInt(at + 24, delta - 1)
+        data.putInt(text.lastIndexOf("mdhd", at) + 20, count * delta - 1)
+        assertEquals(RoomTiming(5000, 25000), probe(bytes)!!.timing)
+        data.putInt(at + 20, 2)
+        assertNull(probe(bytes))
+    }
+
+    @Test fun retryOnceWithoutMistakingUnreadableOrInterruptedForMismatch() {
+        val rows = listOf(row("[TB+] 720p"), row("[RD+] 1080p"))
+        var tries = 0
+        val retry = RoomIdentity.select(rows.take(1), cinema, { false }) {
+            if (++tries == 1) throw IllegalArgumentException("invalid header")
+            probe(file("cinema.mkv"), stream = it)
+        }
+        assertSame(rows.first(), retry.copy!!.row)
+        assertFalse(retry.unreadable)
+        assertEquals(2, tries)
+        tries = 0
+        val mixed = RoomIdentity.select(rows, cinema, { false }) {
+            tries++
+            if (it === rows.first()) throw java.net.SocketTimeoutException()
+            probe(file("pal.mp4"), stream = it)
+        }
+        assertEquals(3, tries)
+        assertTrue(mixed.unreadable && mixed.copy == null)
+        tries = 0
+        val stopped = RoomIdentity.select(rows, cinema, { tries > 0 }) { tries++; null }
+        assertTrue(stopped.unreadable && stopped.copy == null)
+        assertEquals(1, tries)
+        val partial = RoomIdentity.select(rows, cinema, { tries > 1 }) {
+            tries++
+            probe(file("cinema.mkv"), stream = it)
+        }
+        assertSame(rows.first(), partial.copy!!.row)
+    }
+
+    @Test fun cachedOnlyAndBestMatchingHeightInFirstFiveEligibleRows() {
         val torrent = Stream.from(JSONObject().put("infoHash", "a".repeat(40)).put("fileIdx", 0), true)!!
         val rows = listOf(row("[TB download]"), row("[RD]"), row("unknown", "opaque"), torrent,
-            row("720p"), row("[RD+] 2160p", "opaque"), row("1080p"), row("2160p"))
+            row("[TB+] 720p"), row("[RD+] 2160p", "opaque"), row("[RD+] 1080p"),
+            row("[TB+] 720p"), row("[TB+] 1080p"), row("[TB+] 2160p"))
         val tried = mutableListOf<Stream>()
-        val best = RoomIdentity.select(rows, { false }) {
+        val best = RoomIdentity.select(rows, cinema, { false }) {
             tried += it
-            probe(file(if (it === rows[5]) "extended.mkv" else "cinema.mkv"), cinema, it)
+            probe(file(when (tried.size) {
+                1 -> "extended.mkv"
+                2, 3 -> "pal.mp4"
+                else -> "cinema.mkv"
+            }), stream = it)
         }
-        assertEquals(rows.slice(4..6), tried)
-        assertSame(rows[6], best!!.row)
-        assertNull(RoomIdentity.select(rows, { true }) { error("cancelled") })
+        assertEquals(rows.slice(4..8), tried)
+        assertSame(rows[8], best.copy!!.row)
+        assertFalse(best.unreadable)
         val confirmed = probe(file("cinema.mkv"), cinema, torrent)!!
         reads.clear()
         assertEquals(cinema.fpsMilli, probe(file("cinema.mkv"), cinema, torrent, confirmed)!!.timing.fpsMilli)

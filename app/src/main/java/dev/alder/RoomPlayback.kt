@@ -120,7 +120,7 @@ internal class RoomPlayback(
         val v = current() ?: return
         val left = v.title.getLong("duration") - session.positionMs()
         deck.play = false
-        if (failed || left > 1000) {
+        if (failed || left > 2000) {
             retry = true
             status(v, "loading")
         } else if (v.isHost) status(v, "finished")

@@ -171,11 +171,11 @@ class RoomFingerprintTest {
         assertArrayEquals(byteArrayOf(1, 2, 3), MkvChapters.range(solo, 0, headers)!!.bytes)
     }
 
-    @Test fun threeEligibleRowsInOrderWithoutOpeningAny() {
-        val rows = listOf("first", "[TB download]", "second", "third", "fourth").map {
-            Stream(it, "", "synthetic.mkv", emptyMap(), 0L, null, null)
+    @Test fun onlyExplicitCachedRowsInOrderWithoutOpeningAny() {
+        val rows = listOf("[TB⬇️]", "[TB download]", "[Mystery+]", "untagged", "[RD]", "[TB+]", "[RD⚡]").map {
+            Stream(it, "", "https://unknown.invalid/synthetic.mkv", emptyMap(), 0L, null, null)
         }
-        assertEquals(listOf(rows[0], rows[2], rows[3]), RoomIdentity.guestCandidates(rows).toList())
+        assertEquals(rows.takeLast(2), RoomIdentity.guestCandidates(rows).toList())
         assertTrue(ranges.isEmpty())
     }
 }

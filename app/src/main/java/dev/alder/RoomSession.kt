@@ -64,6 +64,8 @@ internal class RoomSession(
         private set
     var lobby: RoomLobby? = null
         private set
+    var checkFailed = false
+        private set
     var playback: RoomPlayback? = null
     var exit: RoomExit? = null
     val closed get() = step == Step.CLOSED
@@ -233,6 +235,7 @@ internal class RoomSession(
                 state = null
                 if (g != m.getLong("g")) {
                     matchId++
+                    checkFailed = false
                     snapshot = null
                     lobby = null
                     playback?.detach()
@@ -321,6 +324,7 @@ internal class RoomSession(
         val cancelled = cause == "cancelStart" && lobby?.let { it.g == view.g && it.seconds > 0 } == true
         lobby = RoomLobby(view.g, view.rev, view.term, view.seq, view.seats, view.state.getString("mode"),
             seconds, cancelled, if (readyId != 0L) lobby?.pendingReady else null)
+        if (view.isHost || lobby!!.you.ready || lobby!!.mode == "finished") checkFailed = false
         playback?.sync()
         exit?.refresh()
         if (seconds > 0) later(left - (seconds - 1) * 1000L) {
@@ -456,6 +460,7 @@ internal class RoomSession(
     private fun reset(leave: Boolean) {
         ++epoch
         matchId++
+        checkFailed = false
         playback?.detach()
         loop.clear()
         link?.stop(leave)
@@ -488,11 +493,24 @@ internal class RoomSession(
         val movie = view.title.getString("movie")
         val hostTiming = RoomTiming(view.title.getLong("duration"), view.title.getInt("fpsMilli"))
         val id = ++matchId
+        checkFailed = false
         executor.execute {
-            val result = RoomIdentity.pick(movie, rows, expectedMs, hostTiming, previous) { matchId != id }
+            val result = runCatching {
+                RoomIdentity.pick(movie, rows, expectedMs, hostTiming, previous) { matchId != id }
+            }.getOrElse { RoomIdentity.Selection(unreadable = true) }
             if (id == matchId) loop.post(0) {
-                if (id == matchId && current()) {
-                    if (result == null) finish("noMatch", leave = true) else prepare(result)
+                if (id != matchId || !current()) return@post
+                val seat = lobby ?: return@post
+                when {
+                    result.copy != null -> prepare(result.copy)
+                    !result.unreadable -> finish("noMatch", leave = true)
+                    // The caller retains this exact paused decoder across a mid-film reconnect.
+                    seat.inProgress && seat.you.included && previous?.movie == movie &&
+                        hostTiming.matches(previous.timing) -> prepare(previous)
+                    else -> {
+                        checkFailed = true
+                        observer?.changed(this)
+                    }
                 }
             }
         }

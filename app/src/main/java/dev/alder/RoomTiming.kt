@@ -33,7 +33,7 @@ internal data class RoomTiming(val duration: Long, val fpsMilli: Int) {
             }
             var scale = 1_000_000L
             var duration = 0.0
-            var period = 0L
+            var period = -1L
             fun scan(start: Int, end: Int, parent: Long) {
                 val reader = MkvChapters.EbmlReader(bytes, start, end)
                 var video = false
@@ -64,7 +64,7 @@ internal data class RoomTiming(val duration: Long, val fpsMilli: Int) {
                     }
                     reader.skip(size)
                 }
-                if (parent == 0xAEL && video && period == 0L) period = defaultNs
+                if (parent == 0xAEL && video && period < 0L) period = defaultNs
             }
             scan(0, bytes.size, 0)
             return timing(duration * scale / 1e6, 1e12 / period)
@@ -137,12 +137,18 @@ internal data class RoomTiming(val duration: Long, val fpsMilli: Int) {
                     val media = track.find("mdia") ?: continue
                     if (media.find("hdlr")?.get(8) != 0x76696465L) continue // hdlr = vide
                     val (units, length) = media.find("mdhd")?.times() ?: return null
-                    // Timescale alone isn't fps. Require a single fixed video sample delta.
+                    // Timescale alone isn't fps. Permit a single clipped final sample.
                     val stts = media.find("minf")?.find("stbl")?.find("stts") ?: return null
-                    if (stts.get(4) != 1L) return null
+                    val entries = stts.get(4)
+                    if (entries !in 1L..2L) return null
                     val count = stts.get(8)
                     val delta = stts.get(12)
-                    if (delta == 0L || length / delta != count || length % delta != 0L) return null
+                    val tail = if (entries == 2L) {
+                        if (count < 100 || stts.get(16) != 1L) return null
+                        stts.get(20).takeIf { it in 1..delta } ?: return null
+                    } else 0L
+                    if (delta == 0L || count == 0L || (length - tail) / delta != count ||
+                        (length - tail) % delta != 0L) return null
                     return timing(ticks * 1000.0 / scale, units * 1000.0 / delta)
                 }
             }

@@ -48,18 +48,17 @@ class MatchProbe : Instrumentation() {
         for (id in ids) {
             val start = SystemClock.elapsedRealtime()
             val errors = linkedSetOf<String>()
-            val copies = linkedMapOf<Stream, RoomIdentity.Copy>()
+            val copies = mutableListOf<RoomIdentity.Copy?>()
             var seen = 0
-            var read = 0
-            val best = runCatching {
+            runCatching {
                 if (inventory == null) {
                     errors += "inventory"
-                    return@runCatching null
+                    return@runCatching
                 }
                 val movie = Tmdb.movieImdb(id)
                 if (movie == null) {
                     errors += "metadata"
-                    return@runCatching null
+                    return@runCatching
                 }
                 val tv = Device.of(c)
                 val addons = StreamsResolver.mergeStreamAddons(inventory.first, inventory.second, "movie", movie)
@@ -84,16 +83,18 @@ class MatchProbe : Instrumentation() {
                 fun stopped() = SystemClock.elapsedRealtime() - began >= 30000
                 for (row in candidates) {
                     if (stopped()) break
-                    read++
-                    val copy = RoomIdentity.pick(movie, listOf(row), 0, null, null, ::stopped)
-                    if (copy == null) errors += "header" else copies[row] = copy
+                    val copy = RoomIdentity.pick(movie, listOf(row), 0, null, null, ::stopped).copy
+                    copies += copy
+                    if (copy == null) errors += "header"
                 }
                 if (stopped()) errors += "timeout"
-                RoomIdentity.select(candidates, { false }, copies::get)
-            }.onFailure { errors += "probe" }.getOrNull()
+            }.onFailure { errors += "probe" }
+            val best = copies.filterNotNull().maxByOrNull { it.row.height }
             val elapsed = String.format(Locale.US, "%.3f", (SystemClock.elapsedRealtime() - start) / 1000.0)
-            val sig = copies.values.joinToString(",") { "${it.timing.duration}:${it.timing.fpsMilli}:${it.row.height}" }
-            val line = "MATCHPROBE id=$id seen=$seen read=$read ms=${best?.timing?.duration ?: 0}" +
+            val sig = copies.joinToString(",") {
+                if (it == null) "0:0:0" else "${it.timing.duration}:${it.timing.fpsMilli}:${it.row.height}"
+            }
+            val line = "MATCHPROBE id=$id seen=$seen read=${copies.size} ms=${best?.timing?.duration ?: 0}" +
                 " fpsMilli=${best?.timing?.fpsMilli ?: 0} height=${best?.row?.height ?: 0} seconds=$elapsed" +
                 " errors=${errors.joinToString(",").ifEmpty { "-" }} sig=${sig.ifEmpty { "-" }}\n"
             sendStatus(0, Bundle().apply { putString("stream", line) })

@@ -22,8 +22,10 @@ internal data class RoomIdentity private constructor(val movie: String, val hash
     }
 
     // Exact identities stay on this TV. Reuse timing only for an already measured local copy.
-    class Copy(val row: Stream, val timing: RoomTiming, val first: ByteArray,
+    class Copy(val movie: String, val row: Stream, val timing: RoomTiming, val first: ByteArray,
                val salt: ByteArray, val check: String, val torrent: String?)
+
+    class Selection(val copy: Copy? = null, val unreadable: Boolean = false)
 
     companion object {
         private val imdb = Regex("tt[0-9]{7,10}")
@@ -45,45 +47,45 @@ internal data class RoomIdentity private constructor(val movie: String, val hash
             return Base64.getUrlEncoder().withoutPadding().encodeToString(sha.digest())
         }
 
-        // Automatic reads must not start a debrid download or a native torrent. Fail closed
-        // for unknown cache tags and opaque, unlabelled resolver links.
-        private val direct = Regex("\\.(mkv|mp4|m4v)$", RegexOption.IGNORE_CASE)
+        // There is no trusted direct-file flag in Stream. A file extension proves nothing
+        // about an add-on resolver. Automatic opens require an explicit positive cache tag.
         fun guestCandidates(rows: List<Stream>) = rows.asSequence().filter {
-            it.isVideo && it.opensAtOnce && (it.debrid?.cached == true ||
-                it.debrid == null && direct.containsMatchIn(it.url.substringBefore('?').substringBefore('#')))
-        }.take(StreamsResolver.TRY)
+            it.isVideo && it.opensAtOnce && it.debrid?.cached == true
+        }.take(5)
 
-        /** Rows already passed the TV's normal filters and ranking. Prefer height, then rank. */
-        fun select(rows: List<Stream>, canceled: () -> Boolean, probe: (Stream) -> Copy?): Copy? {
+        /** Ordered by the TV. Read a second time only if the first attempt was inconclusive. */
+        fun select(rows: List<Stream>, host: RoomTiming?, stopped: () -> Boolean,
+                   probe: (Stream) -> Copy?): Selection {
             var best: Copy? = null
+            var unreadable = false
             for (row in guestCandidates(rows)) {
-                if (canceled()) return null
                 if (best != null && row.height <= best.row.height) continue
-                best = probe(row) ?: continue
+                if (stopped()) return Selection(best, true)
+                fun read() = runCatching { probe(row) }.getOrNull()
+                val copy = read() ?: if (!stopped()) read() else null
+                if (copy == null) unreadable = true
+                else if (host == null || host.matches(copy.timing)) best = copy
             }
-            return best?.takeUnless { canceled() }
+            return Selection(best, unreadable)
         }
 
         fun pick(movie: String, rows: List<Stream>, expectedMs: Long, host: RoomTiming?,
-                 previous: Copy?, canceled: () -> Boolean): Copy? {
+                 previous: Copy?, canceled: () -> Boolean): Selection {
             val began = System.nanoTime()
             fun stopped() = canceled() || System.nanoTime() - began >= 30_000_000_000L
-            return select(rows, canceled) { row ->
-                if (stopped()) return@select null
-                val link = try { URL(row.url) } catch (_: IOException) { return@select null }
-                inspect(movie, row, link, row.headers, expectedMs, host, previous, ::stopped)
+            return select(rows, host, ::stopped) { row ->
+                inspect(movie, row, URL(row.url), row.headers, expectedMs, previous, ::stopped)
             }
         }
 
         /** Off main. For native playback pass only the engine-confirmed row and its opened link. */
         fun inspect(movie: String, row: Stream, link: URL, headers: Map<String, String>, expectedMs: Long,
-                    host: RoomTiming?, previous: Copy?, canceled: () -> Boolean): Copy? {
+                    previous: Copy?, canceled: () -> Boolean): Copy? {
             if (canceled()) return null
             val salt = previous?.salt ?: ByteArray(16).also { SecureRandom().nextBytes(it) }
             val torrent = candidate(movie, row)?.check(salt)
             if (torrent != null && previous != null && torrent == previous.torrent) {
-                if (host != null && !host.matches(previous.timing)) return null
-                return Copy(row, previous.timing, previous.first, salt, previous.check, torrent)
+                return Copy(movie, row, previous.timing, previous.first, salt, previous.check, torrent)
             }
             val file = fingerprint(movie, salt, link, headers, canceled) ?: return null
             val head = file.head
@@ -94,9 +96,8 @@ internal data class RoomIdentity private constructor(val movie: String, val hash
                         ?.takeIf { it.total == head.total && it.etag == head.etag }?.bytes
                 } ?: return null
             } catch (_: IOException) { return null }
-            if (canceled() || host != null && !host.matches(timing) ||
-                placeholderClip(timing.duration, false, expectedMs, row.debrid != null)) return null
-            return Copy(row, timing, file.first, salt, file.check, torrent)
+            if (placeholderClip(timing.duration, false, expectedMs, row.debrid != null)) return null
+            return Copy(movie, row, timing, file.first, salt, file.check, torrent)
         }
 
         fun playable(local: Long, host: Long, expectedMs: Long, debrid: Boolean, asHls: Boolean) =

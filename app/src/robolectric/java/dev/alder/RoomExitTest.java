@@ -570,6 +570,37 @@ public class RoomExitTest extends RoomActivityFixture {
         assertEquals(1, getLinks().size());
     }
 
+    @Test public void unreadableRecheckAfterReconnectKeepsVerifiedDecoder() {
+        bind(2);
+        assertTrue(playing);
+        getLink().lose();
+        tick(1200);
+        getLink().grant();
+        getLink().welcome(2);
+        getLink().view(1, 2);
+        state(2, "running", 2, 1);
+        getLink().receive("PEOPLE", "\"g\":1,\"seq\":4,\"members\":[[1,\"Jo\",\"joined\",false,true],[2,\"Pat\",\"watching\",true,true]]");
+        getLink().receive("STATE", "\"g\":1,\"rev\":2,\"mode\":\"running\",\"media\":0,\"at\":" + (now() + 1000) +
+            ",\"until\":" + (now() + 81000) + ",\"cause\":\"play\",\"actor\":2");
+        for (int i = 0; i < 5; i++) {
+            if (i > 0) tick(150);
+            getLink().pong(2);
+        }
+        Stream row = new Stream("[TB+] 1080p", "", "bad", java.util.Map.of(), 0, null, null, null);
+        RoomIdentity.Copy previous = new RoomIdentity.Copy("tt1234567", row, new RoomTiming(80000, 23976),
+            new byte[0], new byte[16], "", null);
+        List<RoomIdentity.Copy> retained = new java.util.ArrayList<>();
+        getRoom().matchGuest(getRoom().getSnapshot(), List.of(row), 0, previous, Runnable::run, copy -> {
+            retained.add(copy);
+            return Unit.INSTANCE;
+        });
+        tick(0);
+        assertEquals(List.of(previous), retained);
+        assertFalse(getRoom().getCheckFailed() || getRoom().getClosed());
+        assertTrue(sent("LEAVE").isEmpty());
+        assertEquals(0, stops);
+    }
+
     @Test public void homeDropsAllJobsAndReturnNeedsFreshVerifiedBinding() {
         RoomPlayback old = bind(1);
         screen.onPause();
