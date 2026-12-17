@@ -81,14 +81,6 @@ class MovieFinishedActivity : Screen() {
         render()
     }
 
-    /** A card over the search page has the remote: the page behind it shows no focus, as the sheet draws it. */
-    override fun onWindowFocusChanged(hasFocus: Boolean) {
-        super.onWindowFocusChanged(hasFocus)
-        if (pickShown == null) return
-        searchLook(hasFocus && search.isFocused)
-        rail.cards.forEach { it.ringShown(hasFocus) }
-    }
-
     override fun onDestroy() {
         RoomUi.unlisten(redraw)
         card?.dismiss()
@@ -112,7 +104,7 @@ class MovieFinishedActivity : Screen() {
         val s = RoomUi.state ?: return finish()
         if (s.finished == null) { // a new movie: everyone is back in the lobby, and an open Leave Room? stays until answered
             startActivity(Intent(this, LobbyActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-                .putExtra(ASK_LEAVE, asking == Asking.LEAVE && card?.isShowing == true || sendingLeave?.isShowing == true))
+                .putExtra(ASK_LEAVE, asking == Asking.LEAVE && card?.isShowing == true || sendingLeave?.get()?.isShowing == true))
             return finish()
         }
         if (asking == Asking.END && !s.isHost) show(null) // End Room? is only the host's: no longer theirs, it goes
@@ -363,7 +355,7 @@ class MovieFinishedActivity : Screen() {
 internal const val ASK_LEAVE = "askLeave"
 
 /** Leave Room? asked over Preparing Movie… on the new movie's file list, while open: Movie Finished hands it on to the lobby too. */
-private var sendingLeave: Dialog? = null
+private var sendingLeave: java.lang.ref.WeakReference<Dialog>? = null
 
 /** Leave Room?, as the lobby asks it: a host with nobody else here is asked to end the room instead. */
 internal fun Screen.askLeaveRoom(): Dialog? {
@@ -401,14 +393,15 @@ internal fun StreamsActivity.moviePickCard(p: RoomMoviePicker.State, retry: () -
             setOnKeyListener { _, code, e ->
                 if (code == KeyEvent.KEYCODE_BACK && e.action == KeyEvent.ACTION_UP) leave = askLeaveRoom()?.also { d ->
                     // Leave Room? (not a lone host's End Room?, as on Movie Finished) stays open if the new movie comes now.
-                    if (RoomUi.state?.seats?.any { !it.host } == true) {
-                        sendingLeave = d
-                        d.setOnDismissListener { if (sendingLeave === d) sendingLeave = null }
-                    }
+                    if (RoomUi.state?.seats?.any { !it.host } == true) sendingLeave = java.lang.ref.WeakReference(d)
                 }
                 code == KeyEvent.KEYCODE_BACK
             }
-            setOnDismissListener { leave?.dismiss() }
+            // The question goes with the spinner. Its window going, not a dismiss listener: [restBehind] has that one.
+            window?.decorView?.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) = Unit
+                override fun onViewDetachedFromWindow(v: View) { leave?.dismiss() }
+            })
         }
         else -> null
     }

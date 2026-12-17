@@ -588,9 +588,6 @@ internal class MediaCardView(
         }
     }
 
-    /** ChadFlix: a card over the page takes the remote's look away; the white border shows again as the page gets the remote back. */
-    fun ringShown(on: Boolean) { ring?.visibility = if (on && isFocused) View.VISIBLE else View.INVISIBLE }
-
     private fun describeProgress() {
         contentDescription = listOfNotNull(
             titleName, cinemaLabel, if (finished) screen.getString(R.string.card_watched) else null,

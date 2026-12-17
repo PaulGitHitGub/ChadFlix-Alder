@@ -4,13 +4,44 @@ import android.app.Dialog
 import android.graphics.drawable.ColorDrawable
 import android.view.Gravity
 import android.view.View
+import android.view.ViewTreeObserver
 import android.view.Window
 import android.widget.LinearLayout
+import java.util.WeakHashMap
+
+/** One page's open cards, and the listener that keeps what takes focus behind them at rest. */
+private class Behind : ViewTreeObserver.OnGlobalFocusChangeListener {
+    var cards = 0
+    override fun onGlobalFocusChanged(old: View?, new: View?) { new?.let { it.onFocusChangeListener?.onFocusChange(it, false) } }
+}
+
+private val behind = WeakHashMap<Screen, Behind>()
+
+/** True while a card is over this page: the page draws everything at rest, as the sheet draws every card over its page. */
+internal val Screen.cardUp: Boolean get() = (behind[this]?.cards ?: 0) > 0
+
+/**
+ * Call right after [card] is shown. The page's focused view gets its own lost-focus call (each page keeps its own look: pill,
+ * seat, row), a view that takes focus meanwhile is put at rest too, and the focused view gets the focus call back when the
+ * last card closes.
+ */
+internal fun Screen.restBehind(card: Dialog) {
+    val b = behind.getOrPut(this) { Behind() }
+    if (b.cards++ == 0) {
+        window.decorView.findFocus()?.let { it.onFocusChangeListener?.onFocusChange(it, false) }
+        window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener(b)
+    }
+    card.setOnDismissListener {
+        if (--b.cards > 0) return@setOnDismissListener
+        window.decorView.viewTreeObserver.takeIf { it.isAlive }?.removeOnGlobalFocusChangeListener(b)
+        window.decorView.findFocus()?.let { it.onFocusChangeListener?.onFocusChange(it, true) }
+    }
+}
 
 /**
  * The room's cards: a centred question or message with one to three buttons (Leave Room?, Use This File?, the join and
  * create errors), and a person's menu. Each is a dialog on the app's own dialog surface; the first button starts focused,
- * and Back runs [back] (or only closes it). A button closes the card, then runs.
+ * and Back runs [back] (or only closes it). A button closes the card, then runs. The page behind a card is at rest ([restBehind]).
  */
 internal fun Screen.roomCard(title: String, message: String? = null, note: String? = null, spinner: Boolean = false,
                              wide: Boolean = false, back: (() -> Unit)? = null, under: View? = null,
@@ -45,6 +76,7 @@ internal fun Screen.roomCard(title: String, message: String? = null, note: Strin
     }
     if (back != null) dialog.setOnCancelListener { back() }
     dialog.show()
+    restBehind(dialog)
     pills.firstOrNull()?.requestFocus()
     return dialog
 }
@@ -132,6 +164,7 @@ internal fun Screen.personMenu(name: String, line: String, options: List<RoomOpt
         setDimAmount(0.6f)
     }
     dialog.show()
+    restBehind(dialog)
     rows.firstOrNull()?.requestFocus()
     return dialog
 }

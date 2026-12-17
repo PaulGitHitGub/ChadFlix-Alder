@@ -175,9 +175,10 @@ class LobbyActivity : Screen() {
         }
         lobbyNote(s, note, noteWords, noteSub)
         cardSeat?.let { id -> if (s.seats.none { it.id == id }) { card?.dismiss(); card = null; cardSeat = null } } // they left: their menu goes
+        // After the TV finds its copy (the lobby's first focus then), and before a card opens over the page, which then draws it at rest.
+        if (first && !s.matching) { first = false; startFocus(s) }
         countdown(s)
         noMatch(s)
-        if (first && !s.matching) { first = false; startFocus(s) } // after the TV finds its copy: the lobby's first focus then
     }
 
     private fun matchHeadline(s: RoomState) = getString(when (s.you?.status) {
@@ -321,6 +322,7 @@ class LobbyActivity : Screen() {
             } else false
         }
         dialog.show()
+        restBehind(dialog)
         stop.requestFocus()
         counting = CountCard(dialog, digit, s.isHost)
     }
