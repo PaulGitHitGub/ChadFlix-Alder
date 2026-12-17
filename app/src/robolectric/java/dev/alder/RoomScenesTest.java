@@ -319,9 +319,10 @@ public class RoomScenesTest {
         LobbyActivity g = lobby(guest(3, false, "READY", "sam:READY", "priya:READY"), null);
         Dialog guestCard = ShadowDialog.getLatestDialog();
         shot("H7-starting-guest", g.getWindow().getDecorView(), guestCard);
-        guestCard.cancel(); // Back
+        press(guestCard, KeyEvent.KEYCODE_BACK);
         idle(50);
         assertEquals(List.of("toggleReady"), calls);
+        assertTrue("the card stays until the room answers", guestCard.isShowing());
     }
 
     @Test public void anOpenPlaceAsksTheHostToInviteAndAPersonsSeatDoesNothingYet() throws Exception {
@@ -407,15 +408,35 @@ public class RoomScenesTest {
         assertEquals(List.of("start"), calls);
         RoomUi.INSTANCE.show(host(3, false, "sam:READY", "priya:READY"));
         idle(50);
-        // Back on the countdown stops the start and leaves the card off record: the next second shows it again.
+        // Back on the countdown is its button's press: the card stays (the button off) until the room answers, so it
+        // never vanishes and comes back with the next second.
         Dialog card = ShadowDialog.getLatestDialog();
-        card.cancel();
+        press(card, KeyEvent.KEYCODE_BACK);
         idle(50);
         assertEquals(List.of("start", "cancelStart"), calls);
+        assertTrue(card.isShowing());
+        press(card, KeyEvent.KEYCODE_BACK);
+        press(card, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertEquals("once", List.of("start", "cancelStart"), calls);
         RoomUi.INSTANCE.show(host(2, false, "sam:READY", "priya:READY"));
         idle(50);
-        assertTrue(ShadowDialog.getLatestDialog().isShowing());
-        assertNotSame(card, ShadowDialog.getLatestDialog());
+        assertSame("the same card, still up", card, ShadowDialog.getLatestDialog());
+        assertTrue(card.isShowing());
+        RoomUi.INSTANCE.show(host(0, false, "sam:READY", "priya:READY"));
+        idle(50);
+        assertFalse("the card goes when the room has stopped the start", card.isShowing());
+    }
+
+    @Test public void leftFromSevenOnThePadReachesCancelAndTheOtherEdgesStop() throws Exception {
+        JoinRoomActivity a = join().get();
+        View root = a.getWindow().getDecorView();
+        List<View> keys = getField(a, "keys");
+        // Where the remote's Left would go (the framework's own search, which a key sent to the activity does not run).
+        assertEquals("Cancel", ((TextView) keys.get(6).focusSearch(View.FOCUS_LEFT)).getText().toString());
+        assertSame("Left from 1 stops", keys.get(0), keys.get(0).focusSearch(View.FOCUS_LEFT));
+        assertSame("Left from 4 stops", keys.get(3), keys.get(3).focusSearch(View.FOCUS_LEFT));
+        assertSame("Left from Clear stops", keys.get(9), keys.get(9).focusSearch(View.FOCUS_LEFT));
+        assertSame("Right from 3 stops", keys.get(2), keys.get(2).focusSearch(View.FOCUS_RIGHT));
     }
 
     // ---------------------------------------------------------------- Home (G1), title page (H1) and Host Movie (H2)
@@ -460,6 +481,100 @@ public class RoomScenesTest {
         setField(bare, "profile", new Profile("1", "Alex", ALEX, "fixture", null));
         setField(bare, "lastAddons", List.of());
         assertNull("no Join Room until the room service is wired in", find((View) callInstanceMethod(bare, "header"), "Join Room"));
+    }
+
+    /** A Home bar showing exactly [tabs] (Settings › Tabs ids; Home is always there, as the open page), at Settings' text size [scale]. */
+    private MainActivity homeBar(int scale, boolean room, String... tabs) throws Exception {
+        RoomUi.INSTANCE.setAvailable(room);
+        app.getSharedPreferences("settings", 0).edit().putInt("uiScale", scale).commit();
+        List<String> shown = java.util.Arrays.asList(tabs);
+        for (String id : new String[]{"movies", "shows", "calendar", "services", "library", "letterboxd", "discover", "live", "type:anime"})
+            Settings.INSTANCE.setTabShown(app, id, shown.contains(id));
+        MainActivity home = Robolectric.buildActivity(MainActivity.class).get();
+        setField(home, "profile", new Profile("1", "Alex", ALEX, "fixture", null));
+        JSONObject manifest = new JSONObject().put("id", "community.stremboxd").put("name", "Stremboxd").put("catalogs", new JSONArray()
+            .put(new JSONObject().put("type", "movie").put("id", "letterboxd-friends"))
+            .put(new JSONObject().put("type", "tv").put("id", "live1")).put(new JSONObject().put("type", "anime").put("id", "anime1")));
+        setField(home, "lastAddons", List.of(new Addon(new JSONObject().put("manifest", manifest).put("transportUrl", "https://tabs.test/manifest.json"))));
+        return home;
+    }
+
+    private static final String[] SIX = {"movies", "shows", "calendar", "services", "library"};
+    private static final String[] EIGHT = {"movies", "shows", "calendar", "services", "library", "discover", "live"};
+    private static final String[] ALL = {"movies", "shows", "calendar", "services", "library", "letterboxd", "discover", "live", "type:anime"};
+
+    private static boolean says(View v, String words) {
+        return v instanceof TextView && (words.contentEquals(((TextView) v).getText()) || (v.getContentDescription() != null && words.contentEquals(v.getContentDescription())));
+    }
+
+    private static TextView named(View root, String words) {
+        if (says(root, words)) return (TextView) root;
+        if (root instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) root).getChildCount(); i++) {
+            TextView found = named(((ViewGroup) root).getChildAt(i), words);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    /** The bar as the activity lays it out at 1920 x 152, with Join Room (null when there is none), the names and the frame saved. */
+    private View barFrame(MainActivity home, String frame) throws Exception {
+        View header = callInstanceMethod(home, "header");
+        layoutHeader(header);
+        if (frame != null) {
+            shot(frame, header, null);
+            java.nio.file.Files.copy(new File(System.getProperty("voiceFrames"), frame + ".png").toPath(),
+                new File(new File(System.getProperty("voiceFrames")).getParentFile(), "pairs/" + frame + "-build.png").toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        }
+        return header;
+    }
+
+    private static android.widget.LinearLayout navOf(MainActivity home) { return getField(home, "navBar"); }
+
+    @Test public void homeBarMarksKeepTheirOwnPaddingWhateverTheTabs() throws Exception {
+        // The Calendar and Letterboxd marks are the magnifier's 44 dp slot with or without Join Room, at any size.
+        for (int scale : new int[]{100, 115}) {
+            View bare = barFrame(homeBar(scale, false, ALL), null);
+            View with = barFrame(homeBar(scale, true, ALL), null);
+            for (String mark : new String[]{"Calendar", "Letterboxd"}) {
+                assertEquals(mark + " keeps its padding at " + scale, named(bare, mark).getPaddingStart(), named(with, mark).getPaddingStart());
+                assertEquals(mark + " keeps its width at " + scale, named(bare, mark).getWidth(), named(with, mark).getWidth());
+            }
+        }
+    }
+
+    @Test public void joinRoomIsItsWordsWhileTheyFitAndTheGlyphWhenTheNamesNeedTheRoom() throws Exception {
+        // The design's bar, at normal size and in Large: the words.
+        for (int scale : new int[]{100, 115}) {
+            TextView words = named(barFrame(homeBar(scale, true, SIX), scale == 100 ? null : "G1-home-large"), "Join Room");
+            assertTrue("words at " + scale, words.getText().length() > 0);
+        }
+        // Eight tabs still have room for the words, clear of the last name.
+        MainActivity eight = homeBar(100, true, EIGHT);
+        View eightHeader = barFrame(eight, "G1-home-8-tabs");
+        TextView eightJoin = named(eightHeader, "Join Room");
+        assertTrue("words with eight tabs", eightJoin.getText().length() > 0);
+        assertTrue("the names end before the words start", navOf(eight).getRight() <= eightJoin.getLeft());
+        // Every tab on (nine names and marks, with Home the open page): the names would touch the words, so Join Room is only the
+        // glyph, 44 dp like the magnifier, read out as its words, and the names end before it.
+        MainActivity all = homeBar(100, true, ALL);
+        View allHeader = barFrame(all, "G1-home-all-tabs");
+        TextView glyph = named(allHeader, "Join Room");
+        assertEquals("only the glyph", 0, glyph.getText().length());
+        assertEquals("Join Room", glyph.getContentDescription().toString());
+        assertEquals("the magnifier's 44 dp", (int) (44 * allHeader.getResources().getDisplayMetrics().density), glyph.getWidth());
+        assertTrue("the names end before it starts", navOf(all).getRight() <= glyph.getLeft());
+        assertTrue("and stay clear of the avatar", navOf(all).getLeft() > 60 + 30);
+        // Every tab at Large fills the bar even without Join Room (the names reach into the gear's slot): they sit no further
+        // right than they did before Watch Together, and Join Room is the glyph.
+        MainActivity large = homeBar(115, true, ALL);
+        View largeHeader = barFrame(large, "G1-home-all-tabs-large");
+        assertEquals(0, named(largeHeader, "Join Room").getText().length());
+        MainActivity before = homeBar(115, false, ALL);
+        barFrame(before, null);
+        assertTrue("no further right than before", navOf(large).getRight() <= navOf(before).getRight());
+        assertTrue("nor further left", navOf(large).getLeft() > 60 + 30);
+        app.getSharedPreferences("settings", 0).edit().putInt("uiScale", 100).commit();
     }
 
     /** The profile in use: the host's name (Maya) where the reference's host is the viewer, Alex everywhere else. */

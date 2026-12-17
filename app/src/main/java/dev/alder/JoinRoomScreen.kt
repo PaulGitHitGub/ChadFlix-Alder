@@ -47,7 +47,7 @@ class JoinRoomActivity : Screen() {
             }
         }
         root.addView(join, at(96, 564, -2, 68))
-        val cancel = RoomPill(this, getString(R.string.action_cancel), BUTTON_H, SMALL * 1.1f, 16).apply { setOnClickListener { finish() } }
+        val cancel = RoomPill(this, getString(R.string.action_cancel), BUTTON_H, SMALL * 1.1f, 16).apply { id = View.generateViewId(); setOnClickListener { finish() } }
         root.addView(cancel, at(310, 564, -2, 68))
         // The number pad: 1 to 9, then Clear, 0 and Delete.
         val labels = (1..9).map { it.toString() } + listOf(getString(R.string.action_clear), "0", getString(R.string.search_delete))
@@ -65,8 +65,9 @@ class JoinRoomActivity : Screen() {
             key.id = View.generateViewId()
             key
         }
-        // The pad's edges stop the remote (Left from 1 would reach Cancel, which shares the page).
-        keys.forEachIndexed { i, k -> if (i % 3 == 0) k.nextFocusLeftId = k.id else if (i % 3 == 2) k.nextFocusRightId = k.id }
+        // The pad's edges stop the remote (Left from 1 would reach Cancel, which shares the page); the sheet sends 7 there.
+        keys.forEachIndexed { i, k -> if (i % 3 == 0 && i != 6) k.nextFocusLeftId = k.id else if (i % 3 == 2) k.nextFocusRightId = k.id }
+        keys[6].nextFocusLeftId = cancel.id
         setContentView(root)
         render()
         keys[0].requestFocus()

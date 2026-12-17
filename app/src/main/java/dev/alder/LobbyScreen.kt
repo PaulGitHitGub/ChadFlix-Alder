@@ -261,8 +261,12 @@ class LobbyActivity : Screen() {
             setLayout(dp(380), -2)
             setDimAmount(0.6f)
         }
-        // Back stops the start too; the card is no longer on record, so a start that goes ahead anyway shows it again.
-        dialog.setOnCancelListener { counting = null; stopStart() }
+        // Back is the button's own press: the card stays (its button off) until the room answers, never closing and coming
+        // back with the next second's state.
+        dialog.setCancelable(false)
+        dialog.setOnKeyListener { _, keyCode, event ->
+            if (keyCode == KeyEvent.KEYCODE_BACK) { if (event.action == KeyEvent.ACTION_UP) stop.performClick(); true } else false
+        }
         dialog.show()
         stop.requestFocus()
         counting = CountCard(dialog, digit, s.isHost)
