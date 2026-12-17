@@ -121,6 +121,8 @@ internal object RoomWire {
                 m.has("name") -> "proof name"
                 else -> "proof"
             }
+            // The presser's own frame, when a bound decoder pressed Pause.
+            type == "PAUSE" && m.has("media") -> "id g rev media"
             else -> outgoing[type]
         }
         require(schema != null)

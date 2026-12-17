@@ -224,8 +224,12 @@ internal class RoomPlayback(
                 session.command(type, "g" to v.g, "rev" to v.rev, "term" to v.term) else null
             else -> {
                 if ((type == "PLAY") != (c.mode == "paused")) return null
-                if (type == "PAUSE") pauseDeck()
-                session.command(type, "g" to v.g, "rev" to v.rev)
+                if (type == "PLAY") session.command(type, "g" to v.g, "rev" to v.rev)
+                else {
+                    pauseDeck()
+                    // The room pauses on this frame, so the TV that pressed Pause never seeks to it.
+                    session.command(type, "g" to v.g, "rev" to v.rev, "media" to deck.position.coerceAtLeast(0))
+                }
             }
         } ?: return null
         intent = type

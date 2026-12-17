@@ -65,6 +65,8 @@ export function parse(text, phase) {
   const allowed = phase === "social" ? social : schemas;
   if (!Object.hasOwn(allowed, m.type)) return error("invalid");
   const keys = allowed[m.type] ? allowed[m.type].split(" ") : [];
+  // The presser's own frame. Optional, so a TV from before this field still pauses.
+  if (m.type === "PAUSE" && allowed === tvCommands && Object.hasOwn(m, "media")) keys.push("media");
   if (Object.keys(m).length !== keys.length + 2) return error("invalid");
   for (const k of keys) {
     if (!Object.hasOwn(m, k) || !fields[k](m[k], m.type)) return error(k === "name" ? "badName" : "invalid");

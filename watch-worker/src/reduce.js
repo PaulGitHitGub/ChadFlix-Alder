@@ -123,7 +123,12 @@ export function reduce(previous, { host, term, members, rosterChanged, rebind },
   const target = position(t, now);
   if (type === "PAUSE") {
     if (starting) commit("lobby", 0, "cancelStart", actor);
-    else if (s.mode !== "paused") commit("paused", target, "pause", actor);
+    else if (s.mode !== "paused") {
+      // The presser stopped first. Anchor on its own frame when it was in step, so it
+      // never seeks to its own pause and the others only wait for the room at Play.
+      const own = s.mode === "running" && Number.isSafeInteger(media) && Math.abs(media - target) <= 250;
+      commit("paused", own ? Math.min(t.duration, Math.max(0, media)) : target, "pause", actor);
+    }
     return result;
   }
   if (starting) return fail("stale");

@@ -62,6 +62,18 @@ test("simultaneous pauses coalesce, first current resume wins and a fresh stale 
   assert.equal(f.target, 2100);
 });
 
+test("Pause anchors on the presser's own frame when it is within 250 ms of the room", () => {
+  for (const [media, anchor] of [[1875, 1875], [2250, 2250], [1749, 2000], [2251, 2000], [undefined, 2000]]) {
+    const f = fixture();
+    assert.equal(f.send(1, "PAUSE", media === undefined ? {} : { media }), "ok");
+    assert.equal(f.s.media, anchor);
+  }
+  const f = fixture();
+  f.send(1, "SEEK", { media: 9000 });
+  f.send(2, "PAUSE", { media: 8900 });
+  assert.equal(f.s.media, 9000);
+});
+
 test("resume uses the largest active RTT and caps lead, without waiting for the lobby", () => {
   for (const [rtt, lead] of [[10, 500], [350, 800], [1500, 1500]]) {
     const f = fixture(rtt);
