@@ -85,7 +85,7 @@ internal class RoomPlayback(
     private var aims = 0
     private var newRange = false
     private var seekLead = session.landings.lead()
-    private var recoverBy = 0L
+    private var stuckAt = 0L
     private var catching = false
     private var retry = false
     private var seekAfter = 0L
@@ -116,6 +116,7 @@ internal class RoomPlayback(
 
     private fun silence() {
         due = Long.MAX_VALUE
+        stuckAt = 0
         pauseDeck()
         deck.discardScrub()
         revision = 0
@@ -339,7 +340,6 @@ internal class RoomPlayback(
                 seekingAt = -1
             }
             aims = 0
-            recoverBy = 0
             catching = silentRevision != 0L || lobby.you.phase == "catching"
             silentRevision = 0
             overdue = false
@@ -383,6 +383,11 @@ internal class RoomPlayback(
         if (running && lead > 0) wake(lead)
         if (checkingUntil > now) return wake(checkingUntil - now)
         if (!deck.ready) {
+            // A decoder that stays empty this long will not fill on the connection it has. Whatever
+            // the room does meanwhile, this TV's next step is a reopen.
+            if (stuckAt == 0L) stuckAt = now + maxOf(10000, seekLead)
+            if (now >= stuckAt) return miss(v)
+            wake(stuckAt - now)
             if (hold && report == "buffered") {
                 aligned = false
                 status(v, "buffering")
@@ -394,8 +399,6 @@ internal class RoomPlayback(
             if (running && !aligned && lead <= 0 && stallId == 0L) {
                 catching = true
                 status(v, "catching")
-                if (recoverBy == 0L) recoverBy = now + if (aims > 0) maxOf(10000, seekLead) else 10000
-                if (now >= recoverBy) miss(v) else wake(recoverBy - now)
             }
             if (deck.buffering && aligned && running && deck.play && !catching) {
                 if (now < ignoreStallUntil) return wake(ignoreStallUntil - now)
@@ -409,7 +412,7 @@ internal class RoomPlayback(
             }
             return
         }
-        recoverBy = 0
+        stuckAt = 0
         // A brief rebuffer ended with play intent intact. Let steady drift sampling
         // handle the gap instead of turning a sub-second stall into a network seek.
         stallAt = 0
@@ -497,6 +500,7 @@ internal class RoomPlayback(
 
     private fun seek(target: Long, now: Long) {
         ignoreStallUntil = now + 2000
+        stuckAt = 0
         newRange = !buffered(target)
         seekingAt = now
         checkingUntil = now + 50

@@ -503,7 +503,10 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
     }
 
     @Test fun timedOutSeekCarriesItsMeasuredLeadThroughReleaseAndMakesOneAheadLanding() {
-        bind()
+        online()
+        room.landings.record(16000) // this TV's ranges are known to take this long, so it is waited for
+        playback = RoomPlayback(room, room.snapshot!!, player, notices::add)
+        playback.bind()
         player.seekMs = 16500
         timeline(2, "hold", "skip", 24000, host = 2)
         tick(15000)
@@ -617,6 +620,47 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         player.base = 25000
         timeline(2, "running", "continue", 20000, at = time, phase = "catching")
         assertEquals(listOf(22000L), player.seeks)
+    }
+
+    // Pass 7, 9:20 PM: one TV sat on Catching Up for 47 s with no next step while the room went on.
+    @Test fun aDecoderStillEmptyAfterTenSecondsReopensWhateverTheRoomDoes() {
+        bind()
+        player.recovers = 0
+        timeline(2, "running", "start")
+        tick(5000)
+        player.buffering = true // the stream goes silent mid-film
+        playback.mediaChanged()
+        tick(1500)
+        assertEquals(listOf("buffering"), phases())
+        ack()
+        timeline(3, "hold", "buffer", room.positionMs(), actor = 1)
+        tick(8499)
+        assertEquals(0, player.recovers)
+        tick(1)
+        assertEquals(1, player.recovers)
+        assertNull(room.playback)
+        assertFalse("loading" in phases())
+    }
+
+    @Test fun aJumpThatNeverLandsReopensAfterTenSecondsInsteadOfWaitingOutTheHold() {
+        bind()
+        player.recovers = 0
+        player.seekMs = 16500
+        timeline(2, "hold", "seek", 24000)
+        tick(10049)
+        assertEquals(0, player.recovers)
+        tick(1)
+        assertEquals(1, player.recovers)
+        assertEquals(listOf(24000L), player.seeks)
+    }
+
+    @Test fun whereAReopenCannotBeTriedTheCardIsShown() {
+        bind()
+        player.seekMs = 16500
+        timeline(2, "hold", "seek", 24000)
+        tick(10050)
+        assertTrue(playback.controls!!.retry)
+        assertEquals("loading", phases().last())
     }
 
     @Test fun aMissedJoinStaysOnRetryAcrossLaterRoomCommands() {
