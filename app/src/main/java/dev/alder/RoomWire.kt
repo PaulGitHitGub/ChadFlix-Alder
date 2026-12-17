@@ -121,7 +121,9 @@ internal object RoomWire {
                 "action" -> v == "new"
                 "rtt" -> number(v, 0, 1500)
                 "value" -> v is Boolean
-                "exclude" -> v is JSONArray && v.length() == 0
+                "exclude" -> v is JSONArray && v.length() <= 5 && (0 until v.length()).all { i ->
+                    number(v.get(i)) && (0 until i).none { v.getLong(it) == v.getLong(i) }
+                }
                 "phase" -> v in phase
                 "members" -> members(v as JSONArray)
                 "reason" -> v in (if (type == "ERROR") errors else closed)

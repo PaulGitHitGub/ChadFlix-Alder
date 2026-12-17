@@ -21,7 +21,8 @@ const fields = {
   duration: n => positive(n) && n <= LIFE, salt: validRoute,
   check: s => typeof s === "string" && /^[\w-]{42}[AEIMQUYcgkosw048]$/.test(s),
   value: b => typeof b === "boolean", media: Number.isSafeInteger,
-  seq: positive, exclude: list => Array.isArray(list) && list.length === 0,
+  seq: positive, exclude: list => Array.isArray(list) && list.length <= 5 &&
+    list.every(positive) && new Set(list).size === list.length,
   rtt: n => Number.isSafeInteger(n) && n >= 0 && n <= 1500,
   phase: s => ["checking", "loading", "fileReady", "unavailable", "watching", "catching",
     "buffered", "buffering", "finished"].includes(s),

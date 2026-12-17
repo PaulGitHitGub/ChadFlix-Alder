@@ -1,6 +1,6 @@
 import { digest, error, frame, json, nonce, parse } from "./wire.js";
 import { directory } from "./directory.js";
-import { COUNTDOWN, lobby, reduce, scheduleStart } from "./reduce.js";
+import { canStart, COUNTDOWN, lobby, reduce, scheduleStart } from "./reduce.js";
 
 const IDLE = 600000, SILENT = 35000, GRACE = 30000;
 const transport = new Set(["PAUSE", "PLAY", "SEEK", "SKIP", "CONTINUE"]);
@@ -344,7 +344,6 @@ export class Room {
     for (const ws of this.seats.values()) this.snapshot(ws, title || ws === newcomer);
   }
 
-  // Normal all-ready start only. No implicit exclusions.
   start(seat, m, now) {
     const r = this.live, s = r.timeline.state;
     if (m.rev !== s.rev) return "stale";
@@ -352,12 +351,11 @@ export class Room {
       if (s.cause !== "start" || now >= s.at) return "stale";
       return this.advance(now, seat, { ...m, type: "PAUSE" });
     }
-    if (s.mode !== "lobby" || m.seq !== r.seq || r.members.length < 2 ||
-        r.members.some(p => !p.ready || p.phase !== "fileReady" || p.lost)) return "stale";
+    if (s.mode !== "lobby" || !canStart(r, m)) return "stale";
     if (now + r.title.duration + COUNTDOWN > this.entry.until) return "tooLong";
     r.timeline = scheduleStart(r.timeline, now, r.host);
     r.idle = 0;
-    for (const p of r.members) p.included = true;
+    for (const p of r.members) p.included = !m.exclude.includes(p.number);
     this.publish();
   }
 
@@ -401,11 +399,16 @@ export class Room {
 
   preparation(seat, m, now) {
     const r = this.live, s = r.timeline.state;
-    const withdrawal = m.type === "READY" && !m.value && s.cause === "start" && m.rev === s.rev - 1;
-    if (s.mode === "finished" || (m.rev !== s.rev && !withdrawal)) return "stale";
+    const starting = s.cause === "start" && now < s.at;
+    const invalidating = m.type === "STATUS" && seat.phase === "fileReady" &&
+      ["checking", "loading", "unavailable"].includes(m.phase);
+    // A loss of consent or file can cross START in flight with the previous lobby revision.
+    const crossed = s.cause === "start" && m.rev === s.rev - 1 &&
+      ((m.type === "READY" && !m.value) || (starting && invalidating));
+    if (s.mode === "finished" || (m.rev !== s.rev && !crossed)) return "stale";
     const host = seat.number === r.host;
     if (m.type === "READY") {
-      if ((host && s.mode === "lobby") || (m.value && seat.phase !== "fileReady")) return "forbidden";
+      if ((host && (s.mode === "lobby" || seat.included)) || (m.value && seat.phase !== "fileReady")) return "forbidden";
       if (seat.ready === m.value) return;
       if (!m.value && seat.included) {
         if (s.cause !== "start" || now >= s.at + COUNTDOWN) return "stale";
@@ -417,7 +420,7 @@ export class Room {
         seat.phase = "fileReady";
       }
       if (s.mode === "lobby") r.idle = now + IDLE;
-      else if (m.value && !(s.cause === "start" && now < s.at)) {
+      else if (m.value && !starting) {
         seat.included = true;
         seat.phase = "catching";
       }
@@ -427,10 +430,12 @@ export class Room {
         return;
       }
       if (m.phase === "watching" || m.phase === "catching") {
-        if (!seat.included || !seat.ready || (s.cause === "start" && now < s.at)) return "forbidden";
+        if (!seat.included || !seat.ready || starting) return "forbidden";
       } else seat.ready = m.phase === "fileReady" && (seat.included || (host && s.mode === "lobby"));
       seat.rtt = m.rtt;
       seat.phase = m.phase === "fileReady" && seat.included ? "catching" : m.phase;
+      // Progress on a waiting TV doesn't change consent or the countdown.
+      if (starting && !invalidating) return this.publish();
     }
     this.rosterChanged(now);
   }

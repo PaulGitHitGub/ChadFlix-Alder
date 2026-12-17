@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.random.Random
 
@@ -46,12 +47,23 @@ internal class RoomSession(
         val term = host.getLong("term")
         val seq = people.getLong("seq")
         val isHost = member == host.getLong("member")
+        val seats = people.getJSONArray("members").let { rows ->
+            List(rows.length()) { i ->
+                val row = rows.getJSONArray(i)
+                val id = row.getLong(0)
+                RoomViewer(id, row.getString(1), row.getString(2), row.getBoolean(3), row.getBoolean(4),
+                    id == host.getLong("member"), id == member)
+            }
+        }
     }
 
     private enum class Step { IDLE, OPEN, UPGRADE, WELCOME, SYNC, ONLINE, RETRY, CLOSED }
 
     var snapshot: Snapshot? = null
         private set
+    var lobby: RoomLobby? = null
+        private set
+    private var readyId = 0L
     var invitation: String? = null
         private set
     var expiresAt = 0L
@@ -152,6 +164,7 @@ internal class RoomSession(
             if (id == refresh) return lost(reason)
             if (pending.remove(id)) {
                 if (reason == "stale") requestSnapshot()
+                if (id == readyId) updating(0)
                 observer?.rejected(id, reason)
             }
             return
@@ -190,6 +203,8 @@ internal class RoomSession(
                 state = null
                 if (snapshot != null && snapshot?.g != m.getLong("g")) {
                     snapshot = null
+                    lobby = null
+                    readyId = 0
                     observer?.changed(this)
                 }
             }
@@ -210,6 +225,7 @@ internal class RoomSession(
                 state = m
                 if (refresh != 0L) {
                     pending.removeAll { it <= refresh }
+                    if (readyId <= refresh) readyId = 0
                     refresh = 0
                 }
                 publish()
@@ -227,7 +243,10 @@ internal class RoomSession(
                 invitation = m.getString("code")
                 if (snapshot != null) observer?.changed(this)
             }
-            "ACK" -> pending.remove(m.getLong("id"))
+            "ACK" -> {
+                val id = m.getLong("id")
+                if (pending.remove(id) && id == readyId) updating(0)
+            }
             else -> finish("invalid")
         }
     }
@@ -235,16 +254,61 @@ internal class RoomSession(
     private fun publish() {
         if (clock?.ready != true || refresh != 0L) return
         if (clock!!.serverTime(loop.now()) >= expiresAt) return finish("expired")
-        val rows = people!!.getJSONArray("members")
-        if ((0 until rows.length()).none { rows.getJSONArray(it).getLong(0) == member }) return finish("invalid")
-        snapshot = Snapshot(member, title!!, host!!, people!!, state!!, clock!!)
+        val view = Snapshot(member, title!!, host!!, people!!, state!!, clock!!)
+        if (view.seats.none { it.you }) return finish("invalid")
+        snapshot = view
         if (step == Step.SYNC) {
             step = Step.ONLINE
             deadline = 0
             backoff = 1000
             later(expiresAt - clock!!.serverTime(loop.now())) { finish("expired") }
         }
+        showLobby(view)
+    }
+
+    // START carries a future anchor. No additional server frame is due at the cutoff.
+    private fun showLobby(view: Snapshot) {
+        val cause = view.state.getString("cause")
+        val left = if (cause == "start") view.state.getLong("at") - view.clock.serverTime(loop.now()) else 0L
+        val seconds = ((left + 999) / 1000).coerceIn(0, 3).toInt()
+        lobby = RoomLobby(view.g, view.rev, view.term, view.seq, view.seats, view.state.getString("mode"),
+            seconds, cause == "cancelStart", if (readyId != 0L) lobby?.pendingReady else null)
+        if (seconds > 0) later(left - (seconds - 1) * 1000L) {
+            if (snapshot === view) showLobby(view)
+        }
         observer?.changed(this)
+    }
+
+    /** Project again after preparation or a late Ready. A paused movie stays at its anchor. */
+    fun positionMs(): Long {
+        val view = snapshot ?: return RoomClock.NO_ESTIMATE
+        val s = view.state
+        return view.clock.target(loop.now(), s.getLong("media"), s.getLong("at"),
+            view.title.getLong("duration"), s.getString("mode") == "running")
+    }
+
+    private fun updating(id: Long, value: Boolean? = null) {
+        readyId = id
+        lobby = lobby?.copy(pendingReady = value)
+        observer?.changed(this)
+    }
+
+    fun ready(shown: RoomLobby, value: Boolean): Long? {
+        if (shown !== lobby || !(if (value) shown.canReady else shown.canWithdraw)) return null
+        return command("READY", "g" to shown.g, "rev" to shown.rev, "value" to value)?.also { updating(it, value) }
+    }
+
+    fun start(shown: RoomLobby, without: Boolean = false): Long? {
+        if (shown !== lobby || !(if (without) shown.canStartWithout else shown.canStartEveryone)) return null
+        val exclude = JSONArray()
+        if (without) for (seat in shown.notReady) exclude.put(seat.member)
+        return command("START", "g" to shown.g, "rev" to shown.rev, "term" to shown.term,
+            "seq" to shown.seq, "exclude" to exclude)
+    }
+
+    fun cancelStart(shown: RoomLobby): Long? {
+        if (shown !== lobby || !shown.canCancelStart) return null
+        return command("CANCEL_START", "g" to shown.g, "rev" to shown.rev, "term" to shown.term)
     }
 
     private fun probe(left: Int) {
@@ -309,6 +373,8 @@ internal class RoomSession(
         link?.stop(leave)
         link = null
         snapshot = null
+        lobby = null
+        readyId = 0
         invitation = null
         title = null
         host = null

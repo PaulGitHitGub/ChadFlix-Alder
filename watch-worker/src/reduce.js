@@ -11,6 +11,14 @@ export function lobby(duration, actor, previous) {
       media: 0, at: 0, until: 0, cause: previous ? "title" : "create", actor } };
 }
 
+// Confirm the exact seats the host saw. Even a held seat counts toward occupancy.
+export function canStart({ members, host, seq }, command) {
+  if (members.length < 2 || seq !== command.seq) return false;
+  const waiting = members.filter(m => !m.ready || m.lost || m.phase !== "fileReady");
+  return waiting.length === command.exclude.length &&
+    waiting.every(m => m.number !== host && command.exclude.includes(m.number));
+}
+
 // Call after the separate START roster/readiness check. A restart retains the room's
 // stall limit and command IDs, including the pause that cancelled a previous countdown.
 export function scheduleStart(previous, now, host) {

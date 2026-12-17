@@ -1,12 +1,12 @@
 # Watch Together v1 · TV entry, handover and movies
 
-This is the local 1b.1 server contract for the 1c client. It includes a normal all-ready start and shared timeline so a room can finish and change movies. Start Without Them, phones and social frames are later steps. No TV screens or playback hooks ship in this step.
+This local contract includes manual readiness, Start Without Them, the shared timeline and movie changes. Phones, social frames, TV screens and playback hooks are separate steps.
 
 ## Transport and validation
 
 Use HTTPS POST `/open` with `Content-Type: application/json`, then one TLS WebSocket GET `/socket` on the same service. Offer exactly three subprotocols in order, `wt1`, OPEN.route and OPEN.slot. Require selection of `wt1`. These public selectors give no membership. Never put the invitation, proofs, media location or profile in headers, paths, query strings, telemetry or logs. Use a generic user agent and no cookies, Origin, redirects or caching. Browser requests are refused in this TV-only phase.
 
-Each message is one UTF-8 JSON object with required `v` (integer 1) and `type` (exact string from the tables). The listed fields are **in addition** to those two. Every listed input field is required and no extras are accepted. No repeated keys, binary frames or nested inputs except the empty START exclusion list. Maximum 2,048 UTF-8 bytes including the envelope. Integers in decimal without fraction or exponent. Positive counters are below 9,007,199,254,740,991. Server times and deadlines use epoch milliseconds. Zero deadline means none. The TV uses elapsed realtime for its own clock.
+Each message is one UTF-8 JSON object with required `v` (integer 1) and `type` (exact string from the tables). The listed fields are **in addition** to those two. Every listed input field is required and no extras are accepted. No repeated keys, binary frames or nested inputs except the START exclusion list. Maximum 2,048 UTF-8 bytes including the envelope. Integers in decimal without fraction or exponent. Positive counters are below 9,007,199,254,740,991. Server times and deadlines use epoch milliseconds. Zero deadline means none. The TV uses elapsed realtime for its own clock.
 
 | Field | Representation |
 |---|---|
@@ -69,7 +69,7 @@ A successful attach receives WELCOME, TITLE, HOST, PEOPLE and STATE, in order. A
 | SET_TITLE | id, term, g, rev, movie, duration, salt, check | Host commits successful local preparation with a fresh salt and check. Same movie only in lobby. Any movie after finish. |
 | STATUS | id, g, rev, phase, rtt | Round trip in ms, integer 0–1500. Preparation phases checking, loading, fileReady and unavailable. Participants may report catching or watching. Buffering, buffered and finished are timeline inputs spelled `buffering`, `buffered` and `finished`. |
 | READY | id, g, rev, value | Boolean consent. File check and fileReady required. A waiting viewer joining playback must give fresh consent, then catch up. A withdrawal cancels the countdown or pauses within the first three seconds after start. Later withdrawal by a participant is stale. Use LEAVE to exit. |
-| START | id, term, g, rev, seq, exclude | Host only with current roster, at least one guest and everyone ready. Only `[]` accepted here. Three-second countdown. |
+| START | id, term, g, rev, seq, exclude | Prepared host and at least one occupied guest seat. Use `[]` for unanimity. Otherwise confirm exactly all unready guest numbers, one to five unique positive integers. Any mismatch or old seq is stale. |
 | CANCEL_START | id, term, g, rev | Host only before initial playback. A roster change, withdrawal or participating PAUSE also cancels. |
 | PAUSE, PLAY | id, g, rev | Included and verified viewers, also during grace. After RESUME, send STATUS fileReady after rechecking before either control. Pause may target a prior revision of this movie. |
 | SEEK, SKIP | id, g, rev, term, media | Participating host only, absolute integer ms. Seek clamps within the movie. Skip must move forward and leave at least one second. |
@@ -88,6 +88,16 @@ Host exit or loss starts a single 30-second vacancy. Exclusive commands stop dur
 Only running advances, by the nonnegative elapsed ms since at, capped by duration. Until gives projected end when running, the ten-second wait deadline in hold, zero when paused and the idle deadline in lobby or finished. Host changes leave playback anchored. A countdown cancels on host loss. At projected end, silence playback and wait for a new title. A new generation arrives as TITLE then HOST, PEOPLE and STATE. Reset preparation and consent, discard old media callbacks and start at zero only after another Start. Keep the invite, seat order, command IDs and hard deadline. The code stays valid through handover and title changes until explicitly replaced, removal or closure.
 
 Lobby and finished idle expiry is ten minutes. Passive joins and PING do not extend it. Hard expiry is six hours from reservation. The full runtime plus countdown must fit at selection and Start.
+
+## Lobby handoff to RoomUi
+
+Read `RoomSession.lobby` on the main loop in `Listener.changed`. Null clears local room controls, countdown and pending confirmations. Clear them on `closed` too. Keep movie art, colors and strings local. Only the host has `session.invitation`. The adapter can use these plain Kotlin values without passing JSON or private connection data to a screen.
+
+- `RoomLobby.seats` contains `RoomViewer(member, name, phase, ready, included, host, you)` in join order. Use member for identity, even with duplicate names. `you` on the lobby returns the local row. `total` counts held seats. `readyCount` counts the prepared host and consenting guests. Show reconnecting immediately on loss. Guest hold expiry is enforced on the server after 30 s. PEOPLE carries no exact guest deadline.
+- The host counts on creation or verified fileReady. Guests start joined, then checking or loading, then fileReady or unavailable. A fileReady guest can press Ready. A lobby reconnection or file reload requires new verification and consent. Send `session.ready(shown, true)` when `canReady`, false when `canWithdraw`. Disable repeat OK during `updating`. Back may still withdraw pending consent. Wait for the server roster. Nobody starts automatically.
+- For `canStartEveryone` call `session.start(shown)`. For `canStartWithout`, confirm the names in `shown.notReady` (all unready guests, even a sole guest or a held seat). Pass that same RoomLobby instance to `session.start(shown, without = true)`. This includes people still checking or awaiting consent. A null command result means re-evaluate, never silently confirm a changed list. On stale ERROR the session requests a snapshot.
+- `seconds` runs 3, 2, 1 from the server start anchor, then 0. The session notifies at each boundary. Host Cancel uses `session.cancelStart(shown)` when `canCancelStart`. A join, departure, removal, disconnect, role change, lost file, consent change or participant pause before cutoff clears inclusion. Waiting file progress and identical status reports preserve the countdown. Show a general waiting note once on transition to `cancelled` per `g, rev`, without naming a person. Wait for another host action.
+- During the countdown only included rows are scheduled. After cutoff, `inProgress` covers running, paused and hold. `waiting` means the local TV is still outside playback. Keep these guests in the lobby, including late arrivals. On verification and explicit Ready, wait for included, ready and phase catching. Read `session.positionMs()` again at catch-up, checking current generation and revision. Stay paused for paused or hold. Report watching only after local catch-up. A waiting TV cannot control playback and a catching TV cannot trigger a buffering hold.
 
 ## File check
 

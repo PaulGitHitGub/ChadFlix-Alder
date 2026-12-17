@@ -6,6 +6,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RoomWireTest {
+    @Test fun exclusionsRequireUniquePositiveSeatNumbers() {
+        for (bad in listOf("[2,2]", "[0]", "[2.5]", """["2"]""", "[true]", "[[2]]", "[1,2,3,4,5,6]")) {
+            assertThrows(IllegalArgumentException::class.java) {
+                RoomWire.encode("START", "id" to 1, "term" to 1, "g" to 1, "rev" to 1,
+                    "seq" to 1, "exclude" to JSONArray(bad))
+            }
+        }
+    }
+
     @Test fun invitationsRequireFourAsciiDigitsAndChatIsNotAStoredFrame() {
         val invite = """{"v":1,"type":"INVITATION","code":"0000","until":60000}"""
         assertNotNull(RoomWire.decode(invite))

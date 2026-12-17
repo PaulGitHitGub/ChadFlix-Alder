@@ -91,6 +91,166 @@ internal class RoomSessionTest : RoomSession.Loop, RoomSession.Listener {
         fun lose() { events.lost(); tick() }
     }
     private fun join() = room.join("Jo", "0042")
+    private val prepared = """[1,"Jo","fileReady",true,false]"""
+    private val checking = """[2,"Jo","checking",false,false]"""
+    private val otherHost = """[2,"Jo","fileReady",true,false]"""
+    private val guest = """[1,"Jo","fileReady",false,false]"""
+    private val lobby get() = room.lobby!!
+
+    private fun roster(rows: String, seq: Int, host: Int = 1, rev: Int = 1, mode: String = "lobby",
+                       cause: String = "create", at: Long = 0, media: Long = 0) {
+        link.receive("HOST", """"member":$host,"term":1,"previous":1,"until":0""")
+        link.receive("PEOPLE", """"g":1,"seq":$seq,"members":[$rows]""")
+        link.receive("STATE", """"g":1,"rev":$rev,"mode":"$mode","at":$at,"media":$media,"until":80000,"actor":0,"cause":"$cause"""")
+    }
+
+    @Test fun startConfirmationBindsExactSeatsAndDoesNotSilentlyExcludeAnArrival() {
+        join()
+        link.online()
+        assertFalse(lobby.canStartEveryone || lobby.canStartWithout)
+        roster("$prepared,$checking", 4)
+        val single = lobby
+        assertTrue(single.canStartWithout)
+        assertNull(room.start(single))
+        roster("""$prepared,$checking,[8,"Jo","reconnecting",false,false]""", 5)
+        assertNull(room.start(single, without = true))
+        assertEquals(3, lobby.total)
+        assertEquals(1, lobby.readyCount)
+        assertEquals(listOf(2L, 8L), lobby.notReady.map { it.member })
+        assertEquals(1L, room.start(lobby, without = true))
+        assertEquals("[2,8]", link.sent.last().getJSONArray("exclude").toString())
+        assertEquals(5L, link.sent.last().getLong("seq"))
+        val held = lobby
+        roster("$prepared,$otherHost", 6)
+        assertNull(room.start(held, without = true))
+        assertNull(room.start(lobby, without = true))
+        assertTrue(lobby.canStartEveryone)
+        assertEquals(2L, room.start(lobby))
+        assertEquals(0, link.sent.last().getJSONArray("exclude").length())
+        val all = lobby
+        roster("$prepared,$checking", 7)
+        assertNull(room.start(all))
+        assertNull(room.start(lobby))
+        roster("""[1,"Jo","loading",false,false],$checking""", 8)
+        assertFalse(lobby.canStartEveryone || lobby.canStartWithout)
+    }
+
+    @Test fun guestMustConfirmAfterFileReadyAndReconnectionAndCannotReuseAnOldMovie() {
+        join()
+        link.online()
+        roster("""[1,"Jo","loading",false,false],$otherHost""", 4, host = 2)
+        assertNull(room.ready(lobby, true))
+        roster("$guest,$otherHost", 5, host = 2)
+        val first = lobby
+        assertFalse(first.you.host)
+        assertEquals(1L, room.ready(first, true))
+        assertTrue(lobby.updating)
+        assertNull(room.ready(lobby, true))
+        assertFalse(lobby.you.ready)
+        roster("$prepared,$otherHost", 6, host = 2)
+        link.receive("ACK", """"id":1""")
+        assertTrue(lobby.canWithdraw)
+        link.lose()
+        assertNull(room.lobby)
+        assertEquals(RoomClock.NO_ESTIMATE, room.positionMs())
+        tick(1200)
+        link.online(2)
+        roster("""[1,"Jo","joined",false,false],$otherHost""", 8, host = 2)
+        assertFalse(lobby.you.ready || lobby.canReady)
+        roster("$guest,$otherHost", 9, host = 2)
+        assertNull(room.ready(first, true))
+        val next = lobby
+        assertTrue(next.canReady)
+        link.view(g = 2, rev = 2)
+        assertNull(room.ready(next, true))
+        assertFalse(link.sent.any { it.getString("type") == "READY" })
+    }
+
+    @Test fun backCanWithdrawBeforeReadyAckAndARejectionReenablesTheButton() {
+        join()
+        link.online()
+        roster("$guest,$otherHost", 4, host = 2)
+        assertEquals(1L, room.ready(lobby, true))
+        assertEquals(2L, room.ready(lobby, false))
+        link.receive("ACK", """"id":1""")
+        assertTrue(lobby.updating)
+        assertNull(room.ready(lobby, false))
+        link.receive("ACK", """"id":2""")
+        assertTrue(lobby.canReady)
+        room.ready(lobby, true)
+        link.receive("ERROR", """"id":3,"reason":"forbidden","retryMs":0""")
+        assertTrue(lobby.canReady)
+    }
+
+    @Test fun projectedCountdownStopsOnCancellationAndDiscardedCallbacksStaySilent() {
+        join()
+        link.online()
+        val included = """[1,"Jo","fileReady",true,true],[2,"Jo","fileReady",true,true]"""
+        roster(included, 4, rev = 2, mode = "running", cause = "start", at = time + 4000)
+        assertEquals(3, lobby.seconds)
+        tick(1000)
+        assertEquals(2, lobby.seconds)
+        tick(1999)
+        assertEquals(1, lobby.seconds)
+        assertEquals(1L, room.cancelStart(lobby))
+        assertEquals("CANCEL_START", link.sent.last().getString("type"))
+        roster("$prepared,$otherHost", 5, rev = 3, cause = "cancelStart")
+        assertTrue(lobby.cancelled)
+        assertEquals(0, lobby.seconds)
+        assertNull(room.cancelStart(lobby))
+        val before = updates
+        tick(10)
+        assertEquals(before, updates)
+        roster(included, 6, rev = 4, mode = "running", cause = "start", at = time + 4000)
+        room.leave()
+        tick(3000)
+        assertNull(room.lobby)
+        clean("left")
+    }
+
+    @Test fun lastSecondWithdrawalUsesTheScheduledRevisionAndGeneralWaitingState() {
+        join()
+        link.online()
+        roster("""[1,"Jo","fileReady",true,true],[2,"Jo","fileReady",true,true]""", 4,
+            host = 2, rev = 2, mode = "running", cause = "start", at = time + 1001)
+        assertEquals(1, lobby.seconds)
+        assertFalse(lobby.canCancelStart)
+        assertEquals(1L, room.ready(lobby, false))
+        assertEquals(2, link.sent.last().getInt("rev"))
+        assertFalse(link.sent.last().getBoolean("value"))
+        roster("$guest,$otherHost", 5, host = 2, rev = 3, cause = "cancelStart")
+        link.receive("ACK", """"id":1""")
+        tick(5)
+        assertTrue(lobby.canReady && lobby.cancelled)
+        assertFalse(lobby.you.included)
+    }
+
+    @Test fun waitingGuestJoinsOnlyAfterReadyAndProjectsAgainForRunningAndPausedCatchUp() {
+        join()
+        link.online()
+        val host = """[2,"Jo","fileReady",true,true]"""
+        val at = time + 4000
+        roster("$guest,$host", 4, 2, 2, "running", "start", at)
+        assertFalse(lobby.you.included || lobby.inProgress)
+        tick(3000)
+        assertEquals(0, lobby.seconds)
+        assertTrue(lobby.waiting && lobby.canReady)
+        tick(4200)
+        assertEquals(4200L, room.positionMs())
+        room.ready(lobby, true)
+        assertTrue(lobby.waiting)
+        tick(80)
+        val catching = """[1,"Jo","catching",true,true],$host"""
+        roster(catching, 5, 2, 2, "running", "start", at)
+        link.receive("ACK", """"id":1""")
+        assertFalse(lobby.waiting || lobby.canWithdraw)
+        assertEquals("catching", lobby.you.phase)
+        assertEquals(4280L, room.positionMs())
+        roster(catching, 6, 2, 3, "paused", "pause", time + 1000, 4300)
+        tick(1000)
+        assertEquals(4300L, room.positionMs())
+    }
+
     @Test fun numericCodeIsPreservedAndBackoffNeverAutoRetriesJoin() {
         join()
         assertEquals("0042", link.request.get("code"))

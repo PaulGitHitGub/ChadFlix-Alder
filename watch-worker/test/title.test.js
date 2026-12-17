@@ -131,14 +131,15 @@ test("generation change keeps six-seat cap through eviction and revokes old host
   assert.equal(fresh.last("TITLE").g, 2);
 });
 
-test("strict wire accepts booleans and empty exclusions only, rejects malformed title fields", async () => {
+test("strict wire requires boolean consent, unique seat numbers and valid title fields", async () => {
   const command = (type, fields) => parse(JSON.stringify(frame(type, fields)), "command");
   const fields = await draft(1);
   for (const bad of [{ check: "a" }, { salt: "x" }, { duration: 0 }, { movie: "series" }, { extra: 1 }])
     assert.equal(command("SET_TITLE", { ...fields, ...bad }).reason, "invalid");
   assert.equal(command("READY", { id: 1, g: 1, rev: 1, value: false }).type, "READY");
   assert.equal(command("READY", { id: 1, g: 1, rev: 1, value: 1 }).reason, "invalid");
-  assert.equal(command("START", { id: 1, g: 1, rev: 1, seq: 1, term: 1, exclude: [2] }).reason, "invalid");
+  for (const exclude of [[2, 2], [0], [2.5], ["2"], [true], [[2]], [1, 2, 3, 4, 5, 6]])
+    assert.equal(command("START", { id: 1, g: 1, rev: 1, seq: 1, term: 1, exclude }).reason, "invalid");
 });
 
 test("countdown cancels on withdrawal, stale roster cannot restart and duplicate preparation does not cancel", async t => {

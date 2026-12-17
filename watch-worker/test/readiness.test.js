@@ -1,0 +1,157 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { screening, world } from "../test-support/world.js";
+
+const rows = ws => ws.last("PEOPLE").members;
+const add = async (w, h) => w.attach(await w.join(h.code), { name: "Jo" });
+const status = (ws, id, phase, rev = ws.last("STATE").rev) =>
+  ws.sendFrame("STATUS", { id, phase, g: 1, rev, rtt: 20 });
+const ready = (ws, id, value = true, rev = ws.last("STATE").rev) =>
+  ws.sendFrame("READY", { id, value, g: 1, rev });
+const start = (ws, id, exclude = [], seq = ws.last("PEOPLE").seq) =>
+  ws.sendFrame("START", { id, g: 1, rev: ws.last("STATE").rev, term: 1, seq, exclude });
+
+test("host preparation counts, guest verification alone does not, withdrawal fences a pending Start", async t => {
+  const w = world(t), h = await w.host(), host = h.ws;
+  await start(host, 1);
+  assert.equal(host.frames.at(-1).reason, "stale");
+  const guest = await add(w, h);
+  await ready(guest, 1);
+  assert.equal(guest.frames.at(-1).reason, "forbidden");
+  await status(guest, 2, "fileReady");
+  assert.deepEqual(rows(host).map(m => m[3]), [true, false]);
+  await start(host, 2);
+  assert.equal(host.frames.at(-1).reason, "stale");
+  w.tick(1000);
+  await ready(guest, 3);
+  assert.equal(host.last("STATE").mode, "lobby");
+  const seq = host.last("PEOPLE").seq;
+  await ready(guest, 4, false);
+  assert.deepEqual(rows(host)[1].slice(2), ["fileReady", false, false]);
+  await start(host, 3, [], seq);
+  assert.equal(host.frames.at(-1).reason, "stale");
+  await status(host, 4, "loading");
+  await start(host, 5, [1, 2]);
+  assert.equal(host.frames.at(-1).reason, "stale");
+  await status(host, 6, "fileReady");
+  assert.equal(rows(host)[0][3], true);
+});
+
+test("only the confirmed exact waiting set can start, including a held seat", async t => {
+  const w = world(t), h = await w.host(), host = h.ws;
+  const first = await add(w, h), second = await add(w, h), third = await add(w, h);
+  await status(first, 1, "fileReady");
+  await ready(first, 2);
+  await status(second, 1, "unavailable");
+  const seq = host.last("PEOPLE").seq;
+  await third.lose();
+  let id = 0;
+  await start(host, ++id, [3, 4], seq);
+  assert.equal(host.frames.at(-1).reason, "stale");
+  for (const exclude of [[], [3], [3, 5], [2, 3, 4], [1, 3, 4]]) {
+    w.tick(1000);
+    await start(host, ++id, exclude);
+    assert.equal(host.frames.at(-1).reason, "stale");
+    assert.equal(host.last("STATE").mode, "lobby");
+  }
+  await start(host, ++id, [4, 3]);
+  assert.deepEqual(rows(host).map(m => m[4]), [true, true, false, false]);
+  assert.equal(host.last("STATE").at, Date.now() + 3000);
+  w.tick(3000);
+  host.object.restart();
+  const back = await w.attach(await w.resume(h, third));
+  await status(back, 1, "fileReady");
+  assert.deepEqual(rows(host)[3].slice(2), ["fileReady", false, false]);
+  await ready(back, 2);
+  assert.deepEqual(rows(host)[3].slice(2), ["catching", true, true]);
+});
+
+test("sole waiting guest can prepare without disrupting start, then join without stalling the movie", async t => {
+  const w = world(t), h = await w.host(), guest = await add(w, h);
+  await start(h.ws, 1, [2]);
+  const anchor = h.ws.last("STATE");
+  assert.equal(anchor.mode, "running");
+  await status(guest, 1, "loading");
+  await status(guest, 2, "fileReady");
+  assert.deepEqual(rows(guest)[1].slice(2), ["fileReady", false, false]);
+  w.tick(8000);
+  await guest.sendFrame("PAUSE", { id: 3, g: 1, rev: 2 });
+  assert.equal(guest.frames.at(-1).reason, "forbidden");
+  await status(guest, 4, "watching");
+  assert.equal(guest.frames.at(-1).reason, "forbidden");
+  await ready(guest, 5);
+  assert.deepEqual(rows(h.ws)[1].slice(2), ["catching", true, true]);
+  await status(guest, 6, "buffering");
+  assert.equal(guest.frames.at(-1).reason, "stale");
+  assert.deepEqual(h.ws.last("STATE"), anchor);
+  await status(guest, 7, "watching");
+  assert.equal(rows(h.ws)[1][2], "watching");
+});
+
+test("late arrival at cutoff needs a current Ready and catches up at the paused position", async t => {
+  const { w, h } = await screening(t);
+  w.tick(3000);
+  const late = await add(w, h);
+  await status(late, 1, "fileReady");
+  w.tick(4567);
+  await h.ws.sendFrame("PAUSE", { id: 2, g: 1, rev: 2 });
+  await ready(late, 2, true, 2);
+  assert.equal(late.frames.at(-1).reason, "stale");
+  assert.equal(rows(late)[2][4], false);
+  await ready(late, 3);
+  assert.deepEqual(rows(h.ws)[2].slice(2), ["catching", true, true]);
+  assert.equal(late.last("STATE").mode, "paused");
+  assert.equal(late.last("STATE").media, 4567);
+});
+
+for (const change of ["arrival", "disconnect", "leave", "remove", "file loss", "Not Ready", "host cancel"]) {
+  test("one millisecond before start cancels on " + change + " and clears inclusion", async t => {
+    const { w, h, guest } = await screening(t);
+    w.tick(2999);
+    switch (change) {
+      case "arrival": await add(w, h); break;
+      case "disconnect": await guest.lose(); break;
+      case "leave": await guest.sendFrame("LEAVE", { id: 3 }); break;
+      case "remove": await h.ws.sendFrame("REMOVE", { id: 2, term: 1, member: 2 }); break;
+      case "file loss": await status(guest, 3, "unavailable", 1); break;
+      case "Not Ready": await ready(guest, 3, false, 1); break;
+      case "host cancel": await h.ws.sendFrame("CANCEL_START", { id: 2, g: 1, rev: 2, term: 1 }); break;
+    }
+    const s = h.ws.last("STATE");
+    assert.equal(s.mode, "lobby");
+    assert.equal(s.cause, "cancelStart");
+    assert.equal(s.at, 0);
+    assert.ok(rows(h.ws).every(m => !m[4]));
+    w.tick(3000);
+    if (change === "disconnect") {
+      const back = await w.attach(await w.resume(h, guest));
+      await status(back, 3, "fileReady");
+      assert.deepEqual(rows(back)[1].slice(2), ["fileReady", false, false]);
+      await start(h.ws, 2);
+      assert.equal(h.ws.frames.at(-1).reason, "stale");
+      await ready(back, 4);
+      assert.equal(rows(back)[1][3], true);
+    }
+    if (change === "leave" || change === "remove") {
+      await start(h.ws, 3, [2]);
+      assert.equal(h.ws.frames.at(-1).reason, "stale");
+    }
+    const until = change === "disconnect" ? Date.now() + 600000 : s.until;
+    assert.deepEqual(h.ws.last("STATE"), { ...s, until });
+  });
+}
+
+test("excluded guest pressing Ready during countdown cancels and requires a fresh host decision", async t => {
+  const w = world(t), h = await w.host(), guest = await add(w, h);
+  await status(guest, 1, "fileReady");
+  await start(h.ws, 1, [2]);
+  w.tick(2000);
+  await ready(guest, 2);
+  assert.equal(guest.last("STATE").cause, "cancelStart");
+  assert.deepEqual(rows(guest)[1].slice(2), ["fileReady", true, false]);
+  await start(h.ws, 2, [2]);
+  assert.equal(h.ws.frames.at(-1).reason, "stale");
+  await start(h.ws, 3);
+  assert.ok(rows(guest).every(m => m[4]));
+  assert.equal(guest.last("STATE").at, Date.now() + 3000);
+});
