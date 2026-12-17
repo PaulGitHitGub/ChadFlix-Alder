@@ -38,6 +38,7 @@ export function position({ state: s, duration }, now) {
 // Without a command this handles an alarm or a roster change. Only state goes on the wire.
 export function reduce(previous, { host, term, members, rosterChanged }, now, actor = 0, command = null) {
   const t = { ...previous, lastId: {} };
+  const result = { timeline: t };
   const watching = [], included = [];
   let rtt = 0;
   for (const m of members) {
@@ -56,14 +57,7 @@ export function reduce(previous, { host, term, members, rosterChanged }, now, ac
   }
   function commit(mode, media, cause, by, at = now) {
     if (mode === "lobby") at = 0;
-    let wait = 10000;
-    if (mode === "hold") {
-      // Host reopen took 9.8 s through verification on the remux. Leave room for the handshake.
-      if (cause === "continue") wait = 12000;
-      if (cause === "continue" || cause === "buffer") t.quick = [];
-      else if (t.quick?.length === 2 && t.quick.every(jump =>
-        now - jump.at < 60000 && included.every(member => jump.seats.includes(member)))) wait = 4000;
-    }
+    const wait = cause === "buffer" ? 10000 : 15000;
     const until = mode === "running" ? at + t.duration - media : mode === "hold" ? now + wait : 0;
     t.interruptedSeek = mode === "paused" && t.state.mode === "hold" && t.state.cause !== "buffer";
     t.state = { g: t.state.g, rev: t.state.rev + 1, mode, media, at, until, cause, actor: by };
@@ -76,11 +70,7 @@ export function reduce(previous, { host, term, members, rosterChanged }, now, ac
     if (t.state.cause !== "buffer" && now >= until)
       t.nextStall = Math.max(t.nextStall, until + 60000);
     if (t.state.cause !== "buffer" && t.barrier.length) {
-      // Measure the slowest report including settle and network. A paused jump may
-      // already be decoded by Play, so never earn a shorter window from that.
-      if (now - t.state.at > 2500) t.quick = [];
-      else if (t.state.cause === "seek" || t.state.cause === "skip")
-        t.quick = [...(t.quick ?? []).slice(-1), { at: now, seats: t.barrier.map(m => m.member) }];
+      result.late = t.barrier.filter(m => !m.ready).map(m => m.member);
       // Reserve the whole landing window, then give every TV the same future anchor.
       commit("running", media, "continue", by, now + lead);
     } else if (t.barrier.some(m => m.ready)) {
@@ -100,7 +90,6 @@ export function reduce(previous, { host, term, members, rosterChanged }, now, ac
     checkHold();
   }
   if (t.state.mode === "running" && now >= t.state.until) commit("finished", t.duration, "finish", 0);
-  const result = { timeline: t };
   if (!command) return result;
   const fail = error => ({ ...result, error });
   if (!members.some(m => m.member === actor && m.active)) return fail("forbidden");
@@ -126,6 +115,8 @@ export function reduce(previous, { host, term, members, rosterChanged }, now, ac
     return result;
   }
   if (starting) return fail("stale");
+  // A landing hold already has start intent. Never move its deadline or discard reports.
+  if (type === "PLAY" && t.barrier && s.cause !== "buffer") return result;
   if (type === "PLAY" && s.mode === "paused") {
     if (actor === host) liftFloor();
     if (t.interruptedSeek || s.cause === "seek" || s.cause === "skip") commit("hold", target, "play", actor);

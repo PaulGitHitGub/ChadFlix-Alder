@@ -204,7 +204,7 @@ test("vacancy keeps a seek deadline and schedules even if the remaining TV is la
   await h.ws.lose();
   assert.deepEqual(guest.last("STATE"), hold);
   guest.object.restart();
-  w.tick(9100);
+  w.tick(14100);
   await guest.object.instance.alarm();
   assert.equal(guest.last("STATE").mode, "running");
   assert.ok(guest.last("STATE").at > Date.now());

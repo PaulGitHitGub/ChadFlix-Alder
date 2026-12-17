@@ -398,7 +398,10 @@ export class Room {
       now, seat?.number, command);
     r.timeline = result.timeline;
     const s = r.timeline.state;
-    if (s !== old) {
+    if (result.late?.length) {
+      for (const m of r.members) if (m.ready && result.late.includes(m.number)) m.phase = "catching";
+      if (!rosterChanged) this.publish();
+    } else if (s !== old) {
       this.dirty = true;
       if (s.mode === "finished" || s.mode === "lobby") {
         r.idle = (s.mode === "finished" ? Math.min(old.until, now) : now) + IDLE;

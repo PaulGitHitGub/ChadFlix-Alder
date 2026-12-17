@@ -110,7 +110,7 @@ test("host source check freezes the current position until verification and both
   const anchor = guest.last("STATE");
   assert.equal(anchor.mode, "hold");
   assert.equal(anchor.media, 17343);
-  assert.equal(anchor.until, Date.now() + 12000);
+  assert.equal(anchor.until, Date.now() + 15000);
   assert.deepEqual(rows(guest)[0].slice(2), ["checking", false, true]);
   await status(guest, 3, "buffered");
   w.tick(9806);
@@ -151,7 +151,7 @@ test("an included catching guest gets the same bounded landing window", async t 
   assert.equal(h.ws.last("STATE").mode, "hold");
   await status(h.ws, 3, "buffered");
   assert.equal(h.ws.last("STATE").mode, "hold");
-  w.tick(10000);
+  w.tick(15000);
   await h.ws.object.instance.alarm();
   assert.equal(h.ws.last("STATE").mode, "running");
   assert.ok(h.ws.last("STATE").at - Date.now() <= 1500);
@@ -261,4 +261,21 @@ test("excluded guest rechecking during countdown does not cancel or gain inclusi
   assert.equal(guest.frames.at(-1).reason, "stale");
   await ready(guest, 4);
   assert.equal(guest.frames.at(-1).reason, "forbidden");
+});
+
+
+test("only the missing seat becomes Catching Up on the alarm, even after object sleep", async t => {
+  const { w, h, guest } = await screening(t);
+  w.tick(4000);
+  await h.ws.sendFrame("SEEK", { id: 2, g: 1, rev: 2, term: 1, media: 8500 });
+  await status(guest, 3, "buffered");
+  h.ws.object.restart();
+  w.tick(14999);
+  await h.ws.object.instance.alarm();
+  assert.equal(guest.last("STATE").mode, "hold");
+  w.tick(1);
+  await h.ws.object.instance.alarm();
+  assert.equal(guest.last("STATE").at, Date.now() + 500);
+  assert.deepEqual(rows(guest).map(m => m[2]), ["catching", "fileReady"]);
+  assert.deepEqual(guest.last("STATE"), h.ws.last("STATE"));
 });
