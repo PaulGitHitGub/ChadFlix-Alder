@@ -1,0 +1,51 @@
+package dev.alder
+
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+
+class RoomWireTest {
+    @Test fun sharedCommandsRoundTrip() {
+        val rows = JSONArray(javaClass.getResourceAsStream("/room-wire.json")!!.bufferedReader().use { it.readText() })
+        for (i in 0 until rows.length()) {
+            val m = rows.getJSONObject(i)
+            val fields = m.keys().asSequence().filter { it != "v" && it != "type" }.map { it to m.get(it) }.toList()
+            val text = RoomWire.encode(m.getString("type"), *fields.toTypedArray())
+            val encoded = JSONObject(text)
+            assertEquals(m.length(), encoded.length())
+            for (key in m.keys()) assertEquals(m.get(key).toString(), encoded.get(key).toString())
+            assertNull(RoomWire.decode(text))
+        }
+    }
+
+    @Test fun strictEnvelopeAndNumericTypes() {
+        val ack = """{"v":1,"type":"ACK","id":3}"""
+        assertNotNull(RoomWire.decode(ack))
+        for (bad in listOf("0", "3.0", "3e0", "true", "\"3\"", "null", "03", "9007199254740991",
+            "3,\"id\":4", "3,\"\\u0069d\":4", "3,\"extra\":0", "3,", "{ }", "[".repeat(800))) {
+            assertNull(RoomWire.decode(ack.replace(":3", ":" + bad)))
+        }
+        assertNull(RoomWire.decode(ack.replace(":1", ":2")))
+        assertNull(RoomWire.decode(ack + "{}"))
+        assertNull(RoomWire.decode(ack + " ".repeat(2048)))
+        assertNull(RoomWire.decode(ack.replace("\"id\"", "id")))
+        assertNull(RoomWire.decode("""{"type":"ERROR","reason":"private","retryMs":0,"v":1}"""))
+        assertNull(RoomWire.decode("""{"type":"CLOSED","reason":"bad","v":1}"""))
+    }
+
+    @Test fun rosterNamesAndClosedFields() {
+        val people = """{"v":1,"type":"PEOPLE","seq":1,"g":1,"members":[[1,"A: b, \"c\" 😃","fileReady",true,false],[2,"Jo","joined",false,false]]}"""
+        assertNotNull(RoomWire.decode(people))
+        for (bad in listOf("Host", "www.example", "\u202EA", "界".repeat(22), "", "Space ", "!!"))
+            assertNull(RoomWire.decode(people.replace("Jo", bad)))
+        assertNull(RoomWire.decode(people.replace("[2,", "[1,")))
+        assertNull(RoomWire.decode(people.replace("joined", "other")))
+        assertThrows(IllegalArgumentException::class.java) {
+            RoomWire.encode("CREATE", "source" to "forbidden")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            RoomWire.encode("ATTACH", "proof" to "short")
+        }
+    }
+}

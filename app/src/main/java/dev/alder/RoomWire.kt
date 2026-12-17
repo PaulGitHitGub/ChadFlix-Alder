@@ -1,0 +1,140 @@
+package dev.alder
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.Normalizer
+
+/** The only JSON boundary for room traffic. No source addresses, headers or free-form diagnostics. */
+internal object RoomWire {
+    const val LIMIT = 2048
+    private const val MAX = 9007199254740991L
+    private val handle = Regex("[A-Za-z0-9_-]{21}[AQgw]")
+    private val digest = Regex("[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]")
+    private val movie = Regex("tt[0-9]{7,10}")
+    private val invite = Regex("[23456789A-HJ-NP-Z]{8}")
+    private val visible = Regex("[\\p{L}\\p{N}\\p{S}]")
+    private val unsafe = Regex("[\\p{Cc}\\p{Cs}\\p{Cf}\\p{Zl}\\p{Zp}]")
+    private val reserved = Regex("^(host|you|system|server|admin)$|://|www\\.", RegexOption.IGNORE_CASE)
+    private val phase = setOf("checking", "loading", "fileReady", "unavailable", "catching", "watching",
+        "buffering", "buffered", "finished")
+    private val modes = setOf("lobby", "running", "paused", "hold", "finished")
+    private val causes = setOf("create", "start", "cancelStart", "play", "pause", "seek", "skip", "buffer",
+        "continue", "finish", "title")
+    private val errors = setOf("invalid", "badName", "version", "expired", "full", "busy", "forbidden",
+        "timeout", "stale", "tooLong", "unavailable", "throttled")
+    private val closed = setOf("left", "removed", "ended", "empty", "idle", "expired", "server", "noSuccessor")
+    private val outgoing = mapOf(
+        "CREATE" to "", "JOIN" to "code", "RESUME" to "route member proof g rev",
+        "PING" to "a rev", "SNAPSHOT" to "id g rev", "INVITE" to "id term action",
+        "REMOVE" to "id term member", "LEAVE" to "id", "END" to "id term g",
+        "SET_TITLE" to "id term g rev movie duration salt check", "STATUS" to "id g rev phase rtt",
+        "READY" to "id g rev value", "START" to "id term g rev seq exclude",
+        "CANCEL_START" to "id term g rev", "PAUSE" to "id g rev", "PLAY" to "id g rev",
+        "SEEK" to "id g rev term media", "SKIP" to "id g rev term media", "CONTINUE" to "id g rev term"
+    )
+    private val incoming = mapOf(
+        "OPEN" to "route slot proof until", "WELCOME" to "member until resume nextId",
+        "TITLE" to "g movie duration salt check", "HOST" to "term member previous until",
+        "PEOPLE" to "g seq members", "STATE" to "g rev mode media at until cause actor",
+        "INVITATION" to "code until", "PONG" to "a b c rev", "ACK" to "id", "CLOSED" to "reason"
+    )
+
+    fun validName(s: String) = s.trim() == s && s.codePointCount(0, s.length) <= 24 &&
+        s.toByteArray().size <= 64 && visible.containsMatchIn(s) && !unsafe.containsMatchIn(s) &&
+        !reserved.containsMatchIn(Normalizer.normalize(s, Normalizer.Form.NFKC))
+
+    fun validFile(id: String, duration: Long, salt: String, check: String) =
+        movie.matches(id) && duration in 1..21600000 && handle.matches(salt) && digest.matches(check)
+
+    fun encode(type: String, vararg fields: Pair<String, Any>): String {
+        val m = JSONObject().put("v", 1).put("type", type)
+        for ((key, value) in fields) {
+            require(!m.has(key))
+            m.put(key, value)
+        }
+        validate(m, false)
+        return m.toString().also { require(it.toByteArray().size <= LIMIT) }
+    }
+
+    // Android's JSONObject accepts loose JSON and collapses duplicate keys. Check the flat
+    // envelope before decoding. The only nested structure received is the PEOPLE row list.
+    private val quoted = Regex(""""(?:[^"\\\x00-\x1f]++|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*+"""")
+    private val scalar = "(?:\"|true|false|0|[1-9][0-9]*+)"
+    private val row = "\\[$scalar(?:,$scalar){4}\\]"
+    private val field = "\":(?:$scalar|\\[$row(?:,$row){0,5}\\])"
+    private val whitespace = Regex("[ \\n\\r\\t]++")
+    private val envelope = Regex("\\{$field(?:,$field){1,11}\\}")
+
+    fun decode(text: String): JSONObject? {
+        if (text.length > LIMIT || text.toByteArray().size > LIMIT) return null
+        val tokens = whitespace.replace(quoted.replace(text, "\""), "")
+        if (!envelope.matches(tokens)) return null
+        return try {
+            JSONObject(text).also {
+                require(tokens.count { c -> c == ':' } == it.length())
+                validate(it, true)
+            }
+        } catch (_: Exception) { null }
+    }
+
+    private fun number(value: Any, min: Long = 1, max: Long = MAX - 1) =
+        (value is Int || value is Long) && (value as Number).toLong() in min..max
+
+    private fun members(rows: JSONArray): Boolean {
+        var last = 0L
+        if (rows.length() !in 1..6) return false
+        for (i in 0 until rows.length()) {
+            val row = rows.getJSONArray(i)
+            if (row.length() != 5 || !number(row.get(0), last + 1) || !validName(row.get(1) as String) ||
+                (row.get(2) !in phase && row.get(2) != "joined" && row.get(2) != "reconnecting") ||
+                row.get(3) !is Boolean || row.get(4) !is Boolean) return false
+            last = row.getLong(0)
+        }
+        return true
+    }
+
+    private fun validate(m: JSONObject, server: Boolean) {
+        require(m.get("v") == 1)
+        val type = m.get("type") as String
+        val schema = when {
+            server && type == "ERROR" -> if (m.has("id")) "reason retryMs id" else "reason retryMs"
+            server -> incoming[type]
+            type == "ATTACH" -> when {
+                m.has("movie") -> "proof movie duration salt check name"
+                m.has("name") -> "proof name"
+                else -> "proof"
+            }
+            else -> outgoing[type]
+        }
+        require(schema != null)
+        val keys = if (schema.isEmpty()) emptyList() else schema.split(' ')
+        require(m.length() == keys.size + 2)
+        for (key in keys) {
+            val v = m.get(key)
+            require(when (key) {
+                "route", "slot", "proof", "salt", "resume" -> handle.matches(v as String)
+                "check" -> digest.matches(v as String)
+                "name" -> validName(v as String)
+                "movie" -> movie.matches(v as String)
+                "code" -> invite.matches(v as String)
+                "duration" -> number(v, 1, 21600000)
+                "action" -> v == "new"
+                "rtt" -> number(v, 0, 1500)
+                "value" -> v is Boolean
+                "exclude" -> v is JSONArray && v.length() == 0
+                "phase" -> v in phase
+                "members" -> members(v as JSONArray)
+                "reason" -> v in (if (type == "ERROR") errors else closed)
+                "retryMs" -> v == if (m.get("reason") == "throttled") 1000 else 0
+                "mode" -> v in modes
+                "cause" -> v in causes
+                "member" -> number(v, if (type == "HOST") 0 else 1)
+                "until" -> number(v, if (type == "HOST" || type == "STATE") 0 else 1)
+                "media" -> number(v, if (server) 0 else -MAX, MAX)
+                "a", "b", "c", "at", "actor" -> number(v, 0)
+                else -> number(v)
+            })
+        }
+        if (type == "HOST") require((m.getLong("member") == 0L) == (m.getLong("until") > 0))
+    }
+}
