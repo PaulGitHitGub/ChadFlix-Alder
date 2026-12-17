@@ -89,7 +89,7 @@ internal class RoomOption(val label: String, val sub: String, val go: () -> Unit
 
 /** A menu row: dark on the app's white while the remote is on it. */
 private class OptionRow(private val screen: Screen, private val option: RoomOption) : LinearLayout(screen) {
-    private val label = screen.text(option.label, PICKER_ROW, color = Screen.TEXT).apply { includeFontPadding = false }
+    private val label = screen.text(option.label, Screen.PICKER_ROW_SP, color = Screen.TEXT).apply { includeFontPadding = false }
     private val sub = screen.text(option.sub, Screen.LABEL_SP, color = Screen.TEXT_2).apply { includeFontPadding = false }
     private val white by lazy { screen.rounded(HomeStyle.WHITE, 8) }
 
@@ -108,10 +108,8 @@ private class OptionRow(private val screen: Screen, private val option: RoomOpti
     private fun look(has: Boolean) {
         background = if (has) white else null
         label.setTextColor(if (has) 0xFF141414.toInt() else Screen.TEXT)
-        sub.setTextColor(if (has) 0xAD141414.toInt() else Screen.TEXT_2)
+        sub.setTextColor(if (has) 0x73141414 else Screen.TEXT_2)
     }
-
-    companion object { const val PICKER_ROW = 13.5f }
 }
 
 /** Who they are and where they stand, then what the host or a guest can do about them. */
@@ -122,7 +120,7 @@ internal fun Screen.personMenu(name: String, line: String, options: List<RoomOpt
         orientation = LinearLayout.VERTICAL
         background = pickerSurface()
         setPadding(dp(12), dp(18), dp(12), dp(12))
-        addView(text(name, 15f, bold = true).apply { includeFontPadding = false }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(12) })
+        addView(text(name, Screen.PICKER_HEADING_SP, bold = true).apply { includeFontPadding = false }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(12) })
         addView(text(line, Screen.SMALL, color = Screen.TEXT_2).apply { includeFontPadding = false },
             LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(12); topMargin = dp(5) })
         rows.forEachIndexed { i, row -> addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(if (i == 0) 12 else 4) }) }

@@ -9,7 +9,7 @@ import android.os.Looper
  * run on a scripted fake room, so every built screen can be walked through with the remote. Nothing here talks to a network.
  *
  * It is on only in an experimental build: the app's versionName must contain "demo" (a release build never has it), and only
- * while no real room session has set [RoomUi.actions]. TO REMOVE IT: delete this file and the one line `RoomDemo.install(this)`
+ * while no real room session has set [RoomUi.actions]. TO REMOVE IT: delete this file and the one line `installRoomDemo(this)`
  * in `App.onCreate` (Crashes.kt). Nothing else refers to it.
  *
  * Host: Watch Together on a title, Choose a File, Use File: the first time the room is made (Checking File… then Creating
@@ -21,13 +21,14 @@ import android.os.Looper
  * Unavailable (Retry joins), 6666 Too Many Tries. Any other code joins like 5163.
  * The movie never starts: after the countdown the lobby simply stays.
  */
+/** App start: turns the demo on in a "demo" build. A top-level function, so a plain build never builds the [RoomDemo] object. */
+internal fun installRoomDemo(application: Application) {
+    if (RoomUi.actions == null && Updates.mine(application).contains("demo")) RoomDemo.enable(application)
+}
+
 internal object RoomDemo : RoomActions {
     private val main = Handler(Looper.getMainLooper())
     private lateinit var app: Application
-
-    fun install(application: Application) {
-        if (RoomUi.actions == null && Updates.mine(application).contains("demo")) enable(application)
-    }
 
     fun enable(application: Application) {
         app = application

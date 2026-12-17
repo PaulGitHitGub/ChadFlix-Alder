@@ -43,6 +43,7 @@ class LobbyActivity : Screen() {
     private var leaveAfterStop = false // Back on the countdown stopped the start: Leave Room? is asked once the card has gone
     private var card: Dialog? = null // the question or menu open over the lobby, if any
     private var cantPlay: Dialog? = null // Can't Play This Movie, while the state says so
+    private var cardSeat: String? = null // whose menu or question the open card is, so it goes when they do
     private var first = true
 
     private class CountCard(val dialog: Dialog, val digit: TextView, val host: Boolean)
@@ -155,6 +156,7 @@ class LobbyActivity : Screen() {
             (if (near != null) seats[near] else pills.getChildAt(0))?.requestFocus()
         }
         note.visibility = if (s.cancelled) View.VISIBLE else View.GONE
+        cardSeat?.let { id -> if (s.seats.none { it.id == id }) { card?.dismiss(); card = null; cardSeat = null } } // they left: their menu goes
         countdown(s)
         noMatch(s)
         if (first) { first = false; startFocus(s) }
@@ -260,11 +262,16 @@ class LobbyActivity : Screen() {
         val card = counting
         if (s.seconds <= 0) {
             counting = null; card?.dialog?.dismiss()
-            if (card != null && leaveAfterStop) { leaveAfterStop = false; askLeave() }
+            // Leave Room? follows a Back that stopped the start; a start that went ahead anyway (the stop came too late) just goes.
+            val stopped = s.cancelled || (!s.isHost && s.you?.status != SeatStatus.READY)
+            val ask = card != null && leaveAfterStop && stopped
+            leaveAfterStop = false
+            if (ask) askLeave()
             return
         }
         if (card != null && card.host == s.isHost) { card.digit.text = s.seconds.toString(); return }
         card?.dialog?.dismiss()
+        this.card?.dismiss(); this.card = null; cardSeat = null // a menu or question open under the countdown goes when it starts
         val dialog = Dialog(this).apply { requestWindowFeature(Window.FEATURE_NO_TITLE) }
         val digit = text(s.seconds.toString(), CODE, bold = true).apply { includeFontPadding = false }
         val stop = RoomPill(this, getString(if (s.isHost) R.string.action_cancel else R.string.room_not_ready), BUTTON_H, SMALL * 1.1f, 16)
@@ -321,13 +328,13 @@ class LobbyActivity : Screen() {
             p.host -> getString(R.string.room_host)
             else -> seatWord(p)
         }
-        show(personMenu(p.name, line, options))
+        show(personMenu(p.name, line, options), p.id)
     }
 
-    private fun show(next: Dialog) { card?.takeIf { it !== next }?.dismiss(); card = next }
+    private fun show(next: Dialog, seat: String? = null) { card?.takeIf { it !== next }?.dismiss(); card = next; cardSeat = seat }
 
     private fun askRemove(p: Seat) = show(roomCard(getString(R.string.room_remove_q, p.name), getString(R.string.room_remove_body),
-        buttons = arrayOf(getString(R.string.action_cancel) to {}, getString(R.string.room_remove) to { RoomUi.actions?.remove(p.id) })))
+        buttons = arrayOf(getString(R.string.action_cancel) to {}, getString(R.string.room_remove) to { RoomUi.actions?.remove(p.id) })), p.id)
 
     /** Leave Room?: a host with nobody else here is asked to end the room instead. */
     private fun askLeave() {

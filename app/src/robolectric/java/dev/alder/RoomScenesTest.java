@@ -436,12 +436,63 @@ public class RoomScenesTest {
         idle(50);
         assertSame("the same card, still up", card, ShadowDialog.getLatestDialog());
         assertTrue(card.isShowing());
-        RoomUi.INSTANCE.show(host(0, false, "sam:READY", "priya:READY"));
+        RoomUi.INSTANCE.show(host(0, true, "sam:READY", "priya:READY")); // stopped: the room says so (Start Cancelled)
         idle(50);
         assertFalse("the card goes when the room has stopped the start", card.isShowing());
         Dialog leave = ShadowDialog.getLatestDialog();
         assertTrue("and Back's question follows: Leave Room?", leave.isShowing());
         assertNotNull(find(leave.getWindow().getDecorView(), "Leave Room?"));
+    }
+
+    @Test public void backOnTheCountdownAsksNothingWhenTheStopCameTooLateAndTheMovieStarts() throws Exception {
+        LobbyActivity a = lobby(host(3, false, "sam:READY", "priya:READY"), null);
+        Dialog card = ShadowDialog.getLatestDialog();
+        press(card, KeyEvent.KEYCODE_BACK);
+        idle(50);
+        assertEquals(List.of("cancelStart"), calls);
+        // The room refused (it was too late): the countdown ends without a cancel, the movie is starting.
+        RoomUi.INSTANCE.show(host(0, false, "sam:READY", "priya:READY"));
+        idle(50);
+        assertFalse(card.isShowing());
+        Dialog latest = ShadowDialog.getLatestDialog();
+        assertTrue("no Leave Room? as the movie begins", latest == null || !latest.isShowing() || latest == card);
+        controller.pause().stop().destroy();
+        calls.clear();
+        // A guest's Not Ready that landed (they are no longer Ready) is a stop too.
+        LobbyActivity g = lobby(guest(3, false, "READY", "sam:READY"), null);
+        Dialog gcard = ShadowDialog.getLatestDialog();
+        press(gcard, KeyEvent.KEYCODE_BACK);
+        idle(50);
+        assertEquals(List.of("toggleReady"), calls);
+        RoomUi.INSTANCE.show(guest(0, false, "FILE_READY", "sam:READY"));
+        idle(50);
+        Dialog ask = ShadowDialog.getLatestDialog();
+        assertTrue(ask.isShowing());
+        assertNotNull(find(ask.getWindow().getDecorView(), "Leave Room?"));
+    }
+
+    @Test public void aMenuOrQuestionOpenWhenTheCountdownStartsGoesAndSoDoesTheOneForSomeoneWhoLeaves() throws Exception {
+        LobbyActivity a = lobby(host(0, false, "sam:READY", "priya:READY", "jordan:CHECKING"), null);
+        Dialog menu = openSeat(a, 3);
+        assertTrue(menu.isShowing());
+        RoomUi.INSTANCE.show(host(3, false, "sam:READY", "priya:READY", "jordan:READY"));
+        idle(50);
+        assertFalse("the menu does not wait under the countdown", menu.isShowing());
+        RoomUi.INSTANCE.show(host(0, true, "sam:READY", "priya:READY", "jordan:READY"));
+        idle(50);
+        controller.pause().stop().destroy();
+        // Jordan's menu goes when Jordan does.
+        LobbyActivity b = lobby(host(0, false, "sam:READY", "priya:READY", "jordan:CHECKING"), null);
+        Dialog theirs = openSeat(b, 3);
+        RoomUi.INSTANCE.show(host(0, false, "sam:READY", "priya:READY"));
+        idle(50);
+        assertFalse(theirs.isShowing());
+        // Another seat's menu stays.
+        LobbyActivity c = lobby(host(0, false, "sam:READY", "priya:READY", "jordan:CHECKING"), null);
+        Dialog sams = openSeat(c, 1);
+        RoomUi.INSTANCE.show(host(0, false, "sam:READY", "priya:READY"));
+        idle(50);
+        assertTrue(sams.isShowing());
     }
 
     @Test public void leftFromSevenOnThePadReachesCancelAndTheOtherEdgesStop() throws Exception {
@@ -582,6 +633,7 @@ public class RoomScenesTest {
         assertEquals("the magnifier's 44 dp", (int) (44 * allHeader.getResources().getDisplayMetrics().density), glyph.getWidth());
         assertTrue("the names end before it starts", navOf(all).getRight() <= glyph.getLeft());
         assertTrue("and stay clear of the avatar", navOf(all).getLeft() > 60 + 30);
+        barFrame(homeBar(100, false, ALL), "G1-home-all-tabs-stock"); // the same tabs without Join Room: what the tightened names are measured against
         // Every tab at Large fills the bar even without Join Room (the names reach into the gear's slot): they sit no further
         // right than they did before Watch Together, and Join Room is the glyph.
         MainActivity large = homeBar(115, true, ALL);
@@ -943,6 +995,10 @@ public class RoomScenesTest {
         idle(50);
         tap(ShadowDialog.getLatestDialog(), "Retry");
         assertEquals(List.of("join 5163", "join 5163"), calls);
+        // Retry is Join Room's own press: it waits for the answer, and a second press asks nothing more.
+        assertTrue("Join Room waits", ((RoomPill) tagged(b.getWindow().getDecorView(), "join")).getOff());
+        tagged(b.getWindow().getDecorView(), "join").performClick();
+        assertEquals(List.of("join 5163", "join 5163"), calls);
         RoomUi.INSTANCE.step(RoomStep.SERVICE_DOWN);
         idle(50);
         ShadowDialog.getLatestDialog().cancel();
@@ -959,8 +1015,17 @@ public class RoomScenesTest {
     @Test public void joiningRoomIsAPageWithOnlyCancel() throws Exception {
         JoinRoomActivity a = joined("5163");
         View root = a.getWindow().getDecorView();
+        // The spinner turns only while its page is shown: no frame loop for the whole of Join Room.
+        android.animation.ValueAnimator turner = getField(((ViewGroup) getField(a, "joining")).getChildAt(1), "turner");
+        assertFalse("no spinner while the page is hidden", turner.isStarted());
         RoomUi.INSTANCE.step(RoomStep.JOINING);
-        idle(50);
+        assertTrue("it turns as soon as the page shows", turner.isStarted()); // (not after an idle: Robolectric's fake frames end an endless animator)
+        // The remote's Volume and Mute (and the media keys) are the window's; only the pad, the digits and Delete are swallowed.
+        for (int key : new int[]{KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE})
+            assertFalse("key " + key + " goes on to the window", a.onKeyDown(key, new KeyEvent(KeyEvent.ACTION_DOWN, key)));
+        for (int key : new int[]{KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_5, KeyEvent.KEYCODE_NUMPAD_2})
+            assertTrue("key " + key + " reaches nothing under the page", a.onKeyDown(key, new KeyEvent(KeyEvent.ACTION_DOWN, key)));
         assertNotNull(find(root, "Joining Room…"));
         shot("G4-joining", root, null);
         View cancelPill = (View) ((View) getField(a, "joining")).getTag();
@@ -974,6 +1039,19 @@ public class RoomScenesTest {
         RoomUi.INSTANCE.step(null);
         idle(50);
         assertNotNull("Join Room is back", tagged(root, "join"));
+        assertFalse("and the spinner stops with its page", turner.isStarted());
+    }
+
+    @Test public void aCardLeftUpWhenJoinRoomWasClosedDoesNotComeBackWithTheNextVisit() throws Exception {
+        RoomUi.INSTANCE.step(RoomStep.NO_ROOM); // Home closed Join Room with its error card up
+        JoinRoomActivity a = join().get();
+        assertNull("the step is cleared when the screen opens", RoomUi.INSTANCE.getStep());
+        Dialog latest = ShadowDialog.getLatestDialog();
+        assertTrue("no stale card", latest == null || !latest.isShowing());
+        assertNotNull(tagged(a.getWindow().getDecorView(), "join"));
+        RoomUi.INSTANCE.step(RoomStep.TOO_MANY); // a refusal during this visit still shows
+        idle(50);
+        assertTrue(ShadowDialog.getLatestDialog().isShowing());
     }
 
     // ---- Choose a File (H3) and its cards (H4)
