@@ -123,7 +123,6 @@
     <string name="ai_stop">Arrêter l’écoute</string>
     <string name="ai_switch">Passer au clavier</string>
     <string name="ai_clear">Effacer</string>
-    <string name="ai_refine">Affiner la requête</string>
     <string name="ai_back_search">Retour à la recherche</string>
     <string name="ai_type_instead">Saisir au clavier</string>
     <string name="ai_reading">Lecture de la requête</string>
@@ -134,6 +133,9 @@
     <string name="ai_mysteries">Enquêtes britanniques douillettes des années 90</string>
     <string name="ai_heist">Films de braquage où le plan tourne mal</string>
     <string name="ai_animated">Séries animées pour adultes comme Arcane</string>
+    <string name="ai_auto">Auto</string>
+    <string name="ai_switched">Passé à %1$s</string>
+    <string name="ai_both">Recherche de %1$s et de %2$s</string>
     <string name="ai_finding">Recherche en cours…</string>
     <string name="ai_wait">La recherche IA prend généralement 10 à 30 secondes.</string>
     <string name="ai_empty">Aucun résultat pour cette demande</string>
@@ -142,6 +144,7 @@
     <string name="ai_timeout">BingeCat n’a pas répondu à temps. Vérifiez votre connexion et réessayez dans un instant.</string>
     <string name="ai_row_empty">Aucun résultat dans cette rangée.</string>
     <string name="ai_more">Chargement de la suite…</string>
+    <string name="ai_keep_looking">Continuer à chercher</string>
     <string name="updates_ready">ChadFlix %1$s est prêt</string>
     <string name="updates_ready_desc">L’installer maintenant ? Cela prend une minute, et vos profils et paramètres sont conservés.</string>
     <string name="action_later">Plus tard</string>
@@ -459,6 +462,8 @@
     <string name="tabs_hint_bar">Appuyez sur OK pour déplacer %1$s, ou Bas pour le masquer.</string>
     <string name="tabs_hint_bar_last">Appuyez sur OK pour déplacer %1$s.</string>
     <string name="tabs_hint_moving">Utilisez Gauche ou Droite pour déplacer %1$s, puis OK pour valider.</string>
+    <string name="rows_hint_moving">Utilisez Haut ou Bas pour déplacer %1$s, puis OK pour valider.</string>
+    <string name="rows_hint_on">Maintenez OK pour saisir et déplacer %1$s, ou appuyez sur OK pour la désactiver.</string>
     <string name="tabs_hint_hide">Retirer %1$s de la barre du haut pour ce profil.</string>
     <string name="tabs_hint_hidden">Appuyez sur OK pour rajouter %1$s à la barre du haut.</string>
     <string name="tabs_hint_reset">Rétablir les onglets et l’ordre par défaut de ChadFlix pour ce profil.</string>
@@ -804,7 +809,6 @@
     <string name="dubbed_original_hint">%1$s : les versions doublées passent en fin de liste.</string>
     <string name="dubbed_mine_hint">%1$s : les versions dans votre langue audio passent en premier. La lecture automatique n’en lance qu’une dans cette langue ou la langue de secours ; s’il n’y en a pas, la liste des sources s’ouvre.</string>
     <string name="quick_pin_hint">%1$s  Maintenez OK pour l’épingler.</string>
-    <string name="hint_customize_edit">Appuyez sur OK pour saisir ou déposer une ligne, sur Haut ou Bas pour la déplacer, et sur Retour quand vous avez fini.</string>
     <string name="nothing_off">Rien n’est désactivé.</string>
     <string name="addons_options">Options</string>
     <string name="updates_checked_now">À jour · Vérifié à l’instant</string>
@@ -1120,4 +1124,53 @@
     </plurals>
     <string name="room_cant_play">Impossible de Lire Ce Film</string>
     <string name="room_cant_play_body">Aucune de vos copies ne correspond à celle de l’hôte.</string>
+
+    <!-- Ask AI: words that ask for a kind (AiKindWords). One idea an item, its forms split by "|"; "^" only as the
+         prompt's first words. Accents and Arabic vowel marks don't matter. -->
+    <string-array name="ai_words_shows">
+        <item>émission de télé|émissions de télé|émission tv|émissions tv|programme tv|programmes tv|série télévisée|séries télévisées</item>
+        <item>show|shows|émission|émissions</item>
+        <item>série|séries|série télé|séries télé</item>
+        <item>sitcom|sitcoms</item>
+        <item>minisérie|miniséries|mini série|mini séries|série limitée</item>
+        <item>docusérie|docuséries|série animée|séries animées</item>
+    </string-array>
+    <string-array name="ai_words_show_hints">
+        <item>saison|saisons</item>
+        <item>épisode|épisodes</item>
+    </string-array>
+    <string-array name="ai_words_movies">
+        <item>film|films|téléfilm|téléfilms</item>
+        <item>long métrage|longs métrages|movie|movies</item>
+        <item>nanar|nanars</item>
+        <item>série de films|séries de films|saga de films|franchise de films</item>
+    </string-array>
+    <string-array name="ai_words_ignore">
+        <item>montre moi|montre nous|montrez moi|montrez nous|^montre|^montrez|^mets</item>
+        <item>saison des fêtes|période des fêtes|saison d halloween|saison des prix|cette saison</item>
+    </string-array>
+    <string-array name="ai_words_not">
+        <item>pas|pas de|pas d|ne pas|je ne veux pas</item>
+        <item>aucun|aucune|sans</item>
+        <item>tout sauf|n importe quoi sauf|sauf</item>
+        <item>plutôt que|au lieu de|à part</item>
+    </string-array>
+    <string-array name="ai_words_not_after">
+        <item>non merci</item>
+    </string-array>
+    <string-array name="ai_words_articles">
+        <item>un|une|le|la|les|l|des|de|d|autre</item>
+    </string-array>
+    <string-array name="ai_words_skip">
+        <item>plus|regarder|voir|envie de|envie d</item>
+    </string-array>
+    <string-array name="ai_words_like">
+        <item>comme|du genre|similaire à|similaires à|dans le style de|à la</item>
+    </string-array>
+    <string-array name="ai_words_topic">
+        <item>sur|avec|qui|basé sur|inspiré de|se passant</item>
+    </string-array>
+    <string-array name="ai_words_or">
+        <item>et|ou|ainsi que</item>
+    </string-array>
 </resources>

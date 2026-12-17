@@ -1,3 +1,20 @@
+## 1.4-chadflix.26
+
+### Novedades
+<!-- Spotlight -->
+- **Mueve las filas de Inicio.** Mantén pulsado **OK** para levantar una fila. Muévela hacia arriba o abajo y pulsa **OK** para soltarla. **Configuración → Personalizar inicio**
+<!-- Spotlight -->
+- **Nuevo aspecto de Preguntar a la IA.** Elige **Películas** o **Series** para ver los pósteres en cuadrícula. Con **Auto**, recorre cada fila de lado a lado.
+
+### Más fácil de usar
+<!-- Spotlight -->
+- **Buscar se abre en Voz.** Si **Voz** está disponible, pulsa **OK** al abrir **Buscar** y empieza a hablar.
+<!-- Spotlight -->
+- **Estrenos de series hasta fin de mes.** En **Todas las series próximas**, **Este mes** ya incluye los estrenos hasta el último día del mes.
+
+### Correcciones
+- **Pósteres sin puntuaciones.** **Seguir viendo** muestra pósteres sin puntuaciones impresas siempre que sea posible.
+
 ## 1.4-chadflix.25
 
 ### Novedades

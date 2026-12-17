@@ -1,3 +1,20 @@
+## 1.4-chadflix.26
+
+### Novidades
+<!-- Spotlight -->
+- **Reordene as fileiras do Início.** Segure **OK** para pegar uma fileira. Mova para cima ou para baixo e pressione **OK** para soltar. **Configurações → Personalizar início**
+<!-- Spotlight -->
+- **Novo visual de Perguntar à IA.** Escolha **Filmes** ou **Séries** para ver os pôsteres em uma grade. Com **Auto**, percorra cada fileira na horizontal.
+
+### Mais fácil de usar
+<!-- Spotlight -->
+- **Buscar abre em Voz.** Quando **Voz** estiver disponível, pressione **OK** assim que abrir **Buscar** e comece a falar.
+<!-- Spotlight -->
+- **Estreias de TV até o fim do mês.** Em **Todas as séries futuras**, **Este mês** agora inclui as estreias até o último dia do mês.
+
+### Correções
+- **Pôsteres sem notas.** Sempre que possível, **Continuar assistindo** mostra pôsteres sem notas impressas.
+
 ## 1.4-chadflix.25
 
 ### Novidades

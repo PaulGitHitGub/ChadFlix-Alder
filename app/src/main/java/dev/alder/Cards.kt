@@ -984,7 +984,10 @@ internal class MediaCardView(
             }
             emptyCells?.add(view)
             strip.addView(view, LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = if (i % 2 == 0) 0 else seam })
-            if (cover != null) images.add(Picture(requireNotNull(cover[i].poster), view, title = cover[i]))
+            if (cover != null) cover[i].let { t -> // a rated poster saved from Ask AI shows plain, as on Home ([plainPoster])
+                val url = requireNotNull(Images.shownPoster(t.id, t.poster))
+                images.add(Picture(url, view, t.poster.takeIf { it != url }, title = t))
+            }
             else urls.getOrNull(i)?.let { (url, fallback) -> images.add(Picture(url, view, fallback)) }
         }
         emptyCoverCells = emptyCells

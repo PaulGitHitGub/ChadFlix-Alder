@@ -1,3 +1,20 @@
+## 1.4-chadflix.26
+
+### Neu
+<!-- Spotlight -->
+- **Zeilen auf der Startseite verschieben.** Halte **OK** gedrückt, um eine Zeile aufzunehmen. Verschiebe sie nach oben oder unten und drücke **OK** zum Ablegen. **Einstellungen → Startseite anpassen**
+<!-- Spotlight -->
+- **Neuer Look für KI fragen.** Wähle **Filme** oder **Serien** für ein Posterraster. Mit **Auto** blätterst du in jeder Zeile seitwärts.
+
+### Einfachere Bedienung
+<!-- Spotlight -->
+- **Sprachsuche direkt beim Öffnen.** Ist die **Sprachsuche** verfügbar, drücke gleich beim Öffnen der **Suche** auf **OK** und sprich los.
+<!-- Spotlight -->
+- **Serienstarts bis Monatsende.** Unter **Alle kommenden Serien** zeigt **Dieser Monat** jetzt auch Premieren bis zum letzten Tag des Monats.
+
+### Fehlerbehebungen
+- **Poster ohne Bewertungen.** Unter **Weiterschauen** siehst du nach Möglichkeit Poster ohne aufgedruckte Bewertungen.
+
 ## 1.4-chadflix.25
 
 ### Neu

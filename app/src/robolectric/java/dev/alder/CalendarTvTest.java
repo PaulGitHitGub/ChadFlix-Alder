@@ -67,12 +67,11 @@ public class CalendarTvTest {
         app.getSharedPreferences("account", 0).edit().putString("authKey", "fixture").commit();
         app.getSharedPreferences("settings",0).edit().putString("appLanguage","en-US").commit();
         Http.INSTANCE.setSaved(new File(app.getCacheDir(),"caltv"));
-        // Upcoming reads on a week at a time, a year ahead, and the week before on Up from the top: none with a title, unless a
-        // test keeps one.
+        // Empty weeks for Movies and TV's Up. Forward All Upcoming TV reads by date (see dayPage).
         try {
             for (int w=-1; w<=54; w++) if (w != 0) {
                 LocalDate first = today.plusDays(7L*w);
-                Http.INSTANCE.keep(discover(first,first.plusDays(6),1),null,"{\"total_pages\":1,\"results\":[]}");
+                if (w < 0) page(first,first.plusDays(6),1,1);
                 Http.INSTANCE.keep(Tmdb.INSTANCE.exploreUrl$app("discover/movie",new ReleaseFilters().params(new ReleaseWindow(first,false,null),1)),
                     null,"{\"total_pages\":1,\"results\":[]}");
             }
@@ -188,10 +187,18 @@ public class CalendarTvTest {
         Http.INSTANCE.keep(Tmdb.INSTANCE.seasonUrl$app(tmdb,2),null,new JSONObject().put("season_number",2).put("episodes",rows).toString());
     }
 
-    private void popular(int... ids) throws Exception { page(1,1,ids); }
+    private int discoverGenre, dailyGenre = -1;
+    private void dayPage(int days, int number, int pages, int... ids) throws Exception {
+        if (dailyGenre != discoverGenre) {
+            dailyGenre = discoverGenre;
+            for (int d=0; d<53*7; d++) page(today.plusDays(d),today.plusDays(d),1,1);
+        }
+        LocalDate day = today.plusDays(days);
+        page(day,day,number,pages,ids);
+    }
 
     /** All Upcoming TV's discover [page] of [pages], [ids] in popularity order. */
-    private void page(int page, int pages, int... ids) throws Exception { page(today,today.plusDays(6),page,pages,ids); }
+    private void page(int page, int pages, int... ids) throws Exception { dayPage(0,page,pages,ids); }
 
     private void page(LocalDate first, LocalDate last, int page, int pages, int... ids) throws Exception {
         JSONArray results = new JSONArray();
@@ -206,6 +213,7 @@ public class CalendarTvTest {
         q.put("include_adult","false");
         q.put("sort_by","popularity.desc");
         q.put("page",String.valueOf(page));
+        if (discoverGenre != 0) q.put("with_genres",String.valueOf(discoverGenre));
         return Tmdb.INSTANCE.exploreUrl$app("discover/tv",q);
     }
 
@@ -248,7 +256,11 @@ public class CalendarTvTest {
         episode(208,"The Bear","poster-bear.jpg",null,"FX",5,1,4,"Tomorrow",null,null);
         episode(209,"Succession","p-succession.jpg",null,"HBO",5,1,4,"Return",null,null);
         episode(210,"Breaking Bad","p-breakingbad.jpg",null,"AMC",6,1,5,"Pilot",null,null);
-        popular(201,202,203,204,206,102,205,207,208,209,210);
+        dayPage(1,1,1,201,202);
+        dayPage(2,1,1,203);
+        dayPage(3,1,1,204,206,102,205);
+        dayPage(4,1,1,207,208,209);
+        dayPage(5,1,1,210);
     }
 
     // --- Movies, as CalendarScenesTest keeps them ---
@@ -584,7 +596,7 @@ public class CalendarTvTest {
         episode(902,"Show 902","p-dark.jpg",null,"Netflix",1,1,-3,"Pilot",null,null);
         library();
         movies(new JSONArray());
-        page(1,1,901);
+        dayPage(1,1,1,901);
         LocalDate before = today.minusDays(7);
         Http.INSTANCE.keep(discover(before,before.plusDays(6),1),null,"{}"); // refused
         launch(false);
@@ -613,7 +625,7 @@ public class CalendarTvTest {
         page(1,1,911);
         LocalDate before = today.minusDays(7), next = today.plusDays(7);
         page(before,before.plusDays(6),1,1,912);
-        Http.INSTANCE.keep(discover(next,next.plusDays(6),1),null,"{}"); // refused
+        Http.INSTANCE.keep(discover(next,next,1),null,"{}"); // refused
         launch(false);
         toTv();
         await(() -> !(boolean)getField(activity,"loading") && ((TvPage)getField(activity,"tvPage")).getFailed());
@@ -634,7 +646,7 @@ public class CalendarTvTest {
         page(1,1,931);
         LocalDate before = today.minusDays(7), next = today.plusDays(7);
         Http.INSTANCE.keep(discover(before,before.plusDays(6),1),null,"{}"); // refused
-        Http.INSTANCE.keep(discover(next,next.plusDays(6),1),null,"{}"); // the read ahead stops here
+        Http.INSTANCE.keep(discover(next,next,1),null,"{}"); // the read ahead stops here
         launch(false);
         toTv();
         await(() -> !(boolean)getField(activity,"loading") && ((TvPage)getField(activity,"tvPage")).getFailed());
@@ -644,7 +656,7 @@ public class CalendarTvTest {
         await(() -> !(boolean)getField(activity,"loading") && (boolean)getField(tvReach(),"refused"));
         assertEquals("Couldn’t Load",status());
         page(before,before.plusDays(6),1,1,932);
-        page(next,next.plusDays(6),1,1);
+        page(next,next,1,1);
         activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_DOWN)); // the next week, read now
         assertTrue((boolean)getField(activity,"loading"));
         activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_UP)); // Up again meanwhile
@@ -659,11 +671,10 @@ public class CalendarTvTest {
     @Test public void aModeSwitchAndBackKeepsTvsWeeks() throws Exception {
         for (int w = 0; w < 3; w++) {
             episode(921 + w,"Show "+(921 + w),"p-dark.jpg",null,"Netflix",1,1,7 * w + 1,"Pilot",null,null);
-            LocalDate first = today.plusDays(7L*w);
-            page(first,first.plusDays(6),1,1,921 + w);
+            dayPage(7*w+1,1,1,921 + w);
         }
         LocalDate fourth = today.plusDays(21);
-        Http.INSTANCE.keep(discover(fourth,fourth.plusDays(6),1),null,"{}");
+        Http.INSTANCE.keep(discover(fourth,fourth,1),null,"{}");
         library();
         movies(new JSONArray());
         launch(false);
@@ -791,7 +802,7 @@ public class CalendarTvTest {
         assertNull(text(root,"2 Shows"));
         ok();
         assertEquals("Dark",focused());
-        // The first batch (8 of the 11, as TMDB is read 4 shows at a time) fits two large lines, and later batches keep the
+        // The first batch (7 of the 11, through Saturday) fits two large lines, and later batches keep the
         // size (rule 7): large, where the mock, with all 11 at once, is normal (deviations.md).
         assertEquals(192,focus().getWidth());
         to("Arcane");
@@ -965,6 +976,85 @@ public class CalendarTvTest {
         retry.setLong(null,at);
     }
 
+    @Test public void switchingToAllStartsAtUpcomingEvenWhenWatchingStartsLater() throws Exception {
+        quiet();
+        episode(722,"Later","p-dark.jpg",null,"Netflix",1,1,3,"Pilot",null,null);
+        library(722);
+        page(1,1,721);
+        dayPage(3,1,1,722);
+        launch(true);
+        toTv();
+        ok();
+        assertEquals("Later",focused());
+        callInstanceMethod(activity,"applyTv",org.robolectric.util.ReflectionHelpers.ClassParameter.from(TvFilters.class,new TvFilters(false,false,0)));
+        await(() -> !(boolean)getField(activity,"loading"));
+        assertEquals("Show 721",focused());
+    }
+
+    /** Popularity page one has later premieres. Today's first match is on page two, beyond the first five reads. */
+    @Test public void upcomingStartsWithTodayEvenWhenItRanksBelowLaterPremieres() throws Exception {
+        quiet();
+        episode(701,"Later","p-dark.jpg",null,"Netflix",1,1,2,"Pilot",null,null);
+        page(1,2,QUIET);
+        page(2,2,721);
+        dayPage(2,1,1,701);
+        // The old week query would expose Later first and select it again when Show 721 arrived.
+        page(today,today.plusDays(6),1,2,QUIET);
+        page(today,today.plusDays(6),2,2,721);
+        launch(false);
+        toTv();
+        ok();
+        assertEquals("Show 721",focused());
+        assertEquals(today,show(721).getDay());
+        key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertEquals("Later",focused());
+    }
+
+    @Test public void thisMonthStartsTodayAndDownOnlyAppends() throws Exception {
+        // Pin a four-day window at month end even when this test runs on the last day.
+        LocalDate last = today.withDayOfMonth(today.lengthOfMonth()), start = last.minusDays(3);
+        int offset = start.getDayOfMonth() - today.getDayOfMonth();
+        for (int i=1; i<=17; i++) episode(i,"Show "+i,"p-dark.jpg",null,"Netflix",1,1,
+            offset + (i<=8 ? 0 : i<=10 ? 1 : i<=13 ? 2 : 3),"Pilot",null,null);
+        page(start,last,1,2,9,10,11,12,13,14,15,16,17); // the old popularity query ranks today last
+        page(start,last,2,2,1,2,3,4,5,6,7,8);
+        page(start,start,1,1,1,2,3,4,5,6,7,8);
+        page(start.plusDays(1),start.plusDays(1),1,1,9,10);
+        page(start.plusDays(2),start.plusDays(2),1,1,11,12,13);
+        page(last,last,1,2,14,15,16);
+        page(last,last,2,2,17);
+        library();
+        movies(new JSONArray());
+        launch(false);
+        org.robolectric.util.ReflectionHelpers.setField(activity,"today",start);
+        org.robolectric.util.ReflectionHelpers.setField(activity,"dates",new ReleaseWindow(start,false,null));
+        new TvFilters(false,true,0).save(app);
+        toTv();
+        ok();
+        assertTrue(((ReleaseWindow)getField(activity,"dates")).getMonth());
+        assertEquals("Show 1",focused());
+        assertEquals(start,show(1).getDay());
+        key(KeyEvent.KEYCODE_DPAD_DOWN); // second line of today
+        for (int count : new int[]{16,17}) {
+            java.util.List<?> before = getField(activity,"order");
+            View held = focus();
+            int[] position = at(held);
+            key(KeyEvent.KEYCODE_DPAD_DOWN);
+            await(() -> !(boolean)getField(activity,"loading"));
+            java.util.List<?> after = getField(activity,"order");
+            assertEquals(count,after.size());
+            assertEquals(before,after.subList(0,before.size()));
+            assertSame(held,focus());
+            assertArrayEquals(position,at(held));
+            if (count == 16) {
+                key(KeyEvent.KEYCODE_DPAD_DOWN);
+                key(KeyEvent.KEYCODE_DPAD_DOWN); // last date grows from three to four, which would change its line break
+                assertEquals("Show 14",focused());
+            }
+        }
+        assertFalse(((TvPage)getField(activity,"tvPage")).getMore());
+    }
+
     /**
      * Fix 1, Upcoming (calr2 addendum 4): All Upcoming TV's second discover page is read on its own once the remote is near the
      * last line; refused (TMDB's wait), the remote and the posters stay and it's read again only on a press past the end (Right
@@ -972,8 +1062,9 @@ public class CalendarTvTest {
      * back as it was.
      */
     @Test public void pagingWithARetry() throws Exception {
-        for (int i=0; i<8; i++) episode(401+i,"Show "+(401+i),"p-dark.jpg",null,"Netflix",1,1,i/2,"Pilot",null,null);
-        page(1,2,401,402,403,404,405,406,407,408);
+        for (int i=0; i<8; i++) episode(401+i,"Show "+(401+i),"p-dark.jpg",null,"Netflix",1,1,i/4,"Pilot",null,null);
+        page(1,1,401,402,403,404);
+        dayPage(1,1,2,405,406,407,408);
         library();
         movies(new JSONArray());
         try {
@@ -994,21 +1085,27 @@ public class CalendarTvTest {
             assertTrue(((TvPage)getField(activity,"tvPage")).getFailed());
             assertEquals("Show 408",focused());
             retryAt(0);
-            episode(409,"Show 409","p-dark.jpg",null,"Netflix",1,1,0,"Pilot",null,null);
+            episode(409,"Show 409","p-dark.jpg",null,"Netflix",1,1,1,"Pilot",null,null);
             episode(410,"Show 410","p-dark.jpg",null,"Netflix",1,1,5,"Pilot",null,null);
-            page(2,2,409,410);
+            dayPage(1,2,2,409);
+            dayPage(5,1,1,410);
+            View held = focus();
+            int[] position = at(held);
             key(KeyEvent.KEYCODE_DPAD_RIGHT); // again: read, added among the kept posters
             await(() -> !(boolean)getField(activity,"loading"));
             assertFalse(((TvPage)getField(activity,"tvPage")).getFailed());
             assertEquals("Show 408",focused());
-            to("Show 410"); // the new date, after 408's on its line
+            assertSame(held,focus());
+            assertArrayEquals(position,at(held));
+            key(KeyEvent.KEYCODE_DPAD_DOWN); // 409 fills the line, the next date starts below
+            assertEquals("Show 410",focused());
             assertNotNull(cardOf("Show 409"));
             key(KeyEvent.KEYCODE_DPAD_DOWN); // the last date, the next weeks empty: stays
             await(() -> !(boolean)getField(activity,"loading"));
             assertEquals("Show 410",focused());
         } finally { retryAt(0); }
         Object paged = getField(activity,"tvPage");
-        page(today.plusDays(1),today.plusDays(1),1,1,403,404);
+        dayPage(1,1,1,405,406);
         callInstanceMethod(activity,"datesMenu");
         String day = callInstanceMethod(activity,"dayLabel",
             org.robolectric.util.ReflectionHelpers.ClassParameter.from(LocalDate.class,today.plusDays(1)));
@@ -1030,8 +1127,9 @@ public class CalendarTvTest {
 
     /** Fix 1: Down below the last line asks for a refused page again; the new date comes in under the remote. */
     @Test public void pagingDownWithARetry() throws Exception {
-        for (int i=0; i<8; i++) episode(401+i,"Show "+(401+i),"p-dark.jpg",null,"Netflix",1,1,i/2,"Pilot",null,null);
-        page(1,2,401,402,403,404,405,406,407,408);
+        for (int i=0; i<8; i++) episode(401+i,"Show "+(401+i),"p-dark.jpg",null,"Netflix",1,1,i/4,"Pilot",null,null);
+        page(1,1,401,402,403,404);
+        dayPage(1,1,2,405,406,407,408);
         library();
         movies(new JSONArray());
         try {
@@ -1047,7 +1145,8 @@ public class CalendarTvTest {
             assertEquals("Show 405",focused());
             retryAt(0);
             episode(410,"Show 410","p-dark.jpg",null,"Netflix",1,1,5,"Pilot",null,null);
-            page(2,2,410);
+            dayPage(1,2,2);
+            dayPage(5,1,1,410);
             key(KeyEvent.KEYCODE_DPAD_DOWN);
             await(() -> !(boolean)getField(activity,"loading"));
             assertEquals("Show 405",focused()); // the remote stays; the new date under it
@@ -1278,7 +1377,7 @@ public class CalendarTvTest {
 
     private void quiet() throws Exception {
         for (int n : QUIET) episode(n,"Show "+n,"p-dark.jpg",null,"Netflix",1,2,n % 7,"Next",null,null);
-        episode(721,"Show 721","p-dark.jpg",null,"Netflix",1,1,2,"Pilot",null,null);
+        episode(721,"Show 721","p-dark.jpg",null,"Netflix",1,1,0,"Pilot",null,null);
         library();
         movies(new JSONArray());
     }
@@ -1361,7 +1460,7 @@ public class CalendarTvTest {
         await(() -> !(boolean)getField(activity,"loading") && show(721) != null); // page 1 none: on to page 2 by itself
         long now = System.currentTimeMillis();
         for (File f : Http.INSTANCE.getSaved().listFiles()) assertTrue(f.setLastModified(now + 60_000)); // as if read just after the press
-        assertTrue(kept(discover(today,today.plusDays(6),2)).setLastModified(now - 60_000)); // but page 2, from before it
+        assertTrue(kept(discover(today,today,2)).setLastModified(now - 60_000)); // but page 2, from before it
         try {
             retryAt(now + 120_000);
             callInstanceMethod(activity,"datesMenu");
@@ -1376,7 +1475,7 @@ public class CalendarTvTest {
 
     /**
      * Fix 1 (review, empty batches): All Upcoming TV with two pages of batches that add nothing reads on by itself to page 3's
-     * show, never stopping at Nothing Found Yet and Later Results (Upcoming; a fixed window keeps the pill).
+     * show, never stopping at Nothing Found Yet and Later Results.
      */
     @Test public void allUpcomingReadsOnPastEmptyBatches() throws Exception {
         quiet();
@@ -1398,6 +1497,20 @@ public class CalendarTvTest {
         assertEquals("Show 721",focused());
     }
 
+    /** This Month: the first premiere is in batch six. No Later Results press between the switch and the first poster. */
+    @Test public void thisMonthReadsUntilTheFirstPremiere() throws Exception {
+        quiet();
+        for (int p=1; p<6; p++) page(p,6,QUIET);
+        page(6,6,721);
+        launch(false);
+        new TvFilters(false,true,0).save(app);
+        toTv();
+        assertTrue(((ReleaseWindow)getField(activity,"dates")).getMonth());
+        assertEquals("Show 721",hero("name"));
+        assertNotNull(cardOf("Show 721"));
+        assertNull(text(activity.getWindow().getDecorView(),"Nothing Found Yet"));
+    }
+
     /** Fix 1: Shows I'm Watching with no viewing history on this device: Couldn't Load, never "No Upcoming Episodes". */
     @Test public void noHistoryIsNotAnEmptyWeek() throws Exception {
         movies(new JSONArray());
@@ -1408,12 +1521,121 @@ public class CalendarTvTest {
         assertNull(text(root,"No Upcoming Episodes"));
     }
 
+    /** First drama premiere at rank 107 overall, still in batch three at rank 47 after narrowing. */
+    @Test public void deepGenreThisMonth() throws Exception {
+        quiet();
+        genre = 35;
+        episode(722,"Comedy","p-dark.jpg",null,"Netflix",1,2,0,"Next",null,null);
+        int[] comedy = new int[20];
+        java.util.Arrays.fill(comedy,722);
+        for (int p=1; p<=3; p++) page(p,6,comedy);
+        page(4,6,QUIET);
+        page(5,6,QUIET);
+        page(6,6,701,702,703,704,705,706,721);
+        discoverGenre = 18;
+        page(1,3,QUIET);
+        page(2,3,QUIET);
+        page(3,3,701,702,703,704,705,706,721);
+        launch(false);
+        new TvFilters(false,true,18).save(app);
+        int start = getField(activity,"generation");
+        toTv();
+        assertEquals(3,(int)getField(activity,"generation") - start - 1); // exclude mode switch
+        assertNotNull(cardOf("Show 721"));
+    }
+
+    /** Shield 4: switching from Upcoming to This Month lost the only War & Politics premiere after week one. */
+    @Test public void thisMonthKeepsLateGenrePremiereFromUpcoming() throws Exception {
+        LocalDate start = LocalDate.of(2026,12,16);
+        int offset = (int)(start.toEpochDay() - today.toEpochDay());
+        genre = discoverGenre = 10768;
+        episode(722,"Call the Midwife","p-dark.jpg",null,"BBC",16,1,offset+9,"Christmas",null,null);
+        episode(723,"January","p-dark.jpg",null,"BBC",1,1,offset+16,"Pilot",null,null);
+        // Upcoming can prefetch the rest of the year from a short first line.
+        for (int d=0; d<53*7; d++) page(start.plusDays(d),start.plusDays(d),1,1);
+        page(start.plusDays(9),start.plusDays(9),1,1,722);
+        page(start.plusDays(16),start.plusDays(16),1,1,723);
+        library();
+        movies(new JSONArray());
+        launch(false);
+        org.robolectric.util.ReflectionHelpers.setField(activity,"today",start);
+        org.robolectric.util.ReflectionHelpers.setField(activity,"dates",new ReleaseWindow(start,false,null));
+        new TvFilters(false,false,genre).save(app);
+        toTv();
+        assertNotNull(cardOf("Call the Midwife"));
+        callInstanceMethod(activity,"applyTv",org.robolectric.util.ReflectionHelpers.ClassParameter.from(TvFilters.class,new TvFilters(false,true,genre)));
+        await(() -> !(boolean)getField(activity,"loading"));
+        assertNotNull(cardOf("Call the Midwife"));
+        assertNull(text(activity.getWindow().getDecorView(),"No Matches"));
+        assertEquals(start.plusDays(9),show(722).getDay());
+        for (int i=0; i<2; i++) {
+            key(KeyEvent.KEYCODE_DPAD_DOWN);
+            await(() -> !(boolean)getField(activity,"loading"));
+        }
+        TvPage december = getField(activity,"tvPage");
+        assertEquals(LocalDate.of(2026,12,31),december.getDay());
+        assertFalse(december.getMore());
+        assertNull(show(723));
+    }
+
+    @Test public void emptyGenreThisMonth() throws Exception {
+        quiet();
+        for (int p=1; p<=100; p++) page(p,100,QUIET);
+        discoverGenre = 35;
+        page(1,0);
+        launch(false);
+        new TvFilters(false,true,35).save(app);
+        int start = getField(activity,"generation");
+        toTv();
+        int days = today.lengthOfMonth()-today.getDayOfMonth()+1;
+        assertEquals((days+4)/5,(int)getField(activity,"generation") - start - 1);
+        assertNotNull(text(activity.getWindow().getDecorView(),"No Matches"));
+        assertNull(text(activity.getWindow().getDecorView(),"Later Results"));
+        assertFalse(((TvPage)getField(activity,"tvPage")).getMore());
+    }
+
+    @Test public void longGenreSearchResumesWithinDay() throws Exception {
+        quiet();
+        discoverGenre = 18;
+        for (int p=1; p<=8; p++) page(p,9,QUIET);
+        page(9,9,721);
+        launch(false);
+        new TvFilters(false,true,18).save(app);
+        toTv();
+        assertEquals(9,((TvPage)getField(activity,"tvPage")).getNext());
+        laterResults();
+        assertEquals("Show 721",focused());
+    }
+
+    @Test public void longGenreSearchResumesAcrossWeeks() throws Exception {
+        quiet();
+        discoverGenre = 18;
+        episode(722,"Week Five","p-dark.jpg",null,"Netflix",1,1,28,"Pilot",null,null);
+        dayPage(28,1,1,722);
+        launch(false);
+        new TvFilters(false,false,18).save(app);
+        toTv();
+        assertEquals(today.plusDays(27),tvReach().getReach());
+        laterResults();
+        assertEquals("Week Five",focused());
+    }
+
+    private void laterResults() throws Exception {
+        assertNotNull(text(activity.getWindow().getDecorView(),"Nothing Found Yet"));
+        assertNull(text(activity.getWindow().getDecorView(),"No Matches"));
+        ok();
+        assertSame(text(activity.getWindow().getDecorView(),"Later Results"),focus());
+        ok();
+        await(() -> !(boolean)getField(activity,"loading"));
+    }
+
     /** Neon fix: All Upcoming TV with a genre reads on until shows of that genre are found, not stopping at premieres of others. */
     @Test public void genreCountsOnlyItsShows() throws Exception {
         genre = 35;
         for (int i=0; i<6; i++) episode(501+i,"Comedy "+i,"p-dark.jpg",null,"Netflix",1,1,i % 3,"Pilot",null,null);
         genre = 18;
-        for (int i=0; i<3; i++) episode(507+i,"Drama "+i,"p-dark.jpg",null,"Netflix",1,1,i,"Pilot",null,null);
+        for (int i=0; i<3; i++) episode(507+i,"Drama "+i,"p-dark.jpg",null,"Netflix",1,1,0,"Pilot",null,null);
+        discoverGenre = 18;
         page(1,2,501,502,503,504,505,506,507,508);
         page(2,2,509);
         library();

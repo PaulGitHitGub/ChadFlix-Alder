@@ -314,6 +314,18 @@ class ReleaseRulesTest {
         assertEquals(pack(first + next, Tier.NORMAL), pack(first + next + third, Tier.NORMAL).take(pack(first + next, Tier.NORMAL).size))
     }
 
+    @Test fun anotherPageOfTheSameDayKeepsEveryPosterInItsColumn() {
+        fun positions(spans: List<Span>) = spans.flatMap { s -> List(s.count) { s.line to s.col + it } }
+        for (tier in listOf(Tier.NORMAL, Tier.LARGE)) for (first in 1..tier.cols) {
+            var spans = pack(listOf(first, 1), tier)
+            for (n in 2..20) {
+                val before = positions(spans)
+                spans = pack(listOf(first, n), tier, spans)
+                assertEquals(before, positions(spans).dropLast(1))
+            }
+        }
+    }
+
     /** Each batch's next week starts the day after the reach; dates shown once each, empty ones never, in order. */
     @Test fun appendedWeeksNoDuplicateOrEmptyDates() {
         var reach = Reach(today, today.plusDays(6), ReleaseWindow(today))

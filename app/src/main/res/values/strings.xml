@@ -124,7 +124,6 @@
     <string name="ai_stop">Stop Listening</string>
     <string name="ai_switch">Switch to Keyboard</string>
     <string name="ai_clear">Clear</string>
-    <string name="ai_refine">Refine Prompt</string>
     <string name="ai_back_search">Back to Search</string>
     <string name="ai_type_instead">Type Instead</string>
     <string name="ai_reading">Reading Your Prompt</string>
@@ -135,6 +134,9 @@
     <string name="ai_mysteries">Cozy British Mysteries from the 90s</string>
     <string name="ai_heist">Heist Movies Where the Plan Goes Wrong</string>
     <string name="ai_animated">Animated Shows for Adults Like Arcane</string>
+    <string name="ai_auto">Auto</string>
+    <string name="ai_switched">Switched to %1$s</string>
+    <string name="ai_both">Searching %1$s and %2$s</string>
     <string name="ai_finding">Finding Matches…</string>
     <string name="ai_wait">AI search usually takes 10 to 30 seconds.</string>
     <string name="ai_empty">No Matches for This Prompt</string>
@@ -143,6 +145,7 @@
     <string name="ai_timeout">BingeCat didn’t respond in time. Check your connection and try again in a moment.</string>
     <string name="ai_row_empty">No matches in this row.</string>
     <string name="ai_more">Loading More…</string>
+    <string name="ai_keep_looking">Keep Looking</string>
     <string name="updates_ready">ChadFlix %1$s Is Ready</string>
     <string name="updates_ready_desc">Install it now? It takes a minute, and your profiles and settings stay.</string>
     <string name="action_later">Later</string>
@@ -490,6 +493,8 @@
     <string name="tabs_hint_bar">Press OK to pick up and move %1$s, or Down to hide it.</string>
     <string name="tabs_hint_bar_last">Press OK to pick up and move %1$s.</string>
     <string name="tabs_hint_moving">Use Left or Right to move %1$s, then press OK to place it.</string>
+    <string name="rows_hint_moving">Use Up or Down to move %1$s, then press OK to place it.</string>
+    <string name="rows_hint_on">Hold OK to pick up and move %1$s, or press OK to turn it off.</string>
     <string name="tabs_hint_hide">Remove %1$s from the top bar for this profile.</string>
     <string name="tabs_hint_hidden">Press OK to add %1$s back to the top bar.</string>
     <string name="tabs_hint_reset">Restore ChadFlix’s default tabs and order for this profile.</string>
@@ -824,7 +829,6 @@
     <string name="dubbed_original_hint">%1$s: dubbed releases go to the end of the list.</string>
     <string name="dubbed_mine_hint">%1$s: releases in your audio language come first. Automatic play starts only one in that language or the fallback; if there is none, the source list opens.</string>
     <string name="quick_pin_hint">%1$s  Hold OK to pin it.</string>
-    <string name="hint_customize_edit">Press OK to pick up or drop a row, Up or Down to move it, and Back when you\'re done.</string>
     <string name="nothing_off">Nothing is off.</string>
     <string name="addons_options">Options</string>
     <string name="updates_checked_now">Up to Date · Checked Just Now</string>
@@ -1117,4 +1121,53 @@
     </plurals>
     <string name="room_cant_play">Can’t Play This Movie</string>
     <string name="room_cant_play_body">None of your copies match the host’s.</string>
+
+    <!-- Ask AI: words that ask for a kind (AiKindWords). One idea an item, its forms split by "|"; "^" only as the
+         prompt's first words. Accents and Arabic vowel marks don't matter. -->
+    <string-array name="ai_words_shows">
+        <item>tv show|tv shows|tv program|tv programs|tv programme|tv programmes|television show|television shows|television series|television program|television programs</item>
+        <item>show|shows</item>
+        <item>series|tv series|web series</item>
+        <item>sitcom|sitcoms</item>
+        <item>miniseries|mini series|limited series</item>
+        <item>docuseries|docu series|anime series</item>
+    </string-array>
+    <string-array name="ai_words_show_hints">
+        <item>season|seasons</item>
+        <item>episode|episodes</item>
+    </string-array>
+    <string-array name="ai_words_movies">
+        <item>movie|movies|tv movie|tv movies</item>
+        <item>film|films|feature film|feature films</item>
+        <item>flick|flicks</item>
+        <item>film series|movie series|film franchise|movie franchise</item>
+    </string-array>
+    <string-array name="ai_words_ignore">
+        <item>show me|show us|^show|^please show|^can you show|^could you show|^just show</item>
+        <item>holiday season|holidays season|spooky season|christmas season|festive season|awards season|summer season|winter season|halloween season|this season</item>
+    </string-array>
+    <string-array name="ai_words_not">
+        <item>not|isn\'t|isnt|aren\'t|arent|doesn\'t|doesnt|don\'t want|dont want|do not want|not want</item>
+        <item>no|none of|neither</item>
+        <item>anything but|anything other than|anything except|other than</item>
+        <item>except|rather than|instead of|without|but not|but no</item>
+    </string-array>
+    <string-array name="ai_words_not_after">
+        <item>no thanks|no thank you</item>
+    </string-array>
+    <string-array name="ai_words_articles">
+        <item>a|an|any|another|some|the</item>
+    </string-array>
+    <string-array name="ai_words_skip">
+        <item>more|really|just|want|want to|to watch|to see|watch|see|in the mood for|interested in|feeling like|into</item>
+    </string-array>
+    <string-array name="ai_words_like">
+        <item>like|similar to|such as|in the style of</item>
+    </string-array>
+    <string-array name="ai_words_topic">
+        <item>about|with|starring|featuring|where|that|based on|set in</item>
+    </string-array>
+    <string-array name="ai_words_or">
+        <item>and|or|plus|as well as|and also|or maybe|and or</item>
+    </string-array>
 </resources>

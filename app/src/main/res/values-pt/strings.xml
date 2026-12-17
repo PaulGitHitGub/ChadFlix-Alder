@@ -119,11 +119,10 @@
     <string name="ai_voice_unavailable">Pesquisa por voz indisponível</string>
     <string name="ai_voice_error">A pesquisa por voz não responde. Tente de novo em instantes.</string>
     <string name="ai_missed">Fale claramente no controle remoto e tente novamente.</string>
-    <string name="ai_again">Perguntar de novo</string>
+    <string name="ai_again">Nova pergunta</string>
     <string name="ai_stop">Parar de ouvir</string>
     <string name="ai_switch">Mudar para o teclado</string>
     <string name="ai_clear">Limpar</string>
-    <string name="ai_refine">Refinar pedido</string>
     <string name="ai_back_search">Voltar à busca</string>
     <string name="ai_type_instead">Digitar em vez de falar</string>
     <string name="ai_reading">Lendo seu pedido</string>
@@ -134,6 +133,9 @@
     <string name="ai_mysteries">Mistérios britânicos aconchegantes dos anos 90</string>
     <string name="ai_heist">Filmes de assalto em que o plano dá errado</string>
     <string name="ai_animated">Séries animadas para adultos como Arcane</string>
+    <string name="ai_auto">Auto</string>
+    <string name="ai_switched">Mudou para %1$s</string>
+    <string name="ai_both">Buscando %1$s e %2$s</string>
     <string name="ai_finding">Buscando resultados…</string>
     <string name="ai_wait">A busca por IA costuma levar de 10 a 30 segundos.</string>
     <string name="ai_empty">Nenhum resultado para esta pergunta</string>
@@ -142,6 +144,7 @@
     <string name="ai_timeout">O BingeCat não respondeu a tempo. Verifique sua conexão e tente novamente em instantes.</string>
     <string name="ai_row_empty">Nenhum resultado nesta fileira.</string>
     <string name="ai_more">Carregando mais…</string>
+    <string name="ai_keep_looking">Continuar buscando</string>
     <string name="updates_ready">O ChadFlix %1$s está pronto</string>
     <string name="updates_ready_desc">Instalar agora? Leva um minuto, e seus perfis e configurações continuam.</string>
     <string name="action_later">Mais tarde</string>
@@ -459,6 +462,8 @@
     <string name="tabs_hint_bar">Pressione OK para mover %1$s, ou Baixo para ocultar.</string>
     <string name="tabs_hint_bar_last">Pressione OK para mover %1$s.</string>
     <string name="tabs_hint_moving">Use Esquerda ou Direita para mover %1$s e pressione OK para soltar.</string>
+    <string name="rows_hint_moving">Use Cima ou Baixo para mover %1$s e pressione OK para soltar.</string>
+    <string name="rows_hint_on">Segure OK para pegar e mover %1$s, ou pressione OK para desativá-la.</string>
     <string name="tabs_hint_hide">Remover %1$s da barra superior para este perfil.</string>
     <string name="tabs_hint_hidden">Pressione OK para adicionar %1$s de volta à barra superior.</string>
     <string name="tabs_hint_reset">Restaurar as abas e a ordem padrão do ChadFlix para este perfil.</string>
@@ -804,7 +809,6 @@
     <string name="dubbed_original_hint">%1$s: as versões dubladas vão para o fim da lista.</string>
     <string name="dubbed_mine_hint">%1$s: versões no seu idioma de áudio vêm primeiro. A reprodução automática só inicia uma nesse idioma ou no alternativo; se não houver nenhuma, a lista de fontes abre.</string>
     <string name="quick_pin_hint">%1$s  Mantenha OK pressionado para fixar.</string>
-    <string name="hint_customize_edit">Pressione OK para pegar ou soltar uma linha, Cima ou Baixo para movê-la e Voltar quando terminar.</string>
     <string name="nothing_off">Nada está desativado.</string>
     <string name="addons_options">Opções</string>
     <string name="updates_checked_now">Em dia · Verificado agora</string>
@@ -1120,4 +1124,53 @@
     </plurals>
     <string name="room_cant_play">Não É Possível Reproduzir Este Filme</string>
     <string name="room_cant_play_body">Nenhuma das suas cópias corresponde à do anfitrião.</string>
+
+    <!-- Ask AI: words that ask for a kind (AiKindWords). One idea an item, its forms split by "|"; "^" only as the
+         prompt's first words. Accents and Arabic vowel marks don't matter. -->
+    <string-array name="ai_words_shows">
+        <item>programa de tv|programas de tv|programa de televisão|programas de televisão|série de televisão|séries de televisão</item>
+        <item>show|shows|programa|programas</item>
+        <item>série|séries|série de tv|séries de tv</item>
+        <item>sitcom|sitcoms|comédia de situação</item>
+        <item>minissérie|minisséries|série limitada</item>
+        <item>docussérie|docusséries|série de anime|séries de anime</item>
+    </string-array>
+    <string-array name="ai_words_show_hints">
+        <item>temporada|temporadas</item>
+        <item>episódio|episódios|capítulo|capítulos</item>
+    </string-array>
+    <string-array name="ai_words_movies">
+        <item>filme|filmes|filme de tv|movie|movies</item>
+        <item>longa metragem|longas metragens|film|films</item>
+        <item>filminho|filminhos</item>
+        <item>série de filmes|séries de filmes|saga de filmes|franquia de filmes</item>
+    </string-array>
+    <string-array name="ai_words_ignore">
+        <item>me mostre|mostre me|me mostra|^mostre|^mostra|^coloca</item>
+        <item>temporada de natal|temporada natalina|temporada de festas|temporada de halloween|temporada de premiações|esta temporada</item>
+    </string-array>
+    <string-array name="ai_words_not">
+        <item>não|nem|não quero</item>
+        <item>nenhum|nenhuma|sem</item>
+        <item>qualquer coisa menos|tudo menos|menos</item>
+        <item>exceto|em vez de|ao invés de</item>
+    </string-array>
+    <string-array name="ai_words_not_after">
+        <item>não obrigado|não obrigada</item>
+    </string-array>
+    <string-array name="ai_words_articles">
+        <item>um|uma|o|a|os|as|outro|outra</item>
+    </string-array>
+    <string-array name="ai_words_skip">
+        <item>mais|ver|assistir|quero|quero ver|quero assistir|estou a fim de</item>
+    </string-array>
+    <string-array name="ai_words_like">
+        <item>como|parecido com|parecida com|parecidos com|parecidas com|similar a|no estilo de</item>
+    </string-array>
+    <string-array name="ai_words_topic">
+        <item>sobre|com|estrelado por|onde|que|baseado em|baseada em|ambientado em</item>
+    </string-array>
+    <string-array name="ai_words_or">
+        <item>e|ou|além de</item>
+    </string-array>
 </resources>

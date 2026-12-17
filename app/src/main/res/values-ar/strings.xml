@@ -130,7 +130,6 @@
     <string name="ai_stop">إيقاف الاستماع</string>
     <string name="ai_switch">التبديل إلى لوحة المفاتيح</string>
     <string name="ai_clear">مسح</string>
-    <string name="ai_refine">تعديل الطلب</string>
     <string name="ai_back_search">العودة إلى البحث</string>
     <string name="ai_type_instead">الكتابة بدلًا من ذلك</string>
     <string name="ai_reading">قراءة طلبك</string>
@@ -141,6 +140,9 @@
     <string name="ai_mysteries">ألغاز بريطانية هادئة من التسعينيات</string>
     <string name="ai_heist">أفلام سرقة تفشل فيها الخطة</string>
     <string name="ai_animated">مسلسلات رسوم متحركة للكبار مثل آركين</string>
+    <string name="ai_auto">تلقائي</string>
+    <string name="ai_switched">تم التبديل إلى %1$s</string>
+    <string name="ai_both">البحث في %1$s و%2$s</string>
     <string name="ai_finding">جارٍ البحث عن نتائج…</string>
     <string name="ai_wait">يستغرق البحث بالذكاء الاصطناعي عادةً من 10 إلى 30 ثانية.</string>
     <string name="ai_empty">لا نتائج لهذا السؤال</string>
@@ -149,6 +151,7 @@
     <string name="ai_timeout">لم يستجب BingeCat في الوقت المحدد. تحقق من اتصالك وحاول مجددًا بعد قليل.</string>
     <string name="ai_row_empty">لا نتائج في هذا الصف.</string>
     <string name="ai_more">جارٍ تحميل المزيد…</string>
+    <string name="ai_keep_looking">متابعة البحث</string>
     <string name="updates_ready">ChadFlix %1$s جاهز للتثبيت</string>
     <string name="updates_ready_desc">هل تريد تثبيته الآن؟ يستغرق ذلك دقيقة وتبقى ملفاتك الشخصية وإعداداتك محفوظة.</string>
     <string name="action_later">لاحقًا</string>
@@ -504,6 +507,8 @@
     <string name="tabs_hint_bar">اضغط موافق لالتقاط %1$s وتحريكه، أو للأسفل لإخفائه.</string>
     <string name="tabs_hint_bar_last">اضغط موافق لالتقاط %1$s وتحريكه.</string>
     <string name="tabs_hint_moving">استخدم اليسار أو اليمين لتحريك %1$s، ثم اضغط موافق لتثبيته.</string>
+    <string name="rows_hint_moving">استخدم السهم لأعلى أو لأسفل لتحريك %1$s، ثم اضغط موافق لتثبيته.</string>
+    <string name="rows_hint_on">اضغط مطولًا على موافق لالتقاط %1$s ونقله، أو اضغط موافق لإيقافه.</string>
     <string name="tabs_hint_hide">إزالة %1$s من الشريط العلوي لهذا الملف الشخصي.</string>
     <string name="tabs_hint_hidden">اضغط موافق لإعادة %1$s إلى الشريط العلوي.</string>
     <string name="tabs_hint_reset">استعادة علامات التبويب والترتيب الافتراضي في ChadFlix لهذا الملف الشخصي.</string>
@@ -852,7 +857,6 @@
     <string name="dubbed_original_hint">%1$s: تنتقل الإصدارات المدبلجة إلى آخر القائمة.</string>
     <string name="dubbed_mine_hint">%1$s: تأتي الإصدارات بلغة الصوت التي اخترتها أولًا. لا يبدأ التشغيل التلقائي إلا إصدارًا بهذه اللغة أو باللغة الاحتياطية؛ وإن لم يوجد، تُفتح قائمة المصادر.</string>
     <string name="quick_pin_hint">%1$s  اضغط مطوّلًا على زر الموافقة لتثبيته.</string>
-    <string name="hint_customize_edit">اضغط على زر الموافقة لالتقاط صف أو إفلاته، وعلى السهم لأعلى أو لأسفل لنقله، وعلى رجوع عند الانتهاء.</string>
     <string name="nothing_off">لا يوجد شيء متوقف.</string>
     <string name="addons_options">خيارات</string>
     <string name="updates_checked_now">لديك أحدث إصدار · تم التحقق الآن</string>
@@ -1216,4 +1220,53 @@
     </plurals>
     <string name="room_cant_play">لا يمكن تشغيل هذا الفيلم</string>
     <string name="room_cant_play_body">لا تتطابق أي من نسخك مع نسخة المضيف.</string>
+
+    <!-- Ask AI: words that ask for a kind (AiKindWords). One idea an item, its forms split by "|"; "^" only as the
+         prompt's first words. Accents and Arabic vowel marks don't matter. -->
+    <string-array name="ai_words_shows">
+        <item>برنامج تلفزيوني|برامج تلفزيونية|عرض تلفزيوني</item>
+        <item>عرض|عروض|برنامج|برامج</item>
+        <item>مسلسل|مسلسلات|المسلسل|المسلسلات|سلسلة|سلاسل</item>
+        <item>سيتكوم|كوميديا موقف</item>
+        <item>مسلسل قصير|مسلسلات قصيرة</item>
+        <item>سلسلة وثائقية|مسلسل أنمي|مسلسلات أنمي</item>
+    </string-array>
+    <string-array name="ai_words_show_hints">
+        <item>موسم|مواسم|الموسم</item>
+        <item>حلقة|حلقات|الحلقة|الحلقات</item>
+    </string-array>
+    <string-array name="ai_words_movies">
+        <item>فيلم|أفلام|الفيلم|الأفلام|فلم|movie|movies</item>
+        <item>فيلم تلفزيوني|أفلام تلفزيونية</item>
+        <item>شريط|سينما</item>
+        <item>سلسلة أفلام|سلسلة الأفلام</item>
+    </string-array>
+    <string-array name="ai_words_ignore">
+        <item>أرني|أرنا|اعرض لي|^اعرض</item>
+        <item>موسم الأعياد|موسم العطلات|موسم الهالوين|هذا الموسم</item>
+    </string-array>
+    <string-array name="ai_words_not">
+        <item>ليس|ليست|لا|لا أريد</item>
+        <item>بدون|دون</item>
+        <item>أي شيء إلا|إلا|ما عدا|عدا</item>
+        <item>بدلا من|بدلًا من</item>
+    </string-array>
+    <string-array name="ai_words_not_after">
+        <item>لا شكرا</item>
+    </string-array>
+    <string-array name="ai_words_articles">
+        <item>أي|آخر</item>
+    </string-array>
+    <string-array name="ai_words_skip">
+        <item>أكثر|مشاهدة|أشاهد|أريد</item>
+    </string-array>
+    <string-array name="ai_words_like">
+        <item>مثل|يشبه|تشبه|على غرار</item>
+    </string-array>
+    <string-array name="ai_words_topic">
+        <item>عن|مع|حيث|بطولة|مبني على</item>
+    </string-array>
+    <string-array name="ai_words_or">
+        <item>و|أو|بالإضافة إلى</item>
+    </string-array>
 </resources>

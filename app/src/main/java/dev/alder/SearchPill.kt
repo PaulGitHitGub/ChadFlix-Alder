@@ -521,7 +521,7 @@ internal class SearchPill(
         measure()
         pillL = capR.left; pillR = capR.right; pillT = capR.top; pillB = capR.bottom
         squash = 1f; glyphA = 0f; glyphS = 0.6f
-        val item = focus ?: keyboard ?: voice
+        val item = focus ?: voice ?: keyboard // Search starts on Voice
         blackA = if (item != null) 1f else 0f
         item?.let { rectFor(it).let { r -> blackL = r.left; blackR = r.right; blackT = r.top; blackB = r.bottom } }
         blackS = 1f; blackSy = 1f

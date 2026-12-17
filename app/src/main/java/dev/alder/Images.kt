@@ -169,6 +169,8 @@ object Images {
         val tag: Any = if (tagByVariant) ImageVariant(url, widthPx, look) else url
         into.tag = tag
         cache(widthPx, wide).get(key)?.let { into.setImageBitmap(it); done?.invoke(); return }
+        // ChadFlix: a picture found missing (404, or not a picture) isn't asked for again while there's another to show.
+        if (orElse != null && url in gone) return load(orElse, into, widthPx, look = look, failed = failed, tagByVariant = tagByVariant, keep = keep, done = done)
         if (!keep) into.setImageDrawable(null)
         (if (inFlight.containsKey(key)) joiners else if (urgent) urgentPool else pool).execute(object : ImageJob {
             override val request get() = tag
@@ -193,7 +195,7 @@ object Images {
     fun prefetch(url: String?, widthPx: Int, urgent: Boolean = false, look: Look? = null, wide: Boolean = false,
                  still: (() -> Boolean)? = null) { // still: ChadFlix, asked again just before the work; false drops it
         val key = key(url ?: return, widthPx, look)
-        if (cache(widthPx, wide).get(key) != null || inFlight.containsKey(key)) return
+        if (cache(widthPx, wide).get(key) != null || inFlight.containsKey(key) || url in gone) return
         (if (urgent) urgentPool else aheadPool).execute { if (still?.invoke() != false) bitmap(url, widthPx, look, wide) }
     }
 
@@ -262,6 +264,9 @@ object Images {
     // server's bad day isn't one.
     private val gone = java.util.Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
     fun missing(url: String) = url in gone
+
+    /** ChadFlix: [plainPoster] for a saved title's card, unless that picture was found missing this session: then the saved one. */
+    fun shownPoster(id: String, url: String?): String? = plainPoster(id, url)?.takeUnless { it != url && it in gone } ?: url
 
     /** ChadFlix: fetches [url] ahead of the card that will show it, then [done]; [missing] then tells a broken link. */
     fun fetch(url: String, widthPx: Int, done: () -> Unit) = pool.execute { bitmap(url, widthPx); main.post(done) }
@@ -434,6 +439,24 @@ private val tmdb = Regex("""(image\.tmdb\.org/t/p/)(original|w1280)/""")
 private val metahub = Regex("""(images\.metahub\.space/(?:poster|background)/)(small|medium)/""")
 
 internal fun sharpImageUrl(url: String) = url.replace(metahub, "$1large/")
+
+/**
+ * ChadFlix: pictures with ratings printed on them, matched from the address's start: RPDB, Top Posters (both its addresses), AIO
+ * Ratings and BingeCat's own (its rated designs; its plain choice sends TMDB's and Cinemeta's addresses instead). Ask AI's come from
+ * one of these, and a title saved from there kept its picture (owner, .25).
+ */
+private val ratedPoster = Regex("""^https?://(?:api\.ratingposterdb\.com|api\.top-posters\.com|api\.top-streaming\.stream|(?:api|apiv2)\.aioratings\.com|(?:www\.)?bingecat\.com)/""", RegexOption.IGNORE_CASE)
+
+/**
+ * ChadFlix: the poster a saved title's card shows: MetaHub's own (Cinemeta's address for it) in place of a [ratedPoster] for an IMDb
+ * title, so every Continue Watching card looks alike. Any other picture, and any title without an IMDb id, keeps what it has. A card
+ * that swaps keeps [url] as its fallback, and what's saved from it is [url] too: MetaHub's is only a guess ([Images.shownPoster]).
+ */
+internal fun plainPoster(id: String, url: String?): String? {
+    val imdb = id.substringBefore(':')
+    return if (url == null || !imdbMovie.matches(imdb) || !ratedPoster.containsMatchIn(url)) url
+    else "https://images.metahub.space/poster/small/$imdb/img"
+}
 
 /**
  * TMDB serves every picture in a few widths: a card needs the 780 px copy, full-screen art the 1280 px one (as NuvioTV

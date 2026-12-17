@@ -122,7 +122,6 @@
     <string name="ai_stop">सुनना बंद करें</string>
     <string name="ai_switch">कीबोर्ड पर जाएँ</string>
     <string name="ai_clear">मिटाएँ</string>
-    <string name="ai_refine">सवाल सुधारें</string>
     <string name="ai_back_search">खोज पर लौटें</string>
     <string name="ai_type_instead">टाइप करें</string>
     <string name="ai_reading">आपका सवाल पढ़ रहे हैं</string>
@@ -133,6 +132,9 @@
     <string name="ai_mysteries">90 के दशक की हल्की-फुल्की ब्रिटिश रहस्य कथाएँ</string>
     <string name="ai_heist">डकैती की फ़िल्में जिनमें योजना बिगड़ जाती है</string>
     <string name="ai_animated">आर्केन जैसे वयस्कों के लिए एनिमेटेड शो</string>
+    <string name="ai_auto">ऑटो</string>
+    <string name="ai_switched">%1$s पर बदला गया</string>
+    <string name="ai_both">%1$s और %2$s खोजे जा रहे हैं</string>
     <string name="ai_finding">नतीजे खोज रहे हैं…</string>
     <string name="ai_wait">एआई सर्च में आम तौर पर 10 से 30 सेकंड लगते हैं।</string>
     <string name="ai_empty">इस सवाल के लिए कोई नतीजा नहीं</string>
@@ -141,6 +143,7 @@
     <string name="ai_timeout">BingeCat ने समय पर जवाब नहीं दिया। कनेक्शन जाँचें और कुछ देर बाद फिर कोशिश करें।</string>
     <string name="ai_row_empty">इस पंक्ति में कोई नतीजा नहीं।</string>
     <string name="ai_more">और लोड कर रहे हैं…</string>
+    <string name="ai_keep_looking">खोजते रहें</string>
     <string name="updates_ready">ChadFlix %1$s तैयार है</string>
     <string name="updates_ready_desc">अभी इंस्टॉल करें? इसमें एक मिनट लगता है, और आपकी प्रोफ़ाइलें और सेटिंग बनी रहती हैं।</string>
     <string name="action_later">बाद में</string>
@@ -454,6 +457,8 @@
     <string name="tabs_hint_bar">%1$s को खिसकाने के लिए OK दबाएँ, या छिपाने के लिए नीचे दबाएँ।</string>
     <string name="tabs_hint_bar_last">%1$s को खिसकाने के लिए OK दबाएँ।</string>
     <string name="tabs_hint_moving">%1$s को खिसकाने के लिए बाएँ या दाएँ दबाएँ, फिर रखने के लिए OK दबाएँ।</string>
+    <string name="rows_hint_moving">%1$s को खिसकाने के लिए ऊपर या नीचे दबाएँ, फिर रखने के लिए OK दबाएँ।</string>
+    <string name="rows_hint_on">%1$s को उठाकर खिसकाने के लिए OK दबाए रखें, या इसे बंद करने के लिए OK दबाएँ।</string>
     <string name="tabs_hint_hide">इस प्रोफ़ाइल के लिए शीर्ष बार से %1$s हटाएँ।</string>
     <string name="tabs_hint_hidden">%1$s को शीर्ष बार में वापस जोड़ने के लिए OK दबाएँ।</string>
     <string name="tabs_hint_reset">इस प्रोफ़ाइल के लिए ChadFlix के डिफ़ॉल्ट टैब और क्रम वापस लाएँ।</string>
@@ -796,7 +801,6 @@
     <string name="dubbed_original_hint">%1$s: डब रिलीज़ सूची के आख़िर में जाती हैं।</string>
     <string name="dubbed_mine_hint">%1$s: आपकी ऑडियो भाषा वाली रिलीज़ पहले आती हैं। अपने आप चलाना सिर्फ़ उसी भाषा या वैकल्पिक भाषा वाली रिलीज़ शुरू करता है; कोई न हो तो स्रोतों की सूची खुलती है।</string>
     <string name="quick_pin_hint">%1$s  पिन करने के लिए OK दबाकर रखें।</string>
-    <string name="hint_customize_edit">पंक्ति उठाने या रखने के लिए OK, खिसकाने के लिए ऊपर या नीचे, और हो जाने पर वापस दबाएँ।</string>
     <string name="nothing_off">कुछ भी बंद नहीं है।</string>
     <string name="addons_options">विकल्प</string>
     <string name="updates_checked_now">अप टू डेट · अभी जाँचा गया</string>
@@ -1112,4 +1116,53 @@
     </plurals>
     <string name="room_cant_play">यह फ़िल्म नहीं चल सकती</string>
     <string name="room_cant_play_body">आपकी कोई भी कॉपी होस्ट की कॉपी से मेल नहीं खाती।</string>
+
+    <!-- Ask AI: words that ask for a kind (AiKindWords). One idea an item, its forms split by "|"; "^" only as the
+         prompt's first words. Accents and Arabic vowel marks don't matter. -->
+    <string-array name="ai_words_shows">
+        <item>टीवी शो|टीवी शोज़|टीवी शोज|टीवी कार्यक्रम</item>
+        <item>शो|शोज़|शोज|कार्यक्रम|show|shows</item>
+        <item>सीरीज़|सीरीज|सीरियल|धारावाहिक|वेब सीरीज़|वेब सीरीज|series</item>
+        <item>सिटकॉम</item>
+        <item>मिनी सीरीज़|मिनी सीरीज|मिनीसीरीज़</item>
+        <item>डॉक्यूसीरीज़|एनीमे सीरीज़|एनीमे सीरीज</item>
+    </string-array>
+    <string-array name="ai_words_show_hints">
+        <item>सीज़न|सीजन</item>
+        <item>एपिसोड|एपिसोड्स|कड़ी|कड़ियाँ</item>
+    </string-array>
+    <string-array name="ai_words_movies">
+        <item>फ़िल्म|फ़िल्में|फिल्म|फिल्में|टीवी फ़िल्म</item>
+        <item>मूवी|मूवीज़|मूवीज|movie|movies</item>
+        <item>पिक्चर|पिक्चरें|सिनेमा</item>
+        <item>फ़िल्म सीरीज़|फिल्म सीरीज|फ़िल्म श्रृंखला</item>
+    </string-array>
+    <string-array name="ai_words_ignore">
+        <item>मुझे दिखाओ|हमें दिखाओ|दिखाओ|दिखाइए</item>
+        <item>त्योहारों का मौसम|छुट्टियों का मौसम|इस सीज़न</item>
+    </string-array>
+    <string-array name="ai_words_not">
+        <item>मत|मुझे नहीं चाहिए</item>
+        <item>बिना</item>
+        <item>के अलावा|सिवाय</item>
+        <item>की बजाय|के बजाय</item>
+    </string-array>
+    <string-array name="ai_words_not_after">
+        <item>नहीं|न|ना|नहीं चाहिए</item>
+    </string-array>
+    <string-array name="ai_words_articles">
+        <item>कोई|एक</item>
+    </string-array>
+    <string-array name="ai_words_skip">
+        <item>देखना|देखनी|चाहिए</item>
+    </string-array>
+    <string-array name="ai_words_like">
+        <item>जैसी|जैसा|जैसे|की तरह</item>
+    </string-array>
+    <string-array name="ai_words_topic">
+        <item>के बारे में|पर|वाली|वाला|जिसमें</item>
+    </string-array>
+    <string-array name="ai_words_or">
+        <item>और|या|तथा</item>
+    </string-array>
 </resources>

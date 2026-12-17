@@ -15,8 +15,8 @@ android {
         applicationId = "team.cyborgs.chadflix" // ChadFlix fork: installs beside Alder (namespace stays dev.alder)
         minSdk = 23
         targetSdk = 36
-        versionCode = 35
-        versionName = "1.4-chadflix.25"
+        versionCode = 36
+        versionName = "1.4-chadflix.26"
         testInstrumentationRunner = "dev.alder.MatchProbe"
         // TVs are ARM; the x86 builds of ffmpeg's native code would only add size.
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
