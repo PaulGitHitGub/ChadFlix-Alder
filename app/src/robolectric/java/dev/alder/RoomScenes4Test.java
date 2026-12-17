@@ -806,6 +806,12 @@ public class RoomScenes4Test {
         RoomUi.INSTANCE.show(lateRoom("FILE_READY", false));
         idle(50);
         assertTrue(tagged(a.getWindow().getDecorView(), "ready").isFocused());
+        // File Changed removes the buttons and recreates them on the same activity.
+        RoomUi.INSTANCE.show(finding);
+        idle(50);
+        RoomUi.INSTANCE.show(lateRoom("FILE_READY", false));
+        idle(50);
+        assertTrue(tagged(a.getWindow().getDecorView(), "ready").isFocused());
     }
 
     /** A late guest whose TV can't play the movie: Can't Play This Movie, not Movie in Progress and its place. */

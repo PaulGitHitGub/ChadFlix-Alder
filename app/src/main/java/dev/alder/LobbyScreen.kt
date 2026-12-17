@@ -133,6 +133,7 @@ class LobbyActivity : Screen() {
         val me = s.you
         if (s.art != artShown) { artShown = s.art; Images.load(s.art, scene, resources.displayMetrics.widthPixels, urgent = true) }
         if (s.logo != logoShown || s.title != titleShown || first) showTitle(s)
+        val matched = drawn?.matching == true && !s.matching
         if (s != drawn) { drawn = s; pressed = null }
         cert.text = s.cert ?: ""; cert.visibility = if (s.cert == null) View.GONE else View.VISIBLE
         factsText.text = (if (s.cert == null) "" else HomeStyle.SEP) + s.facts.joinToString(HomeStyle.SEP)
@@ -181,7 +182,7 @@ class LobbyActivity : Screen() {
         lobbyNote(s, note, noteWords, noteSub)
         cardSeat?.let { id -> if (s.seats.none { it.id == id }) { card?.dismiss(); card = null; cardSeat = null } } // they left: their menu goes
         // After the TV finds its copy (the lobby's first focus then), and before a card opens over the page, which then draws it at rest.
-        if (first && !s.matching) { first = false; startFocus(s) }
+        if (matched || first && !s.matching) { first = false; startFocus(s) }
         countdown(s)
         noMatch(s)
     }
