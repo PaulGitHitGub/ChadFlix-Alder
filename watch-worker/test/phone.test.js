@@ -94,13 +94,20 @@ async function exercise(mount) {
   await scan();
   $("cancel").click();
   check(ws.closed && sent.at(-1).action === "cancel", "cancel");
+  for (const name of [undefined, "x".repeat(25), "界".repeat(22), "Jo\u202e", { id: 1 }]) {
+    await scan();
+    $("approve").click();
+    ws.receive("PAIRED", { active: true, member: 7, name, resume });
+    check(ws.closed && !sessionStorage.length && $("chat").hidden, "reject invalid display name");
+  }
+  const name = "界".repeat(20) + "😃";
   await scan();
   $("approve").click();
   check(sent.at(-1).type === "CONFIRM" && sent.at(-1).request === 2 && $("chat").hidden, "approve");
-  ws.receive("PAIRED", { active: true, member: 7, resume, name: "Pat" });
+  ws.receive("PAIRED", { active: true, member: 7, name, resume });
   check(!$("chat").hidden && shown("chat") && !shown("picker") && !shown("messages") && $("send").disabled && !$("comparison").textContent, "waiting");
   const look = id => getComputedStyle($(id)).color;
-  check($("profile").textContent === "Pat" && look("react") !== look("disconnect") && look("react") === look("send"), "profile name, disabled look");
+  check($("profile").textContent === name && look("react") !== look("disconnect") && look("react") === look("send"), "profile name, disabled look");
   ws.receive("PONG", { a: 100, b: 200, c: 300, rev: 0 });
   ws.receive("MESSAGE", { name: "Jo", member: 2, seq: 4, text: "late" });
   check(!ws.closed && !$("messages").textContent, "late events");
@@ -152,9 +159,9 @@ async function exercise(mount) {
     await flush();
     check(resumes === expected && !ws.closed, "resume attempt " + expected);
     ws.onopen();
-    ws.receive("PAIRED", { active: true, member: 7 });
+    ws.receive("PAIRED", { active: true, member: 7, name });
     ws.receive("CHAT_READY", { value: true });
-    check(!$("chat").hidden && !$("send").disabled && !$("messages").textContent, "silent resume");
+    check(!$("chat").hidden && !$("send").disabled && !$("messages").textContent && $("profile").textContent === name, "silent resume");
   };
   document.hidden = false;
   document.dispatchEvent(new Event("visibilitychange"));
@@ -170,12 +177,7 @@ async function exercise(mount) {
   check(ws.closed && !$("disconnected").hidden && !$("tvStopped").hidden && !sessionStorage.length, "room ended");
   await scan();
   $("approve").click();
-  ws.receive("PAIRED", { active: true, member: 7, resume, name: 5 });
-  check(ws.closed && $("chat").hidden && !$("profile").textContent && !sessionStorage.length, "bad name");
-  await scan();
-  $("approve").click();
-  ws.receive("PAIRED", { active: true, member: 7, resume });
-  check(!$("chat").hidden && !$("profile").textContent, "no name");
+  ws.receive("PAIRED", { active: true, member: 7, name, resume });
   $("disconnect").click();
   check(ws.closed && sent.at(-1).action === "revoke" && !sessionStorage.length, "disconnect");
   check(!$("disconnected").hidden && $("tvStopped").hidden, "own disconnect is not blamed on the TV");
@@ -184,14 +186,14 @@ async function exercise(mount) {
   Storage.prototype.setItem = () => { throw Error("blocked"); };
   await scan();
   $("approve").click();
-  ws.receive("PAIRED", { active: true, member: 7, resume });
+  ws.receive("PAIRED", { active: true, member: 7, name, resume });
   check(!$("chat").hidden && !sessionStorage.length, "storage blocked");
   ws.onclose();
   check(!$("disconnected").hidden && $("tvStopped").hidden, "connection lost");
   Storage.prototype.setItem = setItem;
   await scan();
   $("approve").click();
-  ws.receive("PAIRED", { active: true, member: 7, resume });
+  ws.receive("PAIRED", { active: true, member: 7, name, resume });
   revoked = true;
   await start("");
   check(!$("disconnected").hidden && !$("tvStopped").hidden && resumes === 4, "revoked during sleep");

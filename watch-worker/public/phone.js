@@ -140,8 +140,7 @@
     if (m?.v !== 1 || /\.|\d[eE]/.test(syntax) || Object.keys(m).length !== syntax.split(":").length - 1) return;
     const schema = {
       OPEN: "route slot proof until", PAIR_CHECK: "request comparison until remainingMs",
-      // The TV may name the phone's profile (shown in the chat header) and, on the first pairing, send the resume proof.
-      PAIRED: "member active" + ("resume" in m ? " resume" : "") + ("name" in m ? " name" : ""),
+      PAIRED: !m.active ? "member active" : resuming ? "member active name" : "member active name resume",
       CHAT_READY: "value", ACK: "id", CLOSED: "reason", ERROR: "id" in m ? "id reason retryMs" : "reason retryMs", PONG: "a b c rev",
       MESSAGE: "seq member name text", REACTION: "seq member name emoji",
     };
@@ -177,8 +176,9 @@
       heartbeat();
     } else if (m.type === "PONG" && m.rev === 0) {
       if (m.a === ping) missed = 0;
-    } else if (m.type === "PAIRED" && !member && m.active === true && positive(m.member) &&
-        (m.name === undefined || typeof m.name === "string")) {
+    } else if (m.type === "PAIRED" && !member && m.active === true && positive(m.member)) {
+      if (typeof m.name !== "string" || !m.name || [...m.name].length > 24 || encoder.encode(m.name).length > 64 ||
+          /[\p{Cc}\p{Cs}\p{Cf}\p{Zl}\p{Zp}]/u.test(m.name)) return fail();
       if (resuming) heartbeat();
       else {
         if (!request || !$("approve").disabled || typeof m.resume !== "string" || !handle.test(m.resume)) return fail();
@@ -190,7 +190,7 @@
       retryMs = 2000;
       member = m.member;
       clearTimeout(deadline);
-      $("profile").textContent = m.name ?? "";
+      $("profile").textContent = m.name;
       $("comparison").textContent = "";
       ready(false);
       show("chat");
