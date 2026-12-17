@@ -61,8 +61,12 @@ internal class RoomSession(
 
     var snapshot: Snapshot? = null
         private set
+    val social = RoomSocial(this) { observer?.changed(this) }
     var lobby: RoomLobby? = null
-        private set
+        private set(value) {
+            field = value
+            social.sync(value)
+        }
     var playback: RoomPlayback? = null
     private var readyId = 0L
     var invitation: String? = null
@@ -276,6 +280,7 @@ internal class RoomSession(
                 invitation = m.getString("code")
                 if (snapshot != null) observer?.changed(this)
             }
+            "REACTION", "MESSAGE" -> social.receive(m)
             "ACK" -> {
                 val id = m.getLong("id")
                 if (pending.remove(id) && id == readyId) updating(0)
@@ -385,6 +390,8 @@ internal class RoomSession(
         val id = nextId
         val text = try { RoomWire.encode(type, "id" to id, *fields) } catch (_: Exception) { return null }
         nextId++
+        // Best effort. Never request a playback snapshot for a missing reaction ACK.
+        if (type == "REACT") return if (write(text)) id else null
         pending.add(id)
         if (!write(text)) return null
         later(3000) { if (pending.contains(id)) requestSnapshot() }

@@ -1,6 +1,6 @@
 # Watch Together v1 · TV entry, handover and movies
 
-This local contract includes manual readiness, Start Without Them, shared transport and movie changes. Phones, social frames, TV screens and file handoff are separate steps.
+This local contract includes manual readiness, Start Without Them, shared transport, movie changes and live social events. Phone pairing, TV screens and file handoff are separate steps.
 
 ## Transport and validation
 
@@ -108,6 +108,23 @@ Render the callback's `RoomControls?` only while bound. Null clears the overlay.
 
 Media callbacks report technical readiness only. Initial play and later resumes follow the projected server anchor. At steady play the TV samples drift once a second after settling, using the seek-only policy at 1× until a stable decoded PCM route is proven. Hold expiry requests a snapshot after one second overdue. Local recovery stops for Retry or Leave after two unsuccessful catch-up seeks within ten seconds or ten seconds of waiting for local readiness.
 
+## Live social events and RoomUi
+
+| Direction | Type | Fields | Meaning |
+|---|---|---|---|
+| TV or paired phone → room | REACT | id, emoji | Integer 0–5 in order 👍 ❤️ 😂 😮 😢 👏. One per second across both devices for that seat. |
+| Paired phone → room | CHAT | id, text | Trim outer spaces. Require 1–160 Unicode scalars and at most 512 UTF-8 bytes. Five messages per ten seconds per seat. No TV chat input or presets. |
+| Room → participating TVs and their paired phones | REACTION | seq, member, name, emoji | Server echo including the sender. No optimistic echo. |
+| Same | MESSAGE | seq, member, name, text | Literal plain text. No markup, linkification, fetches or speech. |
+
+Relay only during running, paused or hold after the initial countdown, to and from connected, included and ready seats. A member in the lobby or rechecking the file has no social access. The server supplies identity. The two event types share one increasing room sequence independent of roster and timeline. Six accepted events per rolling second per room. Excess events are dropped with throttled and retryMs. Never queue or replay. A full room window alone does not penalize a sender. Three consecutive personal rate or text violations can disconnect that socket. Invalid content returns badText to the phone only. Reject controls, format characters, unpaired surrogates, line/paragraph separators, obvious links, tags and apparent credentials. Filtering cannot detect every disclosure.
+
+The pairing handler must bind and order active phone commands independently, use `parse(data, "social")` only for that role and pass the parsed CHAT or REACT to `Room.social(ws, seat, m, now)`. It provides `pairs.phone(number)` for active phones and `pairs.end(seat)` for revocation. Use `Room.canSocial(seat, now)` for phone availability. The relay sends ACK or ERROR. Only rate deadlines and the social counter enter room recovery data. No event payloads, log, history or snapshot backfill.
+
+On the main loop read `session.social` in `Listener.changed`. Call `react(shownLobby, RoomReaction)` once on picker confirmation. Null means no send. Focus `lastReaction` initially LIKE. Never delay playback for ACK. Use `hide(chat = ...)`, `hide(reactions = ...)`, `chatHidden`, `reactionsHidden`, `mute(member, value)` and `isMuted(member)` on this TV. Muting hides both types from another member. These choices stay local to this session and do not affect the phone.
+
+Call `safeAreas(chat, reactions)` on entry and whenever captions, dialogs, loading, controls or other overlap change. Both default false. Pass false for unknown placement, overlap and on leaving the overlay. Hidden items disappear immediately and never replay. Render only `lines` (bottom left, newest last, fade at six seconds) and `reactions` (1.2 seconds, stationary for reduced motion), up to three each. Events expose seq, member, name, value, receivedAt and expiresAt in local elapsed milliseconds. Use member for duplicate names, seq for view reuse and `session.loop.now()` for remaining time. Clear views, text and animations when items disappear or the session closes. Losing playback clears the lists and requires fresh safe areas.
+
 ## File check
 
 Use a fresh random 16-byte salt per host file choice. Concatenate the four ASCII tag bytes, raw salt, one unsigned byte of movie ID length, ASCII movie ID and the method-specific bytes. Hash once. Share only salt and check. Never send filenames, sizes, hashes of provider identifiers, locations or account information.
@@ -126,8 +143,6 @@ Before staging, provision an independent high-entropy Worker secret named LOOKUP
 **Notice for integration and owner review.** Network addresses limit creations and wrong codes. When all TVs disconnect, the service may save names, the movie listing and room state for the 30-second reconnect window plus alarm delay. Provider recovery history can retain deleted data for up to 30 days. A voluntary last Leave without held seats closes immediately. Include this information before enabling room entry.
 
 Each room accepts up to ten outstanding JOIN grants and one RESUME per member, at most 16 pending sockets. Revoking a grant closes its pending socket. Per second each TV gets two administrative commands, one snapshot, four statuses, two Ready changes with priority for withdrawal and two transport requests plus one reserved pause. Three consecutive rate refusals disconnect the socket. The server also closes above 16 KiB pending when the runtime exposes that count.
-
-No chat storage, history panel, backfill or preset replies. Future chat is phone-typed and shown briefly on the TV. Keep only visible messages until they disappear. Remote reactions stay separate. This step accepts no chat frames.
 
 Creation is switched off in both configurations. The operator must keep it off when any provider metric approaches 80% of its daily quota. With creation explicitly enabled, local checks stop new rooms at ten simultaneous rooms, 22.5 elapsed room-hours per UTC day minus RESERVED_MINUTES, or 40,000 directory calls in a UTC day. These counters cannot measure all provider usage or reserve future viewing time. Existing rooms remain usable within their limits. No paid fallback.
 
