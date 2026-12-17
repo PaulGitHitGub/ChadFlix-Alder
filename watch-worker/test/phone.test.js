@@ -98,7 +98,7 @@ async function exercise(mount) {
   $("approve").click();
   check(sent.at(-1).type === "CONFIRM" && sent.at(-1).request === 2 && $("chat").hidden, "approve");
   ws.receive("PAIRED", { active: true, member: 7, resume, name: "Pat" });
-  check(!$("chat").hidden && shown("chat") && !shown("picker") && $("send").disabled && !$("comparison").textContent, "waiting");
+  check(!$("chat").hidden && shown("chat") && !shown("picker") && !shown("messages") && $("send").disabled && !$("comparison").textContent, "waiting");
   const look = id => getComputedStyle($(id)).color;
   check($("profile").textContent === "Pat" && look("react") !== look("disconnect") && look("react") === look("send"), "profile name, disabled look");
   ws.receive("PONG", { a: 100, b: 200, c: 300, rev: 0 });
@@ -106,6 +106,8 @@ async function exercise(mount) {
   check(!ws.closed && !$("messages").textContent, "late events");
   ws.receive("CHAT_READY", { value: true });
   check(!$("react").disabled && look("react") === look("disconnect") && look("send") !== look("react"), "enabled look");
+  // The live region must be rendered before the first line arrives, or a screen reader skips that line.
+  check(shown("messages") && !$("messages").textContent, "live region ready");
   for (const [text, hint] of [[" ", "Enter"], ["www.example.invalid", "Remove"], ["界".repeat(161), "Keep"], ["😃".repeat(129), "Keep"]]) {
     $("draft").value = text;
     $("send").click();
@@ -127,15 +129,18 @@ async function exercise(mount) {
   ws.receive("MESSAGE", { name: "pat", member: 7, seq: 5, text: "mine" });
   const row = $("messages").lastElementChild;
   check(row.querySelector(".who").textContent === "You" && row.querySelector(".said").textContent === "mine" &&
-    row.querySelector(".face").textContent === "P" && row.className === "m c2" &&
+    row.querySelector(".face").textContent === "P" && row.querySelector(".face").getAttribute("aria-hidden") === "true" &&
+    row.className === "m c2" &&
     row.querySelector(".said").dir === "auto" && shown("messages"), "row");
+  const expanded = () => $("react").getAttribute("aria-expanded");
+  check(expanded() === "false" && $("react").getAttribute("aria-controls") === "picker", "react collapsed");
   $("react").click();
-  check(shown("picker") && $("picker").children.length === 6, "picker");
+  check(shown("picker") && $("picker").children.length === 6 && expanded() === "true", "picker");
   $("react").click();
-  check(!shown("picker"), "picker toggle");
+  check(!shown("picker") && expanded() === "false", "picker toggle");
   $("react").click();
   $("picker").children[3].click();
-  check(sent.at(-1).emoji === 3 && $("picker").hidden, "reaction");
+  check(sent.at(-1).emoji === 3 && $("picker").hidden && expanded() === "false", "reaction");
   $("draft").value = "new draft";
   document.hidden = true;
   document.dispatchEvent(new Event("visibilitychange"));
@@ -162,7 +167,7 @@ async function exercise(mount) {
   timer();
   await recover(3);
   ws.receive("CLOSED", { reason: "ended" });
-  check(ws.closed && !$("disconnected").hidden && !sessionStorage.length, "room ended");
+  check(ws.closed && !$("disconnected").hidden && !$("tvStopped").hidden && !sessionStorage.length, "room ended");
   await scan();
   $("approve").click();
   ws.receive("PAIRED", { active: true, member: 7, resume, name: 5 });
@@ -173,12 +178,23 @@ async function exercise(mount) {
   check(!$("chat").hidden && !$("profile").textContent, "no name");
   $("disconnect").click();
   check(ws.closed && sent.at(-1).action === "revoke" && !sessionStorage.length, "disconnect");
+  check(!$("disconnected").hidden && $("tvStopped").hidden, "own disconnect is not blamed on the TV");
+  // Without tab storage the phone cannot resume, so a lost connection ends the pairing, again not blamed on the TV.
+  const setItem = Storage.prototype.setItem;
+  Storage.prototype.setItem = () => { throw Error("blocked"); };
+  await scan();
+  $("approve").click();
+  ws.receive("PAIRED", { active: true, member: 7, resume });
+  check(!$("chat").hidden && !sessionStorage.length, "storage blocked");
+  ws.onclose();
+  check(!$("disconnected").hidden && $("tvStopped").hidden, "connection lost");
+  Storage.prototype.setItem = setItem;
   await scan();
   $("approve").click();
   ws.receive("PAIRED", { active: true, member: 7, resume });
   revoked = true;
   await start("");
-  check(!$("disconnected").hidden && resumes === 4, "revoked during sleep");
+  check(!$("disconnected").hidden && !$("tvStopped").hidden && resumes === 4, "revoked during sleep");
   check(!localStorage.length && !sessionStorage.length && !document.cookie, "storage");
 }
 

@@ -11,11 +11,15 @@
   const piece = (tag, className = "", text = "") => Object.assign(document.createElement(tag), { className, textContent: text });
   const digits = (output, text) => output.replaceChildren(...[...text].map(digit => piece("span", "", digit)));
 
+  // Opening the reaction row is the one state a screen reader needs told: React says whether it is expanded.
+  const pick = open => { picker.hidden = !open; $("react").setAttribute("aria-expanded", open); };
+
   function show(page) {
     for (const section of document.querySelectorAll("section")) section.hidden = section.id !== page;
   }
 
-  function finish(page) {
+  // byTv: the TV (or the room) ended the pairing, as opposed to this phone's own Disconnect or a lost connection.
+  function finish(page, byTv = false) {
     stopped = true;
     clearTimeout(deadline);
     clearInterval(beat);
@@ -25,17 +29,18 @@
     request = member = ping = undefined;
     missed = pending = id = 0;
     draft.readOnly = $("approve").disabled = false;
-    picker.hidden = true;
+    pick(false);
     draft.value = "";
     messages.replaceChildren();
     for (const key of ["code", "comparison", "error", "profile"]) $(key).textContent = "";
+    $("tvStopped").hidden = !byTv;
     show(page);
   }
 
-  function forget() {
+  function forget(byTv) {
     try { sessionStorage.removeItem(storageKey); } catch { /* storage unavailable */ }
     resuming = false;
-    finish("disconnected");
+    finish("disconnected", byTv);
   }
 
   function fail() {
@@ -65,6 +70,8 @@
   function wake() {
     if (resuming && stopped && !document.hidden) resume();
   }
+  // iOS Safari shows :active (the pressed look of the buttons) only where a touch listener exists.
+  document.addEventListener("touchstart", () => {}, { passive: true });
   addEventListener("pagehide", suspend);
   addEventListener("pageshow", wake);
   addEventListener("online", wake);
@@ -95,17 +102,17 @@
     $("send").disabled = !enabled || !!pending;
     $("react").disabled = !enabled;
     if (!enabled) {
-      picker.hidden = true;
+      pick(false);
       messages.replaceChildren();
     }
   }
 
   $("react").onclick = () => {
-    picker.hidden = !picker.hidden;
+    pick(picker.hidden);
     messages.scrollTop = messages.scrollHeight; // The list shrinks or grows. Keep the newest line in view.
   };
   for (let emoji = 0; emoji < 6; emoji++) picker.children[emoji].onclick = () => {
-    picker.hidden = true;
+    pick(false);
     if (!$("react").disabled) send("REACT", { id: ++id, emoji });
   };
   draft.onkeydown = e => {
@@ -157,7 +164,7 @@
     const m = decode(data);
     if (!m) return fail();
     if (m.type === "CLOSED" || (m.type === "PAIRED" && m.active === false))
-      return resuming ? forget() : finish("disconnected");
+      return resuming ? forget(true) : finish("disconnected", true);
     if (m.type === "PAIR_CHECK" && !resuming && !request && positive(m.request) && positive(m.until) &&
         positive(m.remainingMs) && m.remainingMs <= 60000 &&
         typeof m.comparison === "string" && /^\d{4}$/.test(m.comparison)) {
@@ -199,7 +206,9 @@
       const who = piece("span", "who", m.member === member ? "You" : m.name), said = piece("span", "said", content);
       who.dir = said.dir = "auto"; // A name can never reorder the text beside it.
       lines.append(who, said);
-      row.append(piece("span", "face", [...m.name][0]?.toUpperCase() ?? ""), lines);
+      const face = piece("span", "face", [...m.name][0]?.toUpperCase() ?? "");
+      face.setAttribute("aria-hidden", "true"); // The letter only decorates the name beside it.
+      row.append(face, lines);
       messages.append(row);
       if (messages.childElementCount > 30) messages.firstElementChild.remove();
       messages.scrollTop = messages.scrollHeight;
@@ -228,7 +237,7 @@
         body: JSON.stringify({ v: 1, route, ...fields }) });
       const open = decode(new TextDecoder("utf-8", { fatal: true }).decode(await response.arrayBuffer()));
       if (current.signal.aborted) return;
-      if (resuming && open?.type === "ERROR" && ["expired", "pairExpired"].includes(open.reason)) return forget();
+      if (resuming && open?.type === "ERROR" && ["expired", "pairExpired"].includes(open.reason)) return forget(true);
       if (resuming && open?.reason === "throttled" && positive(open.retryMs))
         retryMs = Math.max(retryMs, Math.min(open.retryMs, 60000));
       if (stopped || !response.ok || open?.type !== "OPEN" || open.route !== route || !positive(open.until) ||
