@@ -135,6 +135,7 @@ internal enum class HeroControlFocus {
     GUIDE,
     SIMILAR,
     TRAILER,
+    TOGETHER, // Watch Together, after Play
     START_OVER,
     LIST,
     WATCHLIST,
@@ -193,7 +194,7 @@ internal fun resolveHeroFocusTarget(
         HeroFocusState(HeroControlFocus.PLAY)
     }
     HeroControlFocus.GUIDE, HeroControlFocus.SIMILAR, HeroControlFocus.PLAY, HeroControlFocus.LIST, HeroControlFocus.WATCHLIST,
-    HeroControlFocus.INFO -> saved
+    HeroControlFocus.INFO, HeroControlFocus.TOGETHER -> saved // Together: [heroFocusView] falls back to Play without the button
 }
 
 /**
@@ -684,6 +685,8 @@ class DetailsActivity : Screen() {
                 HeroFocusState(HeroControlFocus.PLAY)
             trailerButton?.let { focused === it || isInside(focused, it) } == true ->
                 HeroFocusState(HeroControlFocus.TRAILER)
+            togetherButton?.let { focused === it || isInside(focused, it) } == true ->
+                HeroFocusState(HeroControlFocus.TOGETHER)
             startOverButton?.let { focused === it || isInside(focused, it) } == true ->
                 HeroFocusState(HeroControlFocus.START_OVER)
             ::listButton.isInitialized && (focused === listButton || isInside(focused, listButton)) ->
@@ -698,6 +701,7 @@ class DetailsActivity : Screen() {
         HeroControlFocus.GUIDE -> guideButton ?: playButton
         HeroControlFocus.SIMILAR -> similarButton ?: playButton
         HeroControlFocus.TRAILER -> trailerButton ?: if (::playButton.isInitialized) playButton else null
+        HeroControlFocus.TOGETHER -> togetherButton ?: if (::playButton.isInitialized) playButton else null
         HeroControlFocus.START_OVER -> startOverButton ?: if (::playButton.isInitialized) playButton else null
         HeroControlFocus.LIST -> if (::listButton.isInitialized) listButton else null
         HeroControlFocus.WATCHLIST -> if (::watchlistButton.isInitialized) watchlistButton else null
@@ -1091,7 +1095,7 @@ class DetailsActivity : Screen() {
         }
         // Watch Together: a released film with a public id, while the room service is wired in; Host Movie opens first.
         val together = if (!awaiting && canHost(type, metaId)) Profiles.active(this)?.let { me ->
-            titleAction(getString(R.string.room_watch_together), rest = rest).apply { setOnClickListener { hostMovieCard(me) { RoomUi.actions?.chooseFile() } } }
+            titleAction(getString(R.string.room_watch_together), rest = rest).apply { setOnClickListener { hostMovieCard(me) { RoomUi.movie = togetherMovie(); RoomUi.actions?.chooseFile() } } }
         } else null
         togetherButton = together
         val actions = titlePills(playButton, trailerButton, guideButton, together)
@@ -1148,7 +1152,7 @@ class DetailsActivity : Screen() {
             button.setOnFocusChangeListener { v, has ->
                 style.onFocusChange(v, has)
                 if (has) {
-                    upFrom = when (v) { trailerButton -> HeroControlFocus.TRAILER; guideButton -> HeroControlFocus.GUIDE; else -> HeroControlFocus.PLAY }
+                    upFrom = when (v) { trailerButton -> HeroControlFocus.TRAILER; guideButton -> HeroControlFocus.GUIDE; togetherButton -> HeroControlFocus.TOGETHER; else -> HeroControlFocus.PLAY }
                     icons.forEach { it.nextFocusDownId = v.id }
                     castChips.forEach { it.nextFocusUpId = v.id }
                     // Only the ways back are remembered: from a face to this button, from this button to its icon.
@@ -2592,6 +2596,13 @@ class DetailsActivity : Screen() {
         if (!opened && runCatching {
             startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.youtube.com/watch?v=$id")))
         }.isFailure) choose(getString(R.string.action_trailer), listOf(getString(R.string.action_ok)), getString(R.string.trailer_no_app)) {}
+    }
+
+    /** What the room's lobby says about this title: the room is made for it, and the file list searches its sources. */
+    private fun togetherMovie(): RoomMovie {
+        val m = meta
+        val facts = listOfNotNull(m?.year?.take(4), m?.genres?.firstOrNull(), m?.runtime?.takeIf { it.isNotBlank() }?.let(::runtime))
+        return RoomMovie(metaId, m?.name ?: name, certificate, facts, m?.logo, Tmdb.savedBackdrop(metaId) ?: m?.background)
     }
 
     private fun openSources(videoId: String, startOver: Boolean, next: String? = null, label: String? = null, pick: Boolean = false) {

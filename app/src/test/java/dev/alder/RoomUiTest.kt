@@ -40,6 +40,24 @@ class RoomUiTest {
         assertFalse("a guest never starts anything", guest.canStartWithout)
     }
 
+    @Test fun startWithoutAlsoNeedsTheHostsOwnFileToBeReady() {
+        // The host is on Choose Another File (their own seat is checking) and Jordan's file is gone: nothing to start yet.
+        assertFalse(host("jordan" to SeatStatus.UNAVAILABLE, ready = SeatStatus.CHECKING).canStartWithout)
+        assertTrue(host("jordan" to SeatStatus.UNAVAILABLE).canStartWithout)
+    }
+
+    @Test fun everyoneIsPaintedOneOfTheFiveProfileColoursByMemberNumber() {
+        val colours = (0L..9L).map { seatColor(it) }
+        assertEquals(5, colours.toSet().size)
+        assertEquals(colours.take(5), colours.drop(5))
+        assertEquals(seatColor(2), seatColor(7))
+    }
+
+    @Test fun theRemoteReturnsToWatchTogetherAfterTheTitlePageRebuilds() {
+        val saved = HeroFocusState(HeroControlFocus.TOGETHER)
+        assertEquals(saved, resolveHeroFocusTarget(saved, hasTrailer = false, hasStartOver = false, castCount = 0))
+    }
+
     @Test fun theRoomCodeIsFourDigitsAndNothingElse() {
         var code = ""
         for (c in "51a63x9") code = RoomCode.add(code, c)

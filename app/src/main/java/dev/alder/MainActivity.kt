@@ -1992,6 +1992,7 @@ class MainActivity : Screen() {
         }
         // ChadFlix: Home shows only when it's the start page (Settings › Default tab) or open.
         navItems[Page.HOME]?.visibility = if (page == Page.HOME || Settings.startTab(this) == "home") View.VISIBLE else View.GONE
+        clearJoinRoom() // the names' width first: the badge gaps below read their padding
         // Keep horizontal navigation in the header after tabs are hidden, revealed or reordered.
         val letterboxd = navItems.getValue(Page.LETTERBOXD)
         val edge: View = joinRoom ?: settingsGear // the last stop in the bar, after the names
@@ -2013,6 +2014,36 @@ class MainActivity : Screen() {
             right.nextFocusLeftId = item.id
             right = item
         }
+        clearJoinRoom() // last: the badge gaps above are part of the names' width
+    }
+
+    /**
+     * The names sit centred on the whole bar, as the design has them; Join Room is at its right end, 54 dp in. When the names
+     * would run under it (a few more tabs, or Large text) they first tighten their side padding (16 dp down to 6), then move
+     * left by what is still over, no further than the avatar and a gap. Called twice by [arrangeTabs]: before the badge gaps
+     * are set (the padding) and after them (the shift); it only sets what changed.
+     */
+    private fun clearJoinRoom() {
+        val join = joinRoom ?: return
+        val bar = resources.displayMetrics.widthPixels - 2 * dp(PAD)
+        join.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+        val ends = bar - dp(44 + 10) - join.measuredWidth - dp(NAV_GAP) // where the names must end
+        val starts = dp(30 + NAV_GAP) // and no further left than the avatar and a gap
+        val tabs = navItems.values.filter { it.visibility == View.VISIBLE }
+        fun pad(px: Int) = tabs.forEach { if (it.paddingStart != px) it.setPaddingRelative(px, it.paddingTop, px, it.paddingBottom) }
+        pad(dp(16))
+        navBar.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+        val tooWide = navBar.measuredWidth - (ends - starts)
+        if (tooWide > 0 && tabs.isNotEmpty()) {
+            pad(maxOf(dp(6), dp(16) - (tooWide + 2 * tabs.size - 1) / (2 * tabs.size)))
+            navBar.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+        }
+        val names = navBar.measuredWidth
+        val over = (bar + names) / 2 - ends
+        val room = (bar - names) / 2 - starts // how far left they can still go
+        val shift = over.coerceIn(0, maxOf(0, room))
+        val params = navBar.layoutParams as FrameLayout.LayoutParams
+        if (params.marginEnd != shift) { params.marginEnd = shift; navBar.layoutParams = params } // a centred child moves by its whole end margin
     }
 
     private fun showLiveTab(addons: List<Addon>) {

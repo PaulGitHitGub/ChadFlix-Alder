@@ -13,10 +13,20 @@ class JoinRoomActivity : Screen() {
     private lateinit var tiles: List<TextView>
     private lateinit var join: RoomPill
     private lateinit var keys: List<View>
+    private var asked = false // Join Room was pressed and the room hasn't answered: nothing more acts until it does
+    private val redraw = {
+        // An answer (a refusal, or the room's lobby) ends the wait; the lobby opens here once this TV is in.
+        val step = RoomUi.step
+        if (step != RoomStep.JOINING) asked = false
+        if (!isFinishing && !isDestroyed) {
+            if (step == null && RoomUi.state != null) RoomUi.openLobby(this) else render()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val profile = Profiles.active(this) ?: return finish()
+        code = savedInstanceState?.getString("code").orEmpty()
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(BASE))
         val root = FrameLayout(this)
         root.addView(text(R.string.room_join, SERIF_HERO, bold = true).apply { includeFontPadding = false }, at(96, 87))
@@ -30,7 +40,11 @@ class JoinRoomActivity : Screen() {
         }
         join = RoomPill(this, getString(R.string.room_join), BUTTON_H, SMALL * 1.1f, 16, first = true).apply {
             tag = "join"
-            setOnClickListener { if (!off) RoomUi.actions?.join(code) }
+            setOnClickListener {
+                if (off || asked) return@setOnClickListener
+                asked = true; render()
+                RoomUi.actions?.join(code)
+            }
         }
         root.addView(join, at(96, 564, -2, 68))
         val cancel = RoomPill(this, getString(R.string.action_cancel), BUTTON_H, SMALL * 1.1f, 16).apply { setOnClickListener { finish() } }
@@ -48,14 +62,29 @@ class JoinRoomActivity : Screen() {
                 setOnClickListener { press(i, label) }
             }
             root.addView(key, at(1148 + i % 3 * 192, 150 + i / 3 * 164, 176, 148))
+            key.id = View.generateViewId()
             key
         }
+        // The pad's edges stop the remote (Left from 1 would reach Cancel, which shares the page).
+        keys.forEachIndexed { i, k -> if (i % 3 == 0) k.nextFocusLeftId = k.id else if (i % 3 == 2) k.nextFocusRightId = k.id }
         setContentView(root)
         render()
         keys[0].requestFocus()
+        RoomUi.listen(redraw)
+    }
+
+    override fun onDestroy() {
+        RoomUi.unlisten(redraw)
+        super.onDestroy()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString("code", code)
     }
 
     private fun press(index: Int, label: String) {
+        if (asked) return
         val next = when (index) {
             9 -> ""
             11 -> RoomCode.delete(code)
@@ -75,7 +104,7 @@ class JoinRoomActivity : Screen() {
             tile.setTextColor(if (has) TEXT else TEXT_3)
             tile.background = tileFace(i == code.length)
         }
-        join.off = !RoomCode.complete(code)
+        join.off = !RoomCode.complete(code) || asked
     }
 
     private fun tileFace(next: Boolean) = android.graphics.drawable.LayerDrawable(arrayOf(glass(10),

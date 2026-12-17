@@ -52,7 +52,8 @@ internal class RoomFace(context: Context, private val bold: Typeface, private va
     private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val away = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = 0x99F3EEE6.toInt() }
-    private val focus = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Screen.TEXT; strokeWidth = 4f }
+    private val px = context.resources.displayMetrics.density // one dp, so the rings hold at any density
+    private val focus = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Screen.TEXT; strokeWidth = 2 * px }
     private val badge = Paint(Paint.ANTI_ALIAS_FLAG)
     private val cut = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Screen.BASE }
     private val mark = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -87,7 +88,7 @@ internal class RoomFace(context: Context, private val bold: Typeface, private va
 
     private fun spin() {
         val turning = ring == Ring.CHECKING || ring == Ring.AWAY
-        if (!turning || !isAttachedToWindow || !ValueAnimator.areAnimatorsEnabled()) { turner.cancel(); return }
+        if (!turning || !isAttachedToWindow || !animationsOn()) { turner.cancel(); return }
         turner.duration = if (ring == Ring.CHECKING) 1100L else 8000L
         if (!turner.isStarted) turner.start()
     }
@@ -95,9 +96,9 @@ internal class RoomFace(context: Context, private val bold: Typeface, private va
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         val whole = (2 * Math.PI * w * 0.47).toFloat()
         away.pathEffect = DashPathEffect(floatArrayOf(whole * 0.105f, whole * 0.0617f), 0f)
-        val stroke = max(3f, w * 0.03f)
+        val stroke = max(1.5f * px, w * 0.03f)
         away.strokeWidth = stroke
-        line.strokeWidth = if (ring == Ring.EMPTY) 2f else stroke
+        line.strokeWidth = if (ring == Ring.EMPTY) px else stroke
         ink.textSize = w * 0.42f
         mark.strokeWidth = w * 0.28f * 0.1f
     }
@@ -111,19 +112,19 @@ internal class RoomFace(context: Context, private val bold: Typeface, private va
         val c = s / 2
         val inset = s * 0.075f
         if (ring == Ring.EMPTY) {
-            line.strokeWidth = 2f
+            line.strokeWidth = px
             canvas.drawCircle(c, c, c - inset - 1f, line)
         } else canvas.drawCircle(c, c, c - inset, disc)
         canvas.drawText(if (ring == Ring.EMPTY) "+" else letter, c, c - (ink.ascent() + ink.descent()) / 2, ink)
         drawRing(canvas, s, c)
-        if (picked) canvas.drawCircle(c, c, c + 8f, focus)
+        if (picked) canvas.drawCircle(c, c, c + 4 * px, focus)
         if (s >= 96f && (ring == Ring.READY || ring == Ring.BAD)) drawBadge(canvas, s)
     }
 
     private fun drawRing(canvas: Canvas, s: Float, c: Float) {
         if (ring == Ring.NONE || ring == Ring.EMPTY) return
         val r = s * 0.47f
-        line.strokeWidth = max(3f, s * 0.03f)
+        line.strokeWidth = max(1.5f * px, s * 0.03f)
         when (ring) {
             Ring.CHECKING -> {
                 box.set(c - r, c - r, c + r, c + r)
@@ -143,7 +144,7 @@ internal class RoomFace(context: Context, private val bold: Typeface, private va
     private fun drawBadge(canvas: Canvas, s: Float) {
         val d = s * 0.28f
         val cx = s - s * 0.03f - d / 2
-        canvas.drawCircle(cx, cx, d / 2 + 3f, cut)
+        canvas.drawCircle(cx, cx, d / 2 + 1.5f * px, cut)
         canvas.drawCircle(cx, cx, d / 2, badge)
         if (ring == Ring.READY) {
             tick.rewind()

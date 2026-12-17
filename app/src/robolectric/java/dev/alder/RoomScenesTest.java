@@ -74,10 +74,10 @@ public class RoomScenesTest {
     private class Recorder implements RoomActions {
         public void join(String code) { calls.add("join " + code); }
         public void chooseFile() { calls.add("chooseFile"); }
-        public void toggleReady() { calls.add("toggleReady"); }
-        public void start() { calls.add("start"); }
-        public void startWithout() { calls.add("startWithout"); }
-        public void cancelStart() { calls.add("cancelStart"); }
+        public void toggleReady(RoomState shown) { calls.add("toggleReady"); }
+        public void start(RoomState shown) { calls.add("start"); }
+        public void startWithout(RoomState shown) { calls.add("startWithout"); }
+        public void cancelStart(RoomState shown) { calls.add("cancelStart"); }
         public void invitePeople() { calls.add("invitePeople"); }
         public void chooseAnotherFile() { calls.add("chooseAnotherFile"); }
         public void audioAndSubtitles() { calls.add("audioAndSubtitles"); }
@@ -196,6 +196,16 @@ public class RoomScenesTest {
         shot("G2-join-full", root, null);
         press(a, KeyEvent.KEYCODE_DPAD_CENTER);
         assertEquals(List.of("join 5163"), calls);
+        // A second OK, and any digit, wait for the room's answer; a refusal lets the viewer try again.
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        type(a, "7");
+        assertEquals("one join until the room answers", List.of("join 5163"), calls);
+        assertTrue(((RoomPill) tagged(root, "join")).getOff());
+        RoomUi.INSTANCE.step(RoomStep.NO_ROOM);
+        idle(50);
+        assertFalse("an answer ends the wait", ((RoomPill) tagged(root, "join")).getOff());
+        RoomUi.INSTANCE.step(null);
+        calls.clear();
         // Five digits are never taken.
         type(a, "9");
         press(a, KeyEvent.KEYCODE_DEL); // 516: Join Room keeps the remote, short of the fourth digit
@@ -233,7 +243,7 @@ public class RoomScenesTest {
 
     private RoomState room(List<Seat> seats, int seconds, boolean cancelled) {
         return new RoomState("Interstellar", "PG-13", List.of("2014", "Adventure", "2h 49m", "4K Blu-ray", "Dolby Vision"), "5163",
-            seats, "https://art.test/logo", "https://art.test/back", seconds, cancelled, false);
+            seats, "https://art.test/logo", "https://art.test/back", seconds, cancelled, false, null);
     }
 
     private LobbyActivity lobby(RoomState state, String focusKey) throws Exception {
@@ -364,6 +374,50 @@ public class RoomScenesTest {
         assertEquals("Not Ready", ((TextView) tagged(groot, "ready")).getText().toString());
     }
 
+    @Test public void theRemoteIsNotLostWhenItsButtonGoesAndTheRowsEndsStop() throws Exception {
+        // Jordan's file is gone: Start Without Jordan is on offer, and the remote is on it.
+        LobbyActivity a = lobby(host(0, false, "sam:READY", "jordan:UNAVAILABLE"), null);
+        View root = a.getWindow().getDecorView();
+        View without = tagged(root, "without");
+        assertNotNull(without);
+        without.requestFocus();
+        // Jordan turns Ready: the button is gone, and the remote lands on the one now in its place.
+        RoomUi.INSTANCE.show(host(0, false, "sam:READY", "jordan:READY"));
+        idle(50);
+        assertNull(tagged(root, "without"));
+        assertNotNull("the remote stays on the row", root.findFocus());
+        assertTrue(root.findFocus() instanceof RoomPill);
+        // Right from the last button stops: it never drops to the sixth seat below it.
+        View end = tagged(root, "end");
+        end.requestFocus();
+        press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertSame(end, root.findFocus());
+        View first = tagged(root, "start");
+        first.requestFocus();
+        press(a, KeyEvent.KEYCODE_DPAD_LEFT);
+        assertSame(first, root.findFocus());
+    }
+
+    @Test public void startForEveryoneActsOnceUntilTheStateMovesOn() throws Exception {
+        LobbyActivity a = lobby(host(0, false, "sam:READY", "priya:READY"), null);
+        View root = a.getWindow().getDecorView();
+        tagged(root, "start").requestFocus();
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertEquals(List.of("start"), calls);
+        RoomUi.INSTANCE.show(host(3, false, "sam:READY", "priya:READY"));
+        idle(50);
+        // Back on the countdown stops the start and leaves the card off record: the next second shows it again.
+        Dialog card = ShadowDialog.getLatestDialog();
+        card.cancel();
+        idle(50);
+        assertEquals(List.of("start", "cancelStart"), calls);
+        RoomUi.INSTANCE.show(host(2, false, "sam:READY", "priya:READY"));
+        idle(50);
+        assertTrue(ShadowDialog.getLatestDialog().isShowing());
+        assertNotSame(card, ShadowDialog.getLatestDialog());
+    }
+
     // ---------------------------------------------------------------- Home (G1), title page (H1) and Host Movie (H2)
 
     private static void layoutHeader(View header) {
@@ -387,6 +441,20 @@ public class RoomScenesTest {
         assertEquals(gear.getId(), join.getNextFocusRightId());
         assertEquals(join.getId(), gear.getNextFocusLeftId());
         shot("G1-home", header, null);
+        // More tabs than the design's bar (or Large text): the names move left, clear of Join Room, never under it.
+        android.widget.LinearLayout nav = getField(home, "navBar");
+        int before = nav.getRight();
+        for (int i = 0; i < 1; i++) {
+            TextView more = new TextView(home);
+            more.setText("Another Tab");
+            more.setTextSize(13);
+            more.setPadding(32, 10, 32, 10);
+            nav.addView(more);
+        }
+        callInstanceMethod(home, "arrangeTabs");
+        layoutHeader(header);
+        assertTrue("the names end before Join Room starts", nav.getRight() <= join.getLeft());
+        assertTrue("and are still clear of the avatar", nav.getLeft() > 60 + 30);
         RoomUi.INSTANCE.setAvailable(false);
         MainActivity bare = Robolectric.buildActivity(MainActivity.class).get();
         setField(bare, "profile", new Profile("1", "Alex", ALEX, "fixture", null));

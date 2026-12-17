@@ -37,6 +37,8 @@ internal data class RoomState(
     val seconds: Int = 0,
     val cancelled: Boolean = false,
     val updating: Boolean = false,
+    /** The room's own lobby this was drawn from (opaque here): a command goes back with the state the viewer saw. */
+    val ref: Any? = null,
 ) {
     val you get() = seats.firstOrNull { it.you }
     val isHost get() = you?.host == true
@@ -55,10 +57,11 @@ internal data class RoomState(
     }
 
     /**
-     * Everyone still short of Ready is stuck (no file, or off the network): the host may start without them. The room would
-     * take the exclusion for any unready guest, and always means all of them, so the names are [notReady], never a pick.
+     * Everyone still short of Ready is stuck (no file, or off the network) and the host's own file is ready: the host may start
+     * without them (the room also wants the host Ready, as Start for Everyone does). The room would take the exclusion for any
+     * unready guest, and always means all of them, so the names are [notReady], never a pick.
      */
-    val canStartWithout get() = isHost && notReady.isNotEmpty() && notReady.all { it.status in STUCK }
+    val canStartWithout get() = isHost && startBlock == StartBlock.WAITING && notReady.all { it.status in STUCK }
 
     companion object {
         val STUCK = setOf(SeatStatus.UNAVAILABLE, SeatStatus.RECONNECTING)
@@ -72,13 +75,14 @@ internal enum class StartBlock { CHECKING_YOUR_FILE, NOBODY, WAITING }
 internal interface RoomActions {
     /** Join the room with [code] (four digits). */
     fun join(code: String)
-    /** Host consent accepted: go and pick the file the room will watch. */
+    /** Host consent accepted: go and pick the file the room will watch, for [RoomUi.movie] (the title the page is for). */
     fun chooseFile()
-    fun toggleReady()
-    fun start()
-    fun startWithout()
+    /** These four take the [RoomState] the viewer was looking at: the room refuses a command made on an older lobby. */
+    fun toggleReady(shown: RoomState)
+    fun start(shown: RoomState)
+    fun startWithout(shown: RoomState)
     /** The host's Cancel during the countdown. A guest's Not Ready there is [toggleReady]. */
-    fun cancelStart()
+    fun cancelStart(shown: RoomState)
     fun invitePeople()
     fun chooseAnotherFile()
     fun audioAndSubtitles()
@@ -86,22 +90,49 @@ internal interface RoomActions {
     fun endRoom()
 }
 
+/** The title a room is made for: what the lobby says about it. Set when Watch Together is pressed on a title page. */
+internal class RoomMovie(val id: String, val title: String, val cert: String?, val facts: List<String>, val logo: String?, val art: String?)
+
+/**
+ * Where creating or joining a room stands, shown as a card over the screen that asked ([RoomUi.step]; null: nothing to
+ * say). The host's list and Join Room each handle the steps that are theirs.
+ */
+internal enum class RoomStep {
+    CHECKING, CREATING, UNAVAILABLE, BUSY, CANT_USE, UPDATE, // the host's: Use File on the list
+    JOINING, NO_ROOM, EXPIRED, FULL, REMOVED, TOO_MANY, SERVICE_DOWN, // the guest's: Join Room
+}
+
+/** Seat colours: the sheet's five profile colours, picked by the room's member number so every TV paints a person alike. */
+private val SEAT_COLORS = intArrayOf(0xFFF3D9B1.toInt(), 0xFFC98E6A.toInt(), 0xFF8FA39A.toInt(), 0xFFA6A2BD.toInt(), 0xFFD3A66B.toInt())
+internal fun seatColor(member: Long): Int = SEAT_COLORS[Math.floorMod(member, SEAT_COLORS.size.toLong()).toInt()]
+
 internal object RoomUi {
     /** The entry points (Join Room on Home, Watch Together on a title) show only while the room service is wired in. */
     var available = false
     var actions: RoomActions? = null
     var state: RoomState? = null
         private set
+    /** The title Watch Together was pressed on, until the room is made. */
+    var movie: RoomMovie? = null
+    var step: RoomStep? = null
+        private set
     private val listeners = ArrayList<() -> Unit>()
 
+    /** Only the room closing for good sets null; a short drop while it reconnects keeps the last state on show. */
     fun show(next: RoomState?) {
         state = next
         for (l in listeners.toList()) l()
     }
 
+    /** Creating or joining moved on: [next] is the card to show, or null to clear it. */
+    fun step(next: RoomStep?) {
+        step = next
+        for (l in listeners.toList()) l()
+    }
+
     /** Opens the lobby from the screen the room was started or joined from; Join Room closes behind it. */
     fun openLobby(from: android.app.Activity) {
-        from.startActivity(android.content.Intent(from, LobbyActivity::class.java))
+        from.startActivity(android.content.Intent(from, LobbyActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
         if (from is JoinRoomActivity) from.finish()
     }
 
@@ -119,7 +150,8 @@ internal object RoomCode {
 }
 
 /** Whether a title can be hosted: a released film with the public IMDb id every guest's TV can look up. */
-internal fun canHost(type: String, id: String) = RoomUi.available && type == "movie" && Regex("tt[0-9]{7,10}").matches(id)
+internal fun canHost(type: String, id: String) = RoomUi.available && type == "movie" && IMDB_ID.matches(id)
+private val IMDB_ID = Regex("tt[0-9]{7,10}")
 
 /** "0:42", for a seat's reconnect countdown. */
 internal fun clockText(seconds: Int) = "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"

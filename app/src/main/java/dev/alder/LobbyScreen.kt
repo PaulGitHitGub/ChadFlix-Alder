@@ -35,6 +35,9 @@ class LobbyActivity : Screen() {
     private lateinit var noteWords: TextView
     private var artShown: String? = null
     private var logoShown: String? = null
+    private var titleShown: String? = null
+    private var pressed: String? = null // a button that acts once: off from its press until the room's state moves on
+    private var drawn: RoomState? = null
     private var shown: List<String> = emptyList() // the buttons' keys and words, to rebuild the row only when they change
     private var counting: CountCard? = null
     private var first = true
@@ -52,7 +55,7 @@ class LobbyActivity : Screen() {
         root.addView(logo, at(96, 84, 480, 136))
         cert = text("", TAG_SP, bold = true, color = TEXT_2).apply {
             includeFontPadding = false
-            background = rounded(0, 3).apply { setStroke(dp(1), 0x4DF3EEE6) }
+            background = rounded(0, 3).apply { setStroke(dp(1), GLASS_EDGE) }
             gravity = Gravity.CENTER
             minHeight = dp(16)
             setPadding(dp(7), 0, dp(7), 0)
@@ -114,9 +117,10 @@ class LobbyActivity : Screen() {
         val s = RoomUi.state ?: return finish()
         val me = s.you
         if (s.art != artShown) { artShown = s.art; Images.load(s.art, scene, resources.displayMetrics.widthPixels, urgent = true) }
-        if (s.logo != logoShown || first) showTitle(s)
+        if (s.logo != logoShown || s.title != titleShown || first) showTitle(s)
+        if (s != drawn) { drawn = s; pressed = null }
         cert.text = s.cert ?: ""; cert.visibility = if (s.cert == null) View.GONE else View.VISIBLE
-        factsText.text = (if (s.cert == null) "" else "  •  ") + s.facts.joinToString("  •  ")
+        factsText.text = (if (s.cert == null) "" else HomeStyle.SEP) + s.facts.joinToString(HomeStyle.SEP)
         count.text = getString(R.string.room_ready_count, s.readyCount, s.seats.size)
         val waiting = s.notReady.size
         sub.text = when {
@@ -136,7 +140,13 @@ class LobbyActivity : Screen() {
         codeLine.visibility = if (s.isHost) View.VISIBLE else View.GONE
         codeText.text = s.code
         buttons(s)
+        val onSeat = seats.indexOfFirst { it.hasFocus() }
         seats.forEachIndexed { i, seat -> seat.bind(s.seats.getOrNull(i), s.isHost); seat.visibility = View.VISIBLE }
+        // The seat the remote was on stopped being one to stop on (a guest left, it became yours): the nearest that still is.
+        if (onSeat >= 0 && !seats[onSeat].isFocusable) {
+            val near = seats.indices.filter { seats[it].isFocusable }.minByOrNull { Math.abs(it - onSeat) }
+            (if (near != null) seats[near] else pills.getChildAt(0))?.requestFocus()
+        }
         note.visibility = if (s.cancelled) View.VISIBLE else View.GONE
         countdown(s)
         if (first) { first = false; startFocus(s) }
@@ -148,6 +158,7 @@ class LobbyActivity : Screen() {
     /** The logo when the title has one and it loads, else the title in words. */
     private fun showTitle(s: RoomState) {
         logoShown = s.logo
+        titleShown = s.title
         titleText.text = s.title
         val words = { titleText.visibility = View.VISIBLE; logo.visibility = View.GONE }
         if (s.logo == null) return words()
@@ -177,8 +188,8 @@ class LobbyActivity : Screen() {
         if (s.isHost) {
             val gone = s.notReady.singleOrNull()?.name
             return listOfNotNull(
-                Spec("start", getString(R.string.room_start_all), s.startBlock != null, true) { a?.start() },
-                if (s.canStartWithout) Spec("without", if (gone != null) getString(R.string.room_start_without, gone) else getString(R.string.room_start_without_them), false, false) { a?.startWithout() } else null,
+                Spec("start", getString(R.string.room_start_all), s.startBlock != null || pressed == "start", true) { pressed = "start"; a?.start(s); buttons(s) },
+                if (s.canStartWithout) Spec("without", if (gone != null) getString(R.string.room_start_without, gone) else getString(R.string.room_start_without_them), false, false) { a?.startWithout(s) } else null,
                 Spec("invite", getString(R.string.room_invite), false, false) { a?.invitePeople() },
                 Spec("change", getString(R.string.room_choose_another), false, false) { a?.chooseAnotherFile() },
                 Spec("leave", getString(R.string.room_leave), false, false) { a?.leaveRoom() },
@@ -187,7 +198,7 @@ class LobbyActivity : Screen() {
         val ready = me?.status == SeatStatus.READY
         return listOf(
             Spec("ready", getString(if (ready) R.string.room_not_ready else R.string.room_ready),
-                s.updating || (me?.status != SeatStatus.FILE_READY && !ready), true) { a?.toggleReady() },
+                s.updating || (me?.status != SeatStatus.FILE_READY && !ready), true) { a?.toggleReady(s) },
             Spec("audio", getString(R.string.player_audio_subtitles), false, false) { a?.audioAndSubtitles() },
             Spec("leave", getString(R.string.room_leave), false, false) { a?.leaveRoom() })
     }
@@ -198,12 +209,18 @@ class LobbyActivity : Screen() {
         val signature = want.map { it.key + it.label }
         if (signature != shown) {
             val keep = (pills.findFocus() as? RoomPill)?.tag
+            val keepAt = pills.indexOfChild(pills.findFocus())
             pills.removeAllViews()
             for (spec in want) {
                 val pill = RoomPill(this, spec.label, 28, SMALL, 13, spec.first).apply { tag = spec.key }
                 pills.addView(pill, LinearLayout.LayoutParams(-2, dp(28)).apply { if (pills.childCount > 0) marginStart = dp(8) })
                 if (spec.key == keep) pill.requestFocus()
             }
+            // The remote was on a button that is gone (Jordan turned Ready): the one now in its place, else the main one.
+            if (keepAt >= 0 && pills.findFocus() == null) pills.getChildAt(minOf(keepAt, pills.childCount - 1))?.requestFocus()
+            // The row's two ends stop the remote: Right from the last would drop to the sixth seat below it.
+            pills.getChildAt(0)?.let { it.id = View.generateViewId(); it.nextFocusLeftId = it.id }
+            pills.getChildAt(pills.childCount - 1)?.let { if (it.id == View.NO_ID) it.id = View.generateViewId(); it.nextFocusRightId = it.id }
             shown = signature
         }
         for (i in want.indices) (pills.getChildAt(i) as RoomPill).off = want[i].off
@@ -229,7 +246,7 @@ class LobbyActivity : Screen() {
         val dialog = Dialog(this).apply { requestWindowFeature(Window.FEATURE_NO_TITLE) }
         val digit = text(s.seconds.toString(), CODE, bold = true).apply { includeFontPadding = false }
         val stop = RoomPill(this, getString(if (s.isHost) R.string.action_cancel else R.string.room_not_ready), BUTTON_H, SMALL * 1.1f, 16)
-            .apply { setOnClickListener { stopStart() } }
+            .apply { setOnClickListener { if (!off) { off = true; stopStart() } } } // once: the room answers by moving on
         dialog.setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -244,13 +261,17 @@ class LobbyActivity : Screen() {
             setLayout(dp(380), -2)
             setDimAmount(0.6f)
         }
-        dialog.setOnCancelListener { stopStart() } // Back
+        // Back stops the start too; the card is no longer on record, so a start that goes ahead anyway shows it again.
+        dialog.setOnCancelListener { counting = null; stopStart() }
         dialog.show()
         stop.requestFocus()
         counting = CountCard(dialog, digit, s.isHost)
     }
 
-    private fun stopStart() = if (counting?.host == true) RoomUi.actions?.cancelStart() else RoomUi.actions?.toggleReady()
+    private fun stopStart() {
+        val s = RoomUi.state ?: return
+        if (s.isHost) RoomUi.actions?.cancelStart(s) else RoomUi.actions?.toggleReady(s)
+    }
 
     /** Back leaves the room, as Leave Room does. */
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
