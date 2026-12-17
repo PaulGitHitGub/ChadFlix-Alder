@@ -1,0 +1,95 @@
+import assert from "node:assert/strict";
+import worker, { Directory, Room } from "../src/index.js";
+import { digest, frame, nonce } from "../src/wire.js";
+
+// In-memory adapters for the two Worker-only WebSocket APIs and Durable Object input gates.
+// All requests go to fetch handlers in this process. No listener or external fetch.
+globalThis.Response = class extends Response {
+  constructor(body, init) {
+    if (init?.status !== 101) super(body, init);
+    else {
+      super(null, { headers: init.headers });
+      Object.defineProperty(this, "status", { value: 101 });
+      this.webSocket = init.webSocket;
+    }
+  }
+};
+globalThis.WebSocketPair = class {
+  constructor() {
+    this[0] = this[1] = {
+      frames: [], send(text) { assert.ok(Buffer.byteLength(text) <= 2048); this.frames.push(JSON.parse(text)); },
+      last(type) { return this.frames.findLast(m => m.type === type); },
+      serializeAttachment(data) { this.saved = structuredClone(data); },
+      deserializeAttachment() { return structuredClone(this.saved); },
+      close() { this.closed = true; },
+    };
+  }
+};
+
+function namespace(Type, env) {
+  const objects = new Map();
+  return {
+    objects, idFromName: value => value,
+    get(id) {
+      if (!objects.has(id)) {
+        const db = new Map(), sockets = [];
+        let alarm = null, serial = Promise.resolve();
+        const ctx = {
+          storage: {
+            get: k => structuredClone(db.get(k)), put: (k, v) => db.set(k, structuredClone(v)),
+            delete: k => db.delete(k), getAlarm: () => alarm, setAlarm: at => { alarm = at; },
+            deleteAlarm: () => { alarm = null; },
+          },
+          acceptWebSocket: ws => sockets.push(ws), getWebSockets: () => sockets.filter(ws => !ws.closed),
+          blockConcurrencyWhile(fn) { serial = serial.then(fn); return serial; },
+        };
+        objects.set(id, { ctx, db, restart() { this.instance = new Type(ctx, env); } });
+        objects.get(id).restart();
+      }
+      const object = objects.get(id);
+      return { fetch: (url, options) => object.instance.fetch(new Request(url, options)) };
+    },
+  };
+}
+
+export const title = async () => ({ movie: "tt1234567", duration: 7200000, salt: nonce(), check: await digest(nonce()) });
+export function world(t) {
+  let now = Date.UTC(2026, 11, 16);
+  t.mock.method(Date, "now", () => now);
+  const env = { ALLOW_CREATES: "true", EDGE: { limit: () => ({ success: true }) } };
+  env.DIRECTORY = namespace(Directory, env);
+  env.ROOM = namespace(Room, env);
+  const request = (path, options) => worker.fetch(new Request("https://test.invalid/" + path, options), env);
+  const post = async (message, ip = "test") => (await request("open", {
+    method: "POST", headers: { "Content-Type": "application/json", "CF-Connecting-IP": ip },
+    body: typeof message === "string" ? message : JSON.stringify(message),
+  })).json();
+  const create = ip => post(frame("CREATE"), ip);
+  const join = (code, ip) => post(frame("JOIN", { code }), ip);
+  const resume = (host, ws) => {
+    const { member, resume: proof } = ws.last("WELCOME");
+    return post(frame("RESUME", { route: host.route, member, proof, g: 1, rev: 1 }));
+  };
+  async function socket(route) {
+    const response = await request("socket", { headers: { Upgrade: "websocket", "Sec-WebSocket-Protocol": "wt1, " + route } });
+    if (response.status !== 101) return response.json();
+    assert.equal(response.headers.get("Sec-WebSocket-Protocol"), "wt1");
+    const ws = response.webSocket;
+    ws.object = env.ROOM.objects.get(route);
+    ws.sendFrame = (type, fields = {}) => ws.object.instance.webSocketMessage(ws, JSON.stringify(frame(type, fields)));
+    ws.lose = () => { ws.close(); return ws.object.instance.webSocketClose(ws); };
+    return ws;
+  }
+  async function attach(open, fields = {}) {
+    assert.equal(open.type, "OPEN");
+    const ws = await socket(open.route);
+    await ws.sendFrame("ATTACH", { proof: open.proof, ...fields });
+    return ws;
+  }
+  async function host(ip) {
+    const open = await create(ip);
+    const ws = await attach(open, { name: "Alex", ...await title() });
+    return { route: open.route, ws, get code() { return ws.last("INVITATION").code; } };
+  }
+  return { env, request, post, create, join, resume, socket, attach, host, tick: ms => { now += ms; } };
+}

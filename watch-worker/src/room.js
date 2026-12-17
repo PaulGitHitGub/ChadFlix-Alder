@@ -1,5 +1,6 @@
 import { digest, error, frame, json, nonce, parse } from "./wire.js";
 import { directory } from "./directory.js";
+import { lobby } from "./reduce.js";
 
 const IDLE = 600000, SILENT = 35000, GRACE = 30000;
 function send(ws, message) {
@@ -120,12 +121,15 @@ export class Room {
     }
     if (!r) return;
     if (now >= r.idle) return this.close("idle");
-    if (r.grace && now >= r.grace) return this.close("noSuccessor"); // election follows in 1b.1
+    // Filter silent seats before choosing, even when the alarm and heartbeat are due together.
+    const election = r.grace && now >= r.grace;
+    const next = election && r.members.find(m => this.seats.has(m.number) && now < m.ping + SILENT);
+    if (election && !next) return this.close("noSuccessor");
     let changed = false;
     for (const m of [...r.members]) {
       if (m.lost) {
         if (now >= m.lost) {
-          r.members.splice(r.members.indexOf(m), 1);
+          this.forget(m);
           changed = true;
         }
       } else if (!this.seats.has(m.number) || now >= m.ping + SILENT) {
@@ -133,8 +137,27 @@ export class Room {
         changed = true;
       }
     }
+    // Members stay in original join order even when sockets resume in a different order.
+    if (next) {
+      this.assignHost(next);
+      changed = true;
+    }
     if (!this.seats.size) return this.close("empty");
-    if (changed) this.publish();
+    if (changed) this.publish(null, true);
+  }
+
+  assignHost(seat) {
+    const r = this.live;
+    r.previous = r.host;
+    r.host = seat.number;
+    r.term++;
+    r.grace = 0;
+  }
+
+  forget(seat) {
+    this.live.members.splice(this.live.members.indexOf(seat), 1);
+    this.entry.grants = this.entry.grants.filter(g => g.member !== seat.number);
+    this.dirty = true;
   }
 
   disconnect(m, now) {
@@ -221,7 +244,7 @@ export class Room {
       const { movie, duration, salt, check } = m;
       invite = await this.replace();
       this.live = { version: e.version, host: 1, term: 1, grace: 0, idle: now + IDLE, next: 1, seq: 0,
-        members: [], title: frame("TITLE", { g: 1, movie, duration, salt, check }) };
+        members: [], timeline: lobby(duration, 1), title: frame("TITLE", { g: 1, movie, duration, salt, check }) };
     }
     const r = this.live;
     const resume = nonce();
@@ -231,7 +254,7 @@ export class Room {
       seat = r.members.find(s => s.number === grant.member && s.resume === grant.resume);
       if (!seat || (seat.lost && now >= seat.lost)) return drop(ws, error("expired"));
       this.evict(seat.number, "server");
-      if (seat.number === r.host) r.grace = 0;
+      if (seat.number === r.host) this.assignHost(seat);
     } else {
       if (kind === "JOIN" && grant.version !== r.version) return drop(ws, error("expired"));
       if (r.members.length >= 6) return drop(ws, error("full"));
@@ -242,18 +265,18 @@ export class Room {
       probes: 0, burst: now, strikes: 0 });
     this.seats.set(seat.number, ws);
     send(ws, frame("WELCOME", { member: seat.number, until: e.until, resume, nextId: seat.last + 1 }));
-    this.publish(ws);
+    this.publish(ws, kind === "RESUME" && seat.number === r.host);
     if (invite) send(ws, invite);
   }
 
   snapshot(ws, full) {
     const r = this.live;
     if (full) send(ws, r.title);
-    send(ws, frame("HOST", { term: r.term, member: r.grace ? 0 : r.host, previous: r.host, until: r.grace }));
-    send(ws, frame("PEOPLE", { g: 1, seq: r.seq,
-      members: r.members.map(m => [m.number, m.name, m.phase, m.ready, false]) }));
-    if (full) send(ws, frame("STATE", { g: 1, rev: 1, mode: "lobby", media: 0, at: 0,
-      until: r.idle, cause: "create", actor: r.host }));
+    send(ws, frame("HOST", { term: r.term, member: r.grace ? 0 : r.host,
+      previous: r.grace ? r.host : r.previous ?? r.host, until: r.grace }));
+    send(ws, frame("PEOPLE", { g: r.title.g, seq: r.seq,
+      members: r.members.map(m => [m.number, m.name, m.phase, m.ready, !!m.included]) }));
+    if (full) send(ws, frame("STATE", { ...r.timeline.state, until: r.idle || r.timeline.state.until }));
   }
 
   publish(newcomer, full = false) {
@@ -286,7 +309,7 @@ export class Room {
         } else if (received < seat.ping + 14000) return this.throttle(ws, seat);
         seat.strikes = 0;
         seat.ping = received;
-        return send(ws, frame("PONG", { a: m.a, b: received, c: Date.now(), rev: 1 }));
+        return send(ws, frame("PONG", { a: m.a, b: received, c: Date.now(), rev: r.timeline.state.rev }));
       }
       if (m.type === "LEAVE" && m.id > seat.last) return this.leave(seat, true);
       if (m.type === "SNAPSHOT" ? limited(seat, "reads", 1, received) :
@@ -309,7 +332,7 @@ export class Room {
         r.idle = Date.now() + IDLE;
         if (removed) {
           this.evict(removed.number, "removed");
-          r.members.splice(r.members.indexOf(removed), 1);
+          this.forget(removed);
         }
         this.publish(null, true);
         send(ws, invite);
@@ -322,11 +345,11 @@ export class Room {
     const r = this.live;
     if (voluntary) {
       this.evict(seat.number, "left");
-      r.members.splice(r.members.indexOf(seat), 1);
+      this.forget(seat);
       if (seat.number === r.host) r.grace = Date.now() + GRACE;
     } else this.disconnect(seat, Date.now());
     if (!this.seats.size) return this.close("empty");
-    this.publish();
+    this.publish(null, seat.number === r.host);
   }
 
   webSocketClose(ws) {

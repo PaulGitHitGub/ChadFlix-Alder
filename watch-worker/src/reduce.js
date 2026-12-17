@@ -2,6 +2,13 @@
 // current roster (including reserved seats). Only connected participants are active.
 // Route only transport commands and buffering, buffered or finished STATUS here.
 // Actor zero is an automatic change. Omit "by" and the name for those pauses.
+export function lobby(duration, actor, previous) {
+  const { state, nextStall = 0, lastId = {} } = previous ?? {};
+  return { duration, nextStall, lastId, barrier: null, wakeAt: 0,
+    state: { g: (state?.g ?? 0) + 1, rev: (state?.rev ?? 0) + 1, mode: "lobby",
+      media: 0, at: 0, until: 0, cause: previous ? "title" : "create", actor } };
+}
+
 // Call after the separate START roster/readiness check. A restart retains the room's
 // stall limit and command IDs, including the pause that cancelled a previous countdown.
 export function scheduleStart(previous, now, host) {
