@@ -10,7 +10,9 @@ internal data class RoomTiming(val duration: Long, val fpsMilli: Int) {
     fun matches(other: RoomTiming) = fpsMilli == other.fpsMilli && abs(duration - other.duration) <= 1000
 
     companion object {
-        fun fromPlayer(duration: Long, fps: Float) = timing(duration.toDouble(), fps * 1000.0)
+        // MP4 edit lists can shift a decoder's average by a thousandth. Guests use the sample table.
+        fun forHost(header: RoomTiming?, duration: Long, fps: Float?) =
+            header ?: fps?.let { timing(duration.toDouble(), it * 1000.0) }
 
         private fun timing(ms: Double, rate: Double): RoomTiming? {
             if (ms !in 1.0..21600000.0 || rate !in 1.0..1000000.0) return null
