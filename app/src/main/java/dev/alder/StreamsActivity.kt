@@ -37,7 +37,8 @@ class StreamsActivity : Screen() {
     private var stepCard: Dialog? = null
     private var stepFor: RoomStep? = null
     private val forMovie by lazy { intent.getBooleanExtra(ANOTHER_MOVIE, false) } // Choose Another Movie's list, for the movie its host chose
-    private val roomBefore = RoomUi.state != null // a room already exists: making none here, so no Room Created
+    private var roomBefore = false // a room already exists: making none here, so no Room Created (read as a room list opens)
+    private var answering = false // the room has this list's file (a step showed): its answer, the step back to null, is the lobby
     private var pickFor: RoomMoviePicker.Step? = null // the picker's step its card is for
     private var lastPicked: Stream? = null
 
@@ -174,7 +175,7 @@ class StreamsActivity : Screen() {
             })
         })
         val tv = Device.of(this)
-        if (together) RoomUi.listen(togetherSteps)
+        if (together) { roomBefore = RoomUi.state != null; RoomUi.listen(togetherSteps) }
 
         // Start the bounded TMDb lookup alongside source discovery. Automatic playback never waits for it.
         var originalReady = original != null
@@ -576,15 +577,18 @@ class StreamsActivity : Screen() {
         if (forMovie) return RoomUi.picker?.let(::showPick) ?: finish()
         val step = RoomUi.step
         if (step == null && RoomUi.state != null) {
+            if (!answering) return // the room changed while the host still chooses (someone joined): the list stays
             if (roomBefore) startActivity(Intent(this, LobbyActivity::class.java)) else openNewRoom() // a new room: Room Created over its lobby
             return finish() // Back from the lobby (after Leave Room) lands on the title page
         }
         if (stepFor == step) return
         stepCard?.dismiss(); stepCard = null; stepFor = step
+        if (step != null) answering = true
         val close = { RoomUi.step(null) }
+        val cancel = { answering = false; close() } // back to choosing: the list stays
         stepCard = when (step) {
-            RoomStep.CHECKING, RoomStep.CREATING -> stepCard(step, first = { close(); RoomUi.actions?.cancelCreate() })
-            RoomStep.UNAVAILABLE, RoomStep.BUSY -> stepCard(step, first = { close(); RoomUi.actions?.retryCreate() }, second = { close() })
+            RoomStep.CHECKING, RoomStep.CREATING -> stepCard(step, first = { cancel(); RoomUi.actions?.cancelCreate() })
+            RoomStep.UNAVAILABLE, RoomStep.BUSY -> stepCard(step, first = { close(); RoomUi.actions?.retryCreate() }, second = { cancel() })
             RoomStep.UPDATE -> stepCard(step, first = { close(); finish() })
             else -> null
         }

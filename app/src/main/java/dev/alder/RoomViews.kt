@@ -297,9 +297,9 @@ internal fun Screen.at(x: Int, y: Int, w: Int = -2, h: Int = -2) =
 
 /**
  * Host Movie: the card the title page's Watch Together opens first. The host's own name goes on the room, and everyone
- * has to play the same file. Choose a File goes on to the file list; Cancel, or Back, closes it.
+ * needs a copy of the movie (each TV plays its own, matched by length). Choose a File goes on to the file list; Cancel, or Back, closes it.
  */
 internal fun Screen.hostMovieCard(profile: Profile, chooseFile: () -> Unit) {
-    roomCard(getString(R.string.room_host_movie), getString(R.string.room_same_file), under = nameChip(getString(R.string.room_hosting_as), profile),
+    roomCard(getString(R.string.room_host_movie), getString(R.string.room_movie_copy), under = nameChip(getString(R.string.room_hosting_as), profile),
         buttons = arrayOf(getString(R.string.room_choose_file) to chooseFile, getString(R.string.action_cancel) to {}))
 }

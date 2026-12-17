@@ -588,6 +588,57 @@ public class RoomScenes4Test {
         assertFalse(shadowOf(b).getNextStartedActivity().getBooleanExtra(ASK_LEAVE_KEY, true));
     }
 
+    /** Leave Room? asked over Preparing Movie… (Back while it sends) stays open when the new movie comes: the lobby asks it again. */
+    @Test public void leaveRoomAskedWhileSendingStaysThroughTheNewMovie() throws Exception {
+        MovieFinishedActivity done = finishedFor("maya");
+        ActivityController<?> under = controller; // Movie Finished stays under the list, as on the TV
+        StreamsActivity list = files();
+        RoomUi.INSTANCE.pick(pick(RoomMoviePicker.Step.SENDING, "", movies()));
+        idle(50);
+        press(ShadowDialog.getLatestDialog(), KeyEvent.KEYCODE_BACK);
+        Dialog leave = ShadowDialog.getLatestDialog();
+        assertNotNull(find(leave.getWindow().getDecorView(), "Leave Room?"));
+        shadowOf(done).clearNextStartedActivities();
+        // The room takes the new movie with the question still open.
+        RoomUi.INSTANCE.show(room("Inception", seats("maya", "sam:CHECKING", "priya:CHECKING", "jordan:CHECKING"), null, null, RoomLobby.Change.MOVIE));
+        RoomUi.INSTANCE.pick(null);
+        idle(50);
+        Intent next = shadowOf(done).getNextStartedActivity();
+        assertEquals(LobbyActivity.class.getName(), next.getComponent().getClassName());
+        assertTrue("the lobby asks it again", next.getBooleanExtra(ASK_LEAVE_KEY, false));
+        assertTrue(list.isFinishing());
+        end();
+        under.pause().stop().destroy();
+        assertFalse("the list's question went with it", leave.isShowing());
+        LobbyActivity lobby = open(LobbyActivity.class, next);
+        Dialog ask = ShadowDialog.getLatestDialog();
+        assertNotNull(find(ask.getWindow().getDecorView(), "Leave Room?"));
+        tap(ask, "Stay");
+        assertTrue(calls.isEmpty());
+        assertFalse(lobby.isFinishing());
+        end();
+        open(LobbyActivity.class, next);
+        tap(ShadowDialog.getLatestDialog(), "Leave Room");
+        assertEquals(List.of("leaveRoom"), calls);
+        // Answered before the movie came: nothing is asked again.
+        end();
+        calls.clear();
+        MovieFinishedActivity again = finishedFor("maya");
+        under = controller;
+        list = files();
+        RoomUi.INSTANCE.pick(pick(RoomMoviePicker.Step.SENDING, "", movies()));
+        idle(50);
+        press(ShadowDialog.getLatestDialog(), KeyEvent.KEYCODE_BACK);
+        tap(ShadowDialog.getLatestDialog(), "Stay");
+        shadowOf(again).clearNextStartedActivities();
+        RoomUi.INSTANCE.show(room("Inception", seats("maya", "sam:CHECKING"), null, null, RoomLobby.Change.MOVIE));
+        RoomUi.INSTANCE.pick(null);
+        idle(50);
+        assertFalse(shadowOf(again).getNextStartedActivity().getBooleanExtra(ASK_LEAVE_KEY, true));
+        end();
+        under.pause().stop().destroy();
+    }
+
     /** End Room? is the host's: when the host changes, an open one goes. */
     @Test public void endRoomGoesWithTheHost() throws Exception {
         MovieFinishedActivity a = finishedFor("maya");
@@ -774,9 +825,23 @@ public class RoomScenes4Test {
         Intent intent = new Intent().putExtra("type", "movie").putExtra("id", "tt0816692").putExtra("name", "Interstellar")
             .putExtra("videoId", "tt0816692").putExtra("pick", true).putExtra("together", true);
         StreamsActivity a = open(StreamsActivity.class, intent);
+        // Someone joins while the host still chooses: the list stays.
+        RoomUi.INSTANCE.show(room("Interstellar", seats("maya", "sam:READY", "priya:JOINED"), null, null, null));
+        idle(50);
+        assertFalse("a roster change doesn't close the list", a.isFinishing());
+        assertNull(shadowOf(a).getNextStartedActivity());
+        // Cancel on Checking File… goes back to choosing, and the next roster change leaves the list open too.
+        RoomUi.INSTANCE.step(RoomStep.CHECKING);
+        idle(50);
+        tap(ShadowDialog.getLatestDialog(), "Cancel");
+        RoomUi.INSTANCE.show(room("Interstellar", seats("maya", "sam:READY"), null, null, null));
+        idle(50);
+        assertFalse("cancelled: still choosing", a.isFinishing());
+        // The room takes the file: its answer, the step back to null, is the lobby.
         RoomUi.INSTANCE.step(RoomStep.CREATING);
         RoomUi.INSTANCE.step(null);
         idle(50);
+        assertTrue(a.isFinishing());
         List<String> opened = new ArrayList<>();
         for (Intent i; (i = shadowOf(a).getNextStartedActivity()) != null; ) opened.add(i.getComponent().getClassName());
         assertFalse(opened.contains(InviteActivity.class.getName()));
@@ -805,15 +870,21 @@ public class RoomScenes4Test {
         InviteActivity inv = open(InviteActivity.class, toInvite);
         assertFalse(inv.isFinishing());
         end();
-        // A new room: the lobby with Room Created over it.
+        // A new room: no room yet as the list opens; once made, the lobby with Room Created over it.
+        RoomUi.INSTANCE.show(null);
         StreamsActivity list = open(StreamsActivity.class, new Intent().putExtra("type", "movie").putExtra("id", "tt0816692")
             .putExtra("name", "Interstellar").putExtra("videoId", "tt0816692").putExtra("pick", true).putExtra("together", true));
-        RoomUi.INSTANCE.show(null);
-        // (made after the list opened)
+        RoomUi.INSTANCE.step(RoomStep.CREATING);
         RoomUi.INSTANCE.show(hostRoom());
         RoomUi.INSTANCE.step(null);
         idle(50);
-        for (Intent i; (i = shadowOf(list).getNextStartedActivity()) != null; ) assertNotNull(i.toString(), app.getPackageManager().resolveActivity(i, 0));
+        List<String> made = new ArrayList<>();
+        for (Intent i; (i = shadowOf(list).getNextStartedActivity()) != null; ) {
+            made.add(i.getComponent().getClassName());
+            assertNotNull(i.toString(), app.getPackageManager().resolveActivity(i, 0));
+        }
+        assertEquals(java.util.Set.of(LobbyActivity.class.getName(), InviteActivity.class.getName()), new java.util.HashSet<>(made));
+        assertEquals(2, made.size());
     }
 
     @Test public void theLobbySaysNewMovieOrFileChanged() throws Exception {

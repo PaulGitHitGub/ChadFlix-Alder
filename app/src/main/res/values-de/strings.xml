@@ -927,7 +927,7 @@
     <string name="room_watch_together">Gemeinsam Schauen</string>
     <string name="room_host_movie">Film Hosten</string>
     <string name="room_hosting_as">Host ist</string>
-    <string name="room_same_file">Alle brauchen dieselbe Datei.</string>
+    <string name="room_movie_copy">Alle brauchen eine Kopie dieses Films.</string>
     <string name="room_choose_file">Datei Wählen</string>
     <string name="room_open_seat">Freier Platz</string>
     <string name="room_invite_someone">Jemanden Einladen</string>

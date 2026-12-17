@@ -932,7 +932,7 @@
     <string name="room_watch_together">Watch Together</string>
     <string name="room_host_movie">Host Movie</string>
     <string name="room_hosting_as">Hosting as</string>
-    <string name="room_same_file">Everyone needs the same file.</string>
+    <string name="room_movie_copy">Everyone needs a copy of this movie.</string>
     <string name="room_choose_file">Choose a File</string>
     <string name="room_open_seat">Open Seat</string>
     <string name="room_invite_someone">Invite Someone</string>

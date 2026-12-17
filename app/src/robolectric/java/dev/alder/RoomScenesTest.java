@@ -700,7 +700,7 @@ public class RoomScenesTest {
         Dialog card = ShadowDialog.getLatestDialog();
         assertTrue(card.isShowing());
         assertNotNull(find(card.getWindow().getDecorView(), "Hosting as"));
-        assertNotNull(find(card.getWindow().getDecorView(), "Everyone needs the same file."));
+        assertNotNull(find(card.getWindow().getDecorView(), "Everyone needs a copy of this movie."));
         shot("H2-consent", root, card);
         press(card, KeyEvent.KEYCODE_DPAD_CENTER); // Choose a File has the first focus
         assertFalse(card.isShowing());

@@ -1011,7 +1011,7 @@
     <string name="room_watch_together">المشاهدة معًا</string>
     <string name="room_host_movie">استضافة فيلم</string>
     <string name="room_hosting_as">تستضيف باسم</string>
-    <string name="room_same_file">يحتاج الجميع إلى الملف نفسه.</string>
+    <string name="room_movie_copy">يحتاج الجميع إلى نسخة من هذا الفيلم.</string>
     <string name="room_choose_file">اختيار ملف</string>
     <string name="room_open_seat">مقعد شاغر</string>
     <string name="room_invite_someone">دعوة شخص</string>

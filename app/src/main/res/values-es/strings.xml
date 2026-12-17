@@ -935,7 +935,7 @@
     <string name="room_watch_together">Ver Juntos</string>
     <string name="room_host_movie">Organizar Película</string>
     <string name="room_hosting_as">Organizas como</string>
-    <string name="room_same_file">Todos necesitan el mismo archivo.</string>
+    <string name="room_movie_copy">Todos necesitan una copia de esta película.</string>
     <string name="room_choose_file">Elegir un Archivo</string>
     <string name="room_open_seat">Lugar Libre</string>
     <string name="room_invite_someone">Invitar a Alguien</string>
