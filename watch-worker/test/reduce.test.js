@@ -255,6 +255,24 @@ test("one current host Continue lifts a guest's scheduled resume floor", () => {
   assert.equal(f.send(1, "CONTINUE"), "stale");
 });
 
+for (const action of ["PLAY", "CONTINUE"]) {
+  test("host " + action + " lifting an interrupted seek protects the next minute", () => {
+    const f = fixture();
+    f.send(1, "SEEK", { media: 9000 });
+    f.send(2, "PAUSE");
+    if (action === "CONTINUE") f.send(2, "PLAY");
+    f.now = 8000;
+    assert.equal(f.send(1, action), "ok");
+    assert.equal(f.s.at, 8500);
+    f.now = 11000;
+    assert.equal(f.stall(), "stale");
+    f.now = 67999;
+    assert.equal(f.stall(), "stale");
+    ++f.now;
+    assert.equal(f.stall(), "ok");
+  });
+}
+
 test("Continue past a missing viewer on a seek starts a minute of stall protection", () => {
   const f = fixture();
   f.send(1, "SEEK", { media: 9000 });

@@ -1,15 +1,17 @@
 import test from "node:test";
+import { serialize } from "node:v8";
 import assert from "node:assert/strict";
 import worker from "../src/index.js";
 import { digest, frame, nonce, parse } from "../src/wire.js";
 import { directory } from "../src/directory.js";
 import { title, world } from "../test-support/world.js";
 
-test("eight symbols, normalized entry, no membership before ATTACH, exactly one last seat", async t => {
+test("four ASCII digits, no membership before ATTACH, exactly one last seat", async t => {
   const w = world(t), h = await w.host();
-  assert.match(h.code, /^[2-9A-HJ-NP-Z]{8}$/);
-  const formatted = h.code.slice(0, 4).toLowerCase() + " - " + h.code.slice(4);
-  for (let i = 0; i < 4; i++) await w.attach(await w.join(formatted), { name: "Sam" });
+  assert.match(h.code, /^[0-9]{4}$/);
+  for (const code of [1234, "123", "12345", "123 ", "1-23", "１２３４", "A123", "12345678"])
+    assert.equal((await w.join(code)).reason, "invalid");
+  for (let i = 0; i < 4; i++) await w.attach(await w.join(h.code), { name: "Sam" });
   const opens = await Promise.all([w.join(h.code), w.join(h.code)]);
   assert.equal(h.ws.last("PEOPLE").members.length, 5);
   const guests = await Promise.all(opens.map(o => w.attach(o, { name: "Jo" })));
@@ -170,32 +172,50 @@ test("reject duplicate keys, extra fields, binary, oversized, bad UTF-8, bad ver
 
 test("per-address limits, actor limits, edge backstop and rolling expiry", async t => {
   const w = world(t);
-  for (let i = 0; i < 5; i++) assert.equal((await w.join("AAAAAAAA")).reason, "expired");
-  assert.equal((await w.join("AAAAAAAA")).reason, "throttled");
+  for (let i = 0; i < 3; i++) assert.equal((await w.join("0251")).reason, "expired");
+  assert.equal((await w.join("0251")).reason, "throttled");
   w.tick(60000);
-  assert.equal((await w.join("AAAAAAAA")).reason, "expired");
+  assert.equal((await w.join("0251")).reason, "expired");
   const h = await w.host();
-  for (let i = 0; i < 2; i++) assert.equal((await w.create()).type, "OPEN");
-  assert.equal((await w.create()).reason, "throttled");
   for (let id = 1; id <= 3; id++) await h.ws.sendFrame("INVITE", { id, action: "new", term: 1 });
   assert.equal(h.ws.last("ERROR").reason, "throttled");
   for (let a = 1; a <= 6; a++) await h.ws.sendFrame("PING", { a, rev: 1 });
   assert.equal(h.ws.last("PONG").a, 5);
   assert.equal(h.ws.last("ERROR").reason, "throttled");
+  for (let i = 0; i < 2; i++) {
+    assert.equal((await w.create()).type, "OPEN");
+    w.tick(10000);
+  }
+  assert.equal((await w.create()).reason, "throttled");
   w.tick(3600000);
   assert.equal((await w.create()).type, "OPEN");
   w.env.EDGE.limit = () => ({ success: false });
   assert.equal((await w.create()).reason, "throttled");
 });
 
+test("two live rooms per address including reservations, even after the hourly counter resets", async t => {
+  const w = world(t), host = await w.host("2001:db8::1");
+  const opens = await Promise.all([w.create("2001:db8::2"), w.create("2001:db8::3")]);
+  assert.equal(opens.filter(o => o.reason === "busy").length, 1);
+  await w.attach(opens.find(o => o.type === "OPEN"), { name: "Jo", ...await title() });
+  w.tick(3600000);
+  w.env.DIRECTORY.objects.get("v1").restart();
+  assert.equal((await w.create("2001:db8::4")).retryMs, 5 * 3600000);
+  assert.equal((await w.create("2001:db8:0:1::1")).type, "OPEN");
+  await host.ws.object.instance.alarm();
+  assert.equal((await w.create("2001:db8::4")).type, "OPEN");
+});
+
 test("IPv6 aliases share their /64 for both edge and directory limits", async t => {
   const w = world(t), keys = [];
   w.env.EDGE.limit = ({ key }) => { keys.push(key); return { success: true }; };
-  for (const addr of ["2001:DB8::1", "2001:0db8:0000:0000:abcd:ef01:2345:6789", "2001:db8::192.0.2.1"])
+  for (const addr of ["2001:DB8::1", "2001:0db8:0000:0000:abcd:ef01:2345:6789", "2001:db8::192.0.2.1"]) {
     assert.equal((await w.create(addr)).type, "OPEN");
+    w.tick(10000);
+  }
   assert.equal((await w.create("2001:db8::abcd:0:1:2")).reason, "throttled");
-  for (let i = 0; i < 5; i++) assert.equal((await w.join("AAAAAAAA", "2001:db8::" + i)).reason, "expired");
-  assert.equal((await w.join("AAAAAAAA", "2001:db8:0:0:1::")).reason, "throttled");
+  for (let i = 0; i < 3; i++) assert.equal((await w.join("0251", "2001:db8::" + i)).reason, "expired");
+  assert.equal((await w.join("0251", "2001:db8:0:0:1::")).reason, "throttled");
   assert.equal(new Set(keys).size, 1);
   assert.equal((await w.create("2001:db8:0:1::1")).type, "OPEN");
   assert.equal((await w.create("192.0.2.1")).type, "OPEN");
@@ -203,27 +223,34 @@ test("IPv6 aliases share their /64 for both edge and directory limits", async t 
   assert.equal(new Set(keys).size, 4);
 });
 
-test("fresh digests per reservation and miss survive directory restart and expire on rolling deadlines", async t => {
+test("fresh digests per reservation and JOIN budget survive restart and expire on rolling deadlines", async t => {
   const w = world(t), ip = "192.0.2.10";
-  w.tick(86400000 - 1000);
-  for (let i = 0; i < 3; i++) await w.create(ip);
-  for (let i = 0; i < 5; i++) await w.join("AAAAAAAA", ip);
+  w.tick(86400000 - 11000);
+  await w.create(ip);
+  w.tick(10000);
+  for (let i = 0; i < 2; i++) await w.create(ip);
+  for (let i = 0; i < 5; i++) await w.join("0251", ip);
   const dir = w.env.DIRECTORY.objects.get("v1");
   const attempts = () => dir.db.get("directory").attempts;
-  assert.equal(new Set(attempts().map(a => a.hash)).size, 8);
-  assert.equal(new Set(attempts().map(a => a.salt)).size, 8);
+  assert.equal(new Set(attempts().map(a => a.hash)).size, 3);
+  assert.equal(new Set(attempts().map(a => a.salt)).size, 3);
+  assert.equal(Object.keys(dir.db.get("joins")).length, 1);
   const stored = JSON.stringify([...dir.db]);
   assert.ok(!stored.includes(ip) && !stored.includes(await digest(ip)));
   dir.restart();
   w.tick(1000);
-  assert.equal((await w.create(ip)).reason, "throttled");
-  assert.equal((await w.join("AAAAAAAA", ip)).reason, "throttled");
+  assert.equal((await w.create(ip)).retryMs, 3589000);
+  assert.equal((await w.join("0251", ip)).reason, "throttled");
   w.tick(59000);
   await dir.instance.alarm();
   assert.equal(attempts().length, 3);
   w.tick(3540000);
   await dir.instance.alarm();
   assert.equal(attempts().length, 0);
+  assert.ok(dir.db.has("joins"));
+  w.tick(5 * 3600000);
+  await dir.instance.alarm();
+  assert.ok(!dir.db.has("joins"));
 });
 
 test("attachments recover after eviction, no plaintext credentials in storage, no chat history", async t => {
@@ -232,7 +259,7 @@ test("attachments recover after eviction, no plaintext credentials in storage, n
   await guest.lose();
   const open = await w.resume(h, guest);
   const durable = JSON.stringify([...h.ws.object.db, ...w.env.DIRECTORY.objects.get("v1").db]);
-  for (const value of [h.code, h.ws.last("WELCOME").resume, open.proof, h.ws.last("TITLE").check, "Alex", "tt1234567"])
+  for (const value of [JSON.stringify(h.code), h.ws.last("WELCOME").resume, open.proof, h.ws.last("TITLE").check, "Alex", "tt1234567"])
     assert.ok(!durable.includes(value));
   h.ws.object.restart();
   w.env.DIRECTORY.objects.get("v1").restart();
@@ -384,12 +411,34 @@ test("six long names and probe data fit recovery attachments, no database write 
     await ws.sendFrame("SNAPSHOT", { id: 2, g: 1, rev: 1 });
     assert.equal(ws.last("ERROR").reason, "throttled");
   }
-  const bytes = Math.max(...seats.map(ws => Buffer.byteLength(JSON.stringify(ws.saved))));
-  t.diagnostic("Largest synthetic six-TV attachment JSON: " + bytes + " bytes");
+  for (const ws of seats.slice(1)) {
+    await ws.sendFrame("STATUS", { id: 3, g: 1, rev: 1, phase: "fileReady", rtt: 1500 });
+    await ws.sendFrame("READY", { id: 4, g: 1, rev: 1, value: true });
+  }
+  await host.sendFrame("START", { id: 3, term: 1, g: 1, rev: 1, seq: host.last("PEOPLE").seq, exclude: [] });
+  w.tick(3000);
+  await host.sendFrame("SEEK", { id: 5, term: 1, g: 1, rev: 2, media: 1234567 });
+  for (const ws of seats) {
+    for (let id = 6; id <= 9; id++)
+      await ws.sendFrame("STATUS", { id, g: 1, rev: 3, phase: "buffering", rtt: 1500 });
+    for (let id = 10; id <= 13; id += 3) {
+      await ws.sendFrame("READY", { id, g: 1, rev: 3, value: true });
+      await ws.sendFrame("END", { id: id + 1, term: 9, g: 1 });
+      await ws.sendFrame("PLAY", { id: id + 2, g: 1, rev: 3 });
+    }
+    await ws.sendFrame("PAUSE", { id: 50, g: 2, rev: 3 });
+    await ws.sendFrame("SNAPSHOT", { id: 51, g: 1, rev: 3 });
+    assert.equal(ws.last("STATE").mode, "hold");
+  }
+  for (const m of host.saved.room.members)
+    for (const key of ["status", "toggles", "controls", "pauses", "reads", "admin", "probes", "burst", "strikes"])
+      assert.ok(!(key in m));
+  const bytes = Math.max(...seats.map(ws => serialize(ws.saved).length));
+  t.diagnostic("Largest synthetic six-TV mid-movie V8 attachment: " + bytes + " bytes");
   assert.ok(bytes < 16384);
   assert.equal(put.mock.callCount(), 0);
   host.object.restart();
-  await host.sendFrame("END", { id: 3, term: 1, g: 1 });
+  await host.sendFrame("END", { id: 52, term: 1, g: 1 });
   assert.ok(seats.every(ws => ws.last("CLOSED").reason === "ended"));
 });
 

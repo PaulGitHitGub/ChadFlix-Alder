@@ -1,0 +1,511 @@
+package dev.alder
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import org.json.JSONArray
+import org.json.JSONObject
+import kotlin.random.Random
+
+/** One foreground owner. All state transitions, including callbacks from OkHttp, run on the main loop. */
+internal class RoomSession(
+    val loop: Loop,
+    private val connect: (RoomLink.Events) -> RoomLink,
+    listener: Listener
+) {
+    interface Loop {
+        fun now(): Long
+        fun post(delay: Long, action: () -> Unit)
+        fun clear()
+    }
+
+    interface Listener {
+        /** A null snapshot means silence playback and invalidate outstanding local work. */
+        fun changed(session: RoomSession)
+        fun rejected(id: Long, reason: String)
+        fun closed(reason: String, retryMs: Long)
+    }
+
+    companion object {
+        fun create(context: Context, origin: String, listener: Listener): RoomSession {
+            val http = RoomSocket.client(context.applicationContext)
+            val main = Handler(Looper.getMainLooper())
+            val loop = object : Loop {
+                override fun now() = SystemClock.elapsedRealtime()
+                override fun post(delay: Long, action: () -> Unit) { main.postDelayed(action, delay) }
+                override fun clear() = main.removeCallbacksAndMessages(null)
+            }
+            return RoomSession(loop, { RoomSocket(http, origin, it) }, listener)
+        }
+    }
+
+    class Snapshot(val member: Long, val title: JSONObject, val host: JSONObject, val people: JSONObject,
+                   val state: JSONObject, val clock: RoomClock) {
+        val g = title.getLong("g")
+        val rev = state.getLong("rev")
+        val term = host.getLong("term")
+        val seq = people.getLong("seq")
+        val isHost = member == host.getLong("member")
+        val seats = people.getJSONArray("members").let { rows ->
+            List(rows.length()) { i ->
+                val row = rows.getJSONArray(i)
+                val id = row.getLong(0)
+                RoomViewer(id, row.getString(1), row.getString(2), row.getBoolean(3), row.getBoolean(4),
+                    id == host.getLong("member"), id == member)
+            }
+        }
+    }
+
+    private enum class Step { IDLE, OPEN, UPGRADE, WELCOME, SYNC, ONLINE, RETRY, BACKGROUND, CLOSED }
+
+    var snapshot: Snapshot? = null
+        private set
+    var lobby: RoomLobby? = null
+        private set
+    var playback: RoomPlayback? = null
+    var exit: RoomExit? = null
+    val closed get() = step == Step.CLOSED
+    val reconnecting get() = deadline != 0L
+    private var readyId = 0L
+    var invitation: String? = null
+        private set
+    var expiresAt = 0L
+        private set
+    private var observer: Listener? = listener
+    private var step = Step.IDLE
+    @Volatile private var epoch = 0L
+    private var link: RoomLink? = null
+    private var attach = emptyArray<Pair<String, Any>>()
+    private var proof = ""
+    private var route = ""
+    private var resume = ""
+    private var member = 0L
+    private var nextId = 1L
+    private var g = 1L
+    private var rev = 1L
+    private var deadline = 0L
+    private var backoff = 1000L
+
+    private var title: JSONObject? = null
+    private var change: RoomLobby.Change? = null
+    private var host: JSONObject? = null
+    private var people: JSONObject? = null
+    private var state: JSONObject? = null
+    private var clock: RoomClock? = null
+    private val probes = HashSet<Long>()
+    private var burstAt = 0L
+    private var series = 0
+    private val pending = HashSet<Long>()
+    private var refresh = 0L
+    private var retryingRefresh = false
+
+    fun host(name: String, movie: String, duration: Long, salt: String, check: String) {
+        if (step != Step.IDLE) return
+        if (!RoomWire.validName(name)) return finish("badName")
+        if (!RoomWire.validFile(movie, duration, salt, check)) return finish("invalid")
+        begin(RoomWire.encode("CREATE"), arrayOf("name" to name, "movie" to movie, "duration" to duration,
+            "salt" to salt, "check" to check))
+    }
+
+    fun join(name: String, code: String) {
+        if (step != Step.IDLE) return
+        if (!RoomWire.validName(name)) return finish("badName")
+        val body = try { RoomWire.encode("JOIN", "code" to code) }
+            catch (_: IllegalArgumentException) { return finish("invalid") }
+        begin(body, arrayOf("name" to name))
+    }
+
+    private fun begin(body: String, fields: Array<Pair<String, Any>>) {
+        attach = fields
+        open(body)
+    }
+
+    fun later(delay: Long, action: () -> Unit) {
+        if (step == Step.CLOSED || step == Step.BACKGROUND) return
+        val current = epoch
+        loop.post(delay) { if (current == epoch) action() }
+    }
+
+    private fun open(body: String) {
+        step = Step.OPEN
+        val current = ++epoch
+        val events = object : RoomLink.Events {
+            fun dispatch(action: () -> Unit) {
+                if (epoch == current) loop.post(0) { if (epoch == current) action() }
+            }
+            override fun text(value: String) = dispatch { receive(value) }
+            override fun upgraded() = dispatch {
+                if (step != Step.UPGRADE) return@dispatch finish("invalid")
+                step = Step.WELCOME
+                val frame = RoomWire.encode("ATTACH", "proof" to proof, *attach)
+                proof = ""
+                attach = emptyArray()
+                if (!write(frame)) return@dispatch
+                later(5000) { if (step == Step.WELCOME) lost("timeout") }
+            }
+            override fun lost() = dispatch { this@RoomSession.lost("unavailable") }
+        }
+        later(10000) { if (step in Step.OPEN..Step.WELCOME) lost("timeout") }
+        if (deadline != 0L) later(deadline - loop.now()) { if (deadline != 0L) finish("timeout") }
+        try {
+            link = connect(events)
+            link!!.post(body)
+        } catch (_: Exception) { lost("unavailable") }
+    }
+
+    private fun write(text: String): Boolean {
+        if (link?.send(text) == true) return true
+        lost("unavailable")
+        return false
+    }
+
+    private fun receive(text: String) {
+        val m = RoomWire.decode(text) ?: return finish("invalid")
+        val type = m.getString("type")
+        if (type == "CLOSED") return finish(m.getString("reason"))
+        if (type == "ERROR") {
+            val reason = m.getString("reason")
+            if (!m.has("id")) {
+                if ((reason == "throttled" || reason == "busy") && resume.isEmpty())
+                    return finish(reason, retryMs = m.getLong("retryMs"))
+                if (step == Step.ONLINE && reason == "throttled") return
+                if (reason in listOf("timeout", "unavailable", "busy", "throttled")) return lost(reason)
+                return finish(reason)
+            }
+            val id = m.getLong("id")
+            if (id == refresh) {
+                if (reason != "throttled" || retryingRefresh) return lost(reason)
+                retryingRefresh = true
+                later(m.getLong("retryMs")) {
+                    if (refresh == id) {
+                        refresh = 0
+                        requestSnapshot(true)
+                    }
+                }
+                return
+            }
+            if (pending.remove(id)) {
+                if (reason == "stale") requestSnapshot()
+                playback?.rejected(id)
+                exit?.rejected(id, reason)
+                if (id == readyId) updating(0)
+                observer?.rejected(id, reason)
+            }
+            return
+        }
+        when (step) {
+            Step.OPEN -> {
+                if (type != "OPEN" || (resume.isNotEmpty() && route != m.getString("route"))) return finish("invalid")
+                route = m.getString("route")
+                proof = m.getString("proof")
+                step = Step.UPGRADE
+                link!!.upgrade(route, m.getString("slot"))
+            }
+            Step.WELCOME -> {
+                if (type != "WELCOME" || (member != 0L && m.getLong("member") != member)) return finish("invalid")
+                member = m.getLong("member")
+                resume = m.getString("resume")
+                expiresAt = m.getLong("until")
+                nextId = m.getLong("nextId")
+                step = Step.SYNC
+                burstAt = loop.now()
+                clock = RoomClock(burstAt)
+                later(5000) { if (step == Step.SYNC) lost("timeout") }
+                probe(5)
+            }
+            Step.SYNC, Step.ONLINE -> update(type, m)
+            else -> finish("invalid")
+        }
+    }
+
+    private fun update(type: String, m: JSONObject) {
+        // TITLE invalidates the old generation immediately, before the rest of the snapshot arrives.
+        if (m.has("g") && m.getLong("g") < g) return
+        when (type) {
+            "TITLE" -> {
+                val next = m.getLong("g")
+                if (next != g) change = title?.let {
+                    if (it.getString("movie") == m.getString("movie")) RoomLobby.Change.FILE else RoomLobby.Change.MOVIE
+                }
+                title = m
+                host = null
+                people = null
+                state = null
+                if (g != next) {
+                    g = next
+                    snapshot = null
+                    lobby = null
+                    playback?.detach()
+                    readyId = 0
+                    pending.clear()
+                    exit?.changingMovie(m)
+                    observer?.changed(this)
+                }
+            }
+            "HOST" -> {
+                if (title == null) return finish("invalid")
+                if (m.getLong("term") < (host?.getLong("term") ?: 0)) return
+                host = m
+                if (m.getLong("member") != member) invitation = null
+            }
+            "PEOPLE" -> {
+                if (host == null || m.getLong("g") != title?.getLong("g")) return finish("invalid")
+                people = m
+            }
+            "STATE" -> {
+                if (m.getLong("rev") < rev) return
+                if (people == null || m.getLong("g") != title?.getLong("g") ||
+                    m.getLong("media") > title!!.getLong("duration")) return finish("invalid")
+                rev = m.getLong("rev")
+                state = m
+                if (refresh != 0L) {
+                    exit?.picker?.snapshot(refresh)
+                    pending.removeAll { it <= refresh }
+                    if (readyId <= refresh) readyId = 0
+                    refresh = 0
+                }
+                publish()
+            }
+            "PONG" -> {
+                if (!probes.remove(m.getLong("a"))) return
+                val c = clock!!
+                val wasReady = c.ready
+                if (!c.sample(m.getLong("a"), m.getLong("b"), m.getLong("c"), loop.now())) {
+                    ++series
+                    probes.clear()
+                    // Respect the 30 s server window even if the jump occurred during the first burst.
+                    later(maxOf(1, burstAt + 31000 - loop.now())) {
+                        burstAt = loop.now()
+                        c.restart(burstAt)
+                        val sample = series
+                        later(5000) { if (sample == series && !c.ready) lost("timeout") }
+                        probe(5)
+                    }
+                    return
+                }
+                if (m.getLong("rev") > rev) requestSnapshot()
+                else if (!wasReady && state != null && c.ready) publish()
+            }
+            "INVITATION" -> {
+                if (host?.getLong("member") != member) return finish("invalid")
+                invitation = m.getString("code")
+                if (snapshot != null) observer?.changed(this)
+            }
+            "ACK" -> {
+                val id = m.getLong("id")
+                if (pending.remove(id) && id == readyId) updating(0)
+            }
+            else -> finish("invalid")
+        }
+    }
+
+    private fun publish() {
+        if (clock?.ready != true) {
+            if (state?.getString("mode") != "running") playback?.freeze()
+            return
+        }
+        if (refresh != 0L) return
+        if (clock!!.serverTime(loop.now()) >= expiresAt) return finish("expired")
+        val view = Snapshot(member, title!!, host!!, people!!, state!!, clock!!)
+        if (view.seats.none { it.you }) return finish("invalid")
+        snapshot = view
+        if (step == Step.SYNC) {
+            step = Step.ONLINE
+            deadline = 0
+            backoff = 1000
+            later(expiresAt - clock!!.serverTime(loop.now())) { finish("expired") }
+        }
+        showLobby(view)
+    }
+
+    // START carries a future anchor. No additional server frame is due at the cutoff.
+    private fun showLobby(view: Snapshot) {
+        if (!view.clock.ready) return
+        val cause = view.state.getString("cause")
+        val left = if (cause == "start") view.state.getLong("at") - view.clock.serverTime(loop.now()) else 0L
+        val seconds = ((left + 999) / 1000).coerceIn(0, 3).toInt()
+        val cancelled = cause == "cancelStart" && lobby?.let { it.g == view.g && it.seconds > 0 } == true
+        lobby = RoomLobby(view.g, view.rev, view.term, view.seq, view.seats, view.state.getString("mode"),
+            seconds, cancelled, if (readyId != 0L) lobby?.pendingReady else null, change)
+        change = null
+        playback?.sync()
+        exit?.refresh()
+        if (seconds > 0) later(left - (seconds - 1) * 1000L) {
+            if (snapshot === view) showLobby(view)
+        }
+        observer?.changed(this)
+    }
+
+    /** Project again after preparation or a late Ready. A paused movie stays at its anchor. */
+    fun positionMs(): Long {
+        val view = snapshot ?: return RoomClock.NO_ESTIMATE
+        val s = view.state
+        return view.clock.target(loop.now(), s.getLong("media"), s.getLong("at"),
+            view.title.getLong("duration"), s.getString("mode") == "running")
+    }
+
+    private fun updating(id: Long, value: Boolean? = null) {
+        readyId = id
+        lobby = lobby?.copy(pendingReady = value)
+        exit?.refresh()
+        observer?.changed(this)
+    }
+
+    fun ready(shown: RoomLobby, value: Boolean): Long? {
+        if (shown !== lobby || !(if (value) shown.canReady else shown.canWithdraw)) return null
+        return command("READY", "g" to shown.g, "rev" to shown.rev, "value" to value)?.also { updating(it, value) }
+    }
+
+    fun start(shown: RoomLobby, without: Boolean = false): Long? {
+        if (shown !== lobby || !(if (without) shown.canStartWithout else shown.canStartEveryone)) return null
+        val exclude = JSONArray()
+        if (without) for (seat in shown.notReady) exclude.put(seat.member)
+        return command("START", "g" to shown.g, "rev" to shown.rev, "term" to shown.term,
+            "seq" to shown.seq, "exclude" to exclude)
+    }
+
+    fun cancelStart(shown: RoomLobby): Long? {
+        if (shown !== lobby || !shown.canCancelStart) return null
+        return command("CANCEL_START", "g" to shown.g, "rev" to shown.rev, "term" to shown.term)
+    }
+
+    private fun probe(left: Int) {
+        val sample = series
+        if (left <= 0) probes.clear()
+        val a = loop.now()
+        probes.add(a)
+        if (!write(RoomWire.encode("PING", "a" to a, "rev" to rev))) return
+        if (left <= 0) later(3000) {
+            if (sample != series) return@later
+            if (a in probes) {
+                if (left == 0) probe(-1) else lost("timeout")
+            } else later(12000) { if (sample == series) probe(0) }
+        }
+        if (left > 0) later(if (left > 1) 150 else 15000) {
+            if (sample == series) probe(left - 1)
+        }
+    }
+
+    /** The caller supplies the generation, revision, term and roster it actually displayed.
+     * No queued intent can acquire fresh authority after a movie change or promotion. */
+    fun command(type: String, vararg fields: Pair<String, Any>): Long? {
+        val view = snapshot ?: return null
+        if (step != Step.ONLINE || type == "LEAVE" || type == "SNAPSHOT") return null
+        for ((key, value) in fields) {
+            val number = (value as? Number)?.toLong()
+            when (key) {
+                "g" -> if (number != view.g) return null
+                "rev" -> if (number != view.rev && type != "PAUSE") return null
+                "seq" -> if (number != view.seq) return null
+                "term" -> if (number != view.term || !view.isHost) return null
+            }
+        }
+        val id = nextId
+        val text = try { RoomWire.encode(type, "id" to id, *fields) } catch (_: Exception) { return null }
+        nextId++
+        pending.add(id)
+        if (!write(text)) return null
+        later(3000) { if (pending.contains(id)) requestSnapshot() }
+        return id
+    }
+
+    fun requestSnapshot(retry: Boolean = false) {
+        if (refresh != 0L || step !in Step.SYNC..Step.ONLINE) return
+        retryingRefresh = retry
+        val id = nextId++
+        refresh = id
+        if (!write(RoomWire.encode("SNAPSHOT", "id" to id, "g" to g, "rev" to rev))) return
+        later(3000) { if (refresh == id && (retry || !retryingRefresh)) lost("timeout") }
+    }
+
+    private fun lost(reason: String) {
+        if (resume.isEmpty()) return finish(reason)
+        reset(false)
+        val now = loop.now()
+        if (deadline == 0L) deadline = now + 30000
+        if (now >= deadline) return finish("timeout")
+        step = Step.RETRY
+        val delay = (backoff * Random.nextDouble(0.8, 1.2)).toLong()
+        backoff = (2 * backoff).coerceAtMost(8000)
+        later(minOf(delay, deadline - now)) {
+            resumeSeat()
+        }
+        exit?.refresh()
+        observer?.changed(this)
+    }
+
+    // Home closes the link without a voluntary departure. No retry jobs while hidden.
+    fun background() {
+        if (step == Step.CLOSED || step == Step.BACKGROUND) return
+        if (resume.isEmpty()) return leave()
+        if (deadline == 0L) deadline = loop.now() + 30000
+        step = Step.BACKGROUND
+        reset(false)
+        exit?.refresh()
+        observer?.changed(this)
+    }
+
+    fun foreground() {
+        if (step == Step.BACKGROUND) {
+            resumeSeat()
+            exit?.refresh()
+        }
+    }
+
+    private fun resumeSeat() {
+        if (loop.now() >= deadline) finish("timeout")
+        else open(RoomWire.encode("RESUME", "route" to route, "member" to member,
+            "proof" to resume, "g" to g, "rev" to rev))
+    }
+
+    private fun reset(leave: Boolean) {
+        ++epoch
+        playback?.detach()
+        loop.clear()
+        link?.stop(leave)
+        link = null
+        snapshot = null
+        lobby = null
+        readyId = 0
+        invitation = null
+        title = null
+        change = null
+        host = null
+        people = null
+        state = null
+        clock = null
+        probes.clear()
+        pending.clear()
+        refresh = 0
+        proof = ""
+        attach = emptyArray()
+    }
+
+    fun leave() = finish("left", true)
+
+    fun end(shown: RoomLobby) {
+        if (shown !== lobby || !shown.you.host || step != Step.ONLINE) return
+        val sent = link?.send(RoomWire.encode("END", "id" to nextId, "term" to shown.term, "g" to shown.g)) == true
+        if (sent) finish("left", flush = true) else finish("unavailable")
+    }
+
+    private fun finish(reason: String, leave: Boolean = false, retryMs: Long = 0, flush: Boolean = false) {
+        if (step == Step.CLOSED) return
+        val sent = leave && step in Step.WELCOME..Step.ONLINE &&
+            link?.send(RoomWire.encode("LEAVE", "id" to nextId)) == true
+        step = Step.CLOSED
+        reset(sent || flush)
+        route = ""
+        resume = ""
+        member = 0
+        expiresAt = 0
+        deadline = 0
+        val notify = observer
+        observer = null
+        val owner = exit
+        exit = null
+        owner?.closed(reason)
+        notify?.closed(reason, retryMs)
+    }
+}

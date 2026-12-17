@@ -1,0 +1,152 @@
+package dev.alder;
+
+import android.app.Application;
+import android.content.Intent;
+import android.view.KeyEvent;
+import android.widget.FrameLayout;
+import androidx.media3.common.Player;
+import androidx.media3.exoplayer.ExoPlayer;
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.List;
+import kotlin.Unit;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
+import static android.view.KeyEvent.*;
+import static org.junit.Assert.*;
+import static org.robolectric.util.ReflectionHelpers.*;
+
+abstract class RoomActivityFixture extends RoomPlaybackFixture {
+    protected PlayerActivity screen;
+    protected boolean playing;
+    protected final List<Long> seeks = new ArrayList<>();
+    protected int refused;
+    protected long position, runningFrom;
+    protected int stops;
+
+    @Before public void decoder() {
+        screen = Robolectric.buildActivity(PlayerActivity.class, new Intent().putExtra("id", "tt1234567")
+            .putExtra("videoId", "tt1234567")).get();
+        setField(screen, "player", Proxy.newProxyInstance(getClass().getClassLoader(), new Class[]{ExoPlayer.class},
+            (proxy, method, args) -> {
+                switch (method.getName()) {
+                    case "getCurrentPosition": return runningFrom > 0 ? now() - runningFrom : position;
+                    case "isCurrentMediaItemLive": return false;
+                    case "stop": stops++; playing = false; break;
+                    case "getDuration": return 80000L;
+                    case "getTotalBufferedDuration": return 0L;
+                    case "getPlaybackState": return Player.STATE_READY;
+                    case "getPlaybackSuppressionReason": return Player.PLAYBACK_SUPPRESSION_REASON_NONE;
+                    case "isCurrentMediaItemSeekable": return true;
+                    case "getPlayWhenReady": case "isPlaying": return playing;
+                    case "setPlayWhenReady": playing = (Boolean) args[0]; break;
+                    case "play": playing = true; break;
+                    case "pause": playing = false; break;
+                    case "seekTo": position = (Long) args[args.length - 1]; seeks.add(position); break;
+                }
+                return null;
+            }));
+        setField(screen, "started", true);
+        for (String field : List.of("stillPanel", "upNextPanel", "stallPanel", "skip")) {
+            FrameLayout panel = new FrameLayout(screen);
+            panel.setVisibility(FrameLayout.GONE);
+            setField(screen, field, panel);
+        }
+    }
+
+    protected void state(int rev, String mode, int host, int term) {
+        timeline(rev, mode, mode.equals("running") ? "play" : "pause",
+            0L, host, term, 2, now() + 1000, "watching", true);
+    }
+
+    protected PlaybackSource source(String title) {
+        return new PlaybackSource(new Stream(title, "", "", java.util.Map.of(), 0, null, null, null), null);
+    }
+
+    protected RoomPlayback bind(int host) {
+        online();
+        state(2, "running", host, 1);
+        return screen.bindRoomPlayback$app(getRoom(), source("First"), c -> {
+            if (c != null && c.getHostOnly()) refused++;
+            return Unit.INSTANCE;
+        });
+    }
+
+    protected void press(int code, boolean repeat) {
+        assertTrue(screen.dispatchKeyEvent(new KeyEvent(ACTION_DOWN, code)));
+        if (repeat) assertTrue(screen.dispatchKeyEvent(new KeyEvent(0, 0, ACTION_DOWN, code, 1)));
+        assertTrue(screen.dispatchKeyEvent(new KeyEvent(ACTION_UP, code)));
+    }
+
+}
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk=29, application=Application.class)
+public class RoomKeysTest extends RoomActivityFixture {
+    @Test public void guestCannotSeekAndCanPauseAndResumeOncePerPress() {
+        bind(2);
+        for (int code : List.of(KEYCODE_DPAD_LEFT, KEYCODE_DPAD_RIGHT, KEYCODE_MEDIA_FAST_FORWARD,
+                KEYCODE_MEDIA_REWIND, KEYCODE_MEDIA_NEXT, KEYCODE_MEDIA_SKIP_FORWARD)) press(code, true);
+        assertEquals(6, refused);
+        assertTrue(seeks.isEmpty() && sent("SEEK").isEmpty() && sent("SKIP").isEmpty());
+        assertEquals(Long.valueOf(-1), getField(screen, "scrubTo"));
+        press(KEYCODE_MEDIA_PLAY_PAUSE, true);
+        assertFalse(playing);
+        assertEquals(1, sent("PAUSE").size());
+        state(3, "paused", 2, 1);
+        press(KEYCODE_MEDIA_PLAY, true);
+        assertEquals(1, sent("PLAY").size());
+        assertFalse(playing);
+    }
+
+    @Test public void hostCommandsCommitOnceAndTermChangeDiscardsScrub() throws Exception {
+        RoomPlayback playback = bind(1);
+        press(KEYCODE_MEDIA_PAUSE, false);
+        state(3, "paused", 1, 1);
+        press(KEYCODE_MEDIA_PLAY_PAUSE, false);
+        state(4, "running", 1, 1);
+        assertEquals(1, sent("PAUSE").size());
+        assertEquals(1, sent("PLAY").size());
+        assertTrue(sent("SKIP").isEmpty());
+        playback.seek(6500, true);
+        assertEquals(6500, sent("SKIP").get(0).getInt("media"));
+        state(5, "running", 1, 1);
+        Runnable settle = getField(screen, "seekTask");
+        setField(screen, "scrubTo", 9000L);
+        settle.run();
+        settle.run();
+        assertEquals(9000, sent("SEEK").get(0).getInt("media"));
+        setField(screen, "scrubTo", 20000L);
+        state(5, "running", 2, 2);
+        settle.run();
+        assertEquals(Long.valueOf(-1), getField(screen, "scrubTo"));
+        assertEquals(1, sent("SEEK").size());
+        assertTrue(seeks.isEmpty());
+    }
+
+    @Test public void soloMediaKeysAndSeekStillUseLocalPlayer() {
+        press(KEYCODE_MEDIA_PLAY, false);
+        assertTrue(playing);
+        press(KEYCODE_MEDIA_PAUSE, false);
+        assertFalse(playing);
+        press(KEYCODE_MEDIA_PLAY_PAUSE, false);
+        assertTrue(playing);
+        setField(screen, "scrubTo", 5000L);
+        Runnable settle = getField(screen, "seekTask");
+        settle.run();
+        assertEquals(List.of(5000L), seeks);
+        assertTrue(getLinks().isEmpty() && getJobs().isEmpty());
+    }
+
+    @Test public void stopStaysOutsideRoomTransport() {
+        RoomPlayback playback = bind(1);
+        int before = getLink().getSent().size();
+        assertFalse(callInstanceMethod(screen, "roomKey", ClassParameter.from(RoomPlayback.class, playback),
+            ClassParameter.from(KeyEvent.class, new KeyEvent(ACTION_DOWN, KEYCODE_MEDIA_STOP))));
+        assertEquals(before, getLink().getSent().size());
+    }
+}

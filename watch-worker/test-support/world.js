@@ -56,7 +56,7 @@ export const title = async (duration = 7200000) => ({ movie: "tt1234567", durati
 export function world(t) {
   let now = Date.UTC(2026, 11, 16);
   t.mock.method(Date, "now", () => now);
-  const env = { ALLOW_CREATES: "true", EDGE: { limit: () => ({ success: true }) } };
+  const env = { ALLOW_CREATES: "true", LOOKUP_SECRET: nonce() + nonce(), EDGE: { limit: () => ({ success: true }) } };
   env.DIRECTORY = namespace(Directory, env);
   env.ROOM = namespace(Room, env);
   const request = (path, options) => worker.fetch(new Request("https://test.invalid/" + path, options), env);

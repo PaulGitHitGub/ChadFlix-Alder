@@ -111,6 +111,15 @@ dependencies {
         exclude(group = "org.mozilla", module = "rhino-engine") // desktop javax.script adapter
     }
     implementation(files(torrentEngine))
+    implementation("com.squareup.okhttp3:okhttp:5.4.0")
+    // Pin the runtime additions and version upgrades from the Android variant.
+    constraints {
+        implementation("com.squareup.okio:okio:3.18.1")
+        implementation("androidx.startup:startup-runtime:1.2.0")
+        implementation("androidx.tracing:tracing:1.0.0")
+        implementation("androidx.annotation:annotation:1.10.0")
+        implementation("org.jetbrains.kotlin:kotlin-stdlib:2.2.21")
+    }
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("androidx.media3:media3-exoplayer:$media3")
     implementation("androidx.media3:media3-exoplayer-hls:$media3") // live and sports addons stream HLS

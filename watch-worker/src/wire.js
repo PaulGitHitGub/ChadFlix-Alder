@@ -1,14 +1,17 @@
 const utf8 = new TextEncoder();
 export const LIMIT = 2048;
 export const LIFE = 6 * 3600000;
-export const alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 export const random = n => crypto.getRandomValues(new Uint8Array(n));
 const base64 = bytes => btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
 export const nonce = () => base64(random(16));
 export const digest = async value => base64(new Uint8Array(await crypto.subtle.digest("SHA-256", utf8.encode(value))));
+export async function keyedDigest(secret, value) {
+  const key = await crypto.subtle.importKey("raw", utf8.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return base64(new Uint8Array(await crypto.subtle.sign("HMAC", key, utf8.encode(value))));
+}
 export const validRoute = v => typeof v === "string" && /^[\w-]{21}[AQgw]$/.test(v);
 export const frame = (type, fields = {}) => ({ v: 1, type, ...fields });
-export const error = (reason, id) => frame("ERROR", { reason, id, retryMs: reason === "throttled" ? 1000 : 0 });
+export const error = (reason, id, retryMs = 1000) => frame("ERROR", { reason, id, retryMs: reason === "throttled" ? retryMs : 0 });
 export const json = data => Response.json(data, { headers: { "Cache-Control": "no-store" } });
 
 const positive = n => Number.isSafeInteger(n) && n > 0 && n < Number.MAX_SAFE_INTEGER;
@@ -17,12 +20,13 @@ const name = s => typeof s === "string" && s.trim() === s && [...s].length <= 24
   !/^(host|you|system|server|admin)$|:\/\/|www\./i.test(s.normalize("NFKC"));
 const fields = {
   route: validRoute, member: positive, proof: validRoute, g: positive, rev: positive, id: positive, term: positive,
-  code: s => typeof s === "string" && /^[a-zA-Z0-9 -]{8,16}$/.test(s),
+  code: s => typeof s === "string" && /^[0-9]{4}$/.test(s),
   name, movie: s => typeof s === "string" && /^tt[0-9]{7,10}$/.test(s),
   duration: n => positive(n) && n <= LIFE, salt: validRoute,
   check: s => typeof s === "string" && /^[\w-]{42}[AEIMQUYcgkosw048]$/.test(s),
   value: b => typeof b === "boolean", media: Number.isSafeInteger,
-  seq: positive, exclude: list => Array.isArray(list) && list.length === 0,
+  seq: positive, exclude: list => Array.isArray(list) && list.length <= 5 &&
+    list.every(positive) && new Set(list).size === list.length,
   rtt: n => Number.isSafeInteger(n) && n >= 0 && n <= 1500,
   phase: s => ["checking", "loading", "fileReady", "unavailable", "watching", "catching",
     "buffered", "buffering", "finished"].includes(s),
@@ -55,10 +59,6 @@ export function parse(text, phase) {
   if (Object.keys(m).length !== keys.length + 2) return error("invalid");
   for (const k of keys) {
     if (!Object.hasOwn(m, k) || !fields[k](m[k])) return error(k === "name" ? "badName" : "invalid");
-  }
-  if (m.type === "JOIN") {
-    m.code = m.code.replace(/[ -]/g, "").toUpperCase();
-    if (m.code.length !== 8 || [...m.code].some(c => !alphabet.includes(c))) return error("invalid");
   }
   return m;
 }

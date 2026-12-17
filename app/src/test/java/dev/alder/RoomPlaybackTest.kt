@@ -1,0 +1,295 @@
+package dev.alder
+
+import org.junit.Assert.*
+import org.junit.Test
+
+internal open class RoomPlaybackFixture : RoomFixture() {
+    protected fun online() {
+        join()
+        link.online()
+    }
+
+    protected fun timeline(rev: Int, mode: String, cause: String, media: Long = 0, host: Int = 1,
+                           term: Int = 1, actor: Int = 2, at: Long = time + 1000,
+                           phase: String = "watching", included: Boolean = true) {
+        val until = when (mode) {
+            "running" -> at + 80000 - media
+            "hold" -> at + 10000
+            else -> 0L
+        }
+        link.receive("HOST", """"member":$host,"term":$term,"previous":1,"until":0""")
+        link.receive("PEOPLE", """"g":1,"seq":$rev,"members":[[1,"Jo","$phase",$included,$included],[2,"Pat","watching",true,true]]""")
+        link.receive("STATE", """"g":1,"rev":$rev,"mode":"$mode","cause":"$cause","media":$media,"actor":$actor,"at":$at,"until":$until""")
+    }
+    protected fun sent(type: String) = link.sent.filter { it.getString("type") == type }
+    protected fun phases() = sent("STATUS").map { it.getString("phase") }
+    protected fun ack() {
+        for (m in link.sent.filter { it.has("id") }) link.receive("ACK", """"id":${m.getLong("id")}""")
+    }
+}
+
+internal class RoomPlaybackTest : RoomPlaybackFixture() {
+    private inner class FakeDeck : RoomPlayback.Deck {
+        var base = 0L
+        var since = time
+        var frozen = false
+        override val position get() = base + if (playing) time - since else 0
+        override var buffering = false
+        override val ready get() = !buffering
+        override val playing get() = play && ready
+        override var play = false
+            set(value) {
+                if (field == value) return
+                base = position
+                since = time
+                field = value
+            }
+        val seeks = mutableListOf<Long>()
+        var discarded = 0
+        override fun discardScrub() { discarded++ }
+        override fun seek(position: Long) {
+            seeks += position
+            if (!frozen) { base = position; since = time }
+        }
+    }
+    private val player = FakeDeck()
+    private val notices = mutableListOf<RoomControls?>()
+    private lateinit var playback: RoomPlayback
+    private fun bind() {
+        online()
+        playback = RoomPlayback(room, player, notices::add)
+        playback.bind()
+    }
+
+    @Test fun startAndResumeUseClockAndPauseIsImmediatelySilentWithNoEcho() {
+        bind()
+        timeline(2, "running", "start", at = time + 4000)
+        tick(2999)
+        assertFalse(player.play)
+        tick(1)
+        assertTrue(player.play)
+        tick(300)
+        assertEquals(1L, playback.toggle())
+        assertFalse(player.play)
+        assertNull(playback.toggle())
+        playback.mediaChanged()
+        tick()
+        assertFalse(player.play)
+        assertEquals(1, sent("PAUSE").size)
+        timeline(3, "paused", "pause", 300)
+        assertEquals("Pat", playback.controls!!.pausedBy!!.name)
+        playback.toggle()
+        playback.play()
+        assertEquals(1, sent("PLAY").size)
+        assertFalse(player.play)
+        timeline(4, "running", "play", 300, at = time + 1500)
+        ack()
+        tick(499)
+        assertFalse(player.play)
+        tick(1)
+        assertTrue(player.play)
+        assertTrue(player.seeks.isEmpty())
+    }
+
+    @Test fun scheduledStartCannotSurvivePauseLossOrNewGeneration() {
+        bind()
+        timeline(2, "running", "start", at = time + 4000)
+        timeline(3, "paused", "pause")
+        tick(3000)
+        assertFalse(player.play)
+        timeline(4, "running", "play", at = time + 1500)
+        link.view(2, 5)
+        tick(700)
+        assertFalse(player.play)
+        assertNull(playback.controls)
+        assertNull(playback.play())
+        link.lose()
+        tick(200)
+        assertFalse(player.play)
+    }
+
+    @Test fun onlyHostCanCommitAndPromotionDoesNotMoveTheMovie() {
+        bind()
+        timeline(2, "running", "start", host = 2)
+        assertNull(playback.seek(4000))
+        assertNull(playback.seek(7000, skip = true))
+        assertTrue(notices.last()!!.hostOnly)
+        tick(200)
+        timeline(2, "running", "start", term = 2, at = time + 800)
+        assertTrue(player.seeks.isEmpty())
+        assertTrue(player.play)
+        playback.seek(90000)
+        playback.seek(8000)
+        val seek = sent("SEEK").single()
+        assertEquals(79000L, seek.getLong("media"))
+        assertEquals(2, seek.getInt("term"))
+        assertTrue(player.seeks.isEmpty())
+        timeline(3, "paused", "seek", 79000, term = 2)
+        repeat(3) { playback.mediaChanged(); tick() }
+        tick(200)
+        assertEquals(listOf(79000L), player.seeks)
+        assertFalse(player.play)
+    }
+
+    @Test fun seekHoldConfirmsLandingOnceAndPauseCancelsRestart() {
+        bind()
+        timeline(2, "running", "start")
+        timeline(3, "hold", "seek", 28000)
+        assertFalse(player.play)
+        assertTrue(phases().isEmpty())
+        assertEquals(listOf(28000L), player.seeks)
+        player.buffering = true
+        tick(150)
+        assertTrue(phases().isEmpty())
+        player.buffering = false
+        repeat(3) { playback.mediaChanged(); tick() }
+        assertEquals(listOf("buffered"), phases())
+        assertTrue(playback.controls!!.canContinue)
+        playback.pause()
+        timeline(4, "paused", "pause", 28000)
+        ack()
+        tick(11000)
+        assertFalse(player.play)
+        assertEquals(0, playback.controls!!.waitSeconds)
+        assertTrue(sent("SNAPSHOT").isEmpty())
+    }
+
+    @Test fun stallNeedsContinuousBufferingAndOnlyHostCanReleaseTheCurrentHold() {
+        bind()
+        timeline(2, "running", "start")
+        tick(2200)
+        player.buffering = true
+        playback.mediaChanged()
+        tick(1499)
+        assertTrue(phases().isEmpty())
+        tick(1)
+        assertEquals(listOf("buffering"), phases())
+        timeline(3, "hold", "buffer", 3700, host = 2)
+        val old = playback.controls!!
+        assertEquals("Pat", old.waitingFor!!.name)
+        assertEquals(10, old.waitSeconds)
+        assertNull(playback.continueEarly(old))
+        tick(1000)
+        assertEquals(9, playback.controls!!.waitSeconds)
+        timeline(3, "hold", "buffer", 3700, term = 2, at = time)
+        assertNull(playback.continueEarly(old))
+        assertNotNull(playback.continueEarly(playback.controls!!))
+        assertNull(playback.continueEarly(playback.controls!!))
+        assertFalse(player.play)
+        assertEquals(1, sent("CONTINUE").size)
+    }
+
+    @Test fun holdExpiryWaitsForAuthorityAndRequestsOnlyOneSnapshot() {
+        bind()
+        timeline(2, "hold", "buffer")
+        ack()
+        tick(10999)
+        assertFalse(player.play)
+        assertTrue(sent("SNAPSHOT").isEmpty())
+        tick(1)
+        assertEquals(1, sent("SNAPSHOT").size)
+        tick(3000)
+        assertNull(room.snapshot)
+        assertFalse(player.play)
+    }
+
+    @Test fun waitingAndCatchingGuestsCannotStallOrStartUntilIncludedAndAligned() {
+        bind()
+        timeline(2, "running", "start", media = 15000, host = 2, phase = "fileReady", included = false)
+        assertFalse(player.play)
+        assertNull(playback.toggle())
+        timeline(2, "running", "start", media = 15000, host = 2, phase = "catching")
+        assertEquals(listOf(15000L), player.seeks)
+        assertFalse(player.play)
+        player.buffering = true
+        tick(1900)
+        assertFalse("buffering" in phases())
+        player.buffering = false
+        playback.mediaChanged()
+        tick(100)
+        assertEquals(listOf(15000L, 16900L), player.seeks)
+        assertTrue(player.play)
+        assertEquals("watching", phases().last())
+        playback.detach()
+        tick(5000)
+        assertFalse(player.play)
+    }
+
+    @Test fun failedLandingsAreBoundedAndTrackWorkNeverCreatesAGroupStall() {
+        bind()
+        timeline(2, "running", "start")
+        playback.tracksChanged()
+        player.buffering = true
+        playback.mediaChanged()
+        tick(1600)
+        assertFalse("buffering" in phases())
+        player.buffering = false
+        player.frozen = true
+        timeline(3, "running", "play", 15000, phase = "catching")
+        tick(1000)
+        assertEquals(2, player.seeks.size)
+        assertTrue(playback.controls!!.retry)
+        assertFalse(player.play)
+    }
+
+    @Test fun unprovenAudioRouteSeeksOnlyAfterThreeSamplesOrOneLargeError() {
+        bind()
+        timeline(2, "running", "start")
+        player.base += 300
+        tick(3999)
+        assertTrue(player.seeks.isEmpty())
+        tick(1)
+        assertEquals(listOf(4000L), player.seeks)
+        player.base += 600
+        tick(4999)
+        assertEquals(1, player.seeks.size)
+        tick(1)
+        assertEquals(listOf(4000L, 9000L), player.seeks)
+        assertTrue(sent("SEEK").isEmpty())
+    }
+
+    @Test fun duplicateSnapshotsAndDriftChecksDoNotAccumulateEndTimers() {
+        bind()
+        val at = time + 1000
+        timeline(2, "running", "start", at = at)
+        val count = jobs.size
+        repeat(12) {
+            tick(1000)
+            timeline(2, "running", "start", at = at)
+        }
+        assertTrue(jobs.size <= count)
+        assertTrue(player.play)
+        assertTrue(player.seeks.isEmpty())
+    }
+
+    @Test fun stallInsideRoomCooldownStaysLocalAndRecoveryHasADeadline() {
+        bind()
+        timeline(2, "running", "start")
+        tick(2500)
+        player.buffering = true
+        playback.mediaChanged()
+        tick(1500)
+        link.receive("ERROR", """"id":1,"reason":"stale","retryMs":0""")
+        timeline(2, "running", "start", at = time - 3000)
+        ack()
+        assertEquals(listOf("buffering", "catching"), phases())
+        tick(10000)
+        assertTrue(playback.controls!!.retry)
+        assertFalse(player.play)
+        assertTrue(sent("PAUSE").isEmpty())
+    }
+
+    @Test fun pauseAndExplicitSeekAreNeverSubjectToTheCorrectiveSeekCooldown() {
+        bind()
+        timeline(2, "running", "start")
+        player.base += 800
+        tick(2000)
+        timeline(3, "paused", "pause", 2400)
+        timeline(4, "paused", "seek", 6000)
+        timeline(5, "paused", "seek", 6050)
+        tick(500)
+        assertEquals(listOf(2000L, 2400L, 6000L, 6050L), player.seeks)
+        assertFalse(player.play)
+        assertFalse(playback.controls!!.retry)
+    }
+}

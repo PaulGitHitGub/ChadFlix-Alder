@@ -1,6 +1,6 @@
 import { digest, error, frame, json, nonce, parse } from "./wire.js";
 import { directory } from "./directory.js";
-import { COUNTDOWN, lobby, reduce, scheduleStart } from "./reduce.js";
+import { canStart, COUNTDOWN, lobby, reduce, scheduleStart } from "./reduce.js";
 
 const IDLE = 600000, SILENT = 35000, GRACE = 30000;
 const transport = new Set(["PAUSE", "PLAY", "SEEK", "SKIP", "CONTINUE"]);
@@ -21,10 +21,10 @@ function limited(member, field, max, now) {
   return false;
 }
 
-function overLimit(seat, m, now) {
+function overLimit(seat, m, now, ready) {
   if (m.type === "SNAPSHOT") return limited(seat, "reads", 1, now);
   if (m.type === "STATUS") return limited(seat, "status", 4, now);
-  if (m.type === "READY") return limited(seat, "toggles", 2, now) && (m.value || !seat.ready);
+  if (m.type === "READY") return limited(seat, "toggles", 2, now) && (m.value || !ready);
   if (transport.has(m.type))
     return limited(seat, "controls", 2, now) && (m.type !== "PAUSE" || limited(seat, "pauses", 1, now));
   return limited(seat, "admin", 2, now);
@@ -36,10 +36,11 @@ export class Room {
     this.env = env;
     this.pending = new Map();
     this.seats = new Map(); // authenticated sockets only
+    this.rates = new WeakMap(); // per connection, never persisted or copied into attachments
   }
 
-  // SQLite holds routing and short-lived proof digests only. Movie and roster survive
-  // hibernation in authenticated TV attachments. Never pick a winner between conflicting copies.
+  // Authenticated attachments carry the room. Only a complete connection loss requires a
+  // temporary storage copy for the remaining grace. Never choose between conflicting copies.
   async restore() {
     this.entry = await this.ctx.storage.get("entry") ?? null;
     if (this.entry?.rotating) throw Error();
@@ -57,6 +58,12 @@ export class Room {
         this.seats.set(member, ws);
       }
     }
+    const hold = this.entry?.hold;
+    if (hold) {
+      if (this.live || hold.version !== this.entry.version || !hold.members.length ||
+          hold.members.some(m => !m.lost)) throw Error();
+      this.live = hold;
+    }
     if (this.entry?.version && !this.live) await this.close("server");
   }
 
@@ -70,6 +77,13 @@ export class Room {
         const result = await action();
         if (this.live) {
           for (const [member, ws] of this.seats) ws.serializeAttachment({ member, room: this.live });
+          if (!this.seats.size && !this.entry.hold) {
+            this.entry.hold = this.live;
+            this.dirty = true;
+          } else if (this.seats.size && this.entry.hold) {
+            delete this.entry.hold;
+            this.dirty = true;
+          }
         }
         if (this.dirty) {
           if (this.entry) await this.ctx.storage.put("entry", this.entry);
@@ -97,7 +111,7 @@ export class Room {
     if (!Number.isFinite(next)) {
       if (this.wake) await this.ctx.storage.deleteAlarm();
       this.wake = null;
-    } else if (!this.wake || next < this.wake) {
+    } else if (!this.wake || next < this.wake || (this.entry?.hold && next !== this.wake)) {
       // A heartbeat may defer the real deadline. Keep an earlier alarm and recheck on wake.
       await this.ctx.storage.setAlarm(next);
       this.wake = next;
@@ -200,7 +214,7 @@ export class Room {
 
   throttle(ws, seat, id) {
     send(ws, error("throttled", id));
-    if (++seat.strikes >= 3) return this.leave(seat, false);
+    if (++this.rates.get(ws).strikes >= 3) return this.leave(seat, false);
   }
 
   fetch(request) {
@@ -247,11 +261,18 @@ export class Room {
 
   async replace() {
     const e = this.entry;
+    if (e.version >= 31) return error("busy");
+    if (Date.now() < e.rotateAt) return error("throttled", undefined, e.rotateAt - Date.now());
     // If the isolate is lost between the two objects' commits, never recover a
     // removed seat or an obsolete grant from a pre-rotation attachment.
     if (e.version) await this.ctx.storage.put("entry", { ...e, rotating: true });
     const result = await directory(this.env, "replace", { route: e.route, version: e.version });
+    if (result.reason === "busy") {
+      this.dirty = true; // Clear the rotation fence. No mapping or grant has changed.
+      return result;
+    }
     if (result.version !== e.version + 1) throw Error();
+    if (e.version) e.rotateAt = Date.now() + 10000;
     e.version = result.version;
     e.until = result.until;
     this.revoke(g => g.kind === "JOIN");
@@ -275,6 +296,10 @@ export class Room {
       if (this.live) return drop(ws, error("expired"));
       const { movie, duration, salt, check } = m;
       invite = await this.replace();
+      if (invite.type === "ERROR") {
+        drop(ws, invite);
+        return this.close("cancelled");
+      }
       if (Date.now() + duration + COUNTDOWN > e.until) {
         drop(ws, error("tooLong"));
         return this.close("cancelled");
@@ -289,7 +314,7 @@ export class Room {
     if (kind === "RESUME") {
       seat = r.members.find(s => s.number === grant.member && s.resume === grant.resume);
       if (!seat || (seat.lost && now >= seat.lost)) return drop(ws, error("expired"));
-      this.evict(seat.number, "server");
+      this.evict(seat.number, "replaced");
       if (seat.number === r.host) this.assignHost(seat);
     } else {
       if (kind === "JOIN" && grant.version !== r.version) return drop(ws, error("expired"));
@@ -297,8 +322,8 @@ export class Room {
       seat = { number: r.next++, name: m.name, last: 0 };
       r.members.push(seat);
     }
-    Object.assign(seat, { resume: resumeHash, ping: now, lost: 0, ready: !!invite, phase: invite ? "fileReady" : "joined",
-      probes: 0, burst: now, strikes: 0 });
+    Object.assign(seat, { resume: resumeHash, ping: now, sampleAt: now, samples: 0, extra: false,
+      lost: 0, ready: !!invite, phase: invite ? "fileReady" : "joined" });
     this.seats.set(seat.number, ws);
     send(ws, frame("WELCOME", { member: seat.number, until: e.until, resume, nextId: seat.last + 1 }));
     this.rosterChanged(now, ws);
@@ -331,7 +356,6 @@ export class Room {
     for (const ws of this.seats.values()) this.snapshot(ws, title || ws === newcomer);
   }
 
-  // Normal all-ready start only. No implicit exclusions.
   start(seat, m, now) {
     const r = this.live, s = r.timeline.state;
     if (m.rev !== s.rev) return "stale";
@@ -339,12 +363,11 @@ export class Room {
       if (s.cause !== "start" || now >= s.at) return "stale";
       return this.advance(now, seat, { ...m, type: "PAUSE" });
     }
-    if (s.mode !== "lobby" || m.seq !== r.seq || r.members.length < 2 ||
-        r.members.some(p => !p.ready || p.phase !== "fileReady" || p.lost)) return "stale";
+    if (s.mode !== "lobby" || !canStart(r, m)) return "stale";
     if (now + r.title.duration + COUNTDOWN > this.entry.until) return "tooLong";
     r.timeline = scheduleStart(r.timeline, now, r.host);
     r.idle = 0;
-    for (const p of r.members) p.included = true;
+    for (const p of r.members) p.included = !m.exclude.includes(p.number);
     this.publish();
   }
 
@@ -357,6 +380,7 @@ export class Room {
     r.timeline = result.timeline;
     const s = r.timeline.state;
     if (s !== old) {
+      if (!this.seats.size) this.dirty = true;
       if (s.mode === "finished" || s.mode === "lobby") {
         r.idle = (s.mode === "finished" ? Math.min(old.until, now) : now) + IDLE;
         for (const m of r.members) m.included = false;
@@ -387,21 +411,32 @@ export class Room {
 
   preparation(seat, m, now) {
     const r = this.live, s = r.timeline.state;
-    const withdrawal = m.type === "READY" && !m.value && s.cause === "start" && m.rev === s.rev - 1;
-    if (s.mode === "finished" || (m.rev !== s.rev && !withdrawal)) return "stale";
+    const starting = s.cause === "start" && now < s.at;
+    const invalidating = seat.included && m.type === "STATUS" && seat.phase === "fileReady" &&
+      ["checking", "loading", "unavailable"].includes(m.phase);
+    // A waiting guest verifies this file generation independently of transport revisions.
+    // Generation, connection and command order were checked before dispatch.
+    const waiting = !seat.included && !seat.ready && seat.number !== r.host && m.type === "STATUS" &&
+      m.rev < s.rev && ["checking", "loading", "fileReady", "unavailable"].includes(m.phase);
+    // A loss of consent or file can cross START in flight with the previous lobby revision.
+    const crossed = s.cause === "start" && m.rev === s.rev - 1 &&
+      ((m.type === "READY" && !m.value) || (starting && invalidating));
+    if (s.mode === "finished" || (m.rev !== s.rev && !crossed && !waiting)) return "stale";
     const host = seat.number === r.host;
     if (m.type === "READY") {
-      if ((host && s.mode === "lobby") || (m.value && seat.phase !== "fileReady")) return "forbidden";
+      if ((host && (s.mode === "lobby" || seat.included)) || (m.value && seat.phase !== "fileReady")) return "forbidden";
       if (seat.ready === m.value) return;
-      if (!m.value && seat.included && s.mode === "running" && now >= s.at)
-        this.advance(now, seat, { ...m, type: "PAUSE" });
+      if (!m.value && seat.included) {
+        if (s.cause !== "start" || now >= s.at + COUNTDOWN) return "stale";
+        if (now >= s.at) this.advance(now, seat, { ...m, type: "PAUSE" });
+      }
       seat.ready = m.value;
       if (!m.value) {
         seat.included = false;
         seat.phase = "fileReady";
       }
       if (s.mode === "lobby") r.idle = now + IDLE;
-      else if (m.value && !(s.cause === "start" && now < s.at)) {
+      else if (m.value && !starting) {
         seat.included = true;
         seat.phase = "catching";
       }
@@ -411,10 +446,12 @@ export class Room {
         return;
       }
       if (m.phase === "watching" || m.phase === "catching") {
-        if (!seat.included || !seat.ready || (s.cause === "start" && now < s.at)) return "forbidden";
+        if (!seat.included || !seat.ready || starting) return "forbidden";
       } else seat.ready = m.phase === "fileReady" && (seat.included || (host && s.mode === "lobby"));
       seat.rtt = m.rtt;
       seat.phase = m.phase === "fileReady" && seat.included ? "catching" : m.phase;
+      // Progress on a waiting TV doesn't change consent or the countdown.
+      if (starting && !invalidating) return this.publish();
     }
     this.rosterChanged(now);
   }
@@ -435,25 +472,26 @@ export class Room {
         drop(ws, m);
         return this.leave(seat, false);
       }
+      if (m.type === "LEAVE") return this.leave(seat, true);
+      if (!this.rates.has(ws)) this.rates.set(ws, { strikes: 0 });
+      const rates = this.rates.get(ws);
       if (m.type === "PING") {
-        // Five samples on attach or resample, otherwise one heartbeat per 15 seconds.
-        if (received >= seat.burst + 30000) {
-          seat.burst = received;
-          seat.probes = 0;
-        }
-        if (received < seat.burst + 5000) {
-          if (seat.probes >= 5) return this.throttle(ws, seat);
-          seat.probes++;
-        } else if (received < seat.ping + 14000) return this.throttle(ws, seat);
-        seat.strikes = 0;
+        // Keep the sample window through object sleep. Allow one liveness check after a missed heartbeat.
+        if (received < seat.sampleAt + 5000 && seat.samples < 5) seat.samples++;
+        else if (received >= seat.ping + 14000) seat.extra = false;
+        else if (!seat.extra && received >= seat.ping + 2500) seat.extra = true;
+        else if (received >= seat.sampleAt + 30000) {
+          seat.sampleAt = received;
+          seat.samples = 1;
+        } else return this.throttle(ws, seat);
+        rates.strikes = 0;
         seat.ping = received;
         return send(ws, frame("PONG", { a: m.a, b: received, c: Date.now(), rev: r.timeline.state.rev }));
       }
-      if (m.type === "LEAVE" && m.id > seat.last) return this.leave(seat, true);
-      if (overLimit(seat, m, received)) return this.throttle(ws, seat, m.id);
-      seat.strikes = 0;
+      if (overLimit(rates, m, received, seat.ready)) return this.throttle(ws, seat, m.id);
+      rates.strikes = 0;
       if (m.id <= seat.last) {
-        if (m.type !== "LEAVE") this.snapshot(ws, true);
+        this.snapshot(ws, true);
         return send(ws, frame("ACK", { id: m.id }));
       }
       seat.last = m.id;
@@ -474,6 +512,7 @@ export class Room {
         const removed = r.members.find(s => s.number === m.member);
         if (m.type === "REMOVE" && (!removed || removed === seat)) return send(ws, error("forbidden", m.id));
         const invite = await this.replace();
+        if (invite.type === "ERROR") return send(ws, { ...invite, id: m.id });
         r.version = this.entry.version;
         if (r.idle) r.idle = Date.now() + IDLE;
         if (removed) {

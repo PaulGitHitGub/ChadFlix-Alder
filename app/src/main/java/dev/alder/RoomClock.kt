@@ -13,6 +13,11 @@ internal class RoomClock(private var started: Long) {
         private set
     val ready get() = window.size >= 3
     fun timedOut(now: Long) = !ready && now - started >= 5000
+    fun restart(now: Long) {
+        window.clear()
+        started = now
+        rtt = 0
+    }
 
     // Called on probes only. False means discard this estimate and begin a fresh five-probe burst.
     fun sample(a: Long, b: Long, c: Long, d: Long): Boolean {
@@ -27,9 +32,7 @@ internal class RoomClock(private var started: Long) {
         val fastest = window.sortedBy { it.rtt }.take(3)
         val median = fastest.map { it.offset }.sorted()[1]
         if (wasReady && abs(median - offset) > 250) {
-            window.clear()
-            started = d
-            rtt = 0
+            restart(d)
             return false
         }
         rtt = fastest[1].rtt
