@@ -4,11 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Watch Together</title>
+  <link rel="icon" href="data:,">
   <script defer src="/phone.js"></script>
 </head>
 <body>
   <main>
     <h1>Watch Together</h1>
+    <p id="idle" hidden>Scan the code on your TV.</p>
+    <p id="reconnecting" hidden>Reconnecting…</p>
     <section id="invite" hidden>
       <h2>Room Code</h2>
       <p>Enter this code on your TV.</p>
@@ -49,7 +52,7 @@
     </section>
     <section id="disconnected" hidden>
       <h2>Phone Disconnected</h2>
-      <p>Your TV stopped this pairing. Scan the code on the TV to pair again.</p>
+      <p>Scan the code on the TV to pair again.</p>
       <button id="closePage">Close</button>
     </section>
   </main>

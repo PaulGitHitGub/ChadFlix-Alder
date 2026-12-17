@@ -10,7 +10,7 @@ internal class RoomMovieTest : RoomPlaybackFixture() {
         online()
         link.receive("INVITATION", """"code":"0042","until":1000000""")
         val exit = RoomExit(room, { false }, { discarded++ }, {})
-        exit.verified()
+        exit.verified(room.snapshot!!)
         link.receive("STATE", """"g":1,"rev":3,"mode":"finished","media":80000,"at":0,"until":${time+1000+left},"cause":"finish","actor":0""")
         return exit
     }
@@ -21,6 +21,8 @@ internal class RoomMovieTest : RoomPlaybackFixture() {
         val deck = object : RoomPlayback.Deck {
             override val position get() = room.positionMs()
             override val ready = true
+            override val foreground = true
+            override fun seekLanded(attempt: Int, elapsedMs: Long, leadMs: Long) = fail("unexpected landing")
             override val buffering = false
             override val playing get() = play
             override var play = false
@@ -28,8 +30,8 @@ internal class RoomMovieTest : RoomPlaybackFixture() {
             override fun discardScrub() {}
         }
         timeline(2, "running", "play", 79000)
-        exit.verified()
-        RoomPlayback(room, deck) {}.bind()
+        exit.verified(room.snapshot!!)
+        RoomPlayback(room, room.snapshot!!, deck) {}.bind()
         tick(999)
         assertTrue(deck.play)
         tick(1)

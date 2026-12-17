@@ -215,6 +215,7 @@ internal class RoomSession(
                 resume = m.getString("resume")
                 expiresAt = m.getLong("until")
                 nextId = m.getLong("nextId")
+                if (m.optBoolean("paired")) pair.restored()
                 step = Step.SYNC
                 burstAt = loop.now()
                 clock = RoomClock(burstAt)
@@ -396,6 +397,9 @@ internal class RoomSession(
     /** The caller supplies the generation, revision, term and roster it actually displayed.
      * No queued intent can acquire fresh authority after a movie change or promotion. */
     fun command(type: String, vararg fields: Pair<String, Any>): Long? {
+        // Revocation belongs to the seat even between TITLE and the next complete snapshot.
+        if (step == Step.ONLINE && type == "PHONE" && fields.any { it.first == "action" && it.second != "offer" })
+            return sendCommand(type, *fields)
         val view = snapshot ?: return null
         if (step != Step.ONLINE || type == "LEAVE" || type == "SNAPSHOT") return null
         for ((key, value) in fields) {
@@ -407,6 +411,10 @@ internal class RoomSession(
                 "term" -> if (number != view.term || !view.isHost) return null
             }
         }
+        return sendCommand(type, *fields)
+    }
+
+    private fun sendCommand(type: String, vararg fields: Pair<String, Any>): Long? {
         val id = nextId
         val text = try { RoomWire.encode(type, "id" to id, *fields) } catch (_: Exception) { return null }
         nextId++

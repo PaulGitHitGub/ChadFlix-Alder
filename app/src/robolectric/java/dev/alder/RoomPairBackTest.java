@@ -24,6 +24,7 @@ public class RoomPairBackTest extends RoomFixture {
         assertFalse(pair.back());
         assertEquals("cancel", getLink().getSent().get(getLink().getSent().size()-1).getString("action"));
         getLink().receive("PAIRED", "\"active\":true,\"member\":1");
+        assertEquals("revoke", getLink().getSent().get(getLink().getSent().size()-1).getString("action"));
         assertEquals(RoomPair.Page.IDLE, pair.getState().getPage());
         assertNull(pair.getState().getComparison());
         assertNotNull(getRoom().getSnapshot());

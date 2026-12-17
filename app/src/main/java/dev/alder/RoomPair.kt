@@ -35,7 +35,7 @@ internal class RoomPair(private val room: RoomSession, private val origin: Strin
     }
 
     fun approve(shown: State) {
-        if (shown !== state || shown.page != Page.CHECK) return
+        if (shown !== state || shown.page != Page.CHECK || room.snapshot == null) return
         if (remaining() <= 0) return expire()
         val id = room.command("CONFIRM", "request" to request, "allow" to true) ?: return
         approval = id
@@ -90,10 +90,15 @@ internal class RoomPair(private val room: RoomSession, private val origin: Strin
                 if (m.getLong("member") != member) return
                 if (m.getBoolean("active")) {
                     if (state.page == Page.WAITING) finish(Page.PAIRED)
+                    else if (!state.paired) room.command("PHONE", "action" to "revoke")
                 } else if (state.paired) finish(Page.IDLE)
                 else if (state.page != Page.OPENING && offerId != 0L) finish(Page.EXPIRED)
             }
         }
+    }
+
+    fun restored() {
+        state = State(Page.PAIRED)
     }
 
     fun rejected(id: Long) {

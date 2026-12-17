@@ -4,21 +4,27 @@
   const handle = /^[\w-]{21}[AQgw]$/;
   const positive = n => Number.isSafeInteger(n) && n > 0;
   const encoder = new TextEncoder();
-  const abort = new AbortController();
+  const storageKey = "watch.phone";
+  let abort, route, resuming = false, retryMs = 2000;
   let socket, deadline, beat, request, member, ping, missed = 0, id = 0, pending = 0, stopped = false;
   const draft = $("draft"), picker = $("picker"), messages = $("messages");
 
   function show(page) {
     for (const section of document.querySelectorAll("section")) section.hidden = section.id !== page;
+    $("idle").hidden = page !== "idle";
+    $("reconnecting").hidden = page !== "reconnecting";
   }
 
   function finish(page) {
     stopped = true;
     clearTimeout(deadline);
     clearInterval(beat);
-    abort.abort();
+    abort?.abort();
     if (socket) socket.close();
     socket = null;
+    request = member = ping = undefined;
+    missed = pending = id = 0;
+    draft.readOnly = $("approve").disabled = false;
     if (picker.open) picker.close();
     draft.value = "";
     messages.replaceChildren();
@@ -26,8 +32,20 @@
     show(page);
   }
 
+  function forget() {
+    try { sessionStorage.removeItem(storageKey); } catch { /* storage unavailable */ }
+    resuming = false;
+    finish("disconnected");
+  }
+
   function fail() {
-    if (!stopped) finish(member ? "disconnected" : "expired");
+    if (stopped) return;
+    if (!resuming) return finish(member ? "disconnected" : "expired");
+    finish("reconnecting");
+    if (!document.hidden) {
+      deadline = setTimeout(resume, retryMs);
+      retryMs = Math.min(30000, retryMs * 2);
+    }
   }
 
   function send(type, fields) {
@@ -38,13 +56,25 @@
 
   function disconnect() {
     if (!stopped && socket?.readyState === 1) send("PHONE", { id: ++id, action: member ? "revoke" : "cancel" });
-    finish("disconnected");
+    if (resuming) forget();
+    else finish("idle");
   }
 
-  addEventListener("pagehide", disconnect);
-  addEventListener("hashchange", () => { history.replaceState(null, "", "/"); disconnect(); });
+  // Closing a transport must not revoke the seat's permission. Only this tab can resume it.
+  function suspend() { finish(resuming ? "reconnecting" : "idle"); }
+  function wake() {
+    if (resuming && stopped && !document.hidden) resume();
+  }
+  addEventListener("pagehide", suspend);
+  addEventListener("pageshow", wake);
+  addEventListener("online", wake);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && resuming) suspend();
+    else wake();
+  });
+  addEventListener("hashchange", start);
   $("closeInvite").onclick = $("closePage").onclick = $("dismiss").onclick = () => {
-    finish();
+    finish("idle");
     window.close();
   };
   $("share").onclick = () => {
@@ -100,20 +130,32 @@
     try { m = JSON.parse(data); } catch { return; }
     if (m?.v !== 1 || /\.|\d[eE]/.test(syntax) || Object.keys(m).length !== syntax.split(":").length - 1) return;
     const schema = {
-      OPEN: "route slot proof until", PAIR_CHECK: "request comparison until remainingMs", PAIRED: "member active",
-      CHAT_READY: "value", ACK: "id", ERROR: "id reason retryMs", PONG: "a b c rev",
+      OPEN: "route slot proof until", PAIR_CHECK: "request comparison until remainingMs",
+      PAIRED: "resume" in m ? "member active resume" : "member active",
+      CHAT_READY: "value", ACK: "id", CLOSED: "reason", ERROR: "id" in m ? "id reason retryMs" : "reason retryMs", PONG: "a b c rev",
       MESSAGE: "seq member name text", REACTION: "seq member name emoji",
     };
-    if (typeof m.type !== "string" || !Object.hasOwn(schema, m.type)) return;
+    if (typeof m.type !== "string" || !Object.prototype.hasOwnProperty.call(schema, m.type)) return;
     const keys = schema[m.type].split(" ");
-    if (Object.keys(m).length === keys.length + 2 && keys.every(key => Object.hasOwn(m, key))) return m;
+    if (Object.keys(m).length === keys.length + 2 && keys.every(key => Object.prototype.hasOwnProperty.call(m, key))) return m;
+  }
+
+  function heartbeat() {
+    beat = setInterval(() => {
+      if (missed >= 2) return fail();
+      missed++;
+      ping = Math.floor(performance.now());
+      send("PING", { a: ping });
+    }, 15000);
   }
 
   function receive(data) {
     if (stopped) return;
     const m = decode(data);
     if (!m) return fail();
-    if (m.type === "PAIR_CHECK" && !request && positive(m.request) && positive(m.until) &&
+    if (m.type === "CLOSED" || (m.type === "PAIRED" && m.active === false))
+      return resuming ? forget() : finish("disconnected");
+    if (m.type === "PAIR_CHECK" && !resuming && !request && positive(m.request) && positive(m.until) &&
         positive(m.remainingMs) && m.remainingMs <= 60000 &&
         typeof m.comparison === "string" && /^\d{4}$/.test(m.comparison)) {
       request = m.request;
@@ -122,15 +164,19 @@
       deadline = setTimeout(fail, m.remainingMs);
       $("comparison").textContent = m.comparison;
       show("check");
-      beat = setInterval(() => {
-        if (missed >= 2) return fail();
-        missed++;
-        ping = Math.floor(performance.now());
-        send("PING", { a: ping });
-      }, 15000);
-    } else if (m.type === "PONG" && m.a === ping && m.rev === 0) {
-      missed = 0;
-    } else if (m.type === "PAIRED" && request && !member && $("approve").disabled && m.active === true && positive(m.member)) {
+      heartbeat();
+    } else if (m.type === "PONG" && m.rev === 0) {
+      if (m.a === ping) missed = 0;
+    } else if (m.type === "PAIRED" && !member && m.active === true && positive(m.member)) {
+      if (resuming) heartbeat();
+      else {
+        if (!request || !$("approve").disabled || typeof m.resume !== "string" || !handle.test(m.resume)) return fail();
+        try {
+          sessionStorage.setItem(storageKey, route + "." + m.resume);
+          resuming = true;
+        } catch { /* Keep the live connection if this browser blocks tab storage. */ }
+      }
+      retryMs = 2000;
       member = m.member;
       clearTimeout(deadline);
       $("comparison").textContent = "";
@@ -138,8 +184,9 @@
       show("chat");
     } else if (member && m.type === "CHAT_READY" && typeof m.value === "boolean") {
       ready(m.value);
-    } else if (member && $("waiting").hidden && ["MESSAGE", "REACTION"].includes(m.type) &&
+    } else if (member && ["MESSAGE", "REACTION"].includes(m.type) &&
         typeof m.name === "string" && positive(m.member) && positive(m.seq)) {
+      if (!$("waiting").hidden) return;
       if (m.type === "REACTION" && !Number.isInteger(m.emoji)) return fail();
       const content = m.type === "MESSAGE" ? m.text : ["👍", "❤️", "😂", "😮", "😢", "👏"][m.emoji];
       if (typeof content !== "string") return fail();
@@ -147,7 +194,7 @@
       row.textContent = "\u2068" + (m.member === member ? "You" : m.name) + "\u2069 \u2068" + content + "\u2069";
       messages.append(row);
       if (messages.childElementCount > 30) messages.firstElementChild.remove();
-    } else if (request && positive(m.id) && (m.type === "ACK" || m.type === "ERROR")) {
+    } else if ((request || member) && positive(m.id) && (m.type === "ACK" || m.type === "ERROR")) {
       if (m.id === pending) {
         pending = 0;
         draft.readOnly = false;
@@ -161,39 +208,65 @@
     } else fail();
   }
 
-  async function connect(route, challenge) {
+  async function connect(fields) {
+    clearTimeout(deadline);
+    stopped = false;
+    const current = abort = new AbortController();
     deadline = setTimeout(fail, 10000);
     try {
       const response = await fetch("/pair", { method: "POST", credentials: "omit", redirect: "error",
         cache: "no-store", signal: abort.signal, headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ v: 1, type: "PAIR", route, challenge }) });
+        body: JSON.stringify({ v: 1, route, ...fields }) });
       const open = decode(new TextDecoder("utf-8", { fatal: true }).decode(await response.arrayBuffer()));
+      if (current.signal.aborted) return;
+      if (resuming && open?.type === "ERROR" && ["expired", "pairExpired"].includes(open.reason)) return forget();
+      if (resuming && open?.reason === "throttled" && positive(open.retryMs))
+        retryMs = Math.max(retryMs, Math.min(open.retryMs, 60000));
       if (stopped || !response.ok || open?.type !== "OPEN" || open.route !== route || !positive(open.until) ||
           typeof open.slot !== "string" || typeof open.proof !== "string" ||
           !handle.test(open.slot) || !handle.test(open.proof)) return fail();
       socket = new WebSocket("wss://" + location.host + "/phone", ["wt1", route, open.slot]);
       socket.onopen = () => {
+        if (current.signal.aborted) return;
         if (stopped || socket.protocol !== "wt1") return fail();
         socket.onopen = null;
         clearTimeout(deadline);
         deadline = setTimeout(fail, 5000);
         send("ATTACH", { proof: open.proof });
       };
-      socket.onmessage = event => receive(event.data);
-      socket.onerror = socket.onclose = fail;
-    } catch { fail(); }
+      socket.onmessage = event => { if (!current.signal.aborted) receive(event.data); };
+      socket.onerror = socket.onclose = () => { if (!current.signal.aborted) fail(); };
+    } catch { if (!current.signal.aborted) fail(); }
+  }
+
+  function resume() {
+    let saved;
+    try { saved = sessionStorage.getItem(storageKey); } catch { /* storage unavailable */ }
+    if (!saved) return finish("idle");
+    const parts = saved.split(".");
+    if (parts.length !== 2 || !parts.every(p => handle.test(p))) return forget();
+    route = parts[0];
+    resuming = true;
+    show("reconnecting");
+    if (!document.hidden) connect({ type: "PHONE_RESUME", proof: parts[1] });
   }
 
   function start() {
     const parts = location.hash.slice(1).split(".");
     history.replaceState(null, "", "/");
-    if (location.protocol !== "https:" || parts[0] !== "1") return finish("disconnected");
+    finish("idle");
+    resuming = false;
+    if (location.protocol !== "https:") return;
+    if (parts.length === 1 && !parts[0]) return resume();
+    if (parts[0] !== "1") return;
     if (parts.length === 3 && parts[1] === "i" && /^\d{4}$/.test(parts[2])) {
       $("code").textContent = parts[2];
       $("share").hidden = !navigator.share;
+      stopped = false;
       show("invite");
     } else if (parts.length === 4 && parts[1] === "p" && handle.test(parts[2]) && handle.test(parts[3])) {
-      connect(parts[2], parts[3]);
+      route = parts[2];
+      connect({ type: "PAIR", challenge: parts[3] });
     } else finish("expired");
   }
   start();
