@@ -882,12 +882,8 @@
         <item quantity="one">%1$d प्रतीक्षारत</item>
         <item quantity="other">%1$d प्रतीक्षारत</item>
     </plurals>
-    <string name="notify_on_upcoming">सूचना चालू — नॉन-कैम सोर्स तैयार होते ही हम मेरी सूचियाँ में बताएँगे।</string>
-    <string name="notify_on_far">हम जल्दी रिलीज़ पर नज़र रखेंगे और उपलब्ध होते ही मेरी सूचियाँ में बताएँगे।</string>
     <string name="notify_off_theaters">अभी सिनेमाघरों में — आपके ऐड-ऑन को अभी कोई नॉन-कैम सोर्स नहीं मिला।</string>
-    <string name="notify_on_theaters">नॉन-कैम सोर्स मिलते ही हम मेरी सूचियाँ में बताएँगे।</string>
     <string name="notify_off_dated">आपके ऐड-ऑन को अभी कोई नॉन-कैम सोर्स नहीं मिला।</string>
-    <string name="notify_on_dated">नॉन-कैम सोर्स तैयार होते ही हम मेरी सूचियाँ में बताएँगे।</string>
     <string name="notify_ready_now">अभी तैयार</string>
     <string name="notify_tomorrow">कल</string>
     <string name="notify_when">%1$s (%2$s)</string>

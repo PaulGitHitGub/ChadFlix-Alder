@@ -882,12 +882,8 @@
         <item quantity="one">%1$d ausstehend</item>
         <item quantity="other">%1$d ausstehend</item>
     </plurals>
-    <string name="notify_on_upcoming">Aktiv — wir melden uns in Meine Listen, sobald eine Quelle ohne Kinomitschnitt bereit ist.</string>
-    <string name="notify_on_far">Wir achten auf einen früheren Start und melden uns in Meine Listen, sobald er verfügbar ist.</string>
     <string name="notify_off_theaters">Jetzt im Kino — deine Add-ons haben noch keine Quelle ohne Kinomitschnitt gefunden.</string>
-    <string name="notify_on_theaters">Wir melden uns in Meine Listen, sobald eine Quelle ohne Kinomitschnitt auftaucht.</string>
     <string name="notify_off_dated">Deine Add-ons haben noch keine Quelle ohne Kinomitschnitt gefunden.</string>
-    <string name="notify_on_dated">Wir melden uns in Meine Listen, sobald eine Quelle ohne Kinomitschnitt bereit ist.</string>
     <string name="notify_ready_now">Jetzt bereit</string>
     <string name="notify_tomorrow">Morgen</string>
     <string name="notify_when">%1$s (%2$s)</string>

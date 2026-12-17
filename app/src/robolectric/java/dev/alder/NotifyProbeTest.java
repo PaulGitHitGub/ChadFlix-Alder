@@ -57,7 +57,7 @@ public class NotifyProbeTest {
             assertEquals(f == ready, !words(stack).contains("Notify"));
             if (f == ready) assertTrue(words(stack).contains("4K Web from Torrentio"));
             if (f == null) assertTrue(words(stack), words(stack).contains("No non-cam source found from your add-ons yet."));
-            if (f == waiting) assertTrue(words(stack), words(stack).contains("We’ll alert you in My Lists when a non-cam source is ready."));
+            if (f == waiting) assertFalse(words(stack), words(stack).contains("alert you")); // the Notifying button says it; the note is empty
         }
     }
 

@@ -887,12 +887,8 @@
         <item quantity="one">%1$d Waiting</item>
         <item quantity="other">%1$d Waiting</item>
     </plurals>
-    <string name="notify_on_upcoming">Notifying — we’ll alert you in My Lists once a non-cam source is ready.</string>
-    <string name="notify_on_far">We’ll watch for an early drop and alert you in My Lists when watchable.</string>
     <string name="notify_off_theaters">In theaters now — no non-cam source found from your add-ons yet.</string>
-    <string name="notify_on_theaters">We’ll alert you in My Lists as soon as a non-cam source appears.</string>
     <string name="notify_off_dated">No non-cam source found from your add-ons yet.</string>
-    <string name="notify_on_dated">We’ll alert you in My Lists when a non-cam source is ready.</string>
     <string name="notify_ready_now">Ready Now</string>
     <string name="notify_tomorrow">Tomorrow</string>
     <string name="notify_when">%1$s (%2$s)</string>

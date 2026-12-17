@@ -890,12 +890,8 @@
         <item quantity="one">%1$d en espera</item>
         <item quantity="other">%1$d en espera</item>
     </plurals>
-    <string name="notify_on_upcoming">Aviso activo: te avisaremos en Mis listas cuando haya una fuente sin grabación en sala.</string>
-    <string name="notify_on_far">Vigilaremos un estreno anticipado y te avisaremos en Mis listas cuando esté disponible.</string>
     <string name="notify_off_theaters">En cines ahora: tus complementos aún no encontraron una fuente sin grabación en sala.</string>
-    <string name="notify_on_theaters">Te avisaremos en Mis listas en cuanto aparezca una fuente sin grabación en sala.</string>
     <string name="notify_off_dated">Tus complementos aún no encontraron una fuente sin grabación en sala.</string>
-    <string name="notify_on_dated">Te avisaremos en Mis listas cuando haya una fuente sin grabación en sala.</string>
     <string name="notify_ready_now">Listo ahora</string>
     <string name="notify_tomorrow">Mañana</string>
     <string name="notify_when">%1$s (%2$s)</string>

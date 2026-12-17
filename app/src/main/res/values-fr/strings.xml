@@ -890,12 +890,8 @@
         <item quantity="one">%1$d en attente</item>
         <item quantity="other">%1$d en attente</item>
     </plurals>
-    <string name="notify_on_upcoming">Alerte active — nous vous préviendrons dans Mes listes dès qu’une source hors cam sera prête.</string>
-    <string name="notify_on_far">Nous surveillerons une sortie anticipée et vous préviendrons dans Mes listes.</string>
     <string name="notify_off_theaters">En salles — vos modules n’ont pas encore trouvé de source hors cam.</string>
-    <string name="notify_on_theaters">Nous vous préviendrons dans Mes listes dès qu’une source hors cam apparaîtra.</string>
     <string name="notify_off_dated">Vos modules n’ont pas encore trouvé de source hors cam.</string>
-    <string name="notify_on_dated">Nous vous préviendrons dans Mes listes dès qu’une source hors cam sera prête.</string>
     <string name="notify_ready_now">Prêt</string>
     <string name="notify_tomorrow">Demain</string>
     <string name="notify_when">%1$s (%2$s)</string>

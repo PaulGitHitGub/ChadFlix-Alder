@@ -890,12 +890,8 @@
         <item quantity="one">%1$d in attesa</item>
         <item quantity="other">%1$d in attesa</item>
     </plurals>
-    <string name="notify_on_upcoming">Avviso attivo: ti avviseremo in Le mie liste quando una fonte non cam sarà pronta.</string>
-    <string name="notify_on_far">Controlleremo un’uscita anticipata e ti avviseremo in Le mie liste quando sarà disponibile.</string>
     <string name="notify_off_theaters">Ora al cinema: i tuoi componenti aggiuntivi non hanno ancora trovato una fonte non cam.</string>
-    <string name="notify_on_theaters">Ti avviseremo in Le mie liste appena compare una fonte non cam.</string>
     <string name="notify_off_dated">I tuoi componenti aggiuntivi non hanno ancora trovato una fonte non cam.</string>
-    <string name="notify_on_dated">Ti avviseremo in Le mie liste quando una fonte non cam sarà pronta.</string>
     <string name="notify_ready_now">Pronto ora</string>
     <string name="notify_tomorrow">Domani</string>
     <string name="notify_when">%1$s (%2$s)</string>

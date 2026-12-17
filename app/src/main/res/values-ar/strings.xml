@@ -946,12 +946,8 @@
         <item quantity="many">%1$d فيلمًا قيد الانتظار</item>
         <item quantity="other">%1$d فيلم قيد الانتظار</item>
     </plurals>
-    <string name="notify_on_upcoming">التنبيه مفعّل — سننبهك في قوائمي عند توفر مصدر غير مصوَّر من السينما.</string>
-    <string name="notify_on_far">سنراقب أي طرح مبكر وننبهك في قوائمي عندما يصبح متاحًا.</string>
     <string name="notify_off_theaters">في السينما الآن — لم تجد إضافاتك مصدرًا غير مصوَّر من السينما بعد.</string>
-    <string name="notify_on_theaters">سننبهك في قوائمي فور ظهور مصدر غير مصوَّر من السينما.</string>
     <string name="notify_off_dated">لم تجد إضافاتك مصدرًا غير مصوَّر من السينما بعد.</string>
-    <string name="notify_on_dated">سننبهك في قوائمي عند توفر مصدر غير مصوَّر من السينما.</string>
     <string name="notify_ready_now">متاح الآن</string>
     <string name="notify_tomorrow">غدًا</string>
     <string name="notify_when">%1$s (%2$s)</string>
