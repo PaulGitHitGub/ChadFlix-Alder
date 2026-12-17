@@ -42,7 +42,8 @@ export function reduce(previous, { host, term, members, rosterChanged }, now, ac
   let rtt = 0;
   for (const m of members) {
     t.lastId[m.member] = previous.lastId[m.member] ?? 0;
-    if (m.included ?? m.active) included.push(m.member);
+    // Only verified seats can report buffered. Keep the host while it reopens.
+    if (m.active || (m.member === host && m.checking)) included.push(m.member);
     if (m.active && !m.catching) {
       watching.push(m.member);
       rtt = Math.max(rtt, m.rtt ?? 0);
@@ -65,8 +66,8 @@ export function reduce(previous, { host, term, members, rosterChanged }, now, ac
   }
   function release(by = 0) {
     const { media, until } = t.state;
-    if (t.state.cause !== "buffer" && (now + lead >= until || (by && t.barrier.some(m => !m.ready))))
-      t.nextStall = Math.max(t.nextStall, (by ? now : until) + 60000);
+    if (t.state.cause !== "buffer" && now >= until)
+      t.nextStall = Math.max(t.nextStall, until + 60000);
     if (t.state.cause !== "buffer" && t.barrier.length) {
       // Reserve the whole landing window, then give every TV the same future anchor.
       commit("running", media, "continue", by, now + lead);

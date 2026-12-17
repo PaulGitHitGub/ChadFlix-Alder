@@ -393,7 +393,7 @@ export class Room {
   advance(now, seat, command, rosterChanged = false) {
     const r = this.live, old = r.timeline.state;
     const members = r.members.map(m => ({ member: m.number, active: m.included && m.ready && !m.lost,
-      included: m.included && !m.lost, catching: m.phase === "catching", rtt: m.rtt }));
+      checking: m.included && !m.lost && m.phase === "checking", catching: m.phase === "catching", rtt: m.rtt }));
     const result = reduce(r.timeline, { host: r.grace ? 0 : r.host, term: r.term, members, rosterChanged },
       now, seat?.number, command);
     r.timeline = result.timeline;

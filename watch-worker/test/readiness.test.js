@@ -88,6 +88,21 @@ test("sole waiting guest can prepare without disrupting start, then join without
   assert.equal(rows(h.ws)[1][2], "watching");
 });
 
+for (const during of [false, true]) test("guest file failure " + (during ? "during" : "before") + " a jump releases the host", async t => {
+  const { w, h, guest } = await screening(t);
+  w.tick(3000);
+  if (!during) await status(guest, 3, "loading");
+  await h.ws.sendFrame("SEEK", { id: 2, g: 1, rev: 2, term: 1, media: 5000 });
+  await status(h.ws, 3, "buffered");
+  if (during) {
+    assert.equal(h.ws.last("STATE").mode, "hold");
+    await status(guest, 3, "loading");
+  }
+  assert.deepEqual(rows(h.ws)[1].slice(2), ["loading", false, true]);
+  assert.equal(h.ws.last("STATE").mode, "running");
+  assert.equal(h.ws.last("STATE").at, Date.now() + 500);
+});
+
 test("host source check freezes the current position until verification and both landings", async t => {
   const { w, h, guest } = await screening(t);
   w.tick(20343);

@@ -219,6 +219,18 @@ test("seek releases on departure and a superseded landing cannot release the nex
   assert.equal(f.target, 20000);
 });
 
+test("a last-millisecond landing keeps the next real buffering hold available", () => {
+  const f = fixture(350);
+  f.send(1, "SEEK", { media: 9000 });
+  f.ready(1);
+  f.now = f.wakeAt - 1;
+  f.ready(2);
+  assert.equal(f.s.at, f.now + 800);
+  f.now = f.s.at + 1500;
+  assert.equal(f.stall(), "ok");
+  assert.equal(f.s.cause, "buffer");
+});
+
 test("seek timeout reserves resume lead and suppresses an immediate second wait", () => {
   const f = fixture(350);
   f.send(1, "SEEK", { media: 9000 });
