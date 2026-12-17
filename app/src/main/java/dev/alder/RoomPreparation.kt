@@ -4,16 +4,51 @@ import android.content.Context
 import android.graphics.ImageFormat
 import android.media.ImageReader
 import android.os.Handler
+import android.os.SystemClock
+import android.util.Log
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.Util
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.TransferListener
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import java.net.URL
+
+// Same monotonic clock on the loader and main thread. Never print request or source data.
+internal inline fun roomPhase(detail: () -> String) {
+    if (Log.isLoggable("RoomSeek", Log.DEBUG))
+        Log.d("RoomSeek", "atMs=${SystemClock.elapsedRealtime()} phase=${detail()}")
+}
+
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+private class RoomRangeTrace : TransferListener {
+    private var began = 0L
+    private var first = false
+
+    override fun onTransferInitializing(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) {
+        began = SystemClock.elapsedRealtime()
+        first = true
+        roomPhase { "request range=${dataSpec.position > 0}" }
+    }
+
+    override fun onTransferStart(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) {
+        roomPhase { "response openMs=${SystemClock.elapsedRealtime() - began}" }
+    }
+
+    override fun onBytesTransferred(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean, bytesTransferred: Int) {
+        if (!first || bytesTransferred <= 0) return
+        first = false
+        roomPhase { "firstByte requestMs=${SystemClock.elapsedRealtime() - began}" }
+    }
+
+    override fun onTransferEnd(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) {}
+}
 
 /** Kept in memory only. Ownership of the paused player and opened source moves to PlayerActivity once. */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
@@ -124,6 +159,7 @@ internal class RoomPreparation(
 
     private fun open(row: Stream) {
         if (stopped) return
+        roomPhase { "resolve" }
         val stale = { stopped }
         Screen.pool.execute {
             if (stale()) return@execute
@@ -131,14 +167,17 @@ internal class RoomPreparation(
             main.post {
                 if (closeStaleOpen(link, stale())) return@post
                 if (link == null) return@post finish(null)
+                roomPhase { "resolved" }
                 opened = link
                 try {
                     val player = decoder ?: makePlayer().also { decoder = it }
                     val http = DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true)
                         .setDefaultRequestProperties(link.headers).setReadTimeoutMs(link.readTimeoutMs)
+                    if (Log.isLoggable("RoomSeek", Log.DEBUG)) http.setTransferListener(RoomRangeTrace())
                     val source = DefaultMediaSourceFactory(http).createMediaSource(MediaItem.fromUri(link.url))
                     val start = reopenPosition()
-                    val began = android.os.SystemClock.elapsedRealtime()
+                    val began = SystemClock.elapsedRealtime()
+                    roomPhase { "prepare reopen=${start > 0}" }
                     listener = object : Player.Listener {
                         var frame = false
                         var checking = false
@@ -159,7 +198,8 @@ internal class RoomPreparation(
                             if (stale() || checking || !frame || player.playbackState != Player.STATE_READY) return
                             checking = true
                             main.removeCallbacks(timeout)
-                            val landing = if (start > 0) android.os.SystemClock.elapsedRealtime() - began else 0
+                            val landing = if (start > 0) SystemClock.elapsedRealtime() - began else 0
+                            roomPhase { "verify frameReadyMs=${SystemClock.elapsedRealtime() - began}" }
                             val duration = player.duration
                             if (!player.isCurrentMediaItemSeekable || player.isCurrentMediaItemLive || player.playWhenReady ||
                                 player.currentManifest is androidx.media3.exoplayer.hls.HlsManifest) {
@@ -180,6 +220,7 @@ internal class RoomPreparation(
                                 }.getOrNull(), duration, fps) else evidence?.timing
                                 main.post complete@{
                                     if (stale()) return@complete
+                                    roomPhase { "checked prepareMs=${SystemClock.elapsedRealtime() - began}" }
                                     if (timing == null || chosen?.timing?.matches(timing) == false ||
                                         !RoomIdentity.playable(duration, hostDuration, expected, row.debrid != null, false) ||
                                         kotlin.math.abs(duration - timing.duration) > 1000 ||

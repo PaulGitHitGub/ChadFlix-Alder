@@ -179,6 +179,7 @@ internal class RoomAdapter(
         if (owner !== player || retriedSource == view.g || copy == null || !copy.matches(view) ||
             room.lobby?.inProgress != true || playback.controls == null) return false
         retriedSource = view.g
+        roomPhase { "sourceRetry host=${view.isHost}" }
         playback.detach()
         if (view.isHost && room.lobby?.mode == "running") {
             // Direct links can open before the round trip. Wait for the frozen server anchor.
@@ -316,8 +317,10 @@ internal class RoomAdapter(
             }
         }
         reopening?.let { copy ->
-            if (lobby.you.phase == "checking" && copy.matches(view) && retriedSource == view.g)
+            if (lobby.you.phase == "checking" && copy.matches(view) && retriedSource == view.g) {
+                roomPhase { "anchor" }
                 checkFile(copy.movie, copy.source.stream, view)
+            }
         }
         if (session.checkFailed && job != null) {
             clearFile()

@@ -699,7 +699,10 @@ class PlayerActivity : Screen() {
                     if (value && (!foreground || exitPanel?.isEnabled == true)) return
                     if (value != player.playWhenReady) player.playWhenReady = value
                 }
-            override fun seek(position: Long) = player.seekTo(position)
+            override fun seek(position: Long) {
+                traceRoomVideo("seek")
+                player.seekTo(position)
+            }
             override fun seekLanded(attempt: Int, elapsedMs: Long, leadMs: Long) {
                 if (android.util.Log.isLoggable("RoomSeek", android.util.Log.DEBUG))
                     android.util.Log.d("RoomSeek", "attempt=$attempt readyMs=$elapsedMs leadMs=$leadMs")
@@ -716,7 +719,14 @@ class PlayerActivity : Screen() {
         }
         exit.verified(view)
         if (session.snapshot !== view || session.exit !== exit) return null
+        roomPhase { "bind" }
         return RoomPlayback(session, view, deck, changed).also { it.bind(boundRoomFile?.landingMs ?: 0) }
+    }
+
+    private fun traceRoomVideo(phase: String) = roomPhase {
+        val counters = player.videoDecoderCounters
+        "$phase bufferedMs=${player.totalBufferedDuration} queued=${counters?.queuedInputBufferCount} " +
+            "skipped=${counters?.skippedOutputBufferCount} rendered=${counters?.renderedOutputBufferCount}"
     }
     private lateinit var view: PlayerView
     private val type by lazy { intent.getStringExtra("type") ?: "movie" }
@@ -890,6 +900,7 @@ class PlayerActivity : Screen() {
                 if (started) refreshHighlightReduction(videoIsHdr(format))
             }
             override fun onAudioTrackInitialized(eventTime: AnalyticsListener.EventTime, audioTrackConfig: AudioSink.AudioTrackConfig) {
+                if (roomExit != null) traceRoomVideo("audio")
                 traceExit("audioTrack encoding=${audioTrackConfig.encoding}")
                 if (roomPlayback != null && !Util.isEncodingLinearPcm(audioTrackConfig.encoding) &&
                     player.playbackParameters.speed != 1f) player.setPlaybackSpeed(1f)
@@ -1040,7 +1051,11 @@ class PlayerActivity : Screen() {
             }
 
             override fun onRenderedFirstFrame() {
-                if (roomExit != null) { roomPlayback?.mediaChanged(); return }
+                if (roomExit != null) {
+                    traceRoomVideo("firstFrame")
+                    roomPlayback?.mediaChanged()
+                    return
+                }
                 traceExit("firstFrame")
                 if (skipPlaceholder()) return
                 lastSourceFailure?.let { FailureLog.record(FailureLog.Operation.PLAYBACK, it, recovered = true) }
@@ -1073,6 +1088,7 @@ class PlayerActivity : Screen() {
 
             override fun onPlaybackStateChanged(state: Int) {
                 if (roomExit != null) {
+                    if (state == Player.STATE_READY) traceRoomVideo("ready")
                     if (state == Player.STATE_ENDED) roomPlayback?.ended() else roomPlayback?.mediaChanged()
                     roomExit?.refresh()
                     return
