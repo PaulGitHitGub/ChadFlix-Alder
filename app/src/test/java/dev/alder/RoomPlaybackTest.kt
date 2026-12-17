@@ -47,6 +47,10 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
                 field = value
             }
         val seeks = mutableListOf<Long>()
+        val timings = mutableListOf<Triple<Int, Long, Long>>()
+        override fun seekLanded(attempt: Int, elapsedMs: Long, leadMs: Long) {
+            timings += Triple(attempt, elapsedMs, leadMs)
+        }
         var discarded = 0
         override fun discardScrub() { discarded++ }
         override fun seek(position: Long) {
@@ -340,6 +344,38 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         assertTrue(player.play)
         assertEquals(room.positionMs(), player.position)
         assertFalse(playback.controls!!.retry || "buffering" in phases())
+    }
+
+    private fun variableSeeks(first: Long, second: Long, third: Long) {
+        bind()
+        player.seekMs = first
+        timeline(2, "running", "play", 15000, phase = "catching")
+        ack()
+        player.seekMs = second
+        tick(first)
+        player.seekMs = third
+        tick(second)
+        assertEquals(3, player.seeks.size)
+        assertFalse(player.play || playback.controls!!.retry)
+    }
+
+    @Test fun slowerSecondLandingEarnsOneMoreAimAtItsMeasuredLatency() {
+        variableSeeks(800, 1050, 1100)
+        tick(1149)
+        assertFalse(player.play)
+        tick(1)
+        assertTrue(player.play)
+        assertEquals(room.positionMs(), player.position)
+        assertEquals(listOf(Triple(1, 800L, 500L), Triple(2, 1050L, 900L), Triple(3, 1100L, 1150L)), player.timings)
+        assertEquals(listOf("catching", "watching"), phases())
+    }
+
+    @Test fun thirdLateLandingStopsEvenWhenRecoveryCrossesTenSeconds() {
+        variableSeeks(3000, 3400, 4000)
+        tick(4100)
+        assertTrue(playback.controls!!.retry)
+        assertFalse(player.play)
+        assertEquals(3, player.seeks.size)
     }
 
     @Test fun briefRebufferInsideSteadyToleranceDoesNotSeek() {

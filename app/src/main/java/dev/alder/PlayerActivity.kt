@@ -549,6 +549,10 @@ class PlayerActivity : Screen() {
                     if (value != player.playWhenReady) player.playWhenReady = value
                 }
             override fun seek(position: Long) = player.seekTo(position)
+            override fun seekLanded(attempt: Int, elapsedMs: Long, leadMs: Long) {
+                if (android.util.Log.isLoggable("RoomSeek", android.util.Log.DEBUG))
+                    android.util.Log.d("RoomSeek", "attempt=$attempt readyMs=$elapsedMs leadMs=$leadMs")
+            }
             override fun discardScrub() {
                 main.removeCallbacks(seekTask)
                 scrubTo = -1
