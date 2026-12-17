@@ -1095,7 +1095,7 @@ class DetailsActivity : Screen() {
         }
         // Watch Together: a released film with a public id, while the room service is wired in; Host Movie opens first.
         val together = if (!awaiting && canHost(type, metaId)) Profiles.active(this)?.let { me ->
-            titleAction(getString(R.string.room_watch_together), rest = rest).apply { setOnClickListener { hostMovieCard(me) { RoomUi.movie = togetherMovie(); RoomUi.actions?.chooseFile() } } }
+            titleAction(getString(R.string.room_watch_together), rest = rest).apply { setOnClickListener { hostMovieCard(me) { RoomUi.movie = togetherMovie(); openSources(metaId, startOver = false, pick = true, together = true) } } }
         } else null
         togetherButton = together
         val actions = titlePills(playButton, trailerButton, guideButton, together)
@@ -2605,7 +2605,7 @@ class DetailsActivity : Screen() {
         return RoomMovie(metaId, m?.name ?: name, certificate, facts, m?.logo, Tmdb.savedBackdrop(metaId) ?: m?.background)
     }
 
-    private fun openSources(videoId: String, startOver: Boolean, next: String? = null, label: String? = null, pick: Boolean = false) {
+    private fun openSources(videoId: String, startOver: Boolean, next: String? = null, label: String? = null, pick: Boolean = false, together: Boolean = false) {
         if (resolvingStreams != null) return
         if (notifyFilm != null) NotifyChecks.cancel() // it leaves Notify Me once the player shows its first picture
         val m = meta
@@ -2617,7 +2617,7 @@ class DetailsActivity : Screen() {
         val minutes = video?.let { episodeMinutes(it.runtime, savedMs) } ?: 0L
         val intent = Intent(this, StreamsActivity::class.java)
             .putExtra("type", type).putExtra("id", metaId).putExtra("name", m?.name ?: name).putExtra("poster", m?.poster ?: poster)
-            .putExtra("videoId", videoId).putExtra("nextVideoId", nextId).putExtra("startOver", startOver).putExtra("pick", pick)
+            .putExtra("videoId", videoId).putExtra("nextVideoId", nextId).putExtra("startOver", startOver).putExtra("pick", pick).putExtra("together", together)
             .putExtra("background", Tmdb.savedBackdrop(metaId) ?: m?.background) // the kept title-free one first (review-rc6)
             .putExtra("label", listOfNotNull(m?.name ?: name, short).joinToString("  ·  "))
             // For the sources page: the title's logo, the episode's still and "S1 E3 · OutKast".

@@ -46,6 +46,9 @@ internal class RoomFace(context: Context, private val bold: Typeface, private va
     /** The remote is on this person's seat: a white ring stands off the circle. */
     var picked = false
         set(value) { field = value; invalidate() }
+    /** Only the ring, no disc or letter: a spinner (a faint full ring with the turning arc on it). */
+    var ringOnly = false
+        set(value) { field = value; invalidate() }
 
     // All the paints are set when the look changes (a state, a size), never while drawing.
     private val disc = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -54,6 +57,7 @@ internal class RoomFace(context: Context, private val bold: Typeface, private va
     private val away = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = 0x99F3EEE6.toInt() }
     private val px = context.resources.displayMetrics.density // one dp, so the rings hold at any density
     private val focus = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Screen.TEXT; strokeWidth = 2 * px }
+    private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = 0x38F3EEE6 }
     private val badge = Paint(Paint.ANTI_ALIAS_FLAG)
     private val cut = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Screen.BASE }
     private val mark = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -114,8 +118,8 @@ internal class RoomFace(context: Context, private val bold: Typeface, private va
         if (ring == Ring.EMPTY) {
             line.strokeWidth = px
             canvas.drawCircle(c, c, c - inset - 1f, line)
-        } else canvas.drawCircle(c, c, c - inset, disc)
-        canvas.drawText(if (ring == Ring.EMPTY) "+" else letter, c, c - (ink.ascent() + ink.descent()) / 2, ink)
+        } else if (!ringOnly) canvas.drawCircle(c, c, c - inset, disc)
+        if (!ringOnly) canvas.drawText(if (ring == Ring.EMPTY) "+" else letter, c, c - (ink.ascent() + ink.descent()) / 2, ink)
         drawRing(canvas, s, c)
         if (picked) canvas.drawCircle(c, c, c + 4 * px, focus)
         if (s >= 96f && (ring == Ring.READY || ring == Ring.BAD)) drawBadge(canvas, s)
@@ -127,6 +131,7 @@ internal class RoomFace(context: Context, private val bold: Typeface, private va
         line.strokeWidth = max(1.5f * px, s * 0.03f)
         when (ring) {
             Ring.CHECKING -> {
+                if (ringOnly) { track.strokeWidth = line.strokeWidth; canvas.drawCircle(c, c, r, track) }
                 box.set(c - r, c - r, c + r, c + r)
                 canvas.drawArc(box, -90f + turn, 360f * 0.26f, false, line)
             }
@@ -231,7 +236,7 @@ internal class RoomSeat(private val screen: Screen) : LinearLayout(screen) {
         }
         face.letter = seat.name.take(1).uppercase(); face.color = seat.color; face.ring = seat.status.ring()
         name.text = seat.name; name.setTextColor(Screen.TEXT)
-        status.text = statusWord(seat)
+        status.text = screen.seatWord(seat)
         status.setTextColor(when {
             seat.status == SeatStatus.UNAVAILABLE -> HomeStyle.LIST_RED
             seat.status == SeatStatus.READY && !seat.host -> Screen.TUNGSTEN
@@ -243,24 +248,25 @@ internal class RoomSeat(private val screen: Screen) : LinearLayout(screen) {
         isFocusable = !seat.you // your own seat has nothing to open
     }
 
-    private fun statusWord(seat: Seat) = when {
-        seat.status == SeatStatus.RECONNECTING && seat.holdSeconds != null ->
-            screen.getString(R.string.room_reconnecting_in, clockText(seat.holdSeconds))
-        seat.host && seat.status == SeatStatus.READY -> screen.getString(R.string.room_host)
-        else -> screen.getString(when (seat.status) {
-            SeatStatus.JOINED -> R.string.room_joined
-            SeatStatus.CHECKING -> R.string.room_checking_file
-            SeatStatus.FILE_READY -> R.string.room_file_ready
-            SeatStatus.READY -> R.string.room_ready
-            SeatStatus.UNAVAILABLE -> R.string.room_file_unavailable
-            SeatStatus.RECONNECTING -> R.string.room_reconnecting
-        })
-    }
-
     companion object {
         const val FACE_DP = 76 // the 152 px circle
         const val WIDTH_DP = 118
     }
+}
+
+/** What a seat says under the name: where their file stands, or the reconnect clock. */
+internal fun Screen.seatWord(seat: Seat) = when {
+    seat.status == SeatStatus.RECONNECTING && seat.holdSeconds != null ->
+        getString(R.string.room_reconnecting_in, clockText(seat.holdSeconds))
+    seat.host && seat.status == SeatStatus.READY -> getString(R.string.room_host)
+    else -> getString(when (seat.status) {
+        SeatStatus.JOINED -> R.string.room_joined
+        SeatStatus.CHECKING -> R.string.room_checking_file
+        SeatStatus.FILE_READY -> R.string.room_file_ready
+        SeatStatus.READY -> R.string.room_ready
+        SeatStatus.UNAVAILABLE -> R.string.room_file_unavailable
+        SeatStatus.RECONNECTING -> R.string.room_reconnecting
+    })
 }
 
 /** A [RoomFace] set in this screen's Inter. */
@@ -291,29 +297,6 @@ internal fun Screen.at(x: Int, y: Int, w: Int = -2, h: Int = -2) =
  * has to play the same file. Choose a File goes on to the file list; Cancel, or Back, closes it.
  */
 internal fun Screen.hostMovieCard(profile: Profile, chooseFile: () -> Unit) {
-    val dialog = Dialog(this).apply { requestWindowFeature(Window.FEATURE_NO_TITLE) }
-    val choose = RoomPill(this, getString(R.string.room_choose_file), Screen.BUTTON_H, Screen.SMALL * 1.1f, 16)
-        .apply { setOnClickListener { dialog.dismiss(); chooseFile() } }
-    val cancel = RoomPill(this, getString(R.string.action_cancel), Screen.BUTTON_H, Screen.SMALL * 1.1f, 16)
-        .apply { setOnClickListener { dialog.dismiss() } }
-    val card = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        gravity = Gravity.CENTER_HORIZONTAL
-        background = pickerSurface()
-        setPadding(dp(32), dp(28), dp(32), dp(24))
-        addView(text(R.string.room_host_movie, Screen.SERIF_TITLE, bold = true), LinearLayout.LayoutParams(-2, -2))
-        addView(nameChip(getString(R.string.room_hosting_as), profile), LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(12) })
-        addView(text(R.string.room_same_file, Screen.BODY, color = Screen.TEXT_2), LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
-        addView(LinearLayout(context).apply {
-            addView(choose); addView(cancel, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
-        }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(20) })
-    }
-    dialog.setContentView(card)
-    dialog.window?.apply {
-        setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0))
-        setLayout(dp(380), -2)
-        setDimAmount(0.6f)
-    }
-    dialog.show()
-    choose.requestFocus()
+    roomCard(getString(R.string.room_host_movie), getString(R.string.room_same_file), under = nameChip(getString(R.string.room_hosting_as), profile),
+        buttons = arrayOf(getString(R.string.room_choose_file) to chooseFile, getString(R.string.action_cancel) to {}))
 }

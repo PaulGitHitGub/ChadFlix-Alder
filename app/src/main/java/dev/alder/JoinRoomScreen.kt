@@ -1,26 +1,31 @@
 package dev.alder
 
+import android.app.Dialog
 import android.os.Bundle
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.TextView
 
-/** Join Room: a four-digit code on a number pad, so the remote never needs a keyboard. */
+/**
+ * Join Room: a four-digit code on a number pad, so the remote never needs a keyboard. Joining Room… covers it while the room
+ * answers; a wrong code, a full room and the rest come as cards over it ([RoomUi.step]); once in, the lobby opens.
+ */
 class JoinRoomActivity : Screen() {
     private var code = ""
     private lateinit var tiles: List<TextView>
     private lateinit var join: RoomPill
     private lateinit var keys: List<View>
     private var asked = false // Join Room was pressed and the room hasn't answered: nothing more acts until it does
+    private lateinit var joining: View
+    private var card: Dialog? = null
+    private var cardFor: RoomStep? = null
     private val redraw = {
-        // An answer (a refusal, or the room's lobby) ends the wait; the lobby opens here once this TV is in.
-        val step = RoomUi.step
-        if (step != RoomStep.JOINING) asked = false
-        if (!isFinishing && !isDestroyed) {
-            if (step == null && RoomUi.state != null) RoomUi.openLobby(this) else render()
-        }
+        if (RoomUi.step != RoomStep.JOINING) asked = false // an answer (a refusal, or the lobby) ends the wait
+        steps()
+        if (!isFinishing && !isDestroyed) render()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -47,7 +52,7 @@ class JoinRoomActivity : Screen() {
             }
         }
         root.addView(join, at(96, 564, -2, 68))
-        val cancel = RoomPill(this, getString(R.string.action_cancel), BUTTON_H, SMALL * 1.1f, 16).apply { setOnClickListener { finish() } }
+        val cancel = RoomPill(this, getString(R.string.action_cancel), BUTTON_H, SMALL * 1.1f, 16).apply { id = View.generateViewId(); setOnClickListener { finish() } }
         root.addView(cancel, at(310, 564, -2, 68))
         // The number pad: 1 to 9, then Clear, 0 and Delete.
         val labels = (1..9).map { it.toString() } + listOf(getString(R.string.action_clear), "0", getString(R.string.search_delete))
@@ -65,23 +70,80 @@ class JoinRoomActivity : Screen() {
             key.id = View.generateViewId()
             key
         }
-        // The pad's edges stop the remote (Left from 1 would reach Cancel, which shares the page).
-        keys.forEachIndexed { i, k -> if (i % 3 == 0) k.nextFocusLeftId = k.id else if (i % 3 == 2) k.nextFocusRightId = k.id }
+        // The pad's edges stop the remote (Left from 1 would reach Cancel, which shares the page); the sheet sends 7 there.
+        keys.forEachIndexed { i, k -> if (i % 3 == 0 && i != 6) k.nextFocusLeftId = k.id else if (i % 3 == 2) k.nextFocusRightId = k.id }
+        keys[6].nextFocusLeftId = cancel.id
+        joining = joiningPage(profile, root)
         setContentView(root)
         render()
         keys[0].requestFocus()
         RoomUi.listen(redraw)
-    }
-
-    override fun onDestroy() {
-        RoomUi.unlisten(redraw)
-        super.onDestroy()
+        steps()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString("code", code)
     }
+
+    override fun onDestroy() {
+        RoomUi.unlisten(redraw)
+        card?.dismiss()
+        super.onDestroy()
+    }
+
+    /** Joining Room…: the circle with its ring turning, and Cancel, over the whole page. */
+    private fun joiningPage(profile: Profile, root: FrameLayout): View {
+        val cancel = RoomPill(this, getString(R.string.action_cancel), BUTTON_H, SMALL * 1.1f, 16).apply {
+            setOnClickListener { RoomUi.actions?.cancelJoin() }
+        }
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setBackgroundColor(BASE)
+            isClickable = true // it covers the page: nothing underneath is reachable
+            visibility = View.GONE
+            addView(View(context), LinearLayout.LayoutParams(1, dp(134)))
+            addView(roomFace().apply { letter = profile.name.take(1).uppercase(); color = profile.color; ring = Ring.CHECKING },
+                LinearLayout.LayoutParams(dp(100), dp(100)))
+            addView(text(R.string.room_joining, SERIF_TITLE, bold = true).apply { includeFontPadding = false },
+                LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(20) })
+            addView(cancel, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(24) })
+        }
+        page.tag = cancel
+        root.addView(page, FrameLayout.LayoutParams(-1, -1))
+        return page
+    }
+
+    /** Shows what [RoomUi.step] says: the Joining Room… page, a card, or nothing; and the lobby once the room has let this TV in. */
+    private fun steps() {
+        if (isFinishing || isDestroyed) return
+        val step = RoomUi.step
+        if (step == null && RoomUi.state != null) return RoomUi.openLobby(this)
+        val onPage = step == RoomStep.JOINING
+        if (onPage != (joining.visibility == View.VISIBLE)) {
+            joining.visibility = if (onPage) View.VISIBLE else View.GONE
+            if (onPage) (joining.tag as View).requestFocus()
+        }
+        if (cardFor == step) return
+        card?.dismiss(); card = null; cardFor = step
+        card = when (step) {
+            null, RoomStep.JOINING -> null
+            RoomStep.NO_ROOM, RoomStep.EXPIRED -> stepCard(step, first = { editCode() }, second = { leaveJoin() })
+            RoomStep.SERVICE_DOWN -> stepCard(step, first = { RoomUi.step(null); RoomUi.actions?.join(code) }, second = { RoomUi.step(null) })
+            else -> stepCard(step, first = { editCode() })
+        }
+    }
+
+    /** Edit Code, and Back to Join Room: the code goes and the remote lands on 1. */
+    private fun editCode() {
+        RoomUi.step(null)
+        code = ""
+        render()
+        keys[0].requestFocus()
+    }
+
+    private fun leaveJoin() { RoomUi.step(null); finish() }
 
     private fun press(index: Int, label: String) {
         if (asked) return
@@ -112,6 +174,10 @@ class JoinRoomActivity : Screen() {
 
     /** The remote's number keys and Delete type into the code as well. */
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (joining.visibility == View.VISIBLE) { // Back on Joining Room… is its Cancel; nothing else is reachable
+            if (keyCode == KeyEvent.KEYCODE_BACK && event.repeatCount == 0) RoomUi.actions?.cancelJoin()
+            return keyCode != KeyEvent.KEYCODE_HOME
+        }
         val digit = when (keyCode) {
             in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> '0' + (keyCode - KeyEvent.KEYCODE_0)
             in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9 -> '0' + (keyCode - KeyEvent.KEYCODE_NUMPAD_0)
