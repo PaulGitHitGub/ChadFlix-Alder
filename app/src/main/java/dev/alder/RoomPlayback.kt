@@ -15,6 +15,7 @@ internal class RoomPlayback(
     private val changed: (RoomControls?) -> Unit
 ) {
     interface Deck {
+        val foreground: Boolean
         val position: Long
         val ready: Boolean
         val buffering: Boolean
@@ -180,7 +181,7 @@ internal class RoomPlayback(
 
     fun sync() {
         if (session.playback !== this) return
-        if (session.exit?.asking == true) return silence()
+        if (!deck.foreground || session.exit?.asking == true) return silence()
         val v = current()
         if (v != null && !v.clock.anchored) return
         val lobby = session.lobby

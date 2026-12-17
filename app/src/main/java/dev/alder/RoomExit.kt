@@ -122,11 +122,11 @@ internal class RoomExit(
         if (state.host && state.layer == Layer.MEMBER) refresh(Layer.REMOVE)
     }
 
-    fun confirmRemove(shown: State) {
-        if (shown !== state || !shown.host || shown.layer != Layer.REMOVE) return
-        val target = shown.target ?: return
-        if (session.command("REMOVE", "term" to shown.lobby!!.term, "member" to target.member) != null)
-            refresh(Layer.PEOPLE)
+    fun confirmRemove(shown: State): Long? {
+        if (shown !== state || !shown.host || shown.layer != Layer.REMOVE) return null
+        val target = shown.target ?: return null
+        return session.command("REMOVE", "term" to shown.lobby!!.term, "member" to target.member)
+            ?.also { refresh(Layer.PEOPLE) }
     }
 
     fun askLeave(end: Boolean = false) {

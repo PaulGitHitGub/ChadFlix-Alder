@@ -30,6 +30,7 @@ internal open class RoomPlaybackFixture : RoomFixture() {
 
 internal class RoomPlaybackTest : RoomPlaybackFixture() {
     private inner class FakeDeck : RoomPlayback.Deck {
+        override val foreground = true
         var base = 0L
         var since = time
         var frozen = false

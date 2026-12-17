@@ -536,6 +536,7 @@ class PlayerActivity : Screen() {
         main.removeCallbacks(startTimeout)
         pendingForegroundAction = null
         val deck = object : RoomPlayback.Deck {
+            override val foreground get() = !paused && !stopped && !isFinishing
             override val position get() = player.currentPosition
             override val ready get() = player.playbackState == Player.STATE_READY &&
                 player.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE
@@ -544,7 +545,7 @@ class PlayerActivity : Screen() {
             override var play: Boolean
                 get() = player.playWhenReady
                 set(value) {
-                    if (value && (paused || stopped || isFinishing || exitPanel?.isEnabled == true)) return
+                    if (value && (!foreground || exitPanel?.isEnabled == true)) return
                     if (value != player.playWhenReady) player.playWhenReady = value
                 }
             override fun seek(position: Long) = player.seekTo(position)
@@ -1791,7 +1792,11 @@ class PlayerActivity : Screen() {
         paused = false
         stopped = false
         roomExit?.let {
-            if (!isFinishing && !isDestroyed) it.session.foreground()
+            if (!isFinishing && !isDestroyed) {
+                it.session.foreground()
+                roomPlayback?.sync()
+                it.refresh()
+            }
             return
         }
         val shouldResume = checkpoint.consumeResumeOnReturn(isFinishing, isDestroyed, prepared)
@@ -4421,7 +4426,8 @@ class PlayerActivity : Screen() {
 
     override fun onPause() {
         paused = true
-        roomExit?.let { if (isFinishing) it.exit() else it.session.background() }
+        // An overlay can pause this TV without taking it off screen. Keep the seat until onStop.
+        roomExit?.let { if (isFinishing) it.exit() else roomPlayback?.sync() }
         exitArtTask?.cancel(true)
         if (::loadingType.isInitialized) {
             traceExit("onPause")
