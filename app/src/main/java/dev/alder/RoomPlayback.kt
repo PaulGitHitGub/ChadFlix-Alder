@@ -345,15 +345,17 @@ internal class RoomPlayback(
             status(v, "buffered")
             return
         }
-        if (!running || lead > 0 || stallId != 0L) return
-        if (!deck.play) {
+        if (running && lead > 0 || stallId != 0L) return
+        if (running && !deck.play) {
             deck.play = true
             sampleAt = now + 2000
         }
-        if (deck.playing) {
-            started = true
+        // A ready decoder aligned to a paused anchor is synced without ever becoming isPlaying.
+        if (!running || deck.playing) {
             if (catching || session.lobby?.you?.phase != "watching") status(v, "watching")
             catching = false
+            if (!running) return
+            started = true
             if (!v.clock.ready) return // A new estimate republishes the current timeline.
             if (now >= sampleAt) {
                 sampleAt = now + 1000

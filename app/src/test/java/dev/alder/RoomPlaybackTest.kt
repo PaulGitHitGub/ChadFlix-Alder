@@ -30,7 +30,7 @@ internal open class RoomPlaybackFixture : RoomFixture() {
 
 internal class RoomPlaybackTest : RoomPlaybackFixture() {
     private inner class FakeDeck : RoomPlayback.Deck {
-        override val foreground = true
+        override var foreground = true
         var base = 0L
         var since = time
         var frozen = false
@@ -406,6 +406,23 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         playback.mediaChanged()
         tick()
         assertTrue(player.play && player.seeks.isEmpty())
+    }
+
+    @Test fun pausedRetryAndReturnFromInviteSettleWithoutPlaying() {
+        bind()
+        player.seekMs = 300
+        timeline(2, "paused", "pause", 48471, phase = "catching")
+        tick(299)
+        assertTrue(playback.controls!!.catching)
+        tick(1)
+        assertFalse(playback.controls!!.catching || player.play)
+        assertEquals(listOf("catching", "watching"), phases())
+        player.foreground = false
+        playback.sync()
+        player.foreground = true
+        playback.sync()
+        assertEquals(listOf("catching", "watching", "catching", "watching"), phases())
+        assertFalse(playback.controls!!.catching || player.play)
     }
 
     @Test fun pauseAndHoldEnforceSilenceOnLateDecoderIntent() {
