@@ -11,9 +11,9 @@ Each message is one UTF-8 JSON object with required `v` (integer 1) and `type` (
 | Field | Representation |
 |---|---|
 | code | Exactly four ASCII digits as a string, from `0000` through `9999`. Preserve leading zeroes. A retired code cannot be issued again for one hour after replacement, closure or detected hard expiry. |
-| route, slot, proof, resume, salt | Each encodes 16 bytes as 22 canonical unpadded base64url characters. Route selects the room. Slot selects the outstanding grant. Keep the private proof and resume capability in memory only. |
+| route, slot, proof, resume | Each encodes 16 bytes as 22 canonical unpadded base64url characters. Route selects the room. Slot selects the outstanding grant. Keep the private proof and resume capability in memory only. |
 | movie, duration | Canonical lowercase tt plus 7–10 ASCII digits, and positive integer movie length in ms up to 21,600,000. |
-| check | Full 32-byte SHA-256 digest in 43 canonical unpadded base64url characters. See file check below. |
+| fpsMilli | Video frames per second rounded to thousandths as a positive integer up to 1,000,000. For example, 24000/1001 becomes 23976. |
 | name | The previewed profile name, unpadded, 1–24 Unicode scalars, at most 64 UTF-8 bytes, including a letter, number or symbol. No control, format, surrogate, line or paragraph separator, scheme link or www prefix. Reserved normalized labels include Host, You, System, Server and Admin, case insensitive. |
 | member, term, g, rev, seq | Stable room-local member number, host term, movie generation, timeline revision and roster sequence. Positive integers except member 0 during host vacancy. |
 | id | Positive increasing command number per TV membership, carried over socket replacement. Use nextId on WELCOME. No offline queue. |
@@ -33,7 +33,7 @@ Only one pending socket may use a slot. Upgrade requires an unspent grant. Send 
 
 | Original request | ATTACH fields |
 |---|---|
-| CREATE | proof, movie, duration, salt, check, name |
+| CREATE | proof, movie, duration, fpsMilli, name |
 | JOIN | proof, name |
 | RESUME | proof |
 
@@ -46,7 +46,7 @@ A successful attach receives WELCOME, TITLE, HOST, PEOPLE and STATE, in order. A
 | Type | Fields | Meaning |
 |---|---|---|
 | WELCOME | member, until, resume, nextId | Personal membership, hard room expiry, rotated private resume capability and next command id. |
-| TITLE | g, movie, duration, salt, check | Current movie check. Admission to the lobby does not establish a local file match. |
+| TITLE | g, movie, duration, fpsMilli | Current movie timing. Admission to the lobby does not establish a local file match. |
 | HOST | term, member, previous, until | Active host has until 0. In grace, member is 0, previous identifies the former host and until is the deadline. |
 | PEOPLE | g, seq, members | Array in join order. Each row is `[number, name, phase, ready, included]`. Phases include joined, reconnecting and preparation states below. Only the prepared host starts ready. Included is false in the lobby. Disambiguate duplicate labels locally. |
 | STATE | g, rev, mode, media, at, until, cause, actor | Initial generation and revision are 1. Mode lobby, position and anchor time 0, until the idle deadline, cause create, actor host. Later modes are running, paused, hold and finished. Other causes are title, start, cancelStart, play, pause, seek, skip, buffer, continue and finish. Omit the name for automatic actor 0 and any actor who has left PEOPLE. |
@@ -66,8 +66,8 @@ A successful attach receives WELCOME, TITLE, HOST, PEOPLE and STATE, in order. A
 | REMOVE | id, term, member | Current host only, targeting a guest. Revoke its seat, refresh roster and replace the code. |
 | LEAVE | id | Best effort, immediate local exit. Never wait for ACK. A valid LEAVE on the current socket always releases the seat, even with an already used id. |
 | END | id, term, g | Confirmed current host only, close everyone. No ACK on terminal close. |
-| SET_TITLE | id, term, g, rev, movie, duration, salt, check | Host commits successful local preparation with a fresh salt and check. Same movie only in lobby. Any movie after finish. |
-| STATUS | id, g, rev, phase, rtt | Round trip in ms, integer 0–1500. Preparation phases checking, loading, fileReady and unavailable. Participants may report catching or watching. Buffering, buffered and finished are timeline inputs spelled `buffering`, `buffered` and `finished`. |
+| SET_TITLE | id, term, g, rev, movie, duration, fpsMilli | Host commits a prepared movie only after finish. Lobby file replacement is rejected. |
+| STATUS | id, g, rev, phase, rtt | Round trip in ms, integer 0–1500. Preparation phases checking, loading and fileReady. A local decoder failure withdraws readiness with loading. Participants may report catching or watching. Buffering, buffered and finished are timeline inputs spelled `buffering`, `buffered` and `finished`. |
 | READY | id, g, rev, value | Boolean consent. File check and fileReady required. A waiting viewer joining playback must give fresh consent, then catch up. A withdrawal cancels the countdown or pauses within the first three seconds after start. Later withdrawal by a participant is stale. Use LEAVE to exit. |
 | START | id, term, g, rev, seq, exclude | Prepared host and at least one occupied guest seat. Use `[]` for unanimity. Otherwise confirm exactly all unready guest numbers, one to five unique positive integers. Any mismatch or old seq is stale. |
 | CANCEL_START | id, term, g, rev | Host only before initial playback. A roster change, withdrawal or participating PAUSE also cancels. |
@@ -81,7 +81,7 @@ Send five clock probes about 150 ms apart on connection, then a heartbeat every 
 
 After a mid-movie RESUME, an included TV (host too) must recheck its file, prepare it and send STATUS fileReady for the current generation and revision before pause, play or host transport is permitted. The TV becomes catching. A waiting seat or a new movie still requires fresh Ready.
 
-Detected loss holds each seat for 30 s, even for a lone host or simultaneous Wi-Fi loss. With no connected TVs, the room temporarily saves the roster, title check, timeline and resume digests in Durable Object storage. The first successful TV attach clears this copy. A storage alarm enforces the deadlines across object unload. The room ends at handover expiry without a connected successor or when the last held seat expires. A voluntary exit frees its seat immediately. The last voluntary exit with no held seats closes the room.
+Detected loss holds each seat for 30 s, even for a lone host or simultaneous Wi-Fi loss. With no connected TVs, the room temporarily saves the roster, title timing, timeline and resume digests in Durable Object storage. The first successful TV attach clears this copy. A storage alarm enforces the deadlines across object unload. The room ends at handover expiry without a connected successor or when the last held seat expires. A voluntary exit frees its seat immediately. The last voluntary exit with no held seats closes the room.
 
 Host exit or loss starts a single 30-second vacancy. Exclusive commands stop during grace. An involuntarily lost host can resume strictly before expiry. Otherwise the lowest numbered connected guest becomes host, even if still waiting. With no connected successor at that deadline the room closes. Restoration, socket takeover by the host and succession advance the term. Discard old picker work and exclusive commands. The former host may rejoin with the code as a new guest.
 
@@ -94,7 +94,7 @@ Lobby and finished idle expiry is ten minutes. Passive joins and PING do not ext
 Read `RoomSession.lobby` on the main loop in `Listener.changed`. Null clears local room controls, countdown and pending confirmations. Clear them on `closed` too. Keep movie art, colors and strings local. Only the host has `session.invitation`. The adapter can use these plain Kotlin values without passing JSON or private connection data to a screen.
 
 - `RoomLobby.seats` contains `RoomViewer(member, name, phase, ready, included, host, you)` in join order. Use member for identity, even with duplicate names. `you` on the lobby returns the local row. `total` counts held seats. `readyCount` counts the prepared host and consenting guests. Show reconnecting immediately on loss. Guest hold expiry is enforced on the server after 30 s. PEOPLE carries no exact guest deadline.
-- The host counts on creation or verified fileReady. Guests start joined, then checking or loading, then fileReady or unavailable. A fileReady guest can press Ready. A lobby reconnection or file reload requires new verification and consent. Send `session.ready(shown, true)` when `canReady`, false when `canWithdraw`. Disable repeat OK during `updating`. Back may still withdraw pending consent. Wait for the server roster. Nobody starts automatically.
+- The host counts on creation or verified fileReady. Guests start joined, then checking or loading, then fileReady or a local exit. A fileReady guest can press Ready. A lobby reconnection or file reload requires new verification and consent. Send `session.ready(shown, true)` when `canReady`, false when `canWithdraw`. Disable repeat OK during `updating`. Back may still withdraw pending consent. Wait for the server roster. Nobody starts automatically.
 - For `canStartEveryone` call `session.start(shown)`. For `canStartWithout`, confirm the names in `shown.notReady` (all unready guests, even a sole guest or a held seat). Pass that same RoomLobby instance to `session.start(shown, without = true)`. This includes people still checking or awaiting consent. A null command result means re-evaluate, never silently confirm a changed list. On stale ERROR the session requests a snapshot.
 - `seconds` runs 3, 2, 1 from the server start anchor, then 0. The session notifies at each boundary. Host Cancel uses `session.cancelStart(shown)` when `canCancelStart`. A join, departure, removal, disconnect, role change, participating file loss, consent change or participant pause before cutoff clears inclusion. A waiting guest's preparation and rechecks preserve the countdown. File reports in flight from an earlier revision of the same movie remain valid for waiting guests. Send current file phase against the latest revision after confirming the same generation and connection. Reconcile any stale report with the latest snapshot. Show a general waiting note once on transition to `cancelled` per `g, rev`, without naming a person. The flag is local to a TV that saw the countdown. Wait for another host action.
 - Disable repeated Start or Cancel while awaiting the response. Debounce Ready taps while allowing immediate withdrawal. During playback `you.included && !you.ready` means the local file needs rechecking. A late viewer who has joined uses Leave to exit.
@@ -119,16 +119,19 @@ Call `PlayerActivity.attachRoom(session)` before foreground preparation. Keep it
 - `confirmEnd(shown)` queues only END and exits immediately on local enqueue. Delivery depends on the connection. A failed enqueue shows unavailable. Only a server CLOSED ended proves termination to peers. Removed viewers see CLOSED removed and return to Join. RECONNECT and other terminal screens offer Exit and, if `canContinueAlone`, the solo choice. Back exits.
 - A brief `onPause` silences this TV while keeping the connection, seat, Ready and binding. On return the decoder follows the latest timeline. `onStop` drops the link and callbacks. Within 30 seconds a foreground return attempts same-seat recovery. Recheck the file and bind again on the new connection.
 - During grace the roster has no host. Use `previousHost` and the reconnecting or absent row for the departure notice, `hostSeconds` for the countdown and the next confirmed host row for restoration or promotion. Never enable host actions from the timer. Re-evaluate role and discard draft actions on term changes.
-- `finished` releases the old source and keeps the room. Use `finishedMinutes` and `canChooseMovie`. After successful preparation and confirmation, call `chooseMovie(originalState, movie, duration, salt, check)` once. Retain the original picker authority until the reply. Only a new TITLE and lobby commit the switch. Recheck each guest file and obtain fresh consent. No player, picker or session is restored from disk.
+- `finished` releases the old source and keeps the room. Use `finishedMinutes` and `canChooseMovie`. After successful preparation and confirmation, call `chooseMovie(originalState, movie, timing)` once. Retain the original picker authority until the reply. Only a new TITLE and lobby commit the switch. Recheck each guest file and obtain fresh consent. No player, picker or session is restored from disk.
 
-## File check
+## Local movie matching
 
-Use a fresh random 16-byte salt per host file choice. Concatenate the four ASCII tag bytes, raw salt, one unsigned byte of movie ID length, ASCII movie ID and the method-specific bytes. Hash once. Share only salt and check. Never send filenames, sizes, hashes of provider identifiers, locations or account information.
+Pass normally filtered and ranked playable rows, including the full result. Use `RoomIdentity.pick` off main with a null host timing before creation, then `host(name, movie, copy.timing)` after paused verification. The next-movie picker uses the same timing. For a guest, call `session.matchGuest(view, rows, expectedMs, previous)` once for the current movie after lookup. The callback receives the local Copy for preparation on the main loop. Keep previous evidence only in memory for a retry or reconnect. Cancel work on departure and discard results from a different connection or generation.
 
-- WT1F uses the exact file length in eight big-endian bytes, then the first and last 65,536 bytes in that order. Use the actual prepared link on each TV after placeholder and duration checks. This permits mixed direct and native routes.
-- WT1A uses 20 raw v1 infohash bytes followed by the explicit nonnegative index in four big-endian bytes. Verify the engine binding. The two methods never compare equal by substitution.
+Try at most three eligible rows in rank order. Use explicit positive cache signals or instant direct movie links. Skip unknown cache status, opaque links and native torrent starts during automatic selection. Prefer a higher resolution among matches, keeping normal order for ties. No speed test. Prepare only the selected row. Validate the actual opened file again if the link changes, confirm the paused decoder and seekability, then report fileReady. A guest must still press Ready.
 
-The method is inside the digest. Compare the full result locally using the received salt. No host size hint. No list sweep. At most three eligible guest candidates in normal order. Refresh or reconnect requires new reads. A successful check still needs the later local preparation and manual readiness gates.
+The first match compares container durations within 1,000 ms inclusive and identical fpsMilli. MKV uses Segment Info and video DefaultDuration. MP4 uses movie duration, the video media timescale and a constant sample delta. Missing evidence fails closed. Files with equal timing can still contain different edits. Rechecks on this TV can reuse measured timing for the same confirmed torrent hash and index or the same exact length and first and last 64 KiB fingerprint. Keep all file evidence local. The service receives the movie ID and host timing only. No guest timing, file names, addresses, sizes, hashes or salts.
+
+An exhausted guest sends ordinary LEAVE immediately. Handle the local `closed("noMatch", 0)` or RoomExit CLOSED reason `noMatch` with “Can't Play This Movie” and Leave on this TV only. Leave dismisses that terminal screen. No host mismatch action. Start Without Them still covers members waiting for consent or preparation. A disrupted LEAVE may leave a reconnect hold until expiry.
+
+Drain existing rooms before switching the service and TVs together. Earlier file-check frames are incompatible with the timing-only schema.
 
 ## Limits and local checks
 

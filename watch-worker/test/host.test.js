@@ -217,7 +217,7 @@ test("waiting successor cannot take transport authority from an active participa
   const active = await w.attach(await w.join(h.code), { name: "Late" });
   await active.sendFrame("STATUS", { id: 1, g: 1, rev: 2, phase: "fileReady", rtt: 10 });
   await active.sendFrame("READY", { id: 2, g: 1, rev: 2, value: true });
-  await guest.sendFrame("STATUS", { id: 3, g: 1, rev: 2, phase: "unavailable", rtt: 0 });
+  await guest.sendFrame("STATUS", { id: 3, g: 1, rev: 2, phase: "loading", rtt: 0 });
   await h.ws.lose();
   w.tick(30000);
   await guest.sendFrame("SEEK", { id: 4, g: 1, rev: 2, term: 2, media: 8000 });

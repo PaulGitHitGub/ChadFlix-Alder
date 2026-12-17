@@ -6,6 +6,7 @@ import android.os.Looper
 import android.os.SystemClock
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.Executor
 import kotlin.random.Random
 
 /** One foreground owner. All state transitions, including callbacks from OkHttp, run on the main loop. */
@@ -75,6 +76,7 @@ internal class RoomSession(
     private var observer: Listener? = listener
     private var step = Step.IDLE
     @Volatile private var epoch = 0L
+    @Volatile private var matchId = 0L
     private var link: RoomLink? = null
     private var attach = emptyArray<Pair<String, Any>>()
     private var proof = ""
@@ -99,12 +101,12 @@ internal class RoomSession(
     private var refresh = 0L
     private var retryingRefresh = false
 
-    fun host(name: String, movie: String, duration: Long, salt: String, check: String) {
+    fun host(name: String, movie: String, timing: RoomTiming) {
         if (step != Step.IDLE) return
         if (!RoomWire.validName(name)) return finish("badName")
-        if (!RoomWire.validFile(movie, duration, salt, check)) return finish("invalid")
-        begin(RoomWire.encode("CREATE"), arrayOf("name" to name, "movie" to movie, "duration" to duration,
-            "salt" to salt, "check" to check))
+        if (!RoomWire.validFile(movie, timing)) return finish("invalid")
+        begin(RoomWire.encode("CREATE"), arrayOf("name" to name, "movie" to movie, "duration" to timing.duration,
+            "fpsMilli" to timing.fpsMilli))
     }
 
     fun join(name: String, code: String) {
@@ -226,6 +228,7 @@ internal class RoomSession(
                 people = null
                 state = null
                 if (g != m.getLong("g")) {
+                    matchId++
                     snapshot = null
                     lobby = null
                     playback?.detach()
@@ -446,6 +449,7 @@ internal class RoomSession(
 
     private fun reset(leave: Boolean) {
         ++epoch
+        matchId++
         playback?.detach()
         loop.clear()
         link?.stop(leave)
@@ -464,6 +468,28 @@ internal class RoomSession(
         refresh = 0
         proof = ""
         attach = emptyArray()
+    }
+
+    /** Start once with the full ranked result. A canceled or stale search must never evict a seat. */
+    fun matchGuest(view: Snapshot, rows: List<Stream>, expectedMs: Long, previous: RoomIdentity.Copy?,
+                   executor: Executor = Screen.pool, prepare: (RoomIdentity.Copy) -> Unit) {
+        fun current(): Boolean {
+            val now = snapshot ?: return false
+            return now.clock === view.clock && now.g == view.g && !now.isHost &&
+                lobby?.mode != "finished" && lobby?.you?.ready == false
+        }
+        if (!current()) return
+        val movie = view.title.getString("movie")
+        val hostTiming = RoomTiming(view.title.getLong("duration"), view.title.getInt("fpsMilli"))
+        val id = ++matchId
+        executor.execute {
+            val result = RoomIdentity.pick(movie, rows, expectedMs, hostTiming, previous) { matchId != id }
+            if (id == matchId) loop.post(0) {
+                if (id == matchId && current()) {
+                    if (result == null) finish("noMatch", leave = true) else prepare(result)
+                }
+            }
+        }
     }
 
     fun leave() = finish("left", true)

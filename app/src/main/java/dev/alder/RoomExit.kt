@@ -153,7 +153,7 @@ internal class RoomExit(
     fun closed(reason: String) {
         if (left) return
         if (reason == "left") return exit()
-        if (reason == "removed" || reason == "replaced" || reason == "version") releaseFile()
+        if (reason == "removed" || reason == "replaced" || reason == "version" || reason == "noMatch") releaseFile()
         show(State(Layer.CLOSED, reason = reason, canContinueAlone = watching && playable()))
         changed = null
     }
@@ -165,12 +165,12 @@ internal class RoomExit(
     }
 
     /** The picker supplies its original authority and the newly prepared file. Wait for TITLE. */
-    fun chooseMovie(shown: State, movie: String, duration: Long, salt: String, check: String): Long? {
+    fun chooseMovie(shown: State, movie: String, timing: RoomTiming): Long? {
         if (!shown.canChooseMovie || !state.canChooseMovie || state.layer != Layer.BASE ||
-            !RoomWire.validFile(movie, duration, salt, check)) return null
+            !RoomWire.validFile(movie, timing)) return null
         val from = shown.lobby ?: return null
         return session.command("SET_TITLE", "g" to from.g, "rev" to from.rev, "term" to from.term,
-            "movie" to movie, "duration" to duration, "salt" to salt, "check" to check)
+            "movie" to movie, "duration" to timing.duration, "fpsMilli" to timing.fpsMilli)
     }
 
     fun continueAlone(shown: State) {

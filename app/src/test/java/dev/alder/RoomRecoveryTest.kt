@@ -18,7 +18,7 @@ internal class RoomRecoveryTest : RoomFixture() {
     }
 
     @Test fun invalidHostDoesNotAttemptAPost() {
-        room.host("👨‍👩‍👧", "tt1234567", 80000, value(6), value(7, 32))
+        room.host("👨‍👩‍👧", "tt1234567", RoomTiming(80000, 23976))
         assertEquals(listOf("badName"), closes)
         assertTrue(links.isEmpty())
     }
@@ -56,7 +56,7 @@ internal class RoomRecoveryTest : RoomFixture() {
     @Test fun titleInvalidatesViewBeforeTheNextState() {
         join()
         link.online()
-        link.receive("TITLE", """"movie":"tt1234567","g":2,"duration":80000,"salt":"${value(6)}","check":"${value(7,32)}"""")
+        link.receive("TITLE", """"movie":"tt1234567","g":2,"duration":80000,"fpsMilli":23976""")
         assertNull(room.snapshot)
         assertNull(room.lobby)
     }

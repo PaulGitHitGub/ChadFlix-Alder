@@ -121,7 +121,7 @@ internal class RoomPlayback(
         deck.play = false
         if (failed || left > 1000) {
             retry = true
-            status(v, "unavailable")
+            status(v, "loading")
         } else if (v.isHost) status(v, "finished")
         mediaChanged()
     }

@@ -294,7 +294,7 @@ export class Room {
     let invite;
     if (kind === "CREATE") {
       if (this.live) return drop(ws, error("expired"));
-      const { movie, duration, salt, check } = m;
+      const { movie, duration, fpsMilli } = m;
       invite = await this.replace();
       if (invite.type === "ERROR") {
         drop(ws, invite);
@@ -305,7 +305,7 @@ export class Room {
         return this.close("cancelled");
       }
       this.live = { version: e.version, host: 1, term: 1, grace: 0, idle: now + IDLE, next: 1, seq: 0,
-        members: [], timeline: lobby(duration, 1), title: frame("TITLE", { g: 1, movie, duration, salt, check }) };
+        members: [], timeline: lobby(duration, 1), title: frame("TITLE", { g: 1, movie, duration, fpsMilli }) };
     }
     const r = this.live;
     const resume = nonce();
@@ -392,14 +392,12 @@ export class Room {
     return result.error;
   }
 
-  setTitle({ rev, movie, duration, salt, check }, now) {
+  setTitle({ rev, movie, duration, fpsMilli }, now) {
     const r = this.live, s = r.timeline.state;
-    if (rev !== s.rev || (s.mode !== "finished" && s.mode !== "lobby")) return "stale";
-    if (s.mode === "lobby" && movie !== r.title.movie) return "forbidden";
-    if (salt === r.title.salt || check === r.title.check) return "invalid";
+    if (rev !== s.rev || s.mode !== "finished") return "stale";
     if (now + duration + COUNTDOWN > this.entry.until) return "tooLong";
     r.timeline = lobby(duration, r.host, r.timeline);
-    r.title = frame("TITLE", { g: r.timeline.state.g, movie, duration, salt, check });
+    r.title = frame("TITLE", { g: r.timeline.state.g, movie, duration, fpsMilli });
     r.idle = now + IDLE;
     for (const m of r.members) {
       m.included = false;
@@ -413,11 +411,11 @@ export class Room {
     const r = this.live, s = r.timeline.state;
     const starting = s.cause === "start" && now < s.at;
     const invalidating = seat.included && m.type === "STATUS" && seat.phase === "fileReady" &&
-      ["checking", "loading", "unavailable"].includes(m.phase);
+      ["checking", "loading"].includes(m.phase);
     // A waiting guest verifies this file generation independently of transport revisions.
     // Generation, connection and command order were checked before dispatch.
     const waiting = !seat.included && !seat.ready && seat.number !== r.host && m.type === "STATUS" &&
-      m.rev < s.rev && ["checking", "loading", "fileReady", "unavailable"].includes(m.phase);
+      m.rev < s.rev && ["checking", "loading", "fileReady"].includes(m.phase);
     // A loss of consent or file can cross START in flight with the previous lobby revision.
     const crossed = s.cause === "start" && m.rev === s.rev - 1 &&
       ((m.type === "READY" && !m.value) || (starting && invalidating));

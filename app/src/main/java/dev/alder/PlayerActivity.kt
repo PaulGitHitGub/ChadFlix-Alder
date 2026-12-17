@@ -530,6 +530,9 @@ class PlayerActivity : Screen() {
         if (paused || stopped || isFinishing || isDestroyed || !::player.isInitialized || player.playWhenReady ||
             exitPanel != null || session.lobby?.mode == "finished" || session.exit !== roomExit ||
             roomExit?.session?.let { it !== session } == true) return null
+        if (!player.isCurrentMediaItemSeekable || player.isCurrentMediaItemLive ||
+            !RoomIdentity.playable(player.duration, view.title.getLong("duration"), expectedMs() ?: 0L,
+                debridSource, asHls)) return null
         val exit = attachRoom(session)
         roomPlayback?.detach()
         main.removeCallbacks(tickTask)

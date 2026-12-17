@@ -9,13 +9,12 @@ internal object RoomWire {
     const val LIMIT = 2048
     private const val MAX = 9007199254740991L
     private val handle = Regex("[A-Za-z0-9_-]{21}[AQgw]")
-    private val digest = Regex("[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]")
     private val movie = Regex("tt[0-9]{7,10}")
     private val invite = Regex("[0-9]{4}")
     private val visible = Regex("[\\p{L}\\p{N}\\p{S}]")
     private val unsafe = Regex("[\\p{Cc}\\p{Cs}\\p{Cf}\\p{Zl}\\p{Zp}]")
     private val reserved = Regex("^(host|you|system|server|admin)$|://|www\\.", RegexOption.IGNORE_CASE)
-    private val phase = setOf("checking", "loading", "fileReady", "unavailable", "catching", "watching",
+    private val phase = setOf("checking", "loading", "fileReady", "catching", "watching",
         "buffering", "buffered", "finished")
     private val modes = setOf("lobby", "running", "paused", "hold", "finished")
     private val causes = setOf("create", "start", "cancelStart", "play", "pause", "seek", "skip", "buffer",
@@ -27,14 +26,14 @@ internal object RoomWire {
         "CREATE" to "", "JOIN" to "code", "RESUME" to "route member proof g rev",
         "PING" to "a rev", "SNAPSHOT" to "id g rev", "INVITE" to "id term action",
         "REMOVE" to "id term member", "LEAVE" to "id", "END" to "id term g",
-        "SET_TITLE" to "id term g rev movie duration salt check", "STATUS" to "id g rev phase rtt",
+        "SET_TITLE" to "id term g rev movie duration fpsMilli", "STATUS" to "id g rev phase rtt",
         "READY" to "id g rev value", "START" to "id term g rev seq exclude",
         "CANCEL_START" to "id term g rev", "PAUSE" to "id g rev", "PLAY" to "id g rev",
         "SEEK" to "id g rev term media", "SKIP" to "id g rev term media", "CONTINUE" to "id g rev term"
     )
     private val incoming = mapOf(
         "OPEN" to "route slot proof until", "WELCOME" to "member until resume nextId",
-        "TITLE" to "g movie duration salt check", "HOST" to "term member previous until",
+        "TITLE" to "g movie duration fpsMilli", "HOST" to "term member previous until",
         "PEOPLE" to "g seq members", "STATE" to "g rev mode media at until cause actor",
         "INVITATION" to "code until", "PONG" to "a b c rev", "ACK" to "id", "CLOSED" to "reason"
     )
@@ -43,8 +42,8 @@ internal object RoomWire {
         s.toByteArray().size <= 64 && visible.containsMatchIn(s) && !unsafe.containsMatchIn(s) &&
         !reserved.containsMatchIn(Normalizer.normalize(s, Normalizer.Form.NFKC))
 
-    fun validFile(id: String, duration: Long, salt: String, check: String) =
-        movie.matches(id) && duration in 1..21600000 && handle.matches(salt) && digest.matches(check)
+    fun validFile(id: String, timing: RoomTiming) =
+        movie.matches(id) && timing.duration in 1..21600000 && timing.fpsMilli in 1..1000000
 
     fun encode(type: String, vararg fields: Pair<String, Any>): String {
         val m = JSONObject().put("v", 1).put("type", type)
@@ -101,7 +100,7 @@ internal object RoomWire {
             server && type == "ERROR" -> if (m.has("id")) "reason retryMs id" else "reason retryMs"
             server -> incoming[type]
             type == "ATTACH" -> when {
-                m.has("movie") -> "proof movie duration salt check name"
+                m.has("movie") -> "proof movie duration fpsMilli name"
                 m.has("name") -> "proof name"
                 else -> "proof"
             }
@@ -113,8 +112,8 @@ internal object RoomWire {
         for (key in keys) {
             val v = m.get(key)
             require(when (key) {
-                "route", "slot", "proof", "salt", "resume" -> handle.matches(v as String)
-                "check" -> digest.matches(v as String)
+                "route", "slot", "proof", "resume" -> handle.matches(v as String)
+                "fpsMilli" -> number(v, 1, 1000000)
                 "name" -> validName(v as String)
                 "movie" -> movie.matches(v as String)
                 "code" -> invite.matches(v as String)

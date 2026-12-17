@@ -22,13 +22,12 @@ const fields = {
   route: validRoute, member: positive, proof: validRoute, g: positive, rev: positive, id: positive, term: positive,
   code: s => typeof s === "string" && /^[0-9]{4}$/.test(s),
   name, movie: s => typeof s === "string" && /^tt[0-9]{7,10}$/.test(s),
-  duration: n => positive(n) && n <= LIFE, salt: validRoute,
-  check: s => typeof s === "string" && /^[\w-]{42}[AEIMQUYcgkosw048]$/.test(s),
+  duration: n => positive(n) && n <= LIFE, fpsMilli: n => positive(n) && n <= 1000000,
   value: b => typeof b === "boolean", media: Number.isSafeInteger,
   seq: positive, exclude: list => Array.isArray(list) && list.length <= 5 &&
     list.every(positive) && new Set(list).size === list.length,
   rtt: n => Number.isSafeInteger(n) && n >= 0 && n <= 1500,
-  phase: s => ["checking", "loading", "fileReady", "unavailable", "watching", "catching",
+  phase: s => ["checking", "loading", "fileReady", "watching", "catching",
     "buffered", "buffering", "finished"].includes(s),
   a: n => Number.isSafeInteger(n) && n >= 0, action: s => s === "new",
 };
@@ -36,7 +35,7 @@ const post = { CREATE: "", JOIN: "code", RESUME: "route member proof g rev" };
 const commands = {
   PING: "a rev", SNAPSHOT: "id g rev", INVITE: "id term action", REMOVE: "id term member",
   LEAVE: "id", END: "id term g",
-  SET_TITLE: "id g rev term movie duration salt check", READY: "id g rev value", STATUS: "id g rev phase rtt",
+  SET_TITLE: "id g rev term movie duration fpsMilli", READY: "id g rev value", STATUS: "id g rev phase rtt",
   PAUSE: "id g rev", PLAY: "id g rev", SEEK: "id g rev term media", SKIP: "id g rev term media",
   CONTINUE: "id g rev term",
   START: "id g rev term seq exclude", CANCEL_START: "id g rev term",
@@ -53,7 +52,7 @@ export function parse(text, phase) {
   if (!m || typeof m.type !== "string" || Object.keys(m).length !== syntax.split(":").length - 1) return error("invalid");
   if (m.v !== 1) return error("version");
   const schemas = phase === "post" ? post : phase === "attach" ?
-    { ATTACH: "movie" in m ? "proof movie duration salt check name" : "name" in m ? "proof name" : "proof" } : commands;
+    { ATTACH: "movie" in m ? "proof movie duration fpsMilli name" : "name" in m ? "proof name" : "proof" } : commands;
   if (!Object.hasOwn(schemas, m.type)) return error("invalid");
   const keys = schemas[m.type] ? schemas[m.type].split(" ") : [];
   if (Object.keys(m).length !== keys.length + 2) return error("invalid");

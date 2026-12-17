@@ -49,7 +49,8 @@ class RoomFingerprintTest {
                       expected: Long = 600000, hls: Boolean = false, id: String = movie,
                       nonce: ByteArray = salt, canceled: () -> Boolean = { false }): RoomIdentity.Fingerprint? {
         ranges.clear()
-        return RoomIdentity.fingerprint(id, nonce, url, headers, local, host, expected, true, hls, canceled)
+        if (!RoomIdentity.playable(local, host, expected, true, hls)) return null
+        return RoomIdentity.fingerprint(id, nonce, url, headers, canceled)
     }
 
     @Test fun exactVectorMatchesAcrossLinksAndSharesTheChapterHeader() {
@@ -172,7 +173,7 @@ class RoomFingerprintTest {
 
     @Test fun threeEligibleRowsInOrderWithoutOpeningAny() {
         val rows = listOf("first", "[TB download]", "second", "third", "fourth").map {
-            Stream(it, "", "synthetic", emptyMap(), 0L, null, null)
+            Stream(it, "", "synthetic.mkv", emptyMap(), 0L, null, null)
         }
         assertEquals(listOf(rows[0], rows[2], rows[3]), RoomIdentity.guestCandidates(rows).toList())
         assertTrue(ranges.isEmpty())

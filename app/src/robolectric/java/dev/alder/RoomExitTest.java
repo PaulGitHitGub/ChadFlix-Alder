@@ -515,8 +515,7 @@ public class RoomExitTest extends RoomActivityFixture {
     }
 
     private void nextMovie(int host) {
-        getLink().receive("TITLE", "\"movie\":\"tt1234568\",\"g\":2,\"duration\":80000,\"salt\":\"" +
-            value(8, 16) + "\",\"check\":\"" + value(9, 32) + "\"");
+        getLink().receive("TITLE", "\"movie\":\"tt1234568\",\"g\":2,\"duration\":80000,\"fpsMilli\":25000");
         getLink().receive("HOST", "\"member\":" + host + ",\"previous\":" + host + ",\"term\":1,\"until\":0");
         String ready = "\"fileReady\",true,false]", joined = "\"joined\",false,false]";
         getLink().receive("PEOPLE", "\"g\":2,\"seq\":5,\"members\":[[1,\"Jo\"," + (host == 1 ? ready : joined) +
@@ -524,12 +523,30 @@ public class RoomExitTest extends RoomActivityFixture {
         getLink().receive("STATE", "\"g\":2,\"rev\":4,\"mode\":\"lobby\",\"media\":0,\"at\":0,\"until\":610000,\"cause\":\"title\",\"actor\":" + host);
     }
 
+    @Test public void noMatchReleasesTheGuestSeatBeforeTheLocalLeaveButton() {
+        bind(2);
+        finishMovie();
+        nextMovie(2);
+        RoomExit exit = room();
+        getRoom().matchGuest(getRoom().getSnapshot(), List.of(), 0L, null, Runnable::run,
+            copy -> { fail(); return Unit.INSTANCE; });
+        tick(0);
+        empty();
+        assertEquals(CLOSED, exit.getState().getLayer());
+        assertEquals("noMatch", exit.getState().getReason());
+        assertFalse(exit.getState().getCanContinueAlone());
+        assertEquals(1, sent("LEAVE").size());
+        exit.back();
+        assertTrue(screen.isFinishing());
+        assertEquals(1, sent("LEAVE").size());
+    }
+
     @Test public void guestWaitsForHostThenNeedsNewMatchAndConsent() {
         bind(2);
         finishMovie();
         assertTrue(view().getFinished());
         assertFalse(view().getCanChooseMovie());
-        assertNull(room().chooseMovie(view(), "tt1234568", 80000, value(8, 16), value(9, 32)));
+        assertNull(room().chooseMovie(view(), "tt1234568", new RoomTiming(80000, 25000)));
         nextMovie(2);
         assertEquals(BASE, view().getLayer());
         assertEquals("joined", view().getLobby().getYou().getPhase());
@@ -547,7 +564,7 @@ public class RoomExitTest extends RoomActivityFixture {
         assertEquals(1, stops);
         assertNull(getRoom().getPlayback());
         RoomExit.State picker = view();
-        assertNotNull(room().chooseMovie(picker, "tt1234568", 80000, value(8, 16), value(9, 32)));
+        assertNotNull(room().chooseMovie(picker, "tt1234568", new RoomTiming(80000, 25000)));
         assertEquals(1, sent("SET_TITLE").size());
         assertTrue(view().getFinished());
         back();
@@ -557,7 +574,7 @@ public class RoomExitTest extends RoomActivityFixture {
         back();
         assertEquals(BASE, view().getLayer());
         assertEquals(2, view().getLobby().getG());
-        assertNull(room().chooseMovie(picker, "tt1234568", 80000, value(8, 16), value(9, 32)));
+        assertNull(room().chooseMovie(picker, "tt1234568", new RoomTiming(80000, 25000)));
         assertFalse(view().getFinished());
         old.sync();
         old.ended(false);
