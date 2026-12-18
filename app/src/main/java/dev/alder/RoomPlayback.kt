@@ -111,6 +111,7 @@ internal class RoomPlayback(
     private var newRange = false
     private var seekLead = session.landings.lead()
     private var stuckAt = 0L
+    private var fed = 0L
     private var catching = false
     private var retry = false
     private var seekAfter = 0L
@@ -120,6 +121,8 @@ internal class RoomPlayback(
     private var overdue = false
     var controls: RoomControls? = null
         private set
+    /** This TV ran dry and has asked the room to wait: the pause that follows is the room's, not a viewer's. */
+    val stalled get() = stallId != 0L
 
     /** [aimedRev] is the room revision a reopen aimed its landing in, and 0 when it aimed nowhere. */
     fun bind(aimedRev: Long = 0) {
@@ -419,8 +422,26 @@ internal class RoomPlayback(
             // the room does meanwhile, this TV's next step is a reopen. A wait the room is already
             // holding comes first: the others are standing still for this landing until it runs out,
             // and a reopen would only make them start without this TV.
-            if (stuckAt == 0L) stuckAt = now + maxOf(10000, seekLead)
-            val patience = maxOf(stuckAt - now, held)
+            if (stuckAt == 0L) {
+                stuckAt = now + maxOf(10000, seekLead)
+                fed = deck.buffered
+            }
+            // The wait is for a frame this decoder has to load anyway. Filling up first where it ran dry
+            // costs a second range: 2.1 of the room's 10 s in the two-TV pass. However long the link
+            // stays down, that is not what a landing costs this TV.
+            if (hold && seekingAt < 0 && deck.buffering && abs(error) > LATE && v.state.getString("cause") == "buffer") {
+                seek(target, now)
+                newRange = false
+                return
+            }
+            var patience = maxOf(stuckAt - now, held)
+            // Out of patience with bytes arriving again: a reopen would throw them away and take seven
+            // seconds over what they need. Look again in a second.
+            if (patience <= 0 && deck.buffered > fed) {
+                fed = deck.buffered
+                stuckAt = now + 1000
+                patience = 1000
+            }
             if (patience <= 0) return miss(v)
             wake(patience)
             if (hold && report == "buffered") {
@@ -440,9 +461,9 @@ internal class RoomPlayback(
                 if (stallAt == 0L) stallAt = now + 1500
                 if (now < stallAt) wake(stallAt - now)
                 else {
-                    pauseDeck()
                     aligned = false
-                    stallId = status(v, "buffering") ?: 0
+                    stallId = status(v, "buffering") ?: 0 // before the pause: the player asks whose it is
+                    pauseDeck()
                 }
             }
             return

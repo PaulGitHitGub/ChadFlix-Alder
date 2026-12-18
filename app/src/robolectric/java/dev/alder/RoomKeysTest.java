@@ -137,6 +137,30 @@ public class RoomKeysTest extends RoomActivityFixture {
         assertFalse("a viewer's pause is a pause", callInstanceMethod(screen, "roomWaits"));
     }
 
+    /** Pass 10: the TV that runs dry pauses as it asks the room to wait, a moment before there is a wait. That pause got
+     *  the paused shade and a Play button, which then stood under its own "Buffering" alert. */
+    @Test public void theStalledTvsOwnPauseIsTheRoomsFromTheMomentItAsks() {
+        RoomPlayback playback = bind(1);
+        runningFrom = now();
+        tick(2500);
+        assertTrue(playing);
+        position = now() - runningFrom;
+        runningFrom = 0;
+        buffering = true;
+        playback.mediaChanged();
+        tick(1499);
+        assertTrue(playing);
+        assertFalse(callInstanceMethod(screen, "roomWaits"));
+        tick(1);
+        assertFalse("it stopped on the frame it ran dry on", playing);
+        assertEquals(List.of("buffering"), phases());
+        assertTrue("before the room has answered", callInstanceMethod(screen, "roomWaits"));
+        timeline(3, "hold", "buffer", position + 1600, 1, 1, 1, now() + 1000, "watching", true);
+        assertTrue(callInstanceMethod(screen, "roomWaits"));
+        timeline(4, "running", "continue", position + 1600, 1, 1, 0, now() + 1500, "watching", true);
+        assertFalse(callInstanceMethod(screen, "roomWaits"));
+    }
+
     @Test public void guestCannotSeekAndCanPauseAndResumeOncePerPress() {
         bind(2);
         for (int code : List.of(KEYCODE_DPAD_LEFT, KEYCODE_DPAD_RIGHT, KEYCODE_MEDIA_FAST_FORWARD,
