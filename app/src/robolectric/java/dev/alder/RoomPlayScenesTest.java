@@ -1613,6 +1613,8 @@ public class RoomPlayScenesTest {
         assertNotNull(find(root, "Leave Room?"));
         assertTrue("still loading under it", loading.isShown());
         assertEquals("but not drawn while the question is up", 0f, loading.getAlpha(), 0f);
+        View stall = getField(player, "stallPanel");
+        assertEquals("nor the player's corner cards, which sit over the room's layer", 0f, stall.getAlpha(), 0f);
         if (System.getProperty("voiceFrames") != null) { // as it was: the layer just over the controls, under the loading words
             screen.removeView(layer());
             screen.addView(layer(), screen.indexOfChild(loading), new FrameLayout.LayoutParams(-1, -1));
@@ -1624,10 +1626,27 @@ public class RoomPlayScenesTest {
         }
         assertTrue("the room's layer is over the loading words", screen.indexOfChild(layer()) > screen.indexOfChild(loading));
         shot("fix18-leave-over-loading");
-        find(root, "Stay").performClick();
-        idle(50);
+        find(root, "Stay").requestFocus(); // the before frame took the layer out and back
+        pressFocused(KeyEvent.KEYCODE_DPAD_CENTER);
         assertNull(find(root, "Leave Room?"));
         assertEquals("the loading words are back with the picture", 1f, loading.getAlpha(), 0f);
+        assertEquals("and the stall card", 1f, stall.getAlpha(), 0f);
+        // Review MUST: loading's own shade fades out with the question's scrim fading in, so the picture never brightens between
+        // them; closing brings it back in the same frame.
+        animations(true);
+        layer().askLeave();
+        assertEquals("not dropped at once: it fades as the scrim comes", 1f, loading.getAlpha(), 0.05f);
+        assertEquals(0f, ((View) getField(layer(), "askBox")).getAlpha(), 0.05f);
+        find(root, "Stay").performClick(); // answered before the fade is done: back at once
+        assertEquals("interrupted", 1f, loading.getAlpha(), 0f);
+        idle(400);
+        assertEquals("and it stays", 1f, loading.getAlpha(), 0f);
+        layer().askLeave();
+        idle(400); // the rig runs a started animation to its end
+        assertEquals(0f, loading.getAlpha(), 0f);
+        find(root, "Stay").performClick();
+        assertEquals(1f, loading.getAlpha(), 0f);
+        animations(false);
         // People over the loading words: the panel is drawn on top of them.
         controls(roomButton(2));
         roomButton(2).performClick();
@@ -1825,8 +1844,7 @@ public class RoomPlayScenesTest {
         idle(50);
         assertEquals(0, showing());
         assertTrue(find(root, "Stay").isFocused());
-        find(root, "Stay").performClick();
-        idle(50);
+        pressFocused(KeyEvent.KEYCODE_DPAD_CENTER); // Stay
         assertNull(find(root, "Leave Room?"));
         assertEquals("still out of reach: the card is back", 1, showing());
         assertNotNull(inCard("Connection Lost"));

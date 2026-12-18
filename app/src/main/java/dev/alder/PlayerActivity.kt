@@ -3416,7 +3416,7 @@ class PlayerActivity : Screen() {
             openAudio = { showControls(audioButton); enterMenu() },
             qr = { words, px -> qrBitmap(words, px, pairing = roomExit != null) })
         room = layer
-        // Over the loading words too: they drew on top of Leave Room? and the panels (a question also hides them: roomChanged).
+        // Over the loading words too: they drew on top of Leave Room? and the panels (a question also hides them: underQuestion).
         screen.addView(layer, screen.indexOfChild(loading) + 1, FrameLayout.LayoutParams(-1, -1))
     }
 
@@ -3435,13 +3435,27 @@ class PlayerActivity : Screen() {
             dp(CAPTION_BAR_MARGIN), m.bottom - m.top, m.descent - m.ascent, dp(8), { cue -> shownLinesAt(cue, wrap) }, keep)
     }
 
+    private var underQuestion = false
+
+    /** A room's question (Leave Room?, Room Closed) dims the picture, and what the player has over it must not stay lit on its
+     *  scrim: the loading words with their shade, and the corner cards. They fade out as the scrim fades in (the same curve and
+     *  time, so the picture never brightens between the two shades) and are back at once when it goes, as it goes. */
+    private fun underQuestion(asking: Boolean) {
+        if (asking == underQuestion) return
+        underQuestion = asking
+        for (v in arrayOf(loading, stallPanel, upNextPanel, stillPanel, skip)) {
+            v.animate().cancel()
+            if (asking) v.enter(FOCUS_MS).alpha(0f).start() else v.alpha = 1f
+        }
+    }
+
     /** The room moved on: its buttons, who may seek and People's count follow it; once it is gone the player is its own again. */
     private fun roomChanged(s: RoomPlay?) {
         val inRoom = s != null && !s.alone
         val seek = s?.guest != true // a guest's timeline is read-only: Up from the buttons stops
         val shape = "$inRoom/$seek/${s?.viewers?.size}"
         if (s == null) room = null
-        loading.alpha = if (room?.asking == true) 0f else 1f // a question dims the picture, not the loading words: they wait under it
+        underQuestion(room?.asking == true)
         if (shape == roomShape) return // most events change nothing here: no new layout under the controls' fade
         roomShape = shape
         val lost = currentFocus.let { it == null || !it.isShown }

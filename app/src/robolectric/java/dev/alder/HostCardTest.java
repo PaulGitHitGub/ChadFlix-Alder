@@ -151,8 +151,7 @@ public class HostCardTest {
         assertTrue("the drop-down fits inside the narrower card", drop.getWidth() < wide);
         // Fix 18: the list is narrower than the button row, so the buttons go while it is open ("C" and "el" showed beside it).
         View buttons = (View) choose.getParent();
-        windowFocus(chip, false); // the list's window has the remote (the rig's windows don't pass focus on themselves)
-        assertEquals("no ends of the buttons beside the list", View.INVISIBLE, buttons.getVisibility());
+        assertEquals("gone with the click, before the list's first frame", View.INVISIBLE, buttons.getVisibility());
         if (System.getProperty("voiceFrames") != null) { // as it was: the buttons' ends beside the list
             buttons.setVisibility(View.VISIBLE);
             shot("H-host-card-dropdown-before", card, list);
@@ -162,7 +161,7 @@ public class HostCardTest {
         press(list, "Katie");
         assertFalse(list.isShowing());
         assertTrue(card.isShowing());
-        windowFocus(chip, true);
+        windowFocus(chip, true); // the card has the remote again (the rig's windows don't pass focus on themselves)
         assertEquals("the buttons are back with the remote", View.VISIBLE, buttons.getVisibility());
         assertNotNull(find(root, "Hosting as Katie"));
         press(card, "Choose a Source");

@@ -190,8 +190,8 @@ internal object RoomPlayDemo : RoomPlayActions {
         val screen = owner as? android.app.Activity
         if (onClosed != null) { onClosed = null; RoomUi.actions?.endRoom() }
         player?.pause() // silent at once, as Exit is
+        screen?.finish() // first: the room going must not lay out the solo player for a frame
         leave()
-        screen?.finish()
     }
 
     private fun alone() {
