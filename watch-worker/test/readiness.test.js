@@ -240,20 +240,67 @@ test("a TV arriving during the countdown leaves the start alone and joins the fi
   assert.equal(rows(guest)[2][2], "watching");
 });
 
-test("excluded guest pressing Ready during countdown cancels and requires a fresh host decision", async t => {
+test("a guest the host started without is refused Ready during the countdown and joins the film late", async t => {
   const w = world(t), h = await w.host(), guest = await add(w, h);
   await status(guest, 1, "fileReady");
   await start(h.ws, 1, [2]);
+  const anchor = h.ws.last("STATE");
   w.tick(2000);
   await ready(guest, 2);
-  assert.equal(guest.last("STATE").cause, "cancelStart");
-  assert.deepEqual(rows(guest)[1].slice(2), ["fileReady", true, false]);
-  await start(h.ws, 2, [2]);
-  assert.equal(h.ws.frames.at(-1).reason, "stale");
-  await start(h.ws, 3);
-  assert.ok(rows(guest).every(m => m[4]));
-  assert.equal(guest.last("STATE").at, Date.now() + COUNTDOWN);
+  assert.equal(guest.frames.at(-1).reason, "forbidden");
+  assert.deepEqual(h.ws.last("STATE"), anchor, "the countdown goes on");
+  assert.deepEqual(rows(h.ws)[1].slice(2), ["fileReady", false, false]);
+  w.tick(COUNTDOWN);
+  await ready(guest, 3);
+  assert.deepEqual(rows(h.ws)[1].slice(2), ["catching", true, true]);
+  assert.deepEqual(h.ws.last("STATE"), anchor);
 });
+
+// Review of fix 15: a guest opened the invite 5 s into the countdown, pressed Back, and the
+// countdown snapped back to the lobby for the host and the other guest.
+for (const change of ["leave", "disconnect", "remove", "the end of its grace"]) {
+  for (const how of ["arrived during the countdown", "was left out of the start"]) {
+    if (change === "the end of its grace" && how === "arrived during the countdown") continue; // 30 s outlast 10
+    test("a TV that " + how + " changes nobody's start by " + change, async t => {
+      const w = world(t), h = await w.host(), guest = await add(w, h);
+      await status(guest, 1, "fileReady");
+      await ready(guest, 2);
+      let other;
+      if (how === "was left out of the start") {
+        other = await add(w, h);
+        if (change === "the end of its grace") {
+          await other.lose();
+          w.tick(21000); // its 30 s run out 9 s into the countdown
+        }
+        await start(h.ws, 1, [3]);
+        w.tick(1000);
+      } else {
+        await start(h.ws, 1);
+        w.tick(1000);
+        other = await add(w, h);
+      }
+      const anchor = h.ws.last("STATE");
+      assert.equal(anchor.cause, "start");
+      assert.deepEqual(rows(h.ws).map(m => m[4]), [true, true, false]);
+      switch (change) { // every one of these cancelled the start of the two TVs in it
+        case "leave": await other.sendFrame("LEAVE", { id: 1 }); break;
+        case "disconnect": await other.lose(); break;
+        case "remove": await h.ws.sendFrame("REMOVE", { id: 2, term: 1, member: 3 }); break;
+        case "the end of its grace":
+          w.tick(8500);
+          await h.ws.object.instance.alarm();
+          w.tick(-8500);
+      }
+      assert.equal(rows(h.ws).length, change === "disconnect" ? 3 : 2);
+      w.tick(COUNTDOWN - 1001);
+      assert.deepEqual(h.ws.last("STATE"), anchor, "the countdown goes on");
+      w.tick(1);
+      await status(guest, 3, "watching");
+      assert.deepEqual(h.ws.last("STATE"), anchor);
+      assert.deepEqual(rows(h.ws).slice(0, 2).map(m => m.slice(2)), [["fileReady", true, true], ["watching", true, true]]);
+    });
+  }
+}
 
 test("waiting fileReady in flight across Start permits late Ready without another report", async t => {
   const w = world(t), h = await w.host(), guest = await add(w, h);

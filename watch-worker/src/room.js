@@ -147,15 +147,12 @@ export class Room {
     const election = r.grace && now >= r.grace;
     const next = election && r.members.find(m => this.seats.has(m.number) && now < m.ping + SILENT);
     if (election && !next) return this.close("noSuccessor");
-    let changed = false;
+    let changed = false, outside = true;
     for (const m of [...r.members]) {
-      if (m.lost) {
-        if (now >= m.lost) {
-          this.forget(m);
-          changed = true;
-        }
-      } else if (!this.seats.has(m.number) || now >= m.ping + SILENT) {
-        this.disconnect(m, now);
+      if (m.lost ? now >= m.lost : !this.seats.has(m.number) || now >= m.ping + SILENT) {
+        outside &&= !m.included;
+        if (m.lost) this.forget(m);
+        else this.disconnect(m, now);
         changed = true;
       }
     }
@@ -163,9 +160,10 @@ export class Room {
     if (next) {
       this.assignHost(next);
       changed = true;
+      outside = false;
     }
     if (!r.members.length) return this.close("empty");
-    if (changed) this.rosterChanged(now);
+    if (changed) this.rosterChanged(now, null, 0, outside);
     else if (r.timeline.wakeAt && now >= r.timeline.wakeAt) this.advance(now);
     if (r.idle && now >= r.idle) return this.close("idle");
   }
@@ -368,7 +366,9 @@ export class Room {
 
   rosterChanged(now, newcomer, rebind, outside) {
     const { mode, cause, at } = this.live.timeline.state;
-    // A TV outside the start arriving during the countdown changes nobody's start: it joins the film late.
+    // Only a TV that is part of the start can stop it. One outside it (it arrived during the
+    // countdown, or the host started without it) changes nobody's start by arriving, leaving,
+    // dropping its link or being removed: it joins the film late.
     if (outside && cause === "start" && now < at) return this.publish(newcomer);
     if (mode === "hold" || mode === "running" || rebind) this.advance(now, null, null, true, rebind);
     this.publish(newcomer);
@@ -455,8 +455,11 @@ export class Room {
     const host = seat.number === r.host;
     // RESUME already accounted for this seat. Its first check must not reset the cap.
     const reopen = seat.included && m.phase === "checking" && seat.phase !== "joined";
+    const outside = !seat.included;
     if (m.type === "READY") {
-      if ((host && (s.mode === "lobby" || seat.included)) || (m.value && seat.phase !== "fileReady")) return "forbidden";
+      // Ready from outside a start under way waits for the film: it must not undo the others' start.
+      if ((host && (s.mode === "lobby" || seat.included)) || (m.value && (seat.phase !== "fileReady" || (starting && outside))))
+        return "forbidden";
       if (seat.ready === m.value) return;
       if (!m.value && seat.included) {
         if (s.cause !== "start" || now >= s.at + LATE_WITHDRAW) return "stale";
@@ -485,7 +488,7 @@ export class Room {
       // Progress on a waiting TV doesn't change consent or the countdown.
       if (starting && !invalidating) return this.publish();
     }
-    this.rosterChanged(now, null, reopen && seat.number);
+    this.rosterChanged(now, null, reopen && seat.number, outside);
   }
 
   canSocial(seat, now) {
@@ -619,7 +622,7 @@ export class Room {
         if (removed) {
           this.evict(removed.number, "removed");
           this.forget(removed);
-          this.rosterChanged(received);
+          this.rosterChanged(received, null, 0, !removed.included);
         } else for (const socket of this.seats.values()) this.state(socket);
         send(ws, invite);
       }
@@ -635,7 +638,7 @@ export class Room {
       if (seat.number === r.host) r.grace = Date.now() + GRACE;
     } else this.disconnect(seat, Date.now());
     if (!r.members.length) return this.close("empty");
-    this.rosterChanged(Date.now());
+    this.rosterChanged(Date.now(), null, 0, !seat.included);
   }
 
   abandon(ws) {
