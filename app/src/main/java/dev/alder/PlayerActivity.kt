@@ -4211,11 +4211,10 @@ class PlayerActivity : Screen() {
         armPanelIdle()
         dockPosition(false, controlsGoing)
         hideSample()
-        placeCaptions()
         if (focusButton) focusAudioButton()
         dimmed.forEach { it.animate().alpha(1f).setDuration(FOCUS_MS) }
         menuLayer.exit().alpha(0f).withEndAction {
-            if (!menuOpen) { menuLayer.removeAllViews(); menuLayer.visibility = View.GONE }
+            if (!menuOpen) { menuLayer.removeAllViews(); menuLayer.visibility = View.GONE; placeCaptions() } // the subtitles back once it is gone
         }
         if (restartHide && shown) showControls(null)
     }
@@ -4731,10 +4730,9 @@ class PlayerActivity : Screen() {
         if (!infoOpen) return
         infoOpen = false
         armPanelIdle()
-        placeCaptions() // the subtitles back where they were
         main.removeCallbacks(dwellInfo)
         infoLayer.exit().alpha(0f).withEndAction {
-            if (!infoOpen) { infoLayer.removeAllViews(); infoLayer.visibility = View.GONE }
+            if (!infoOpen) { infoLayer.removeAllViews(); infoLayer.visibility = View.GONE; placeCaptions() } // the subtitles back once it is gone
         }
         infoShade?.let { shade -> shade.exit().alpha(0f).withEndAction { if (!infoOpen) shade.visibility = View.GONE } }
         if (restartHide && shown) showControls(null)
@@ -4831,7 +4829,8 @@ class PlayerActivity : Screen() {
             barPicScale = frame.height / (view.height - margin).toFloat()
         } else {
             barPicScale = 1f
-            if (!menuOpen && !infoOpen) subs.setBottomPaddingFraction(place.fraction) // an open menu or Info puts them above itself
+            // An open menu or Info puts them above itself, and they stay there until it has faded out, never crossing it.
+            if (menuLayer.visibility != View.VISIBLE && infoLayer.visibility != View.VISIBLE) subs.setBottomPaddingFraction(place.fraction)
         }
         applyPictureFit(place.inBar)
         subs.setPadding(subs.paddingLeft, 0, subs.paddingRight, if (place.inBar) margin else 0)

@@ -405,10 +405,11 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         val shown = controlsShown()
         val off = s.off
         // The wait alert, this TV's connection pill or the Catching Up notice says it: no note under the faces meanwhile (a paused
-        // wait has none). Any Catching Up notice will do: the pill then says "Catching Up" whoever it names; until that pill has
-        // wholly faded, so the chip never shows for a moment under it.
+        // wait has none). Any Catching Up notice will do: the pill then says "Catching Up" whoever it names; and once the pill has
+        // said it, the chip stays away until that catch-up ends, so it never pops up as the pill goes (exp12 TV check).
+        if (off?.presence != Presence.CATCHING_UP) catchingTold = null
         val waiting = (s.hold != null && !s.hold.paused) || s.link != null ||
-            (off?.presence == Presence.CATCHING_UP && (timed?.kind == NoticeKind.CATCHING_UP || pillCatching))
+            (off?.presence == Presence.CATCHING_UP && (timed?.kind == NoticeKind.CATCHING_UP || off.seat.id == catchingTold))
         // "Watch Party · 4" with the controls, whenever no chip is under the faces (a wait's included); whoever is held up in its
         // place, controls or not.
         together.visibility = if (shown && (off == null || waiting)) VISIBLE else GONE
@@ -448,8 +449,8 @@ internal class RoomPlayLayer @JvmOverloads constructor(
     // notice takes the pill for its time and the ongoing state comes back after it; the choices stay throughout.
 
     private var noticeSerial = Long.MIN_VALUE
-    /** The pill says (or, fading out, still shows) "Catching Up": the chip under the faces waits for it to go. */
-    private var pillCatching = false
+    /** Whose catch-up a Catching Up pill has said: their chip under the faces stays away until it ends. */
+    private var catchingTold: String? = null
     private var localSerial = 0L
     private var timed: RoomNotice? = null
     private val noticeOff = Runnable { timed = null; showNotice() }
@@ -565,7 +566,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
                 host -> waitButton()
             }
         }
-        if (next != null) { tell(next); pillCatching = shown?.kind == NoticeKind.CATCHING_UP }
+        if (next != null) { tell(next); if (shown?.kind == NoticeKind.CATCHING_UP) s.off?.let { catchingTold = it.seat.id } }
         if (up != waitUp) moveWait(up)
         focusTop()
     }
@@ -744,7 +745,6 @@ internal class RoomPlayLayer @JvmOverloads constructor(
                 waitRow.visibility = GONE
                 while (waitRow.childCount > 1) waitRow.removeViewAt(waitRow.childCount - 1)
                 content.removeAllViews(); saidKey = null; said = null; saidSub = null
-                if (pillCatching) { pillCatching = false; drawn?.let { stack(it); changed(it) } } // the Catching Up chip, if still meant, now
             }
         }
     }
