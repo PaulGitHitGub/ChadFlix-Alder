@@ -2677,6 +2677,7 @@ public class RoomPlayScenesTest {
     @Test public void aMessageMovesOnlyTheNextCue() throws Exception {
         animations(false);
         yellow();
+        TEXT = true; // a subtitle track on, as on the TV: the chat has no shade and the tight shadow
         open(plain(false), false);
         androidx.media3.ui.SubtitleView sv = subs("He's here.");
         int[] before = ink(sv);
@@ -2778,6 +2779,7 @@ public class RoomPlayScenesTest {
      *  corner. A sign placed in the lower half above the chat window is not in its way: no raise, no move. */
     @Test public void theChatRisesOnlyOverTheFootCueThatReachesIt() throws Exception {
         animations(false);
+        yellow();
         TEXT = true;
         open(plain(false), false);
         View window = getField(layer(), "chatWindow");
@@ -2791,6 +2793,7 @@ public class RoomPlayScenesTest {
         idle(50);
         int floor = window.getBottom() - 12;
         assertEquals("just over the foot cue", foot - 8, floor + (int) window.getTranslationY());
+        shot("subs-c-raised");
         done();
         // A foot cue so tall it starts above the middle: the chat keeps its corner.
         open(plain(false), false);
@@ -2905,6 +2908,7 @@ public class RoomPlayScenesTest {
     @Test public void bottomRightMirrorsTheRule() throws Exception {
         animations(false);
         yellow();
+        TEXT = true;
         String[] cues = {"Cooper, this is no time for caution.\nWe have to leave now.", "Gentlemen, what are the four pillars?"};
         for (int n = 0; n < 2; n++) {
             open(plain(false), false);
@@ -4675,6 +4679,7 @@ public class RoomPlayScenesTest {
      *  Right's box (beside the chat, on the left) is already clear and stays. Closed, the box is as before. */
     @Test public void theSubtitlesEndLeftOfTheOpenTray() throws Exception {
         animations(false);
+        TEXT = true; // a subtitle track on, as on the TV
         String[] names = {"bottom-left", "bottom-right", "top-left", "top-right"};
         for (ChatCorner c : ChatCorner.values()) {
             open(play(people(true, W), null, null, null, List.of(), List.of(), false, false), false);
@@ -4717,6 +4722,7 @@ public class RoomPlayScenesTest {
         int[] words = ink(subs("As you know, that is the first rule we teach here, every year."));
         System.out.println("tray open, chat up: " + Arrays.toString(words) + ", tray " + trayLeft);
         assertTrue("in the zone " + Arrays.toString(words), words[0] >= 640 && words[1] <= trayLeft - 16);
+        assertEquals("wrapped, it is centred on the screen as the zone allows " + Arrays.toString(words), 960, (words[0] + words[1]) / 2, 4);
         shot("tray-subs-chat");
         done();
     }

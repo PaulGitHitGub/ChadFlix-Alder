@@ -4911,7 +4911,7 @@ class PlayerActivity : Screen() {
             val reach = (view.height - dp(SUBS_BESIDE_TOP) - (spot[1] - spotFrom[1]) - subs.paddingTop) / box.toFloat() // the chat window's top
             captionPaint.getFontMetricsInt(cueMetrics) // placeFor sized it
             for (i in cues.indices) {
-                val moved = besideCue(cues[i], inner, lo, hi, reach, box, place = subsBeside != 0) ?: continue
+                val moved = besideCue(cues[i], inner, lo, hi, reach, box, view.width / 2f - x, place = subsBeside != 0) ?: continue
                 if (subsBeside == 0) (touching ?: ArrayList<Cue>(2).also { touching = it }) += moved
                 else (out ?: cues.toMutableList().also { out = it })[i] = moved
             }
@@ -4926,7 +4926,7 @@ class PlayerActivity : Screen() {
     /** [cue] moved into the zone [lo]..[hi] of the subtitles' [inner] px by rule (c) ([besideCues]), or [cue] itself when only asked
      *  whether it reaches out of it ([place] false); null when it does not, or is not in the chat's way: one the file places (a
      *  sign) whose foot is above the chat window's top, [reach] of the subtitles' [box] px, stays as the file has it. */
-    private fun besideCue(cue: Cue, inner: Int, lo: Int, hi: Int, reach: Float, box: Int, place: Boolean): Cue? {
+    private fun besideCue(cue: Cue, inner: Int, lo: Int, hi: Int, reach: Float, box: Int, screenMid: Float, place: Boolean): Cue? {
         if (cue.verticalType != Cue.TYPE_UNSET) return null
         if (cue.line != Cue.DIMEN_UNSET) {
             if (cue.lineType != Cue.LINE_TYPE_FRACTION) { if (cue.line >= 0f) return null } // lines counted from the top
@@ -4975,7 +4975,10 @@ class PlayerActivity : Screen() {
         for (i in 0 until layout.lineCount) w = maxOf(w, layout.getLineMax(i)) // its words, not the space or line break after them
         val box = Math.ceil(w.toDouble()).toFloat() + 2 // the painter's own wrap a hair wider: the same lines
         val half = (box + pad) / 2
-        val centre = mid.coerceIn(lo + half, maxOf(lo + half, hi - half))
+        // A centred cue that moves is centred on the screen ([screenMid]) as far as the zone allows, on its wrapped width: with the
+        // tray open the subtitles' own box is narrower, and its middle is not the screen's.
+        val aim = if (cue.position == Cue.DIMEN_UNSET || cue.position == 0.5f && cue.positionAnchor == Cue.ANCHOR_TYPE_MIDDLE) screenMid else mid
+        val centre = aim.coerceIn(lo + half, maxOf(lo + half, hi - half))
         return cue.buildUpon().setPosition(centre / inner).setPositionAnchor(Cue.ANCHOR_TYPE_MIDDLE).setSize(box / (inner - pad)).build()
     }
 
