@@ -164,7 +164,7 @@ Use the same foreground player and RoomExit throughout. Open `exit.openPicker(Ro
 | Direction | Type | Fields | Meaning |
 |---|---|---|---|
 | TV or paired phone → room | REACT | id, emoji | Integer 0–5 in order 👍 ❤️ 😂 😮 😢 👏. One per second across both devices for that seat. |
-| Paired phone → room | CHAT | id, text | Trim outer whitespace first. Require 1–160 Unicode scalars and at most 512 UTF-8 bytes. Five attempts per ten seconds per seat, including rejected content. No TV chat input or presets. |
+| Paired phone → room | CHAT | id, text | Trim outer whitespace first. Require 1–50 Unicode scalars and at most 160 UTF-8 bytes (two lines in the TV's chat). Five attempts per ten seconds per seat, including rejected content. No TV chat input or presets. |
 | Room → participating TVs and their paired phones | REACTION | seq, member, name, emoji | Server echo including the sender. No optimistic echo. |
 | Same | MESSAGE | seq, member, name, text | Literal plain text. No markup, linkification, fetches or speech. |
 

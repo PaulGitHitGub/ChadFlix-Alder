@@ -48,8 +48,11 @@ internal object RoomWire {
         "INVITATION" to "code until", "PONG" to "a b c rev", "ACK" to "id", "CLOSED" to "reason"
     )
 
-    fun validChat(s: String) = s.isNotBlank() && s == s.trim() && s.codePointCount(0, s.length) <= 70 && // two lines on the TV
-        s.toByteArray().size <= 224 && !unsafe.containsMatchIn(s) &&
+    /** A chat message's most characters: two lines in the TV's 260 dp chat column (owner 2026-12-18); 160 bytes at most. */
+    const val CHAT_MAX = 50
+
+    fun validChat(s: String) = s.isNotBlank() && s == s.trim() && s.codePointCount(0, s.length) <= CHAT_MAX && // two lines on the TV
+        s.toByteArray().size <= 160 && !unsafe.containsMatchIn(s) &&
         !privateText.containsMatchIn(Normalizer.normalize(s, Normalizer.Form.NFKC).lowercase())
 
     private fun displayName(s: String) = s.codePointCount(0, s.length) in 1..24 &&

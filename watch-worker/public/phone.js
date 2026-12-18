@@ -113,12 +113,12 @@
     pick(false);
     if (!$("react").disabled) send("REACT", { id: ++id, emoji });
   };
-  // From 50 characters on, how many are left (the field stops at 70, two lines on the TV), counted as the field's
+  // From 30 characters on, how many are left (the field stops at 50, two lines on the TV), counted as the field's
   // maxlength counts them (UTF-16 units), so an emoji takes two and the line reaches 0 where the field stops.
   draft.oninput = () => {
     const n = draft.value.length;
-    $("left").hidden = n < 50;
-    $("left").textContent = `${Math.max(0, 70 - n)} left`;
+    $("left").hidden = n < 30;
+    $("left").textContent = `${Math.max(0, 50 - n)} left`;
   };
   draft.onkeydown = e => {
     if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); draft.blur(); }
@@ -127,7 +127,7 @@
     if ($("send").disabled) return;
     const text = draft.value.trim();
     const message = !text ? "Enter a message." :
-      [...text].length > 70 || encoder.encode(text).length > 224 ? "Keep it to 70 characters and 224 bytes." :
+      [...text].length > 50 || encoder.encode(text).length > 160 ? "Keep it to 50 characters and 160 bytes." :
       /[\p{Cc}\p{Cs}\p{Cf}\p{Zl}\p{Zp}]|:\/\/|www\.|[\p{L}\d-]+\.[a-z]{2,}\b|(?:token|password|secret)\s*[:=]/iu.test(text.normalize("NFKC"))
         ? "Remove links and private information." : "";
     $("error").textContent = message;

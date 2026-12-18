@@ -147,9 +147,9 @@ internal class RoomSocialTest : RoomPlaybackFixture() {
             for (i in 0 until samples.length())
                 assertEquals(samples.getString(i), key == "allow", RoomWire.validChat(samples.getString(i)))
         }
-        for (text in listOf("a".repeat(70), "😂".repeat(56), "a: \"b\" & c <3"))
+        for (text in listOf("a".repeat(RoomWire.CHAT_MAX), "😂".repeat(40), "a: \"b\" & c <3"))
             assertTrue(RoomWire.validChat(text))
-        for ((i, text) in listOf("", " ", "a".repeat(71), "😂".repeat(56) + "a", "\\ud800", "a\\nb",
+        for ((i, text) in listOf("", " ", "a".repeat(RoomWire.CHAT_MAX + 1), "😂".repeat(40) + "a", "\\ud800", "a\\nb",
             "a\\u202eb", "example.org", "ＷＷＷ．example", "http://fixture.invalid", "<b>Hi</b>", "token=fixture",
             "Bearer fixture", "api_key: fixture", "127.0.0.1", "A9".repeat(20)).withIndex()) chat(i + 1, text)
         assertTrue(social.lines.isEmpty())

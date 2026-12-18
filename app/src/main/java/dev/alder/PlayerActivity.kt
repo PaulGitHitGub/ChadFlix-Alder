@@ -939,7 +939,7 @@ class PlayerActivity : Screen() {
         // A new video size moves the bars: Subtitle Position follows (posted, as it may re-parent the subtitles).
         // Beside a Watch Party's chat, a new width moves their box too.
         view.findViewById<View>(androidx.media3.ui.R.id.exo_content_frame)?.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
-            if (top != oldTop || bottom != oldBottom || subsBeside != 0 && (left != oldLeft || right != oldRight)) view.post { placeCaptions(); refreshPreview() }
+            if (top != oldTop || bottom != oldBottom || subsAside != 0 && (left != oldLeft || right != oldRight)) view.post { placeCaptions(); refreshPreview() }
         }
         pausedShade = View(this).apply { setBackgroundColor(0x4D000000); visibility = View.GONE }
         upNextPanel = FrameLayout(this).apply { visibility = View.GONE }
@@ -995,10 +995,7 @@ class PlayerActivity : Screen() {
         }
 
         player.addListener(object : Player.Listener {
-            override fun onCues(cueGroup: CueGroup) { // after PlayerView's own listener, which gave the subtitles these cues as they are
-                if (captionsInBar || cuesClear > 0) showCues(cueGroup.cues)
-                room?.subtitlesMoved() // a taller or file-placed cue: what is up moves or goes, nothing else is rebuilt
-            }
+            override fun onCues(cueGroup: CueGroup) = cuesCame(cueGroup.cues) // after PlayerView's own listener, which gave the subtitles these cues as they are
 
             override fun onPlayerError(e: PlaybackException) {
                 if (roomExit != null && roomPlayback == null) return // the paused preparation listener owns this open
@@ -3515,12 +3512,12 @@ class PlayerActivity : Screen() {
     /** The room moved on: its buttons, who may seek, the host's chip and People's count follow it; once it is gone the player is its
      *  own again (Change Source back, the room's buttons gone). */
     private fun roomChanged(s: RoomPlay?) {
-        // Once as the party starts, then as Hide Chat (or leaving) changes it: the subtitles never jump sideways in between. The
-        // React tray opening or closing narrows or widens them ([placeBeside]); a pill at the top moves a top-placed cue ([lowered]).
+        // The side the subtitles keep clear of while chat shows ([besideCues]): a cue up now stays where it is. The React tray
+        // opening or closing narrows or widens them ([placeBeside]); a pill at the top moves a top-placed cue ([lowered]).
         val beside = subsBesideChat(s, room?.corner ?: ChatCorner.BOTTOM_LEFT)
-        val sideways = beside != subsBeside
-        subsBeside = beside
-        if (placeBeside() || sideways) room?.subtitlesMoved()
+        val sideways = beside != subsAside
+        subsAside = beside
+        if (placeBeside() || sideways) { showCues(player.currentCues.cues); room?.subtitlesMoved() }
         val clear = if (s == null) 0 else room?.topClear() ?: 0
         if (clear != cuesClear) { cuesClear = clear; showCues(player.currentCues.cues) }
         val inRoom = s != null && !s.alone
@@ -4839,47 +4836,37 @@ class PlayerActivity : Screen() {
         subs.setPadding(subs.paddingLeft, 0, subs.paddingRight, if (place.inBar) margin else 0)
         placeBeside()
         applySubtitleSize()
-        if (place.inBar || wasInBar || cuesClear > 0) showCues(player.currentCues.cues)
+        if (place.inBar || wasInBar || cuesClear > 0 || subsBeside != 0) showCues(player.currentCues.cues)
         room?.subtitlesMoved() // chat and reactions keep clear of where the subtitles now are
     }
 
-    /** Watch Party (owner 2026-12-17): the subtitles' box beside the chat, -1 a Bottom Left chat, 1 a Bottom Right one, 0 full width. */
+    /** Watch Party (owner 2026-12-18): the side the subtitles keep clear of while chat shows ([subsBesideChat]), 0 never... */
+    private var subsAside = 0
+    /** ...and the side the cues up now were placed beside, decided as each cue comes ([cuesCame]), so none moves while it shows. */
     private var subsBeside = 0
-    private var besideWaits = false
+
+    /** New cues (PlayerView has just given them to the subtitles as they are): beside the chat if it shows, and what is up moves. */
+    private fun cuesCame(cues: List<Cue>) {
+        subsBeside = if (room?.chatUp == true) subsAside else 0
+        if (captionsInBar || cuesClear > 0 || subsAside != 0) showCues(cues)
+        room?.subtitlesMoved() // a taller or file-placed cue: what is up moves or goes, nothing else is rebuilt
+    }
 
     /**
-     * The subtitles laid out beside the chat ([subsBesideChat]): from [SUBS_BESIDE_NEAR] off the chat's side of the screen to
-     * [SUBS_BESIDE_FAR] off the other, centred there, on their own bottom line; or full width again. While the React tray is open
-     * they end 16 px left of it, as Skip Intro does ([placeSkip]), and full-width ones start 96 px in, as the dock does; the
-     * box changes in one step as the tray rises (no slide, as Hide Chat's). Only the side padding of their view, on the room's events that
-     * change it and when their frame moves; never per frame. True when it changed.
+     * While the React tray is open the subtitles end 16 px left of it, as Skip Intro does ([placeSkip]), and start 96 px in, as the
+     * dock does; the box changes in one step as the tray rises (no slide, as Hide Chat's). Only the side padding of their view, on
+     * the room's events that change it; never per frame. True when it changed.
      */
     private fun placeBeside(): Boolean {
         val subs = view.subtitleView ?: return false
         val home = subs.parent as? View ?: return false
-        if (subsBeside != 0 && home.width == 0) { // the party began before the player was laid out: once it is
-            if (!besideWaits) home.addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
-                override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
-                    v.removeOnLayoutChangeListener(this); besideWaits = false; v.post { placeBeside() }
-                }
-            })
-            besideWaits = true
-            return false
-        }
-        if (subsBeside == 0) besideWaits = false // a wait left armed (the subtitles moved before their first layout) never blocks the next
         var left = 0
         var right = 0
-        var fromLeft = if (subsBeside == 0) 0 else dp(if (subsBeside < 0) SUBS_BESIDE_NEAR else SUBS_BESIDE_FAR)
-        var fromRight = if (subsBeside == 0) 0 else dp(if (subsBeside < 0) SUBS_BESIDE_FAR else SUBS_BESIDE_NEAR)
-        if (room?.trayAt(trayBox) == true) {
-            fromRight = maxOf(fromRight, view.width - trayBox.left + dp(8))
-            if (subsBeside == 0) fromLeft = dp(48) // full width, now off centre: no nearer the left than the dock's 96 px
-        }
-        if (fromLeft != 0 || fromRight != 0) {
+        if (room?.trayAt(trayBox) == true && home.width > 0) {
             home.getLocationInWindow(spot); view.getLocationInWindow(spotFrom)
             val x = spot[0] - spotFrom[0]
-            left = (fromLeft - x).coerceIn(0, home.width)
-            right = (fromRight - (view.width - x - home.width)).coerceIn(0, home.width - left)
+            left = (dp(48) - x).coerceIn(0, home.width)
+            right = (view.width - trayBox.left + dp(8) - (view.width - x - home.width)).coerceIn(0, home.width - left)
         }
         if (subs.paddingLeft == left && subs.paddingRight == right) return false
         subs.setPadding(left, subs.paddingTop, right, subs.paddingBottom)
@@ -4891,8 +4878,86 @@ class PlayerActivity : Screen() {
     /** Watch Party: the lowest point of the room's pill row and the chip under its faces ([RoomPlayLayer.topClear]), 0 with neither. */
     private var cuesClear = 0
 
-    /** [cues] into the subtitles as Subtitle Position ([barCues]) and the room's top ([lowered]) have them. Once per cue. */
-    private fun showCues(cues: List<Cue>) { view.subtitleView?.setCues(lowered(if (captionsInBar) barCues(cues) else cues)) }
+    /** [cues] into the subtitles as the chat ([besideCues]), Subtitle Position ([barCues]) and the room's top ([lowered]) have them. Once per cue. */
+    private fun showCues(cues: List<Cue>) {
+        view.subtitleView?.setCues(lowered(besideCues(if (captionsInBar) barCues(cues) else cues)))
+    }
+
+    /**
+     * Rule (c), "centre unless touching" (owner 2026-12-18): with [subsBeside], each cue at the foot (not one the file puts at the
+     * top, nor vertical text) stays where the normal player puts it unless that reaches into the zone from [SUBS_BESIDE_NEAR] off
+     * the chat's side to [SUBS_BESIDE_FAR] off the other; then it wraps in the zone and moves over by just enough, the lines of one
+     * cue centred on each other. A picture cue moves the same way, smaller only if wider than the zone. Without it, tells the room
+     * whether the cues up now reach into that zone's chat side ([RoomPlayLayer.subsTouch]). Once per cue: one StaticLayout for a
+     * cue that moves, none per frame.
+     */
+    private fun besideCues(cues: List<Cue>): List<Cue> {
+        val side = if (subsBeside != 0) subsBeside else subsAside
+        val subs = view.subtitleView
+        val home = subs?.parent as? View
+        var touch = false
+        var out: MutableList<Cue>? = null // a copy once one moves
+        if (side != 0 && cues.isNotEmpty() && subs != null && home != null && home.width > 0) {
+            home.getLocationInWindow(spot); view.getLocationInWindow(spotFrom)
+            val x = spot[0] - spotFrom[0] + subs.paddingLeft // the subtitles' own left, in the player
+            val inner = subs.width - subs.paddingLeft - subs.paddingRight
+            val lo = (dp(if (side < 0) SUBS_BESIDE_NEAR else SUBS_BESIDE_FAR) - x).coerceIn(0, inner)
+            val hi = (view.width - dp(if (side < 0) SUBS_BESIDE_FAR else SUBS_BESIDE_NEAR) - x).coerceIn(lo, inner)
+            for (i in cues.indices) {
+                val moved = besideCue(cues[i], inner, lo, hi, place = subsBeside != 0) ?: continue
+                touch = true
+                if (subsBeside == 0) break
+                (out ?: cues.toMutableList().also { out = it })[i] = moved
+            }
+        }
+        room?.subsTouch = subsBeside == 0 && touch
+        return out ?: cues
+    }
+
+    /** [cue] moved into the zone [lo]..[hi] of the subtitles' [inner] px by rule (c) ([besideCues]), or [cue] itself when only asked
+     *  whether it reaches out of it ([place] false); null when it does not, or is not at the foot. */
+    private fun besideCue(cue: Cue, inner: Int, lo: Int, hi: Int, place: Boolean): Cue? {
+        if (cue.verticalType != Cue.TYPE_UNSET || cue.line != Cue.DIMEN_UNSET &&
+            (if (cue.lineType == Cue.LINE_TYPE_FRACTION) cue.line < 0.5f else cue.line >= 0f)) return null // the file puts it at the top
+        fun leftOf(width: Float, at: Float, anchor: Int) =
+            if (at == Cue.DIMEN_UNSET) (inner - width) / 2 else at * inner - width * when (anchor) { Cue.ANCHOR_TYPE_END -> 1f; Cue.ANCHOR_TYPE_MIDDLE -> 0.5f; else -> 0f }
+        if (cue.bitmap != null) { // a picture (PGS): as Media3 places it, its own width of the subtitles' width
+            if (cue.size == Cue.DIMEN_UNSET || cue.position == Cue.DIMEN_UNSET) return null
+            val width = cue.size * inner
+            val left = leftOf(width, cue.position, cue.positionAnchor)
+            if (left >= lo && left + width <= hi) return null
+            if (!place) return cue
+            val fit = minOf(width, (hi - lo).toFloat())
+            val scale = fit / width
+            val l = (left + (width - fit) / 2).coerceIn(lo.toFloat(), hi - fit)
+            return cue.buildUpon().setPosition(l / inner).setPositionAnchor(Cue.ANCHOR_TYPE_START).setSize(fit / inner).apply {
+                if (cue.bitmapHeight != Cue.DIMEN_UNSET) { // the same shape, its foot where it was
+                    setBitmapHeight(cue.bitmapHeight * scale)
+                    if (cue.lineType == Cue.LINE_TYPE_FRACTION && cue.lineAnchor != Cue.ANCHOR_TYPE_END)
+                        setLine(cue.line + cue.bitmapHeight * (1 - scale) / if (cue.lineAnchor == Cue.ANCHOR_TYPE_MIDDLE) 2 else 1, cue.lineType)
+                }
+            }.build()
+        }
+        val text = cue.text ?: return null
+        val pad = 2 * (captionPaint.textSize * 0.125f + 0.5f).toInt() // the painter's padding each side
+        val wrap = if (cue.size == Cue.DIMEN_UNSET) inner - pad.toFloat() else (inner - pad) * cue.size
+        // Its widest line as the normal player lays it out: a line longer than the wrap counts as reaching out.
+        var widest = 0f
+        var start = 0
+        for (i in 0..text.length) if (i == text.length || text[i] == '\n') { widest = maxOf(widest, captionPaint.measureText(text, start, i)); start = i + 1 }
+        val own = (if (cue.size == Cue.DIMEN_UNSET) widest else wrap) + pad // the box Media3 gives it; the words centred in it
+        val mid = leftOf(own, cue.position, cue.positionAnchor) + own / 2
+        if (widest <= wrap && mid - (widest + pad) / 2 >= lo && mid + (widest + pad) / 2 <= hi) return null
+        if (!place) return cue
+        val layout = android.text.StaticLayout(text, captionPaint, minOf(wrap, (hi - lo - pad).toFloat()).toInt().coerceAtLeast(1),
+            android.text.Layout.Alignment.ALIGN_CENTER, 1f, 0f, true)
+        var w = 0f
+        for (i in 0 until layout.lineCount) w = maxOf(w, layout.getLineMax(i)) // its words, not the space or line break after them
+        val box = Math.ceil(w.toDouble()).toFloat() + 2 // the painter's own wrap a hair wider: the same lines
+        val half = (box + pad) / 2
+        val centre = mid.coerceIn(lo + half, maxOf(lo + half, hi - half))
+        return cue.buildUpon().setPosition(centre / inner).setPositionAnchor(Cue.ANCHOR_TYPE_MIDDLE).setSize(box / (inner - pad)).build()
+    }
 
     /**
      * Watch Party: the cues the file places at the top (a line from the top, or a fraction above the middle) move down together, so
