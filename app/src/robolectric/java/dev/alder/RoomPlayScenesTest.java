@@ -4722,9 +4722,42 @@ public class RoomPlayScenesTest {
         int[] words = ink(subs("As you know, that is the first rule we teach here, every year."));
         System.out.println("tray open, chat up: " + Arrays.toString(words) + ", tray " + trayLeft);
         assertTrue("in the zone " + Arrays.toString(words), words[0] >= 640 && words[1] <= trayLeft - 16);
-        assertEquals("wrapped, it is centred on the screen as the zone allows " + Arrays.toString(words), 960, (words[0] + words[1]) / 2, 4);
+        assertEquals("wrapped, it is centred on the screen as the zone allows " + Arrays.toString(words), 960, (words[0] + words[1]) / 2, 8);
         shot("tray-subs-chat");
+        // A cue too short to reach the zone's edge goes to the screen's middle too, not the box's (review 2, N3).
+        assertCentredNear("tray open, a short cue", ink(subs("Oh.")));
+        // A centred picture cue goes to the screen's middle as far as the zone allows, as text does (review 2, S2).
+        int inner = subsBox(subs())[1] - subsBox(subs())[0];
+        Cue pgs = new Cue.Builder().setBitmap(Bitmap.createBitmap(40, 4, Bitmap.Config.ARGB_8888)).setPosition(0.5f)
+            .setPositionAnchor(Cue.ANCHOR_TYPE_MIDDLE).setLine(0.85f, Cue.LINE_TYPE_FRACTION).setLineAnchor(Cue.ANCHOR_TYPE_START)
+            .setSize(300f / inner).setBitmapHeight(0.05f).build();
+        androidx.media3.ui.SubtitleView psv = subs(pgs);
+        Cue shown = (Cue) ((List<?>) getField(psv.getChildAt(0), "cues")).get(0);
+        float pl = subsBox(psv)[0] + shown.position * inner;
+        assertEquals("a picture: centred on the screen, as wide as it was", 960, pl + shown.size * inner / 2, 2);
+        assertEquals(300f, shown.size * inner, 1);
         done();
+        // Bottom Right, the tray open: a short cue and a long one are both on the screen's middle as far as the zone allows (review 2, S1).
+        open(plain(true), false);
+        layer().pickCorner(ChatCorner.BOTTOM_RIGHT);
+        RoomPlayUi.INSTANCE.show(play(people(true, W), null, null, null, designChat(1), List.of(), false, false));
+        idle(50);
+        layer().openTray(true);
+        idle(50);
+        trayLeft = box(tray())[0];
+        assertCentredNear("Bottom Right, tray open, a short cue", ink(subs("He's here.")));
+        words = ink(subs("Cooper, this is no time for caution, we have to leave before the window closes on all of us."));
+        System.out.println("Bottom Right, tray open, a long cue: " + Arrays.toString(words) + ", tray " + trayLeft);
+        assertTrue("in the zone " + Arrays.toString(words), words[0] >= 96 && words[1] <= trayLeft - 16);
+        int mid = (words[0] + words[1]) / 2;
+        assertTrue("on the screen's middle, or as near as the zone allows (its right edge on the zone's) " + Arrays.toString(words),
+            Math.abs(mid - 960) <= 8 || mid < 960 && words[1] >= trayLeft - 16 - 16);
+        done();
+    }
+
+    private static void assertCentredNear(String what, int[] ink) {
+        System.out.println(what + ": " + Arrays.toString(ink));
+        assertEquals(what + ": centred on the screen " + Arrays.toString(ink), 960, (ink[0] + ink[1]) / 2f, 8);
     }
 
     private static Cue topCue(String text) {

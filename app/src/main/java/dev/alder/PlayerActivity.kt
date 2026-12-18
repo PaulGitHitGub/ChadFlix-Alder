@@ -4889,8 +4889,10 @@ class PlayerActivity : Screen() {
     /**
      * Rule (c), "centre unless touching" (owner 2026-12-18): with [subsBeside], each cue at the foot (not one the file puts at the
      * top, nor vertical text) stays where the normal player puts it unless that reaches into the zone from [SUBS_BESIDE_NEAR] off
-     * the chat's side to [SUBS_BESIDE_FAR] off the other; then it wraps in the zone and moves over by just enough, the lines of one
-     * cue centred on each other. A picture cue moves the same way, smaller only if wider than the zone. Without it, tells the room
+     * the chat's side to [SUBS_BESIDE_FAR] off the other; then it wraps in the zone and is centred on the screen as far as the zone
+     * allows (by just enough to clear it while the box is the full width), the lines of one cue centred on each other. While the React
+     * tray has moved the box's middle off the screen's, every centred cue goes to the screen's middle as far as the zone allows, not
+     * only one that reaches out. A picture cue moves the same way, smaller only if wider than the zone. Without it, tells the room
      * whether the cues up now reach into that zone's chat side ([RoomPlayLayer.subsTouch]). Once per cue: one StaticLayout for a
      * cue that moves, none per frame.
      */
@@ -4939,17 +4941,21 @@ class PlayerActivity : Screen() {
                 if (foot < reach) return null
             }
         }
+        // The tray has moved the box's middle off the screen's: a centred cue goes to the screen's middle as far as the zone allows
+        // even when it does not reach out (Bottom Right, a short cue), so cues do not sit in two places. Only when placing.
+        val shifted = place && Math.abs(screenMid - inner / 2f) >= 1f
         fun leftOf(width: Float, at: Float, anchor: Int) =
             if (at == Cue.DIMEN_UNSET) (inner - width) / 2 else at * inner - width * when (anchor) { Cue.ANCHOR_TYPE_END -> 1f; Cue.ANCHOR_TYPE_MIDDLE -> 0.5f; else -> 0f }
         if (cue.bitmap != null) { // a picture (PGS): as Media3 places it, its own width of the subtitles' width
             if (cue.size == Cue.DIMEN_UNSET || cue.position == Cue.DIMEN_UNSET) return null
             val width = cue.size * inner
             val left = leftOf(width, cue.position, cue.positionAnchor)
-            if (left >= lo && left + width <= hi) return null
+            val centred = Math.abs(left + width / 2 - inner / 2f) < 1f // its middle the box's: centred on the screen, as text is
+            if (left >= lo && left + width <= hi && !(shifted && centred)) return null
             if (!place) return cue
             val fit = minOf(width, (hi - lo).toFloat())
             val scale = fit / width
-            val l = (left + (width - fit) / 2).coerceIn(lo.toFloat(), hi - fit)
+            val l = ((if (centred) screenMid else left + width / 2) - fit / 2).coerceIn(lo.toFloat(), hi - fit)
             return cue.buildUpon().setPosition(l / inner).setPositionAnchor(Cue.ANCHOR_TYPE_START).setSize(fit / inner).apply {
                 if (cue.bitmapHeight != Cue.DIMEN_UNSET) { // the same shape, its foot where it was
                     setBitmapHeight(cue.bitmapHeight * scale)
@@ -4967,7 +4973,8 @@ class PlayerActivity : Screen() {
         for (i in 0..text.length) if (i == text.length || text[i] == '\n') { widest = maxOf(widest, captionPaint.measureText(text, start, i)); start = i + 1 }
         val own = (if (cue.size == Cue.DIMEN_UNSET) widest else wrap) + pad // the box Media3 gives it; the words centred in it
         val mid = leftOf(own, cue.position, cue.positionAnchor) + own / 2
-        if (widest <= wrap && mid - (widest + pad) / 2 >= lo && mid + (widest + pad) / 2 <= hi) return null
+        val centred = cue.position == Cue.DIMEN_UNSET || cue.position == 0.5f && cue.positionAnchor == Cue.ANCHOR_TYPE_MIDDLE
+        if (widest <= wrap && mid - (widest + pad) / 2 >= lo && mid + (widest + pad) / 2 <= hi && !(shifted && centred)) return null
         if (!place) return cue
         val layout = android.text.StaticLayout(text, captionPaint, minOf(wrap, (hi - lo - pad).toFloat()).toInt().coerceAtLeast(1),
             android.text.Layout.Alignment.ALIGN_CENTER, 1f, 0f, true)
@@ -4977,7 +4984,7 @@ class PlayerActivity : Screen() {
         val half = (box + pad) / 2
         // A centred cue that moves is centred on the screen ([screenMid]) as far as the zone allows, on its wrapped width: with the
         // tray open the subtitles' own box is narrower, and its middle is not the screen's.
-        val aim = if (cue.position == Cue.DIMEN_UNSET || cue.position == 0.5f && cue.positionAnchor == Cue.ANCHOR_TYPE_MIDDLE) screenMid else mid
+        val aim = if (centred) screenMid else mid
         val centre = aim.coerceIn(lo + half, maxOf(lo + half, hi - half))
         return cue.buildUpon().setPosition(centre / inner).setPositionAnchor(Cue.ANCHOR_TYPE_MIDDLE).setSize(box / (inner - pad)).build()
     }
