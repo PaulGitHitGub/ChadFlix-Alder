@@ -3663,7 +3663,7 @@ class MainActivity : Screen() {
                             slot.removeView(old.view)
                             return
                         }
-                        if (old != null && reused != null && old.pendingUpdate == null && results == kept && old.unhidden == CinemaOnly.unhidden) return
+                        if (old != null && reused != null && old.pendingUpdate == null && results == kept && old.turned == CinemaOnly.turned) return
                         if (old?.view?.hasFocus() == true) { old.pendingUpdate = ::add; return }
                         old?.let { it.cards.forEach { card -> card.unload() }; rows.remove(it); slot.removeAllViews() }
                         val restoreIndex = if (focusedTag != null && title == focusedRow?.title &&
@@ -5242,7 +5242,7 @@ class MainActivity : Screen() {
         var friendsFeed: List<Meta>? = null // entire displayed answer, including cards the rail has yet to bind
         private var fetching = false
         var pendingUpdate: (() -> Unit)? = null
-        val unhidden = CinemaOnly.unhidden // ChadFlix: a film shown again since this row was built rebuilds it
+        val turned = CinemaOnly.turned // ChadFlix: a film hidden, or shown again, since this row was built rebuilds it
         var active = false
         var loaded = false
         private var posterBuffer = -1

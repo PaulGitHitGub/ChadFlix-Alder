@@ -55,7 +55,7 @@ class SearchCinemaTest {
 
     /** A verdict as [CinemaOnly.save] writes it. */
     private fun verdict(state: String, opens: Long?, slated: Boolean, next: Long? = null) = JSONObject().put("s", state).put("at", now)
-        .put("y", 2026).put("o", opens ?: 0L).put("sl", slated).putOpt("sn", next).putOpt("d", next)
+        .put("y", 2026).put("o", opens ?: 0L).put("sl", slated).putOpt("sn", next).putOpt("d", next).put("b", state == CinemaOnly.HIDDEN)
 
     // The verdicts the dates-alone rule gives ([judge]; CinemaOnlyTest has the rule itself).
     private val films = listOf(
@@ -111,6 +111,11 @@ class SearchCinemaTest {
         val before = moviesRow(home(), "Popular Movies")
         assertEquals(films.map { it.name }, before.second.map { it.titleName })
         assertTrue(before.second.all { it.markWord == null })
+        // Those same verdicts as .26 left them on the TV (no "by dates" flag): hidden at once on the first Home after the update.
+        load("cinema-updated") { all ->
+            for (id in listOf("tt0000001", "tt0000002", "tt0000003")) all.getJSONObject(id).apply { put("s", CinemaOnly.OUT); remove("b") }
+        }
+        assertEquals(listOf("Streaming Now", "Never Checked", "Out Last Year"), moviesRow(home(), "Popular Movies").second.map { it.titleName })
         if (dir != null) save(File(dir, "movies-before.png"), frame(before.first, before.second, "Before (.26): an add-on had a copy, so the films in theaters (1, 3) and the one opening tomorrow (2) are on the Movies page"))
 
         // Now: hidden by their dates. Only what can be streamed (or was never checked) is in the row.
@@ -150,6 +155,18 @@ class SearchCinemaTest {
         assertEquals("Upcoming" to "Date TBD", home.notifyCorner(saved("tt0000005"), false, today))
         assertEquals("In Theaters" to "Date TBD", home.notifyCorner(saved("tt0000001"), true, today))
         titlePage(line, dir)
+        // Notify Me's poster corner and the caption under the focused poster (My Lists), for the owner to see: a film
+        // opening tomorrow with no home date, beside one with no date at all.
+        val waiting = listOf(films[1], films[4]).map { f -> NotifyFilm.from(WatchTitle(f.id, "movie", f.name, f.poster, null), now)!! }
+        val captions = waiting.map { f -> callInstanceMethod<CharSequence>(home, "notifyFacts", ClassParameter.from(NotifyFilm::class.java, f)) }
+        assertTrue(captions[0].toString(), captions[0].toString().startsWith(factsLine("Upcoming", line)))
+        assertTrue(captions[1].toString(), captions[1].toString().startsWith("Upcoming") && captions[1].toString().contains("Release Date TBD"))
+        if (dir != null) {
+            val posters = waiting.map { f ->
+                MediaCardView(home, f.name, f.poster, widthPx = 304, heightPx = 456, home = true).also { c -> home.notifyCorner(f, false, today).let { (status, detail) -> c.showNotify(f, status, detail) } }
+            }
+            save(File(dir, "notify-cards.png"), frame(null, posters, "Notify Me (My Lists): poster corner and the focused poster's caption. 1: opens tomorrow, no home date (new words). 2: no date at all (as before).", captions))
+        }
 
         // A verdict that turns (its streaming day came) clears the mark in place, picture and all.
         load("cinema-later") { it.put("tt0000001", verdict(CinemaOnly.OUT, today - 20, false)) }
@@ -213,13 +230,19 @@ class SearchCinemaTest {
      * [row] (Home's own row view), or loose [cards] side by side, in a real window, so every word is laid out and painted.
      * Fixture posters; the grey ones are made with the app's own [greyPixel].
      */
-    private fun frame(row: View?, cards: List<MediaCardView>, label: String): Bitmap {
+    private fun frame(row: View?, cards: List<MediaCardView>, label: String, captions: List<CharSequence>? = null): Bitmap {
         show(cards)
         val host = Robolectric.buildActivity(NotifyProbeTest.TestScreen::class.java).setup().get()
         val content = host.findViewById<FrameLayout>(android.R.id.content)
         content.setBackgroundColor(0xFF101010.toInt())
         val strip = row ?: LinearLayout(host).apply {
-            cards.forEach { addView(it, LinearLayout.LayoutParams(it.widthPx, it.heightPx).apply { marginEnd = 20 }) }
+            cards.forEachIndexed { i, card ->
+                addView(LinearLayout(host).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(card, LinearLayout.LayoutParams(card.widthPx, card.heightPx))
+                    captions?.let { addView(TextView(host).apply { text = it[i]; textSize = Screen.SMALL }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = 16 }) }
+                }, LinearLayout.LayoutParams(if (captions == null) -2 else 700, -2).apply { marginEnd = 20 })
+            }
             setPadding(88, 0, 0, 0)
         }
         content.addView(strip, FrameLayout.LayoutParams(-1, -2).apply { topMargin = 200 })

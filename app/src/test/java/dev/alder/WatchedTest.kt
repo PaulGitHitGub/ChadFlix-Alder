@@ -137,10 +137,11 @@ class WatchedTest {
     }
 
     @Test fun inCinemasWinsOverWatched() {
-        assertEquals(R.string.in_cinemas, markOf(inCinemas = true, watched = true))
-        assertEquals(R.string.in_cinemas, markOf(inCinemas = true, watched = false))
-        assertEquals(R.string.card_watched, markOf(inCinemas = false, watched = true))
-        assertNull(markOf(inCinemas = false, watched = false))
+        assertEquals(R.string.in_cinemas, markOf(R.string.in_cinemas, watched = true))
+        assertEquals(R.string.notify_upcoming, markOf(R.string.notify_upcoming, watched = true))
+        assertEquals(R.string.in_cinemas, markOf(R.string.in_cinemas, watched = false))
+        assertEquals(R.string.card_watched, markOf(null, watched = true))
+        assertNull(markOf(null, watched = false))
     }
 
     @Test fun theLibraryMarksFinishedFilmsNotOnesWatchedAgain() {
