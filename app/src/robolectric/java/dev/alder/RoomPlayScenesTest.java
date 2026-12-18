@@ -1301,15 +1301,12 @@ public class RoomPlayScenesTest {
         assertEquals("stops at People", at.getId(), at.getNextFocusRightId());
         assertEquals("stops at Pause", pause.getId(), pause.getNextFocusLeftId());
         assertFalse("no dot on a guest's timeline", (Boolean) getField(button("bar"), "dot"));
-        // Every word pure white but the design's gold: Ends at's time, "Host".
-        for (String f : new String[]{"elapsed", "length", "endsAt"})
+        // Every word pure white but the design's gold, "Host" (Ends at is the player's own: endsAtIsThePlayersOwnInARoom).
+        for (String f : new String[]{"elapsed", "length"})
             assertEquals(f, HomeStyle.WHITE, ((TextView) getField(player, f)).getCurrentTextColor());
         for (View p : pills) if (p != pause) assertEquals(HomeStyle.WHITE, ((TextView) p).getCurrentTextColor());
         assertEquals(Screen.BASE, ((TextView) pause).getCurrentTextColor()); // focused: the white pill's dark words
         assertEquals(Screen.TUNGSTEN, ((TextView) find(chip, "Host")).getCurrentTextColor());
-        CharSequence ends = ((TextView) getField(player, "endsAt")).getText();
-        assertTrue("Ends at's time in gold", ends instanceof android.text.Spanned
-            && ((android.text.Spanned) ends).getSpans(0, ends.length(), android.text.style.ForegroundColorSpan.class)[0].getForegroundColor() == Screen.TUNGSTEN);
         keyFocused(KeyEvent.KEYCODE_DPAD_UP);
         assertTrue("Up from the row: the tray", layer().getTrayUp());
         assertTrue(tile(0).isFocused());
@@ -1913,6 +1910,71 @@ public class RoomPlayScenesTest {
         System.out.println("draws over 200: the stack alone " + least[0] + " bytes, the window " + least[1] + ", the rig's layer and rect " + least[2] + ": the window's own " + own);
         assertTrue("the window's own draw adds " + own + " bytes over 200", own < 200 * 16);
         done();
+    }
+
+    /** "Ends at" in a room is the player's own (owner 2026-12-18): the same view at the top left over the same shade, the same
+     *  words, size and colour, shown with the controls; none on the timeline row, which takes the room. Frames: the host's and a
+     *  guest's dock and the player's own, controls up, at the same minute. */
+    @Test public void endsAtIsThePlayersOwnInARoom() throws Exception {
+        open(null, false);
+        controls(button("playPause"));
+        TextView solo = getField(player, "endsAt");
+        assertEquals(View.VISIBLE, solo.getVisibility());
+        int[] soloAt = at(solo);
+        CharSequence soloWords = solo.getText();
+        float soloSize = solo.getTextSize();
+        shot("endsat-solo");
+        host.finish();
+        for (boolean hostView : new boolean[]{true, false}) {
+            open(plain(hostView), false);
+            controls(button("playPause"));
+            String who = hostView ? "host" : "guest";
+            TextView ends = getField(player, "endsAt");
+            assertEquals(who + ": shown with the controls", View.VISIBLE, ends.getVisibility());
+            assertSame(who + ": over the controls, not on the timeline row", getField(player, "controls"), ends.getParent());
+            assertArrayEquals(who + ": in the player's place", soloAt, at(ends));
+            assertEquals(who + ": its words", soloWords.toString(), ends.getText().toString());
+            assertFalse(who + ": no gold time", ends.getText() instanceof android.text.Spanned);
+            assertEquals(who + ": its size", soloSize, ends.getTextSize(), 0.01f);
+            assertEquals(who + ": its colour", 0xB3FFFFFF, ends.getCurrentTextColor());
+            ViewGroup times = getField(player, "timeRow");
+            for (int i = 0; i < times.getChildCount(); i++) assertNotSame(who + ": none on the row", ends, times.getChildAt(i));
+            View length = button("length");
+            assertEquals(who + ": time left at the row's end", at(times)[0] + times.getWidth() - 16, at(length)[0] + length.getWidth());
+            clearOfTheRoom(who);
+            shot("endsat-room-" + who);
+            done();
+        }
+        // With the top pill and its choices up, and many faces.
+        open(waitFor(true, List.of(W_PRIYA, W_SAM, W_JORDAN, W_ANA), List.of(W_ANA, W_LEO), false, null, null), false);
+        controls(button("playPause"));
+        assertEquals(View.VISIBLE, ((View) getField(player, "endsAt")).getVisibility());
+        clearOfTheRoom("waiting");
+        shot("endsat-room-waiting");
+        done();
+    }
+
+    /** Ends at is clear of the top pill and its choices and of the corner faces. */
+    private void clearOfTheRoom(String who) {
+        TextView ends = getField(player, "endsAt");
+        android.graphics.Rect mine = new android.graphics.Rect(at(ends)[0], at(ends)[1], at(ends)[0] + ends.getWidth(), at(ends)[1] + ends.getHeight());
+        int seen = 0;
+        for (View v : new View[]{(View) getField(layer(), "waitRow"), (View) getField(layer(), "stackBox")}) {
+            List<View> shown = new ArrayList<>();
+            visibleLeaves(v, shown);
+            for (View o : shown) {
+                android.graphics.Rect r = new android.graphics.Rect(at(o)[0], at(o)[1], at(o)[0] + o.getWidth(), at(o)[1] + o.getHeight());
+                assertFalse(who + ": clear of " + o + " " + r.toShortString(), android.graphics.Rect.intersects(mine, r));
+                seen++;
+            }
+        }
+        assertTrue(who + ": the room's top shows", seen > 0);
+    }
+
+    private static void visibleLeaves(View v, List<View> out) {
+        if (v.getVisibility() != View.VISIBLE || v.getWidth() == 0) return;
+        if (!(v instanceof ViewGroup) || ((ViewGroup) v).getChildCount() == 0) { out.add(v); return; }
+        for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) visibleLeaves(((ViewGroup) v).getChildAt(i), out);
     }
 
     @Test public void theSoloPlayerKeepsItsCircles() throws Exception {

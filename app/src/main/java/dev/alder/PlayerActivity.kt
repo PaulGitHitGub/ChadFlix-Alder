@@ -3235,18 +3235,11 @@ class PlayerActivity : Screen() {
         return FrameLayout(this).apply {
             visibility = View.GONE
             alpha = 0f
-            addView(View(context).apply {
-                background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                    intArrayOf(0x990E0C0A.toInt(), 0x000E0C0A))
-            }, FrameLayout.LayoutParams(-1, dp(120), Gravity.TOP))
+            topEndsAt()
             addView(View(context).apply {
                 background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP,
                     intArrayOf(0xBF0E0C0A.toInt(), 0x590E0C0A, 0x000E0C0A))
             }, FrameLayout.LayoutParams(-1, dp(220), Gravity.BOTTOM))
-            // ChadFlix: "Ends at 2:40 PM" at the top left, once; it replaces the logo, the name and the clock up here.
-            addView(endsAt, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply {
-                marginStart = dp(PAD); topMargin = dp(31)
-            })
             addView(chapterPill, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply {
                 leftMargin = dp(PAD); bottomMargin = dp(137)
             })
@@ -3266,6 +3259,17 @@ class PlayerActivity : Screen() {
                 bottomMargin = dp(11)
             })
         }
+    }
+
+    /** ChadFlix: "Ends at 2:40 PM" at the top left over its shade, once; it replaces the logo, the name and the clock up here. The
+     *  player's own, and a Watch Party's the same (owner 2026-12-18). */
+    private fun FrameLayout.topEndsAt() {
+        addView(View(context).apply {
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x990E0C0A.toInt(), 0x000E0C0A))
+        }, FrameLayout.LayoutParams(-1, dp(120), Gravity.TOP))
+        addView(endsAt, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply {
+            marginStart = dp(PAD); topMargin = dp(31)
+        })
     }
 
     /** Landing on Audio & Subtitles opens its menu and landing on Info shows the pop-up, after a short dwell. */
@@ -3290,7 +3294,7 @@ class PlayerActivity : Screen() {
 
     /**
      * The Watch Party's controls (owner 2026-12-17, Option B "Tray"): one bottom shade; the timeline row (elapsed, a thin track whose
-     * dot only the host has, time left and the gold Ends at); under it Pause, Audio & Subtitles and Info on the left, the host's
+     * dot only the host has, and time left; "Ends at" at the top left, as the player's own); under it Pause, Audio & Subtitles and Info on the left, the host's
      * face for a guest in the middle, and React, Chat and People on the right. Up from the row goes to the timeline (the host) or
      * the React tray; the menus and the Info pop-up sit as far over the shorter bar as over the player's own.
      */
@@ -3299,11 +3303,10 @@ class PlayerActivity : Screen() {
         menuBottom = DOCK_MENU_BOTTOM
         infoBottom = DOCK_INFO_BOTTOM
         nextCell = FrameLayout(this).apply { visibility = View.GONE } // no Next Episode in a room: the room plays one film
-        // Every word of the dock pure white (owner 2026-12-17), but the gold the design asks for: Ends at's time and "Host".
+        // Every word of the dock pure white (owner 2026-12-17), but the gold the design asks for: "Host".
         elapsed.apply { textSize = BODY; typeface = semiBoldFace; fontFeatureSettings = "tnum"; includeFontPadding = false; minWidth = dp(48); setTextColor(HomeStyle.WHITE) }
         length.apply { fontFeatureSettings = "tnum"; includeFontPadding = false; setTextColor(HomeStyle.WHITE) }
         chapterPill.setTextColor(HomeStyle.WHITE)
-        endsAt.apply { textSize = SMALL; includeFontPadding = false }
         bar.thin = true
         playPause = pill(R.string.player_pause, R.drawable.ic_pause) {
             if (roomExit != null) roomPlayback?.toggle()
@@ -3367,7 +3370,7 @@ class PlayerActivity : Screen() {
             addView(chat, LinearLayout.LayoutParams(-2, h).apply { marginStart = dp(6) })
             addView(people, LinearLayout.LayoutParams(-2, h).apply { marginStart = dp(6) })
         }
-        // Elapsed, the track, time left and Ends at on one line; lit as a row while the host's remote is on the track.
+        // Elapsed, the track and time left on one line; lit as a row while the host's remote is on the track.
         val times = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             clipChildren = false; clipToPadding = false
@@ -3375,7 +3378,6 @@ class PlayerActivity : Screen() {
             addView(elapsed, LinearLayout.LayoutParams(-2, -2))
             addView(bar, LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = dp(12 - DOCK_SEEK_ROOM); marginEnd = dp(12 - DOCK_SEEK_ROOM) })
             addView(length, LinearLayout.LayoutParams(-2, -2))
-            addView(endsAt, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(11) })
         }
         timeRow = times
         val lit = rounded(ROW_FOCUSED, DOCK_SEEK_H / 2)
@@ -3389,7 +3391,8 @@ class PlayerActivity : Screen() {
             visibility = View.GONE
             alpha = 0f
             clipChildren = false
-            // The one shade: BASE at 84% along the bottom, 50% 120 px up, nothing at 300 px. No top shade, no time at the top.
+            topEndsAt()
+            // The bottom shade: BASE at 84% along the bottom, 50% 120 px up, nothing at 300 px.
             addView(View(context).apply {
                 background = android.graphics.drawable.ShapeDrawable(android.graphics.drawable.shapes.RectShape()).apply {
                     shaderFactory = object : android.graphics.drawable.ShapeDrawable.ShaderFactory() {
@@ -3744,8 +3747,7 @@ class PlayerActivity : Screen() {
         val end = endsAtTime(System.currentTimeMillis(), duration, position, speed, isTrailer, live)
         if (started) {
             endsAt.visibility = if (end == null) View.GONE else View.VISIBLE
-            // The dock's is the title page's gold, at the end of the timeline row.
-            if (end != null) { if (dock) HomeStyle.showEndsAt(endsAt, end - System.currentTimeMillis(), mediumFace, semiBoldFace, words = HomeStyle.WHITE) else endsAt.text = HomeStyle.endsAt(this, end) }
+            if (end != null) endsAt.text = HomeStyle.endsAt(this, end)
         }
         main.postDelayed(progressTask, 500)
     }

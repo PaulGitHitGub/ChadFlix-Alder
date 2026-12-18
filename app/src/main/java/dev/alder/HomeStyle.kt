@@ -288,11 +288,10 @@ internal object HomeStyle {
     fun endsAt(c: Context, at: Long): String = c.getString(R.string.details_ends_at, clockTime(c, at))
 
     /** The Home facts line's gold "Ends at" into [view], [left] ms from now: "Ends at" in TUNGSTEN at 80%, medium; the time in
-     *  TUNGSTEN, semibold, tabular; [lead] (the lobby's " • ") in white before it; [words]: the Watch Party dock's pure white "Ends at". False, the words left alone, when [left] is
+     *  TUNGSTEN, semibold, tabular; [lead] (the lobby's " • ") in white before it. False, the words left alone, when [left] is
      *  unknown (0). The title page and the lobby both draw it here, so they can't drift apart. */
-    fun showEndsAt(view: TextView, left: Long, medium: android.graphics.Typeface, semiBold: android.graphics.Typeface, lead: String = "",
-                   words: Int = Screen.TUNGSTEN and 0xCCFFFFFF.toInt()): Boolean {
-        view.setTextColor(words)
+    fun showEndsAt(view: TextView, left: Long, medium: android.graphics.Typeface, semiBold: android.graphics.Typeface, lead: String = ""): Boolean {
+        view.setTextColor(Screen.TUNGSTEN and 0xCCFFFFFF.toInt())
         view.typeface = medium
         view.fontFeatureSettings = "tnum"
         if (left <= 0) return false
