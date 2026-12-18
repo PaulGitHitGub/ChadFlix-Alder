@@ -1165,7 +1165,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
             background = screen.pickerSurface()
             setPadding(screen.dp(32), half(47), screen.dp(32), screen.dp(18)) // 23.5: the sheet's 52 px from the card's top to the title's
             val head = label(screen.getString(title), Screen.SERIF_NAME, bold = true).also { addView(it, LinearLayout.LayoutParams(-2, -2)) }
-            val said = label(screen.getString(body), Screen.SMALL).also { addView(it, LinearLayout.LayoutParams(-2, -2).apply { topMargin = screen.dp(6) }) }
+            val said = label(screen.getString(body), Screen.SMALL).apply { gravity = Gravity.CENTER_HORIZONTAL }.also { addView(it, LinearLayout.LayoutParams(-2, -2).apply { topMargin = screen.dp(6) }) }
             if (middle != null) addView(middle, LinearLayout.LayoutParams(middleW, middleW.takeIf { it > 0 } ?: -2).apply { topMargin = if (middleW > 0) screen.dp(15) else half(21) }) // the digits as low as drawn
             val row = LinearLayout(screen).apply {
                 pills.forEachIndexed { i, b -> addView(b, LinearLayout.LayoutParams(-2, -2).apply { if (i > 0) marginStart = screen.dp(8) }) }

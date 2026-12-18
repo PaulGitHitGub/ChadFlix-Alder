@@ -107,17 +107,21 @@ internal fun widthOf(v: View): Int {
 }
 
 /**
- * A sentence that is a card's widest line by [Screen.dp] 40 or more wraps to [core] (the width of the card's other content: title,
- * buttons, code), on two lines balanced so no word sits alone on the second; one that would need three lines stays as it is.
+ * A card whose widest sentence is its widest line by [Screen.dp] 40 or more wraps every sentence wider than [core] (the width of the
+ * card's other content: title, buttons, code) to it, on two lines balanced so no word sits alone on the second; if any of them would
+ * need three lines, none wraps.
  */
 internal fun Screen.wrapTo(core: Int, lines: List<TextView>) {
-    for (t in lines) {
-        if (widthOf(t) - core < dp(40)) continue
-        val was = t.breakStrategy
+    val over = lines.filter { widthOf(it) > core }
+    if (over.none { it.measuredWidth - core >= dp(40) }) return
+    val was = over.map { it.breakStrategy }
+    for (t in over) {
         t.breakStrategy = Layout.BREAK_STRATEGY_BALANCED
+        t.hyphenationFrequency = Layout.HYPHENATION_FREQUENCY_NONE
         t.measure(View.MeasureSpec.makeMeasureSpec(core, View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
-        if (t.lineCount <= 2) t.maxWidth = core else t.breakStrategy = was
     }
+    if (over.all { it.lineCount <= 2 }) over.forEach { it.maxWidth = core }
+    else over.forEachIndexed { i, t -> t.breakStrategy = was[i] }
 }
 
 /** What each step of creating or joining a room says, and what its buttons are (the first is the safe one and starts focused). */
@@ -197,9 +201,9 @@ internal fun Screen.personMenu(name: String, line: String, options: List<RoomOpt
         background = pickerSurface()
         setPadding(dp(12), dp(18), dp(12), dp(12))
         minimumWidth = (rows.maxOfOrNull(::widthOf) ?: 0) + dp(24) // the rows fill the card, so their longest line sets it
-        addView(text(name, Screen.PICKER_HEADING_SP, bold = true, color = HomeStyle.WHITE).apply { includeFontPadding = false }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(12) })
+        addView(text(name, Screen.PICKER_HEADING_SP, bold = true, color = HomeStyle.WHITE).apply { includeFontPadding = false }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(12); marginEnd = dp(12) })
         addView(text(line, Screen.SMALL, color = HomeStyle.WHITE).apply { includeFontPadding = false },
-            LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(12); topMargin = dp(5) })
+            LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(12); marginEnd = dp(12); topMargin = dp(5) })
         rows.forEachIndexed { i, row -> addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(if (i == 0) 12 else 4) }) }
     }
     dialog = Dialog(this).apply { requestWindowFeature(Window.FEATURE_NO_TITLE); setContentView(card) }

@@ -958,6 +958,7 @@ public class RoomScenesTest {
         assertNotNull(find(m, "The room code will change"));
         assertNull("nobody is started without", find(m, "Start Without Jordan"));
         assertNull("no per-person file items", find(m, "Choose Another Source"));
+        assertEquals("the lobby's person menu hugs its longest line too", 577, menu.getWindow().getAttributes().width);
         shot("H6-person-menu", a.getWindow().getDecorView(), menu);
         // Remove asks first, naming them, and Cancel is the safe first button.
         tap(menu, "Remove");
@@ -1369,6 +1370,7 @@ public class RoomScenesTest {
         assertNotNull(find(c, "Use This Source?"));
         assertNotNull(find(c, "Playback starts at the beginning."));
         assertNull(find(c, "This source can share your network address."));
+        assertEquals("the sentence is under 40 dp over the buttons: one line", 581, ask.getWindow().getAttributes().width);
         shot("H3-confirm", root, ask);
         press(ask, KeyEvent.KEYCODE_DPAD_CENTER);
         assertEquals(List.of("useFile " + files().get(2).getFilename()), calls);
@@ -1384,6 +1386,7 @@ public class RoomScenesTest {
         press(a, KeyEvent.KEYCODE_DPAD_CENTER);
         Dialog p2p = ShadowDialog.getLatestDialog();
         assertNotNull(find(p2p.getWindow().getDecorView(), "This source can share your network address."));
+        assertEquals("both sentences wrap to the buttons", 516, p2p.getWindow().getAttributes().width);
         shot("H3-confirm-p2p", root, p2p);
         tap(p2p, "Cancel");
         assertTrue(calls.isEmpty());

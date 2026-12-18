@@ -1695,6 +1695,7 @@ public class RoomPlayScenesTest {
             assertEquals("the pills match", menu.getChildAt(1).getWidth(), menu.getChildAt(2).getWidth());
             assertEquals("no phone: the hint on two lines", paired ? 1 : 2, hint.getLineCount());
             assertEquals("the pill's words on one line", 1, ((TextView) menu.getChildAt(1)).getLineCount());
+            assertEquals("as measured for the design", paired ? 344 : 245, menu.getWidth());
             shot(paired ? "P4-chat-menu-paired" : "P4-chat-menu");
             pressFocused(KeyEvent.KEYCODE_DPAD_DOWN);
             pressFocused(KeyEvent.KEYCODE_DPAD_CENTER);
@@ -1825,6 +1826,22 @@ public class RoomPlayScenesTest {
     // ---------------------------------------------------------------- slice 3b, P4: pairing a phone
 
     private View inCard(String words) { return find(card().getWindow().getDecorView(), words); }
+    private int cardW() { return card().getWindow().getAttributes().width; }
+
+    /** A person's menu hugs the Mute row's sub-line, with as much room after it as before. */
+    private void assertPersonMenuHugs() {
+        assertEquals("the longest line plus the rows' and card's sides", 577, cardW());
+        View row = inCard("Hide their messages and reactions on this TV");
+        while (!row.isFocusable()) row = (View) row.getParent();
+        assertEquals("the row's padding is even", row.getPaddingLeft(), row.getPaddingRight());
+    }
+
+    /** Leave Room? and Room Closed: each pill its words and 16 dp a side, no 120 dp minimum; the row as wide as measured. */
+    private void assertPillsHug(int rowW) {
+        View exit = find(root, "Exit");
+        assertTrue("Exit is narrower than the old 240 px minimum", exit.getWidth() < 240);
+        assertEquals("the button row", rowW, ((View) exit.getParent()).getWidth());
+    }
 
     @Test public void pairingAPhone() throws Exception {
         animations(false);
@@ -1848,7 +1865,10 @@ public class RoomPlayScenesTest {
         idle(50);
         assertNotNull("the digits spaced as drawn", inCard("4 8 2 7"));
         assertTrue("Cancel first", inCard("Cancel").isFocused());
-        assertEquals("the sentence wraps to the number and the buttons", 2, ((TextView) inCard("Your phone should show the same number.")).getLineCount());
+        TextView check = (TextView) inCard("Your phone should show the same number.");
+        assertEquals("the sentence wraps to the number and the buttons", 2, check.getLineCount());
+        assertTrue("line 1 centred like the title and the number, not at the band's left", check.getLayout().getLineLeft(0) > 20);
+        assertEquals("the number's and buttons' band and the card's 64 px sides (the design measured 414)", 415, cardW());
         shotCard("P4-pair-check");
         clickInCard("Pair");
         assertEquals(List.of("pairCancel", "pairYes"), calls);
@@ -1856,6 +1876,7 @@ public class RoomPlayScenesTest {
         idle(50);
         assertNotNull(inCard("The code expired."));
         assertTrue("Try Again first", inCard("Try Again").isFocused());
+        assertEquals("the title and buttons set it", 492, cardW());
         shotCard("P4-pair-expired");
         clickInCard("Try Again");
         assertEquals(List.of("pairCancel", "pairYes", "pairPhone"), calls);
@@ -1879,6 +1900,7 @@ public class RoomPlayScenesTest {
         pressFocused(KeyEvent.KEYCODE_DPAD_CENTER);
         assertNotNull(inCard("Disconnect Phone?"));
         assertTrue("Cancel first", inCard("Cancel").isFocused());
+        assertEquals("the sentence wraps to the title and buttons", 522, cardW());
         shotCard("P4-disconnect");
         clickInCard("Cancel");
         assertNull(card());
@@ -1904,6 +1926,7 @@ public class RoomPlayScenesTest {
         assertNotNull(inCard("Sam"));
         assertNotNull(inCard("Watching"));
         assertNotNull("the host can remove", inCard("Remove"));
+        assertPersonMenuHugs();
         shotCard("P7-person-menu-host");
         clickInCard("Mute");
         assertEquals(List.of("mute Sam true"), calls);
@@ -1921,6 +1944,7 @@ public class RoomPlayScenesTest {
         clickInCard("Remove");
         assertNotNull("Remove asks first", inCard("Remove Sam?"));
         assertTrue("Cancel first", inCard("Cancel").isFocused());
+        assertEquals("the sentence is under 40 dp over the buttons: one line", 512, cardW());
         shotCard("P7-remove-confirm");
         clickInCard("Cancel");
         assertEquals(2, calls.size());
@@ -1938,6 +1962,7 @@ public class RoomPlayScenesTest {
         pressFocused(KeyEvent.KEYCODE_DPAD_CENTER);
         assertNotNull(inCard("Mute"));
         assertNull("a guest only mutes", inCard("Remove"));
+        assertPersonMenuHugs();
         shotCard("P7-person-menu-guest");
         done();
     }
@@ -1949,6 +1974,7 @@ public class RoomPlayScenesTest {
         open(plain(false), false);
         press(KeyEvent.KEYCODE_BACK);
         assertNotNull(find(root, "Continue Alone"));
+        assertPillsHug(543);
         shot("P8-exit-guest");
         done();
         open(plain(true), false);
@@ -1957,6 +1983,7 @@ public class RoomPlayScenesTest {
         assertNotNull(find(root, "After 30 seconds, the longest-joined guest still here will host."));
         assertNotNull("the host's Leave Room? also ends the room", find(root, "End for Everyone"));
         PillsWhole.check(root);
+        assertPillsHug(852);
         shot("P8-exit-host");
         pressFocused(KeyEvent.KEYCODE_DPAD_RIGHT);
         pressFocused(KeyEvent.KEYCODE_DPAD_RIGHT);
@@ -2046,6 +2073,7 @@ public class RoomPlayScenesTest {
         assertNotNull(find(root, "Room Closed"));
         assertNotNull(find(root, "The host ended the room."));
         assertTrue("Exit first", find(root, "Exit").isFocused());
+        assertPillsHug(399);
         shot("P9-room-closed");
         press(KeyEvent.KEYCODE_BACK);
         assertEquals("Back is Exit", List.of("leave", "exitPlayer"), calls);
@@ -2069,11 +2097,13 @@ public class RoomPlayScenesTest {
         assertNotNull(inCard("Reconnecting…"));
         assertNotNull(find(root, "Reconnecting"));
         assertTrue("the remote on Continue Alone", inCard("Continue Alone").isFocused());
+        assertEquals("nothing to wrap", 523, cardW());
         shotCard("R-conn-lost");
         RoomPlayUi.INSTANCE.show(with(me, null, false, java.util.Set.of(), null, null, Link.FAILED, false));
         idle(50);
         assertNotNull(inCard("Couldn’t Reconnect"));
         assertNotNull(inCard("Exit, or keep watching on your own."));
+        assertEquals("the sentence wraps to the title and buttons", 529, cardW());
         shotCard("R-conn-failed");
         clickInCard("Exit");
         assertEquals(List.of("leave", "exitPlayer"), calls);
@@ -2094,10 +2124,19 @@ public class RoomPlayScenesTest {
         assertNotNull(inCard("Your preferred track isn’t available."));
         assertNotNull(inCard("Choose another track on this TV."));
         assertTrue(inCard("Audio & Subtitles").isFocused());
+        assertEquals("the title is not wrapped", 842, cardW());
         shotCard("R-track-missing");
         clickInCard("Audio & Subtitles");
         assertEquals(List.of("openAudio"), calls);
         assertNull(card());
+        done();
+        open(new RoomPlay(people(false, W), null, null, null, List.of(), List.of(), false, false, false, java.util.Set.of(), null, null, null,
+            false, true, true), false); // this TV's file failed: Retry or Leave Room
+        recordPlayer();
+        assertNotNull(inCard("Source Unavailable"));
+        assertTrue("Retry first", inCard("Retry").isFocused());
+        assertEquals("the title and two pills set it (the design measured 519)", 521, cardW());
+        shotCard("R-source-unavailable");
         done();
     }
 
