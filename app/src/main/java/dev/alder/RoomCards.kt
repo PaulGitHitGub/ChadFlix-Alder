@@ -68,15 +68,11 @@ internal fun Screen.roomCard(title: String, message: String? = null, note: Strin
         }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(17) })
     }
     dialog = Dialog(this).apply { requestWindowFeature(Window.FEATURE_NO_TITLE); setContentView(card) }
-    // As wide as its words on one line each (every pill's full label), within the screen's margins. A wrap-width dialog
-    // is first measured at the TV's preferred dialog width, and a pill's words broke there ("End for" without "Everyone").
-    card.measure(View.MeasureSpec.makeMeasureSpec(resources.displayMetrics.widthPixels - 2 * dp(48), View.MeasureSpec.AT_MOST),
-        View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
     dialog.window?.apply {
         setBackgroundDrawable(ColorDrawable(0))
-        setLayout(card.measuredWidth, -2)
         setDimAmount(0.6f)
     }
+    fitCard(dialog, card)
     if (back != null) dialog.setOnCancelListener { back() }
     dialog.show()
     if (this !is PlayerActivity) restBehind(dialog)
@@ -85,6 +81,17 @@ internal fun Screen.roomCard(title: String, message: String? = null, note: Strin
         first.requestFocus()
     }
     return dialog
+}
+
+/**
+ * A card's window as wide as its words on one line each (every pill's full label), within the screen's margins. A wrap-width
+ * dialog is first measured at the TV's preferred dialog width, and a pill's words broke there ("End for" without "Everyone").
+ * Again after its words change (another host picked on Host a Watch Party!).
+ */
+internal fun Screen.fitCard(dialog: Dialog, card: View) {
+    card.measure(View.MeasureSpec.makeMeasureSpec(resources.displayMetrics.widthPixels - 2 * dp(48), View.MeasureSpec.AT_MOST),
+        View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+    dialog.window?.setLayout(card.measuredWidth, -2)
 }
 
 /** What each step of creating or joining a room says, and what its buttons are (the first is the safe one and starts focused). */

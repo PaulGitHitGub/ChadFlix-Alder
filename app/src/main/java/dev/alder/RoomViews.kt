@@ -398,7 +398,7 @@ internal fun Screen.hostMovieCard(profile: Profile, chooseFile: () -> Unit) {
     // later found no room beside a long name.
     val chevron = ImageView(this).apply { setImageResource(R.drawable.ic_chevron_down) } // a filter pill's
     if (profiles.size >= 2) chip.addView(chevron, LinearLayout.LayoutParams(dp(11), dp(11)).apply { marginStart = dp(6) })
-    roomCard(getString(R.string.room_host_movie), under = chip,
+    val card = roomCard(getString(R.string.room_host_movie), under = chip,
         buttons = arrayOf(getString(R.string.room_choose_file) to { RoomUi.host = host; chooseFile() }, getString(R.string.action_cancel) to {}))
     if (profiles.size < 2) return
     val rest = chip.background
@@ -419,7 +419,10 @@ internal fun Screen.hostMovieCard(profile: Profile, chooseFile: () -> Unit) {
             val density = resources.displayMetrics.density
             choose(label, profiles.map { it.name }, checked = profiles.indexOfFirst { it.id == host.id },
                 anchorStartDp = (at[0] / density).toInt(), anchorTopDp = ((at[1] + height) / density).toInt() + Screen.DROP,
-                shown = { rows -> dropRows(rows, profiles) }) { i -> host = profiles[i]; look(isFocused) }
+                shown = { rows -> dropRows(rows, profiles) }) { i ->
+                host = profiles[i]; look(isFocused)
+                fitCard(card, chip.parent as View) // a longer name widens the card, so the chevron keeps its room
+            }
         }
     }
     look(false)

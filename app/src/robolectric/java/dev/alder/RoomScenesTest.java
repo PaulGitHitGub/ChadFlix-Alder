@@ -347,6 +347,7 @@ public class RoomScenesTest {
         LobbyActivity a = lobby(host(10, false, "sam:READY", "priya:READY", "jordan:READY"), null);
         Dialog card = ShadowDialog.getLatestDialog();
         assertNotNull("it starts at 10", find(card.getWindow().getDecorView(), "10"));
+        assertEquals("it hugs its words, like the other cards", HostCardTest.hugs(card), card.getWindow().getAttributes().width);
         assertTrue(card.isShowing());
         shot("H7-starting-host", a.getWindow().getDecorView(), card);
         View panel = ((ViewGroup)card.getWindow().getDecorView().findViewById(android.R.id.content)).getChildAt(0);

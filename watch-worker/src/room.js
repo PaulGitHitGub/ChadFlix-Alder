@@ -346,7 +346,7 @@ export class Room {
     this.heartbeat(ws, seat);
     send(ws, frame("WELCOME", { member: seat.number, until: e.until, resume, nextId: seat.last + 1,
       ...(seat.pair?.active && { paired: true }) }));
-    this.rosterChanged(now, ws, seat.included && !seat.late && seat.number);
+    this.rosterChanged(now, ws, seat.included && !seat.late && seat.number, !seat.included);
     delete seat.late;
     if (invite) send(ws, invite);
   }
@@ -366,8 +366,10 @@ export class Room {
     send(ws, frame("STATE", { ...timeline.state, until: idle || timeline.state.until }));
   }
 
-  rosterChanged(now, newcomer, rebind) {
-    const { mode } = this.live.timeline.state;
+  rosterChanged(now, newcomer, rebind, outside) {
+    const { mode, cause, at } = this.live.timeline.state;
+    // A TV outside the start arriving during the countdown changes nobody's start: it joins the film late.
+    if (outside && cause === "start" && now < at) return this.publish(newcomer);
     if (mode === "hold" || mode === "running" || rebind) this.advance(now, null, null, true, rebind);
     this.publish(newcomer);
   }

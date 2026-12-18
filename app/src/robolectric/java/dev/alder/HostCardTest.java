@@ -174,6 +174,30 @@ public class HostCardTest {
         shot("H-host-card-long-name", card, null);
     }
 
+    @Test public void pickingALongerNameWidensTheCardAndKeepsTheChevron() {
+        Profile justin = Profiles.INSTANCE.add(app, "Justin", "key-j", Profiles.INSTANCE.getCOLORS()[0]);
+        String longName = "Bartholomew-Maximilian Featherstonehaugh";
+        Profiles.INSTANCE.add(app, longName, "key-l", Profiles.INSTANCE.getCOLORS()[2]);
+        Dialog card = open(justin);
+        int before = hugs(card);
+        LinearLayout chip = (LinearLayout) find(card.getWindow().getDecorView(), "Hosting as Justin").getParent();
+        chip.requestFocus();
+        chip.performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        press(ShadowDialog.getLatestDialog(), longName);
+        float dp = app.getResources().getDisplayMetrics().density;
+        TextView words = findChipWords(card.getWindow().getDecorView());
+        assertTrue("ends in …", words.getLayout().getEllipsisCount(0) > 0);
+        View chevron = chip.getChildAt(2);
+        assertEquals("the chevron at its full width", Math.round(11 * dp), chevron.getWidth());
+        assertTrue("inside the pill", chevron.getRight() <= chip.getWidth() - chip.getPaddingRight());
+        assertTrue("after the words", chevron.getLeft() >= words.getRight());
+        int after = hugs(card);
+        assertTrue("the card widened", after > before);
+        assertEquals("its window too", after, card.getWindow().getAttributes().width);
+        shot("H-host-card-picked-long", card, null);
+    }
+
     private static TextView findChipWords(View root) {
         if (root instanceof TextView && ((TextView) root).getText().toString().startsWith("Hosting as")) return (TextView) root;
         if (root instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) root).getChildCount(); i++) {

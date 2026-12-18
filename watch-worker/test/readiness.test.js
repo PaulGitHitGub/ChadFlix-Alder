@@ -184,12 +184,11 @@ test("late arrival at cutoff needs a current Ready and catches up at the paused 
   assert.equal(late.last("STATE").media, 4567);
 });
 
-for (const change of ["arrival", "disconnect", "leave", "remove", "file loss", "Not Ready", "host cancel"]) {
+for (const change of ["disconnect", "leave", "remove", "file loss", "Not Ready", "host cancel"]) {
   test("one millisecond before start cancels on " + change + " and clears inclusion", async t => {
     const { w, h, guest } = await screening(t);
-    w.tick(2999);
+    w.tick(COUNTDOWN - 1);
     switch (change) {
-      case "arrival": await add(w, h); break;
       case "disconnect": await guest.lose(); break;
       case "leave": await guest.sendFrame("LEAVE", { id: 3 }); break;
       case "remove": await h.ws.sendFrame("REMOVE", { id: 2, term: 1, member: 2 }); break;
@@ -220,6 +219,26 @@ for (const change of ["arrival", "disconnect", "leave", "remove", "file loss", "
     assert.deepEqual(h.ws.last("STATE"), { ...s, until });
   });
 }
+
+test("a TV arriving during the countdown leaves the start alone and joins the film late", async t => {
+  const { w, h, guest } = await screening(t);
+  const start = h.ws.last("STATE");
+  w.tick(5000);
+  const late = await add(w, h);
+  assert.deepEqual(h.ws.last("STATE"), start, "the countdown goes on");
+  assert.deepEqual(late.last("STATE"), start);
+  assert.deepEqual(rows(h.ws).map(m => m[4]), [true, true, false]);
+  await status(late, 1, "checking", 1);
+  await status(late, 2, "fileReady", 1);
+  assert.deepEqual(h.ws.last("STATE"), start, "nor does its file check stop it");
+  assert.deepEqual(rows(h.ws)[2].slice(2), ["fileReady", false, false]);
+  w.tick(COUNTDOWN - 5000 + 2000);
+  await ready(late, 3);
+  assert.deepEqual(rows(h.ws)[2].slice(2), ["catching", true, true]);
+  assert.deepEqual(h.ws.last("STATE"), start, "and it catches up without stopping anyone");
+  await status(late, 4, "watching");
+  assert.equal(rows(guest)[2][2], "watching");
+});
 
 test("excluded guest pressing Ready during countdown cancels and requires a fresh host decision", async t => {
   const w = world(t), h = await w.host(), guest = await add(w, h);

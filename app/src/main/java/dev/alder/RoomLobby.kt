@@ -28,8 +28,9 @@ internal data class RoomLobby(
     val waiting = inProgress && !you.included
     val updating = pendingReady != null
     val needsFileCheck = mode != "finished" && you.phase == "joined"
+    // A TV outside a start under way (it arrived during the countdown) waits for the film and joins it late.
     val canReady = !updating && !you.ready && you.phase == "fileReady" && mode != "finished" &&
-        (!you.host || waiting)
+        (!you.host && seconds == 0 || waiting)
     // Back can still withdraw a Ready on its way to the server. Disable repeated OK while updating.
     val canWithdraw = !you.host && (pendingReady ?: you.ready) && (mode == "lobby" || seconds > 0)
 }

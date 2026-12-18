@@ -264,6 +264,9 @@ internal class RoomSessionTest : RoomFixture() {
         val at = time + 4000
         roster("$guest,$host", 4, 2, 2, "running", "start", at)
         assertFalse(lobby.you.included || lobby.inProgress)
+        assertTrue("arrived during the countdown", lobby.seconds > 0)
+        assertFalse("it waits for the film", lobby.canReady)
+        assertNull(room.ready(lobby, true))
         tick(3000)
         assertEquals(0, lobby.seconds)
         assertTrue(lobby.waiting && lobby.canReady)

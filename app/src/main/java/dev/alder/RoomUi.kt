@@ -23,7 +23,7 @@ internal data class Seat(
 
 /**
  * What the lobby shows: [cert] and [facts] are the title's rating and the words after it (year, genre, length, quality).
- * [seconds]: the 3, 2, 1 of a start under way. [cancelled]: the last start was stopped, a general note shown
+ * [seconds]: the 10 … 1 of a start under way. [cancelled]: the last start was stopped, a general note shown
  * once (the room doesn't say who). [updating]: your Ready is on its way to the room, so the button waits.
  * [matching]: a guest's TV is still finding its own copy of the room's movie, so the lobby shows where that stands (Joined,
  * Checking Source…, Source Ready); [noMatch]: none of its copies match the host's, so it says so and the guest can only leave.
