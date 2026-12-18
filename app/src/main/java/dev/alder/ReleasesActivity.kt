@@ -139,6 +139,12 @@ private const val CAST = 5 // cast A's faces
 internal fun Screen.calendarIntent(): Intent =
     Intent(this, ReleasesActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
 
+/**
+ * The Calendar's mode per profile while the app runs (owner, 2026-12-18): a tab change makes the page again and keeps TV.
+ * Kept with its app, which is one per process on a TV; Robolectric makes a new one per test, so tests start on Movies.
+ */
+private var calendarMode: Triple<android.content.Context, String, Boolean>? = null
+
 class ReleasesActivity : Screen() {
     private lateinit var profile: String
     private var today = LocalDate.now()
@@ -168,11 +174,12 @@ class ReleasesActivity : Screen() {
     private var previousReach: Reach? = null // the week's reach when a single date was chosen: Back reads none of it again
     private var waiting = false // Upcoming: the remote went past the end while the next batch reads ("Loading" on the status line)
     private var upFrom: Any? = null // the title Up asked for the week before from: once it's in, the remote goes up from it
-    // TV mode (the Movies | TV switch): Movies on every fresh entry. Each mode keeps its page as read (for which window and
-    // filters, [moviesRead] and [tvRead]), so switching back shows it again without reading it.
+    // TV mode (the Movies | TV switch): Movies on a profile's first entry, then as last left ([calendarMode]). Each mode
+    // keeps its page as read (for which window and filters, [moviesRead] and [tvRead]), so switching back shows it again
+    // without reading it.
     private var tv = false
     private var tvFiltersRead: TvFilters? = null
-    private var tvFilters: TvFilters // read on the first TV use, never on Calendar's first frame
+    private var tvFilters: TvFilters // read on the first TV use: on a Movies entry, never on Calendar's first frame
         get() = tvFiltersRead ?: TvFilters.read(this).also { tvFiltersRead = it }
         set(value) { tvFiltersRead = value }
     private var tvPage = TvPage()
@@ -376,7 +383,6 @@ class ReleasesActivity : Screen() {
             setPadding(px(12), 0, px(6), 0)
             compoundDrawablePadding = px(8)
             maxWidth = px(208) // a long word ends in "…"
-            visibility = View.GONE
             setOnFocusChangeListener { _, _ -> styleBlur() }
             setOnClickListener { flipBlur() }
             onCardHold { flipBlur() }
@@ -389,7 +395,9 @@ class ReleasesActivity : Screen() {
         }.at(x, 2f, w, 24f, switch)
         moviesTab = segment(R.string.tab_movies, 2f, 76f)
         tvTab = segment(R.string.cal_tv, 78f, 48f)
-        styleSwitch()
+        tv = calendarMode?.takeIf { it.first === applicationContext && it.second == profile }?.third == true
+        if (tv) dates = windowFor(tvFilters.month) // read on the first resume, as one stopped by leaving
+        modeLook()
         agenda = FrameLayout(this).apply { clipChildren = false }.at(400f, 24f, 512f, VIEW)
         tab = intent.getBooleanExtra("tab", false)
         if (tab) attachBar(root)
@@ -1028,13 +1036,9 @@ class ReleasesActivity : Screen() {
         if (loading) { loading = false; if (!tv) { if (!moviesMerge) moviesRead = null } else if (!tvMerge) tvRead = null }
         main.removeCallbacks(moreFacts)
         tv = toTv
-        styleSwitch()
-        blur.visibility = if (tv) View.VISIBLE else View.GONE // the Dates menu takes its place on Movies
+        calendarMode = Triple(applicationContext, profile, tv)
+        modeLook()
         switch.announceForAccessibility(switch.contentDescription)
-        facts.setTextColor(if (tv) HomeStyle.WHITE else HomeStyle.PLOT)
-        facts.cut(if (tv) 600 else 500)
-        facts.maxWidth = px(320)
-        network.visibility = View.GONE
         dates = windowFor(if (tv) tvFilters.month else filters.month)
         if (if (tv) tvRead == tvKey() else moviesRead == dates to filters) {
             periodWords()
@@ -1043,6 +1047,16 @@ class ReleasesActivity : Screen() {
             if (!tv) countAll(dates, filters)
             readOn()
         } else load(keepWeek = true)
+    }
+
+    /** The mode's look: the switch, Blur Spoilers (the Dates menu takes its place on Movies) and the facts' words. */
+    private fun modeLook() {
+        styleSwitch()
+        blur.visibility = if (tv) View.VISIBLE else View.GONE
+        facts.setTextColor(if (tv) HomeStyle.WHITE else HomeStyle.PLOT)
+        facts.cut(if (tv) 600 else 500)
+        facts.maxWidth = px(320)
+        network.visibility = View.GONE
     }
 
     /** TV's empty week: [title] (and [words], the All Upcoming TV pill with [offer]) over the page. 0 hides it. */
@@ -1813,8 +1827,8 @@ class ReleasesActivity : Screen() {
                 dx > 0 -> down()
                 up -> (if (tv) filter else switch).requestFocus()
             }
-            // The empty week's pill: Up the top bar (from a tile: stays), Down to Filters.
-            actionFocused -> if (up) { if (tab) toBar() } else if (dx == 0) filter.requestFocus()
+            // The empty week's pill: Up the top bar (from a tile: stays), Down and Left to Filters.
+            actionFocused -> if (up) { if (tab) toBar() } else if (dx <= 0) filter.requestFocus()
         }
         return true
     }
