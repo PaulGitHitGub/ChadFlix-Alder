@@ -405,7 +405,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         val shown = controlsShown()
         val off = s.off
         // The wait alert, this TV's connection pill or the Catching Up notice says it: no note under the faces meanwhile (a paused
-        // wait has none).
+        // wait has none). Any Catching Up notice will do: the pill then says "Catching Up" whoever it names.
         val waiting = (s.hold != null && !s.hold.paused) || s.link != null ||
             (off?.presence == Presence.CATCHING_UP && timed?.kind == NoticeKind.CATCHING_UP)
         // "Watch Party · 4" with the controls; whoever is held up in their place, controls or not.
@@ -1285,7 +1285,8 @@ internal class RoomPlayLayer @JvmOverloads constructor(
     private var answered: String? = null
     /** "Your preferred track isn't available." is owed: it waits for any other card or question to go, and stays owed until answered. */
     private var trackDue = false
-    /** It was answered, or answered itself (Keep Current) after [TRACK_CARD_MS]: never again for this title in this room. */
+    /** It was answered, or answered itself (Keep Current) after [TRACK_CARD_MS]: never again for this title in this room, for as
+     *  long as this player screen (and so this layer) lasts; a new player screen (Lower Quality, a reopened source) starts afresh. */
     private var trackSeen = false
     private val trackKept = Runnable { if (cardKey == TRACK) card?.dismiss() }
     private var pairingUp = false

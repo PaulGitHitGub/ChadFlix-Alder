@@ -4823,7 +4823,8 @@ class PlayerActivity : Screen() {
     /**
      * The subtitles laid out beside the chat ([subsBesideChat]): from [SUBS_BESIDE_NEAR] off the chat's side of the screen to
      * [SUBS_BESIDE_FAR] off the other, centred there, on their own bottom line; or full width again. While the React tray is open
-     * they end 16 px left of it, as Skip Intro does ([placeSkip]). Only the side padding of their view, on the room's events that
+     * they end 16 px left of it, as Skip Intro does ([placeSkip]), and full-width ones start 96 px in, as the dock does; the
+     * box changes in one step as the tray rises (no slide, as Hide Chat's). Only the side padding of their view, on the room's events that
      * change it and when their frame moves; never per frame. True when it changed.
      */
     private fun placeBeside(): Boolean {
@@ -4843,7 +4844,10 @@ class PlayerActivity : Screen() {
         var right = 0
         var fromLeft = if (subsBeside == 0) 0 else dp(if (subsBeside < 0) SUBS_BESIDE_NEAR else SUBS_BESIDE_FAR)
         var fromRight = if (subsBeside == 0) 0 else dp(if (subsBeside < 0) SUBS_BESIDE_FAR else SUBS_BESIDE_NEAR)
-        if (room?.trayAt(trayBox) == true) fromRight = maxOf(fromRight, view.width - trayBox.left + dp(8))
+        if (room?.trayAt(trayBox) == true) {
+            fromRight = maxOf(fromRight, view.width - trayBox.left + dp(8))
+            if (subsBeside == 0) fromLeft = dp(48) // full width, now off centre: no nearer the left than the dock's 96 px
+        }
         if (fromLeft != 0 || fromRight != 0) {
             home.getLocationInWindow(spot); view.getLocationInWindow(spotFrom)
             val x = spot[0] - spotFrom[0]
@@ -4864,8 +4868,9 @@ class PlayerActivity : Screen() {
     private fun showCues(cues: List<Cue>) { view.subtitleView?.setCues(lowered(if (captionsInBar) barCues(cues) else cues)) }
 
     /**
-     * Watch Party: a cue the file places at the top (a line from the top, or a fraction above the middle) moves down to start 16 px
-     * under [cuesClear], keeping its anchor; ordinary and bottom-placed cues stay. Nothing moves with nothing at the top. Once per cue.
+     * Watch Party: the cues the file places at the top (a line from the top, or a fraction above the middle) move down together, so
+     * the highest starts 16 px under [cuesClear] and the others keep their spacing below it, each keeping its anchor; ordinary and
+     * bottom-placed cues stay. Nothing moves with nothing at the top. Once per cue.
      */
     private fun lowered(cues: List<Cue>): List<Cue> {
         val subs = view.subtitleView
@@ -4878,26 +4883,32 @@ class PlayerActivity : Screen() {
         captionPaint.getFontMetricsInt(cueMetrics) // placeFor sized it
         val firstLine = cueMetrics.bottom - cueMetrics.top
         val step = cueMetrics.descent - cueMetrics.ascent
-        var out: MutableList<Cue>? = null
+        // Where a top-placed cue starts, as a fraction of the box; NaN for any other.
+        fun topOf(cue: Cue): Float {
+            if (cue.line == Cue.DIMEN_UNSET || cue.verticalType != Cue.TYPE_UNSET) return Float.NaN
+            val fraction = cue.lineType == Cue.LINE_TYPE_FRACTION
+            if (if (fraction) cue.line >= 0.5f else cue.line < 0f) return Float.NaN // placed at the foot
+            if (!fraction) return cue.line * step / box
+            val tall = when {
+                cue.lineAnchor == Cue.ANCHOR_TYPE_START -> 0f
+                cue.bitmap != null -> maxOf(cue.bitmapHeight, 0f)
+                else -> (firstLine + (shownLinesAt(cue, 0.9f * (subs.width - subs.paddingLeft - subs.paddingRight)) - 1) * step) / box.toFloat()
+            }
+            return cue.line - if (cue.lineAnchor == Cue.ANCHOR_TYPE_MIDDLE) tall / 2 else tall
+        }
+        var highest = Float.MAX_VALUE
+        for (cue in cues) topOf(cue).let { if (it < highest) highest = it } // NaN never is
+        if (highest >= clear) return cues
+        val by = clear - highest
+        val out = cues.toMutableList()
         for (i in cues.indices) {
             val cue = cues[i]
-            if (cue.line == Cue.DIMEN_UNSET || cue.verticalType != Cue.TYPE_UNSET) continue
-            val fraction = cue.lineType == Cue.LINE_TYPE_FRACTION
-            if (if (fraction) cue.line >= 0.5f else cue.line < 0f) continue // placed at the foot
-            val top = if (!fraction) cue.line * step / box else {
-                val tall = when {
-                    cue.lineAnchor == Cue.ANCHOR_TYPE_START -> 0f
-                    cue.bitmap != null -> maxOf(cue.bitmapHeight, 0f)
-                    else -> (firstLine + (shownLinesAt(cue, 0.9f * (subs.width - subs.paddingLeft - subs.paddingRight)) - 1) * step) / box.toFloat()
-                }
-                cue.line - if (cue.lineAnchor == Cue.ANCHOR_TYPE_MIDDLE) tall / 2 else tall
-            }
-            if (top >= clear) continue
-            (out ?: cues.toMutableList().also { out = it })[i] =
-                if (fraction) cue.buildUpon().setLine(cue.line + clear - top, Cue.LINE_TYPE_FRACTION).build()
-                else cue.buildUpon().setLine(clear, Cue.LINE_TYPE_FRACTION).setLineAnchor(Cue.ANCHOR_TYPE_START).build()
+            val top = topOf(cue)
+            if (top.isNaN()) continue
+            out[i] = if (cue.lineType == Cue.LINE_TYPE_FRACTION) cue.buildUpon().setLine(cue.line + by, Cue.LINE_TYPE_FRACTION).build()
+                else cue.buildUpon().setLine(top + by, Cue.LINE_TYPE_FRACTION).setLineAnchor(Cue.ANCHOR_TYPE_START).build()
         }
-        return out ?: cues
+        return out
     }
     private val cueMetrics = Paint.FontMetricsInt()
 

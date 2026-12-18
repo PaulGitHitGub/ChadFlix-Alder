@@ -283,8 +283,9 @@ internal object RoomDemo : RoomActions {
     }
 
     /** The intent Play on the title page starts (DetailsActivity.openSources), for the room's [movie], from the beginning as a new
-     *  room plays ("Playback starts at the beginning."), never the viewer's own saved place. The host's picked file plays, as the
-     *  file list's pick does (the TV played its own Best Match, 2026-12-18); a guest's TV, or a movie chosen later, finds its own. */
+     *  room plays ("Playback starts at the beginning."), never the viewer's own saved place. The host's picked file plays, alone
+     *  (the TV played its own Best Match, 2026-12-18): if it fails the player offers the list, with no next source to move to. A
+     *  guest's TV, or a movie chosen later (Choose Another Movie's pick is not kept), finds its own. */
     private fun playIntent(context: Context, movie: RoomMovie): Intent {
         val file = lastStream?.takeIf { host }
         return Intent(context, if (file != null) PlayerActivity::class.java else newPlayerScreen(Settings.alwaysList(context)))

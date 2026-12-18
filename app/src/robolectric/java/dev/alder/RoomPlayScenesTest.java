@@ -4336,7 +4336,7 @@ public class RoomPlayScenesTest {
             int trayLeft = box(tray())[0];
             int[] open = subsBox(sv);
             assertTrue(c + ": ends 16 px left of the tray " + open[1] + " " + trayLeft, open[1] <= trayLeft - 16);
-            assertEquals(c + ": the start stays", before[0], open[0]);
+            assertEquals(c + ": the start stays, or 96 px in at full width", c.getTop() ? 96 : before[0], open[0]);
             if (c == ChatCorner.BOTTOM_RIGHT) assertArrayEquals("Bottom Right: already clear, unchanged", before, open);
             else assertEquals(c + ": exactly there", trayLeft - 16, open[1]);
             View output = sv.getChildAt(0);
@@ -4387,6 +4387,12 @@ public class RoomPlayScenesTest {
         assertEquals("under the pill row", at(row)[1] + row.getHeight() + 16, cueTopPx(sv, moved.get(0)), 1);
         assertEquals("its anchor kept", Cue.ANCHOR_TYPE_START, moved.get(0).lineAnchor);
         assertSame("the bottom cue as it was", foot, moved.get(1));
+        // Two cues on two top lines (WebVTT line:0 and line:1): they move together and keep their spacing.
+        Cue second = new Cue.Builder().setText("in her second year,").setLine(0.15f, Cue.LINE_TYPE_FRACTION)
+            .setLineAnchor(Cue.ANCHOR_TYPE_START).setPosition(0.5f).setPositionAnchor(Cue.ANCHOR_TYPE_MIDDLE).build();
+        List<Cue> both = lowered(List.of(top, second));
+        assertEquals("the higher under the pill row", at(row)[1] + row.getHeight() + 16, cueTopPx(sv, both.get(0)), 1);
+        assertEquals("the spacing kept", 0.15f - 0.08f, both.get(1).line - both.get(0).line, 1e-4f);
         callInstanceMethod(player, "showCues", ClassParameter.from(List.class, List.of(top)));
         shot("top-subs-under-continue-without");
         // The wait over: back where the film puts it.
@@ -4433,6 +4439,28 @@ public class RoomPlayScenesTest {
         idle(50);
         assertEquals("never again for this title", 0, showing());
         done();
+        // Answered at 2 s: its timer is dead, and a card that comes after it stays past the 8 s.
+        open(plain(true), false);
+        RoomPlayUi.INSTANCE.show(with(people(true, W), new RoomNotice(20, NoticeKind.TRACK_MISSING, null, null), false, java.util.Set.of(), null, null, null, false));
+        idle(2_000);
+        clickInCard("Keep Current");
+        idle(50);
+        RoomPlayUi.INSTANCE.show(with(people(true, W), null, false, java.util.Set.of(), SCAN, null, null, false));
+        idle(50);
+        assertNotNull(inCard("Scan to Pair"));
+        idle(7_000);
+        assertNotNull("the pairing card stays", inCard("Scan to Pair"));
+        assertEquals(1, showing());
+        done();
+        // The room left at 2 s: nothing fires after.
+        open(plain(true), false);
+        RoomPlayUi.INSTANCE.show(with(people(true, W), new RoomNotice(20, NoticeKind.TRACK_MISSING, null, null), false, java.util.Set.of(), null, null, null, false));
+        idle(2_000);
+        RoomPlayUi.INSTANCE.show(null);
+        idle(8_000);
+        assertEquals("the card went with the room", 0, showing());
+        assertNull(getField(player, "room"));
+        done();
     }
 
     /** While the Catching Up notice says it at the top, the corner chip "Catching Up" goes; it comes back after the notice. */
@@ -4442,8 +4470,22 @@ public class RoomPlayScenesTest {
         View chip = getField(layer(), "offNote");
         assertNotNull(find(root, "Catching Up"));
         assertEquals("the pill says it: no chip", View.GONE, chip.getVisibility());
+        shot("catching-up-no-chip");
         idle(3_000);
         assertEquals("the notice over: the chip back", View.VISIBLE, chip.getVisibility());
+        shot("catching-up-chip-back");
+        done();
+    }
+
+    /** The people-count note under the faces with the controls up: "Watch Party · 4" (owner's rename). Frame for the designer. */
+    @Test public void thePeopleCountSaysWatchParty() throws Exception {
+        animations(false);
+        open(plain(true), false);
+        controls(button("playPause"));
+        idle(400);
+        assertNotNull(find(root, "Watch Party · 4"));
+        assertNull(find(root, "Watching Together · 4"));
+        shot("watch-party-count");
         done();
     }
 }
