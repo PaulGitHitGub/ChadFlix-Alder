@@ -14,12 +14,13 @@ internal fun pillThumbOffset(travel: Float, scroll: Int, range: Int) =
 
 /** Customize Home's proportional thumb, painted in the gutter without adding a layout or scroll listener. */
 internal open class PillScrollView(context: Context, private val leftEdge: Boolean = false, insetDp: Int = 6,
-                                   endInsetDp: Int = 6) : ScrollView(context) {
+                                   endInsetDp: Int = 6, topInsetDp: Int = endInsetDp, minThumbDp: Int = 24) : ScrollView(context) {
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt().toFloat()
     private val barWidth = dp(3)
-    private val minimumThumb = dp(24)
+    private val minimumThumb = dp(minThumbDp)
     private val inset = dp(insetDp)
     private val endInset = dp(endInsetDp)
+    private val topEnd = dp(topInsetDp)
     private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x1AFFFFFF }
     private val thumbPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x59FFFFFF }
 
@@ -32,7 +33,7 @@ internal open class PillScrollView(context: Context, private val leftEdge: Boole
         val child = getChildAt(0) ?: return
         val content = child.height
         val viewport = height - paddingTop - paddingBottom
-        val topInset = if (paddingTop == 0) endInset else paddingTop.toFloat()
+        val topInset = if (paddingTop == 0) topEnd else paddingTop.toFloat()
         val bottomInset = if (paddingBottom == 0) endInset else paddingBottom.toFloat()
         val track = height - topInset - bottomInset
         val thumb = pillThumbHeight(track, viewport, content, minimumThumb)

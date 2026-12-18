@@ -125,5 +125,22 @@ class NotifyCenterTest {
         assertTrue(NotifyLog.read(store).isEmpty())
         NotifyDemo.reset() // a restart
         assertTrue(NotifyDemo.seed(store, demo = true, now = now))
+        // Every pretend row has its poster (The Bear's old path was a 404 on the TV: checked live 2026-12-17).
+        assertEquals("/eKfVzzEazSIjJMrw9ADa2x8ksLz.jpg", NotifyLog.read(store).first { it.episode?.show == "tt14452776" }.path)
+        assertTrue(NotifyLog.read(store).all { it.path != null && notifyPoster("https://image.tmdb.org/t/p/w342${it.path}") != null })
+    }
+
+    @Test fun anNc50DemoSeedsFiftyRowsTheLogsMost() {
+        NotifyDemo.reset()
+        assertTrue(NotifyDemo.seed(store, demo = true, now = now, rows = 50))
+        val log = NotifyLog.read(store)
+        assertEquals(NotifyLog.MAX, log.size) // nothing cut by the log's cap
+        val rows = NotifyLog.rows(store)
+        assertEquals(50, rows.size)
+        assertEquals(4, rows.count { r -> r.any { it.unread } }) // the same four new as the 8-row demo
+        assertEquals(50, log.map { it.id }.toSet().size)
+        assertTrue(log.all { NotifyFilm.validId(it.episode?.show ?: it.id) && it.path != null })
+        assertTrue(store.list?.let { it.films.isEmpty() && it.episodes.isEmpty() } ?: true) // never Notify Me
+        assertEquals(8, notifyRows(NotifyDemo.cards(now)).size) // a plain demo build: still 8
     }
 }
