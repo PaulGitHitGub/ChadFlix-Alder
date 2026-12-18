@@ -12,6 +12,7 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.app.Dialog
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.Window
@@ -280,10 +281,12 @@ internal class RoomPill(private val screen: Screen, label: String, private val h
 internal class RoomSeat(private val screen: Screen) : LinearLayout(screen) {
     val face = RoomFace(screen, screen.text("", Screen.SMALL, bold = true).typeface, screen.text("", Screen.SMALL).typeface)
     private val name = screen.text("", Screen.BODY, bold = true, color = HomeStyle.WHITE).apply { setSingleLine(); includeFontPadding = false }
-    // Two lines at most, centred, never cut: "Checking" over "Source…" when it is wider than the seat.
+    // One line, centred, 8 px inside the seat's focus plate; a word a little too wide for that ("Checking Source…" on a TV's
+    // wider glyphs) is set up to a tenth smaller rather than wrapped; anything longer takes two lines, never cut.
     private val status = screen.text("", Screen.SMALL, color = HomeStyle.WHITE).apply {
         maxLines = 2; gravity = Gravity.CENTER_HORIZONTAL; includeFontPadding = false
     }
+    private val statusPx = status.textSize
     private val role = screen.text("", Screen.LABEL_SP, color = HomeStyle.WHITE).apply { setSingleLine(); includeFontPadding = false }
     private val lit = screen.rounded(Screen.ROW_FOCUSED, 10)
 
@@ -305,14 +308,17 @@ internal class RoomSeat(private val screen: Screen) : LinearLayout(screen) {
         if (seat == null) {
             face.ring = Ring.EMPTY; face.letter = ""
             name.text = screen.getString(R.string.room_open_seat); name.setTextColor(HomeStyle.WHITE)
-            status.text = " "
+            status.text = " "; status.setTextSize(TypedValue.COMPLEX_UNIT_PX, statusPx)
             role.text = ""
             isFocusable = false
             return
         }
         face.letter = seat.name.take(1).uppercase(); face.color = seat.color; face.ring = seat.status.ring()
         name.text = seat.name; name.setTextColor(HomeStyle.WHITE)
-        status.text = screen.seatWord(seat)
+        val word = screen.seatWord(seat)
+        val wide = status.paint.measureText(word) * statusPx / status.textSize // at the full size: unchanged, no new layout
+        status.setTextSize(TypedValue.COMPLEX_UNIT_PX, statusPx * (screen.dp(WIDTH_DP - 8) / wide).coerceIn(0.9f, 1f))
+        status.text = word
         status.setTextColor(when {
             seat.status == SeatStatus.UNAVAILABLE -> HomeStyle.LIST_RED
             else -> HomeStyle.WHITE

@@ -354,7 +354,7 @@ public class RoomScenesTest {
             {guest(0, false, "FILE_READY", "sam:READY"), "Press Ready when you’re set. • " + ends},
             {guest(0, false, "READY", "sam:READY"), "Waiting for the host to start. • " + ends},
             {late, null}, // checked below: its own words, from where the group is
-            {matching("CHECKING", false), null}, // finding the file: no status line
+            {matching("CHECKING", false), ends}, // finding the file: Ends at alone (design A-match, exp11 review)
         };
         for (Object[] st : states) {
             LobbyActivity a = lobby((RoomState) st[0], null);
@@ -394,7 +394,7 @@ public class RoomScenesTest {
         assertEquals(LobbyActivity.SEATS_TOP_PX, ((View) ((List<RoomSeat>) getField(a, "seats")).get(0).getParent()).getTop());
     }
 
-    @Test public void aLongSeatStatusWrapsToTwoLinesInsteadOfBeingCut() throws Exception {
+    @Test public void aLongSeatStatusIsOneLineAndNeverCut() throws Exception {
         LobbyActivity a = lobby(host(0, false, "sam:READY", "priya:FILE_READY", "jordan:CHECKING", "casey:RECONNECTING"), null);
         List<RoomSeat> seats = getField(a, "seats");
         for (int i = 0; i < 6; i++) {
@@ -403,15 +403,8 @@ public class RoomScenesTest {
             android.text.Layout l = status.getLayout();
             assertEquals(words + ": never cut", 0, l.getEllipsisCount(0));
             for (int n = 0; n < l.getLineCount(); n++) assertTrue(words + " fits its seat", l.getLineWidth(n) <= status.getWidth() + 0.5f);
-            // Two words wider than the seat stack ("Checking" over "Source…", "Reconnecting" over "0:24"); the rest are one line.
-            assertEquals(words, words.equals("Checking Source…") || words.startsWith("Reconnecting ") ? 2 : 1, l.getLineCount());
-            if (l.getLineCount() == 2) {
-                assertEquals(words.split(" ")[0], words.substring(l.getLineStart(0), l.getLineEnd(0)).trim());
-                assertEquals("centred", l.getLineLeft(0) + l.getLineRight(0), l.getLineLeft(1) + l.getLineRight(1), 2);
-                int[] at = new int[2];
-                status.getLocationOnScreen(at);
-                assertTrue("clear of the screen's bottom", at[1] + status.getHeight() < 960);
-            }
+            // One line each (exp11 TV check), "Checking Source…" and "Reconnecting 0:24" set a touch smaller to fit the seat.
+            assertEquals(words, 1, l.getLineCount());
             assertEquals("the seats keep their pitch", 78 + 248 * i, seats.get(i).getLeft() + ((View) seats.get(i).getParent()).getLeft(), 1);
         }
     }

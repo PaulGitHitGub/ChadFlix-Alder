@@ -2591,7 +2591,7 @@ class PlayerActivity : Screen() {
         // Before the picture the wait (LoadingType) stays alone: no shade, controls or scrub bar over it.
         pausedShade.visibility = if (playWhenReady || !started || exitPanel != null || wait) View.GONE else View.VISIBLE
         (skip.getChildAt(0) as? DrainButton)?.running = playWhenReady
-        if (playWhenReady) { if (shown) showControls(null) }
+        if (playWhenReady) { if (shown) showControls(null); armPanelIdle() } // a menu opened while paused goes 5 s after play
         // A pause brings the controls over the tray opened alone as well (it goes as they take the remote), never leaving the
         // film paused with nothing on screen once the tray's 4 s are up.
         else if (started && !wait && !panelUp(tray = room?.trayUp == true) && upNextPanel.visibility != View.VISIBLE &&
@@ -2609,6 +2609,7 @@ class PlayerActivity : Screen() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && (menuOpen || infoOpen)) armPanelIdle() // a key keeps an open menu up a while longer
         roomExit?.let { room ->
             val first = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && !event.isCanceled
             if (event.keyCode == KeyEvent.KEYCODE_MEDIA_STOP) {
@@ -3081,6 +3082,13 @@ class PlayerActivity : Screen() {
     private var mkvChapters = emptyList<MkvChapter>()
     private var shownBadges = emptyList<PlayerBadge>()
     private val hideTask = Runnable { hideControls() }
+    // In a room (exp11 TV check): an open menu or Info goes with the controls after [HIDE] with no key, as the bar alone does, so
+    // one opened by passing over its button never sits over the room's film. The player alone keeps them up, as .26 does.
+    private val panelIdle = Runnable { if (room?.inRoom == true && (menuOpen || infoOpen) && player.playWhenReady) hideControls(force = true) }
+    private fun armPanelIdle() {
+        main.removeCallbacks(panelIdle)
+        if (room?.inRoom == true && (menuOpen || infoOpen)) main.postDelayed(panelIdle, HIDE)
+    }
     private val progressTask = Runnable { updateProgress() }
     private val seekTask = Runnable {
         if (scrubTo >= 0) {
@@ -4094,6 +4102,7 @@ class PlayerActivity : Screen() {
         menuOpen = true
         closeSkip(passOn = false, instant = true) // not over the opening menu; back when it closes
         main.removeCallbacks(hideTask)
+        armPanelIdle()
         hideInfo(restartHide = false)
         menuLayer.animate().cancel()
         menuLayer.removeAllViews()
@@ -4255,6 +4264,7 @@ class PlayerActivity : Screen() {
         if (!menuOpen) return
         menuOpen = false
         main.removeCallbacks(dwellMenu)
+        armPanelIdle()
         dockPosition(false, controlsGoing)
         hideSample()
         placeCaptions()
@@ -4640,6 +4650,11 @@ class PlayerActivity : Screen() {
             val bottom = menuCaptionBottomPx(top, dp(MENU_SAMPLE_GAP))
             line.setBottomPaddingFraction((screen - bottom).toFloat() / screen)
         }
+        captionsAbove(top, screen)
+    }
+
+    /** The live subtitles end 12 dp over [top] (an open menu's or the Info pop-up's), on the [screen] px tall player. */
+    private fun captionsAbove(top: Int, screen: Int) {
         // Live captions are inside the centred video frame, which can be letterboxed.
         view.subtitleView?.let { captions ->
             val bottom = menuCaptionBottomPx(top, dp(12))
@@ -4690,6 +4705,7 @@ class PlayerActivity : Screen() {
         infoOpen = true
         closeSkip(passOn = false, instant = true) // not over the opening pop-up; back when it closes
         main.removeCallbacks(hideTask)
+        armPanelIdle()
         val m = meta
         val logo = infoLogo()
         if (logo != infoLogoUrl) { infoLogoUrl = logo; loadInfoLogo(logo) }
@@ -4746,6 +4762,13 @@ class PlayerActivity : Screen() {
         infoLayer.addView(stack, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply {
             marginStart = dp(PAD); bottomMargin = dp(DOCK_INFO_BOTTOM)
         })
+        // The subtitles go over it, as over an open menu, so its words never run under theirs.
+        val height = screen.height
+        if (height > 0) {
+            stack.measure(View.MeasureSpec.makeMeasureSpec(screen.width, View.MeasureSpec.AT_MOST), View.MeasureSpec.UNSPECIFIED)
+            captionsAbove(height - dp(DOCK_INFO_BOTTOM) - stack.measuredHeight, height)
+            room?.subtitlesMoved()
+        }
         if (refresh) return
         infoLayer.alpha = 0f
         infoLayer.visibility = View.VISIBLE
@@ -4763,6 +4786,8 @@ class PlayerActivity : Screen() {
     private fun hideInfo(restartHide: Boolean = true) {
         if (!infoOpen) return
         infoOpen = false
+        armPanelIdle()
+        placeCaptions() // the subtitles back where they were
         main.removeCallbacks(dwellInfo)
         infoLayer.exit().alpha(0f).withEndAction {
             if (!infoOpen) { infoLayer.removeAllViews(); infoLayer.visibility = View.GONE }
@@ -4862,7 +4887,7 @@ class PlayerActivity : Screen() {
             barPicScale = frame.height / (view.height - margin).toFloat()
         } else {
             barPicScale = 1f
-            if (!menuOpen) subs.setBottomPaddingFraction(place.fraction) // an open menu puts them above itself (placeMenuCaptions)
+            if (!menuOpen && !infoOpen) subs.setBottomPaddingFraction(place.fraction) // an open menu or Info puts them above itself
         }
         applyPictureFit(place.inBar)
         subs.setPadding(subs.paddingLeft, 0, subs.paddingRight, if (place.inBar) margin else 0)

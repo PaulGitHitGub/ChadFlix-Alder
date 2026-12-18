@@ -405,6 +405,53 @@ public class RoomScenes4Test {
         assertTrue(calls.isEmpty());
     }
 
+    /** A guest whose TV is still finding the file ("Joined") sees Ends at as every lobby does (design A-match). Its frame is the
+     *  guest demo's lobby: Maya hosts in green, you are Justin in orange, then Alex and Sam, on the 1080p Blu-ray picked. */
+    @Test public void aGuestFindingTheFileSeesEndsAt() throws Exception {
+        List<Seat> seats = List.of(new Seat("p0", "Maya", 0xFF2E9A62, SeatStatus.READY, true, false, null),
+            new Seat("me", "Justin", 0xFFD2692B, SeatStatus.JOINED, false, true, null),
+            new Seat("p1", "Alex", 0xFF3D76D6, SeatStatus.FILE_READY, false, false, null),
+            new Seat("p2", "Sam", 0xFF8B5FD1, SeatStatus.READY, false, false, null));
+        LobbyActivity a = lobby(RoomFixturesKt.roomFixture("Interstellar", List.of("2014", "Adventure", "2h 49m", "1080p Blu-ray"), seats,
+            "https://art.test/logo", null, null, null, true, false), null);
+        TextView ends = getField(a, "ends");
+        assertEquals(View.VISIBLE, ends.getVisibility());
+        assertTrue(ends.getText().toString(), ends.getText().toString().startsWith("Ends at "));
+        shot("guest-lobby-colours", a.getWindow().getDecorView(), null);
+    }
+
+    /** "Checking Source…" is one line under each face, even with a TV's wider glyphs, 8 px inside its seat's focus plate, so
+     *  side-by-side seats' words stay clearly apart. */
+    @Test public void checkingSourceIsOneLineUnderEverySeat() throws Exception {
+        Screen.textWiden = 1.07f;
+        try {
+            LobbyActivity a = lobby(hostRoom("sam:CHECKING", "priya:CHECKING", "jordan:CHECKING"), null);
+            List<RoomSeat> seats = getField(a, "seats");
+            int lastRight = Integer.MIN_VALUE;
+            for (int i = 1; i <= 3; i++) {
+                TextView status = getField(seats.get(i), "status");
+                assertEquals("Checking Source…", status.getText().toString());
+                assertEquals("seat " + i + " on one line", 1, status.getLineCount());
+                int[] at = new int[2];
+                status.getLocationInWindow(at);
+                float words = status.getLayout().getLineWidth(0);
+                int left = at[0] + (int) Math.floor((status.getWidth() - words) / 2), right = at[0] + (int) Math.ceil((status.getWidth() + words) / 2);
+                assertTrue("seat " + i + " words clear of the last", left >= lastRight + 24);
+                int[] seat = new int[2];
+                seats.get(i).getLocationInWindow(seat);
+                int seatLeft = seat[0];
+                assertTrue("seat " + i + ": 8 px inside its focus plate", left >= seatLeft + 7 && right <= seatLeft + seats.get(i).getWidth() - 7);
+                lastRight = right;
+            }
+            List<String> cut = new ArrayList<>();
+            NoneCut.check("lobby-checking-source", a.getWindow().getDecorView(), cut);
+            assertTrue(cut.toString(), cut.isEmpty());
+            shot("lobby-checking-source", a.getWindow().getDecorView(), null);
+        } finally {
+            Screen.textWiden = 1f;
+        }
+    }
+
     // ---------------------------------------------------------------- H8: Movie Finished
 
     private MovieFinishedActivity finishedFor(String you) {

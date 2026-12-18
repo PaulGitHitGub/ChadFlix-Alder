@@ -40,4 +40,21 @@ public class DemoPickedFileTest {
         assertEquals("https://example.invalid/film-1080p.mkv", sources.getJSONObject(0).getString("url"));
         assertTrue("from the beginning", started.getBooleanExtra("startOver", false));
     }
+
+    /** A guest who joins by code picked no file: after a room of their own, their TV finds its own file, not that room's. */
+    @Test public void aGuestByCodeFindsTheirOwnFile() throws Exception {
+        Application app = RuntimeEnvironment.getApplication();
+        RoomDemo.INSTANCE.enable(app);
+        RoomDemo.INSTANCE.useFile(new Stream("1080p Blu-ray", "8 GB", "https://example.invalid/film-1080p.mkv", java.util.Map.of(), 8L << 30,
+            "Film.1080p.BluRay.mkv", null, null));
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(3_100));
+        RoomDemo.INSTANCE.leaveRoom();
+        RoomDemo.INSTANCE.join("5163");
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(1_500));
+        callInstanceMethod(RoomDemo.INSTANCE, "countdown");
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(10_100));
+        Intent started = shadowOf(app).getNextStartedActivity();
+        assertNotNull(started);
+        assertNull("no file of the last room's", started.getStringExtra("sources"));
+    }
 }

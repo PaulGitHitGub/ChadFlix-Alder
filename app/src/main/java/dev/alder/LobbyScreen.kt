@@ -195,9 +195,9 @@ class LobbyActivity : Screen() {
         lateAt.text = if (s.matching) "" else s.late?.let { lateWhere(it) } ?: ""
         lateAt.visibility = if (lateAt.text.isEmpty()) View.GONE else View.VISIBLE
         sub.visibility = if (sub.text.isEmpty()) View.GONE else View.VISIBLE
-        // Now plus what the room plays from its start; a late guest, from where the group is. Finding the file: no status line.
+        // Now plus what the room plays from its start; a late guest, from where the group is. Finding the file too (A-match).
         val runtime = s.facts.maxOfOrNull { HomeStyle.runtimeMs(it) } ?: 0L
-        endsLeftMs = if (s.matching) 0 else (runtime - (s.late?.position ?: 0L)).coerceAtLeast(0)
+        endsLeftMs = (runtime - (s.late?.position ?: 0L)).coerceAtLeast(0)
         endsLead = if (sub.text.isEmpty()) "" else " • "
         if (onScreen) endsTick.run() else showEnds() // re-timed for a changed runtime, not a minute late once
         codeLine.visibility = if (s.isHost && !s.matching && s.code.isNotEmpty()) View.VISIBLE else View.GONE
