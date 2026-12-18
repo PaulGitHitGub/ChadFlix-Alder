@@ -4307,7 +4307,9 @@ class MainActivity : Screen() {
         val key = "$NOTIFY_KEY@${profile.id}"
         notifyList = if (getSharedPreferences("settings", MODE_PRIVATE).contains(key)) NotifyMe.store(this, key).list else null
         notifyCount = notifyList?.unread ?: 0 // Home's Ready row
-        bell?.show(if (notifyList == null) 0 else NotifyLog.unread(NotifyMe.store(this, key)))
+        val demo = NotifyDemo.isDemo(this) // pretend notifications: log rows only, never Notify Me or the Ready row
+        if (demo) NotifyMe.store(this, key).let { if (NotifyDemo.seed(it, true)) NotifyDemo.banner(this, it) }
+        bell?.show(if (notifyList == null && !demo) 0 else NotifyLog.unread(NotifyMe.store(this, key)))
         return notifyList
     }
 

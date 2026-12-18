@@ -85,6 +85,59 @@ internal object NotifyLog {
     }
 }
 
+/**
+ * Demo builds only (versionName has "demo"): the center starts with pretend notifications on real, well-known titles so its
+ * rows, dots, banner and routing can be tried. They are only log rows (never Notify Me, Home's Ready row or any check), and
+ * never exist in a release build. Seeded once per app start into an empty log, so Clear All empties it for the session.
+ */
+internal object NotifyDemo {
+    private var seeded = false
+    private var bannered = false
+
+    fun isDemo(c: android.content.Context) = Updates.mine(c).contains("demo")
+
+    private fun film(id: String, name: String, path: String, tier: String, at: Long, unread: Boolean) = NotifyFilm(id, name, at,
+        path = path, attempt = at, checked = at, match = at, alerted = true, unread = unread, tier = tier)
+
+    private fun episodes(show: String, tmdb: Int, name: String, path: String, season: Int, numbers: IntRange, title: String?,
+        at: Long, unread: Boolean) = numbers.map {
+        EpisodeNotice(TvEpisode(show, tmdb, name, path, season, it, title, java.time.LocalDate.ofEpochDay(localEpochDay(at))),
+            at - it * 60_000L, unread).card()
+    }
+
+    fun cards(now: Long): List<NotifyFilm> {
+        val min = 60_000L; val hour = 60 * min; val day = 24 * hour
+        return listOf(
+            film("tt15239678", "Dune: Part Two", "/1pdfLvkbY9ohJlCjQH2CZjjYVvJ.jpg", "4K · Web", now - 25 * min, true),
+            *episodes("tt11280740", 95396, "Severance", "/lFf6LLrQjYldcZItzOkGmMMigP7.jpg", 2, 7..7, "Chikhai Bardo", now - 3 * hour, true).toTypedArray(),
+            film("tt15398776", "Oppenheimer", "/8Gxv8gSFCU0XGDykEGv7zR1n2ua.jpg", "1080p · Web", now - 7 * hour, false),
+            *episodes("tt14452776", 136315, "The Bear", "/sHFlbKS3WLqMnp9t2ghADIJFnup.jpg", 4, 1..3, null, now - 30 * hour, true).toTypedArray(),
+            film("tt1375666", "Inception", "/ljsZTbVsrQSqZgWeep2B1QiDKuh.jpg", "4K · Web", now - 2 * day - hour, true),
+            *episodes("tt4574334", 66732, "Stranger Things", "/uOOtwVbSr4QDjAGIifLDwpb2Pdl.jpg", 5, 8..8, "The Rightside Up", now - 4 * day, false).toTypedArray(),
+            film("tt0468569", "The Dark Knight", "/qJ2tW6WMUDux911r6m7haRef0WH.jpg", "1080p · Web", now - 6 * day, false),
+            *episodes("tt3032476", 60059, "Better Call Saul", "/fC2HDm5t0kHl7mTm7jxMR31b7by.jpg", 6, 13..13, "Saul Gone", now - 9 * day, false).toTypedArray(),
+        )
+    }
+
+    /** Fills an empty log, once per app start; false when not a demo build, already seeded this start, or the log has rows. */
+    fun seed(store: NotifyStore, demo: Boolean, now: Long = System.currentTimeMillis()): Boolean {
+        if (!demo || seeded) return false
+        seeded = true
+        if (NotifyLog.read(store).isNotEmpty()) return false
+        return NotifyLog.write(store, NotifyLog.merged(emptyList(), cards(now)))
+    }
+
+    /** The top-right banner for the newest unread pretend film, once per app start (so banner → center can be tried). */
+    fun banner(s: Screen, store: NotifyStore) {
+        if (bannered) return
+        bannered = true
+        val f = NotifyLog.read(store).firstOrNull { it.unread && it.episode == null } ?: return
+        s.findViewById<View>(android.R.id.content).postDelayed({ if (s.resumedNow && !s.isFinishing) s.nowWatchable(listOf(f)) }, 4_000)
+    }
+
+    fun reset() { seeded = false; bannered = false }
+}
+
 /** A background check changed Notify Me: the bell's count, and the center's rows if it's open. */
 internal fun Screen.notifyChecked() {
     notifyChanged()

@@ -108,4 +108,22 @@ class NotifyCenterTest {
         val later = notifyRows(listOf(EpisodeNotice(episode(4), day + 2 * CinemaOnly.DAY_MS).card()) + cards)
         assertEquals(4, later.size)
     }
+
+    @Test fun aDemoBuildSeedsOnceIntoAnEmptyLogAndAReleaseBuildNever() {
+        NotifyDemo.reset()
+        assertFalse(NotifyDemo.seed(store, demo = false, now = now)) // release: never
+        assertNull(prefs.getString(logKey, null))
+        assertTrue(NotifyDemo.seed(store, demo = true, now = now))
+        val rows = NotifyLog.rows(store)
+        assertEquals(8, rows.size)
+        assertEquals(4, rows.count { r -> r.any { it.unread } })
+        assertEquals(3, rows.first { it.first().episode?.show == "tt14452776" }.size) // a season range, one row
+        assertTrue(NotifyLog.read(store).all { NotifyFilm.validId(it.episode?.show ?: it.id) })
+        assertTrue(store.list?.let { it.films.isEmpty() && it.episodes.isEmpty() } ?: true) // never Notify Me
+        NotifyLog.write(store, emptyList()) // Clear All
+        assertFalse(NotifyDemo.seed(store, demo = true, now = now)) // not again this start
+        assertTrue(NotifyLog.read(store).isEmpty())
+        NotifyDemo.reset() // a restart
+        assertTrue(NotifyDemo.seed(store, demo = true, now = now))
+    }
 }

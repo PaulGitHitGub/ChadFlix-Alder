@@ -327,6 +327,23 @@ public class NotifyCenterScenesTest {
         }
     }
 
+    @Test public void okOnAPretendDemoFilmOpensItsTitlePage() throws Exception {
+        MainActivity home = home("home-plain.png", true);
+        NotifyStore store = NotifyMe.INSTANCE.store(home, KEY);
+        assertTrue(NotifyLog.INSTANCE.write(store, List.of())); // an empty log at app start
+        NotifyDemo.INSTANCE.reset();
+        assertTrue(NotifyDemo.INSTANCE.seed(store, true, now));
+        changed(home);
+        bell().getView().requestFocus();
+        key(KeyEvent.KEYCODE_DPAD_CENTER);
+        key(KeyEvent.KEYCODE_DPAD_CENTER); // the newest: Dune: Part Two
+        Intent film = shadowOf(home).getNextStartedActivity();
+        assertEquals(DetailsActivity.class.getName(), film.getComponent().getClassName());
+        assertEquals("movie", film.getStringExtra("type"));
+        assertEquals("tt15239678", film.getStringExtra("id"));
+        assertEquals(3, NotifyMe.INSTANCE.store(home, KEY).getList().getFilms().size()); // Notify Me untouched
+    }
+
     @Test public void clearAndMarkAllReadNeverTouchNotifyMe() throws Exception {
         MainActivity home = home("home-plain.png", true);
         NotifyStore store = NotifyMe.INSTANCE.store(home, KEY);
