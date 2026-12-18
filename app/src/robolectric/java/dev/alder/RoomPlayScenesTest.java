@@ -1122,9 +1122,9 @@ public class RoomPlayScenesTest {
         return a;
     }
 
-    /** With subtitles on the chat ends 24 px over a one-line cue; a two-line cue raises it (and its shade) by just enough,
-     *  held 2 s after the last tall one. The shade ends above the words with a long soft lower edge and a soft right side,
-     *  never over them (the room's layer is drawn above them). The controls coming up hide it at once with the chat. */
+    /** With subtitles on the chat ends 24 px over a one-line cue; a two-line cue raises it by just enough, held 2 s after the
+     *  last tall one. No shade while they are on: the words get a tight shadow drawn twice; with them off, the shade and the
+     *  usual shadow are back. The controls coming up hide it at once with the chat. */
     @Test public void chatSitsJustOverTheSubtitlesAndRisesForATallCue() throws Exception {
         List<ChatLine> lines = List.of(new ChatLine(1, JORDAN_S, "that score though"), new ChatLine(2, SAM_S, "here we go 🍿"),
             new ChatLine(3, PRIYA_S, "lights off!"), new ChatLine(4, MAYA_HOST, "did you see that??"));
@@ -1137,19 +1137,15 @@ public class RoomPlayScenesTest {
         RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null, lines, List.of(), false, false));
         idle(500);
         assertEquals("24 px over a one-line cue", words - 24, chat.getBottom() + (int) chat.getTranslationY());
-        assertEquals(View.VISIBLE, shade.getVisibility());
-        assertEquals("the shade ends where the words start, never over them", words, shade.getBottom());
-        assertEquals("560 px, plus 24 px of soft lower edge (the chat's 24 px over the words)", 560 + 24, shade.getHeight());
-        int[][] a = drawnShade(shade);
-        int h = shade.getHeight();
-        assertTrue("clear at its bottom edge", a[10][h - 1] < 6);
-        int newest = chat.getBottom() - shade.getTop(); // the newest line's bottom, in the shade's own rows
-        assertEquals("the newest line on the full shade (BASE 55%), as without subtitles", 140, a[10][newest - 1], 6);
-        int steepest = 0, side = 0;
-        for (int y = h - 24; y < h - 1; y++) steepest = Math.max(steepest, Math.abs(a[10][y] - a[10][y + 1]));
-        for (int x = 0; x < shade.getWidth() - 1; x++) side = Math.max(side, Math.abs(a[x][h - 25] - a[x + 1][h - 25]));
-        assertTrue("a soft edge, not a line: at most " + steepest + " a row", steepest <= 9);
-        assertTrue("no box edge on the right: at most " + side + " a column", side <= 2);
+        assertEquals(View.VISIBLE, chat.getVisibility());
+        assertEquals("no shade with subtitles on", View.INVISIBLE, shade.getVisibility());
+        for (TextView t : chatTexts(chat)) {
+            assertTrue(t.getText() + ": drawn twice", getField(t, "twice"));
+            assertEquals("a tight shadow: 2 px", 2f, t.getShadowRadius(), 0.01f);
+            assertEquals(0f, t.getShadowDx(), 0f);
+            assertEquals("1 px down", 1f, t.getShadowDy(), 0.01f);
+            assertEquals(0xFF000000, t.getShadowColor());
+        }
         shot("L4-over-picture-subs");
         // A two-line cue: the chat and its shade slide up by just the extra line, without a layout pass.
         cue.setText("We have to leave before the window closes.\nIt won't open again for years.");
@@ -1159,9 +1155,8 @@ public class RoomPlayScenesTest {
         layer().subtitlesMoved();
         idle(300);
         assertEquals("raised by the extra line", -(rest - two), chat.getTranslationY(), 1);
-        assertEquals("the shade with it", chat.getTranslationY(), shade.getTranslationY(), 0);
+        assertEquals("still no shade", View.INVISIBLE, shade.getVisibility());
         assertEquals("its bottom margin did not move", words - 24, chat.getBottom());
-        assertEquals("the shade still ends where the words start", topOf(cue), shade.getBottom() + shade.getTranslationY(), 1);
         shot("L4-over-picture-subs2");
         // Back to one line: it holds for 2 s after the last tall cue, so a run of them does not bob it.
         cue.setText("We have to leave before the window closes.");
@@ -1177,11 +1172,69 @@ public class RoomPlayScenesTest {
         assertEquals("the hold starts again from the last tall cue", -(rest - two), chat.getTranslationY(), 1);
         idle(1000);
         assertEquals("then back down", 0f, chat.getTranslationY(), 0.5f);
-        assertEquals(0f, shade.getTranslationY(), 0.5f);
+        // Subtitles off: the shade is back as built (980 x 560, flush with the bottom), and the words' usual soft shadow.
+        captionTop(null);
+        cueTop(null, null);
+        layer().subtitlesMoved();
+        RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null, List.of(new ChatLine(5, SAM_S, "back to normal"),
+            new ChatLine(6, PRIYA_S, "nice")), List.of(), false, false));
+        idle(500);
+        assertEquals(View.VISIBLE, shade.getVisibility());
+        assertEquals(1f, shade.getAlpha(), 0f);
+        assertEquals(560, shade.getHeight());
+        assertEquals(1080, shade.getBottom());
+        assertEquals(0f, shade.getTranslationY(), 0f);
+        for (TextView t : chatTexts(chat)) {
+            assertFalse(t.getText() + ": drawn once", getField(t, "twice"));
+            assertEquals("the usual 8 px shadow", 8f, t.getShadowRadius(), 0.01f);
+        }
         controls(button("playPause"));
         assertEquals(View.INVISIBLE, chat.getVisibility());
         assertEquals("gone at once with the chat", View.INVISIBLE, shade.getVisibility());
         done();
+    }
+
+    /** Every chat row's name and words. */
+    private static List<TextView> chatTexts(View chat) {
+        List<TextView> out = new ArrayList<>();
+        ViewGroup box = (ViewGroup) chat;
+        for (int i = 0; i < box.getChildCount(); i++) {
+            ViewGroup words = (ViewGroup) ((ViewGroup) box.getChildAt(i)).getChildAt(1);
+            for (int j = 0; j < words.getChildCount(); j++) out.add((TextView) words.getChildAt(j));
+        }
+        assertFalse(out.isEmpty());
+        return out;
+    }
+
+    /** The chat with subtitles on over the designer's four scenes (sign-off 1): dark, mirrored, mid grey, very bright flat. */
+    @Test public void chatWithSubtitlesOverFourScenes() throws Exception {
+        List<ChatLine> lines = List.of(new ChatLine(1, JORDAN_S, "that score though"), new ChatLine(2, SAM_S, "here we go 🍿"),
+            new ChatLine(3, PRIYA_S, "lights off!"), new ChatLine(4, MAYA_HOST, "did you see that??"));
+        Bitmap still = art("back.jpg");
+        android.graphics.Matrix flip = new android.graphics.Matrix();
+        flip.setScale(-1, 1);
+        Object[][] scenes = {
+            {"dark", still},
+            {"flip", still == null ? null : Bitmap.createBitmap(still, 0, 0, still.getWidth(), still.getHeight(), flip, false)}, // no art: the plain run
+            {"mid", 0xFF7D7482},
+            {"flat", 0xFFCFD0D8},
+        };
+        for (Object[] sc : scenes) {
+            open(plain(false), false);
+            ViewGroup screen = getField(player, "screen");
+            ImageView picture = (ImageView) screen.getChildAt(1);
+            if (sc[1] == null || sc[1] instanceof Bitmap) picture.setImageBitmap((Bitmap) sc[1]);
+            else { picture.setImageDrawable(null); picture.setBackgroundColor((Integer) sc[1]); }
+            TextView cue = captions();
+            idle(50);
+            int rest = topOf(cue) - 16;
+            cueTop(rest, rest);
+            RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null, lines, List.of(), false, false));
+            idle(500);
+            assertEquals(View.INVISIBLE, ((View) getField(layer(), "chatShade")).getVisibility());
+            shot("L4-chat-subs-" + sc[0]);
+            done();
+        }
     }
 
     @Test public void aHighSubtitleNeverLeavesTheChatRaised() throws Exception {

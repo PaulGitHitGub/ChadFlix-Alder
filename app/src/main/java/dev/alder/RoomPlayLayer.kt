@@ -76,7 +76,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
     private val chatBox = LinearLayout(screen).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.BOTTOM }
     // Behind the chat lines only while they show: BASE at 55% at the bottom, fading out upward and to the right.
     private val chatShade = View(screen).apply {
-        background = ChatShade(screen.dp(SHADE_H)); alpha = 0f; visibility = INVISIBLE
+        background = ChatShade(); alpha = 0f; visibility = INVISIBLE
         if (android.os.Build.VERSION.SDK_INT >= 24) forceHasOverlappingRendering(false) // its alpha needs no layer
     }
     private var shadeTo = 0f
@@ -590,17 +590,13 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         val live = s.chat.filter { (chatSeen[it.id] ?: -1L).let { at -> at >= 0 && now - at < CHAT_MS } }.takeLast(CHAT_SHOWN)
         chatBox.visibility = if (chatHidden(s)) INVISIBLE else VISIBLE
         // Clear of the subtitles: with them on, the stack sits 24 px over a one-line cue, raised while a taller one is up.
-        // The shade never reaches the subtitles (this layer is drawn over them): with them on it ends where a one-line cue's
-        // words start (under the player's own gap) and moves up with the chat. Its lower edge fades in over SHADE_LOW, the room
-        // between the chat's last line and the words, so the newest line is on the full shade and there is still no line.
+        // With them on there is no shade (it could only end in a band right under the newest line): the words take the
+        // subtitles' own look instead, a tight dark shadow drawn twice ([chatLook]).
         chatBottom()?.let { bottom ->
             (chatBox.layoutParams as LayoutParams).let { if (it.bottomMargin != bottom) { it.bottomMargin = bottom; chatBox.layoutParams = it } }
-            val under = restTop?.let { maxOf(0, height - it - screen.dp(CUE_GAP)) }
-            val tall = screen.dp(SHADE_H) + if (under != null) screen.dp(SHADE_LOW) else 0
-            (chatShade.layoutParams as LayoutParams).let { lp ->
-                if (lp.bottomMargin != (under ?: 0) || lp.height != tall) { lp.bottomMargin = under ?: 0; lp.height = tall; chatShade.layoutParams = lp }
-            }
         }
+        val subs = subTop != null
+        if (subs != chatSubs) { chatSubs = subs; for (row in rows.values) chatLook(row) }
         for (id in rows.keys.toList()) if (live.none { it.id == id }) rows.remove(id)?.let { row ->
             // Its 6 seconds are up: it fades. Pushed out by a newer line (or gone from the room's list): it goes at once.
             val at = chatSeen[id]
@@ -613,6 +609,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         live.forEachIndexed { i, line ->
             val row = rows.getOrPut(line.id) {
                 chatRow(line).also {
+                    chatLook(it)
                     chatBox.addView(it, LinearLayout.LayoutParams(-1, -2).apply { topMargin = screen.dp(CHAT_GAP) })
                     it.translationY = screen.dp(8).toFloat(); it.alpha = 0f
                 }
@@ -620,7 +617,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
             val to = chatAlpha(live.size - 1 - i)
             if (row.alpha != to || row.translationY != 0f) with(screen) { row.enter().alpha(to).translationY(0f) }
         }
-        shade(if (live.isEmpty()) 0f else 1f, chatBox.visibility == VISIBLE)
+        shade(if (live.isEmpty() || subs) 0f else 1f, chatBox.visibility == VISIBLE && !subs)
         liftChat()
         removeCallbacks(chatTick)
         val next = live.minOfOrNull { (chatSeen[it.id] ?: now) + CHAT_MS }
@@ -632,14 +629,26 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         addView(face(line.who), LinearLayout.LayoutParams(screen.dp(18), screen.dp(18)))
         addView(LinearLayout(screen).apply {
             orientation = LinearLayout.VERTICAL
-            addView(label(line.who.name, Screen.SMALL, bold = true).onArt().apply { setSingleLine() })
-            addView(label(line.text, Screen.BODY).onArt().apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END })
+            addView(screen.text(line.who.name, Screen.SMALL, bold = true, color = HomeStyle.WHITE, view = ChatText(screen))
+                .apply { includeFontPadding = false; setSingleLine() })
+            addView(screen.text(line.text, Screen.BODY, color = HomeStyle.WHITE, view = ChatText(screen))
+                .apply { includeFontPadding = false; maxLines = 2; ellipsize = TextUtils.TruncateAt.END })
         }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = screen.dp(6) })
     }
 
     private val fading = ArrayList<View>(CHAT_SHOWN)
+    private var chatSubs: Boolean? = null // the look the rows have: subtitles on or off
 
-    // A cue of two or more lines raises the chat (and its shade) by just enough, without layout; it comes back down
+    /** A chat row's words: the usual soft shadow on the picture; with subtitles on, a tight one (2 px, 1 px down) drawn twice. */
+    private fun chatLook(row: View) {
+        val words = (row as ViewGroup).getChildAt(1) as ViewGroup
+        for (i in 0 until words.childCount) (words.getChildAt(i) as ChatText).apply {
+            twice = subTop != null
+            if (twice) setShadowLayer(screen.dp(1).toFloat(), 0f, screen.resources.displayMetrics.density / 2, 0xFF000000.toInt()) else onArt()
+        }
+    }
+
+    // A cue of two or more lines raises the chat by just enough, without layout; it comes back down
     // LIFT_HOLD_MS after the last tall cue, so a run of them does not bob it up and down.
     private var liftTo = 0
     private var liftHeld = 0L // when a tall cue was last up (the hold counts from when it ends)
@@ -648,7 +657,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
     private val liftBack = Runnable { liftChat() }
     private val lift = ValueAnimator.ofFloat(0f, 1f).apply {
         duration = LIFT_MS
-        addUpdateListener { a -> (liftFrom + (-liftTo - liftFrom) * a.animatedFraction).let { chatBox.translationY = it; chatShade.translationY = it } }
+        addUpdateListener { a -> chatBox.translationY = liftFrom + (-liftTo - liftFrom) * a.animatedFraction }
     }
 
     private fun liftChat() {
@@ -656,7 +665,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
             removeCallbacks(liftBack)
             lift.cancel()
             liftTo = 0; liftWant = 0; liftHeld = 0L
-            chatBox.translationY = 0f; chatShade.translationY = 0f
+            chatBox.translationY = 0f
             return
         }
         val rest = restTop; val now = nowTop
@@ -671,7 +680,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         liftTo = want
         lift.cancel()
         if (animationsOn()) { liftFrom = chatBox.translationY; lift.start() }
-        else (-want).toFloat().let { chatBox.translationY = it; chatShade.translationY = it }
+        else chatBox.translationY = (-want).toFloat()
     }
 
     /** The shade comes in with the first line and fades out with the last one ([CHAT_FADE_MS]); hidden at once with the chat. */
@@ -1385,8 +1394,6 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         const val SHADE_W = 490 // dp: the chat shade, 980 x 560 px from the bottom-left corner
         const val SHADE_H = 280
         const val CHAT_ABOVE = 4 // dp: with the subtitles' own gap, the chat ends 24 px over a one-line cue
-        const val CUE_GAP = 8 // dp: the gap PlayerActivity.captionTop keeps over the subtitles' first line (subtitlesTop's gap)
-        const val SHADE_LOW = CHAT_ABOVE + CUE_GAP // dp: with subtitles on, the shade's soft lower edge: from the words to the chat
         const val LIFT_MS = 200L
         const val LIFT_HOLD_MS = 2000L
         const val BURST_MS = 1200L
@@ -1425,11 +1432,21 @@ internal class EmoTile(screen: Screen, emoji: String, word: String) : LinearLayo
     }
 }
 
-/** The chat shade as drawn: BASE at 55% along the bottom, 45% at 55% of the way up its [fade] px, nothing at the top; full
- *  to a third of the width, then easing out to nothing at the right. Taller than [fade] (subtitles on: the shade ends above
- *  them), the extra px at the bottom ease it in from nothing, so it has no edge. Eased fades are a few gradient stops on a
- *  smoothstep. Its shader is made when its size is set, never while drawing. */
-private class ChatShade(private val fade: Int) : android.graphics.drawable.Drawable() {
+/** The words of a chat line; with subtitles on ([twice]) drawn twice, so their tight shadow has the density of the subtitles'. */
+private class ChatText(context: android.content.Context) : TextView(context) {
+    var twice = false
+        set(value) { if (field != value) { field = value; invalidate() } }
+
+    override fun onDraw(canvas: android.graphics.Canvas) {
+        super.onDraw(canvas)
+        if (twice) super.onDraw(canvas)
+    }
+}
+
+/** The chat shade as drawn (subtitles off only): BASE at 55% along the bottom, 45% at 55% of the way up, nothing at the top;
+ *  full to a third of the width, then easing out to nothing at the right on a few smoothstep stops. Its shader is made when its
+ *  size is set, never while drawing. */
+private class ChatShade : android.graphics.drawable.Drawable() {
     private val paint = android.graphics.Paint()
 
     /** [from] to [to] (0..1 of the run) as [EASE] stops, alpha [a0] to [a1] on a smoothstep, appended to [c] and [p]. */
@@ -1444,15 +1461,8 @@ private class ChatShade(private val fade: Int) : android.graphics.drawable.Drawa
 
     override fun onBoundsChange(b: android.graphics.Rect) {
         val base = Screen.BASE and 0xFFFFFF
-        val h = b.height().toFloat()
-        val low = (b.height() - fade).coerceAtLeast(0) / h // 0, or the soft lower edge's share
-        val c = ArrayList<Int>(); val p = ArrayList<Float>()
-        if (low > 0f) ease(c, p, 0f, low, 0f, 0.55f, base)
-        c += 0x8C000000.toInt() or base; p += low
-        c += 0x73000000 or base; p += low + 0.55f * fade / h
-        c += base; p += 1f
-        val up = android.graphics.LinearGradient(0f, b.bottom.toFloat(), 0f, b.top.toFloat(), c.toIntArray(), p.toFloatArray(),
-            android.graphics.Shader.TileMode.CLAMP)
+        val up = android.graphics.LinearGradient(0f, b.bottom.toFloat(), 0f, b.top.toFloat(),
+            intArrayOf(0x8C000000.toInt() or base, 0x73000000 or base, base), floatArrayOf(0f, 0.55f, 1f), android.graphics.Shader.TileMode.CLAMP)
         val xc = ArrayList<Int>(); val xp = ArrayList<Float>()
         ease(xc, xp, 0.33f, 1f, 1f, 0f, 0)
         xc.add(0, -0x1000000); xp.add(0, 0f)

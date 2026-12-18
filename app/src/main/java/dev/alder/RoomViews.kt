@@ -235,7 +235,10 @@ internal class RoomPill(private val screen: Screen, label: String, private val h
 internal class RoomSeat(private val screen: Screen) : LinearLayout(screen) {
     val face = RoomFace(screen, screen.text("", Screen.SMALL, bold = true).typeface, screen.text("", Screen.SMALL).typeface)
     private val name = screen.text("", Screen.BODY, bold = true, color = HomeStyle.WHITE).apply { setSingleLine(); includeFontPadding = false }
-    private val status = screen.text("", Screen.SMALL, color = HomeStyle.WHITE).apply { setSingleLine(); includeFontPadding = false }
+    // Two lines at most, centred, never cut: "Checking" over "Source…" when it is wider than the seat.
+    private val status = screen.text("", Screen.SMALL, color = HomeStyle.WHITE).apply {
+        maxLines = 2; gravity = Gravity.CENTER_HORIZONTAL; includeFontPadding = false
+    }
     private val role = screen.text("", Screen.LABEL_SP, color = HomeStyle.WHITE).apply { setSingleLine(); includeFontPadding = false }
     private val lit = screen.rounded(Screen.ROW_FOCUSED, 10)
 
