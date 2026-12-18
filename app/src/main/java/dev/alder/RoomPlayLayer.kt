@@ -289,7 +289,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
             faces.removeAllViews()
             return
         }
-        stackBox.visibility = VISIBLE
+        stackBox.visibility = if (panel == RoomButton.PEOPLE) INVISIBLE else VISIBLE // People shows the faces itself: none ghosting under it
         while (faces.childCount > s.viewers.size) faces.removeViewAt(faces.childCount - 1)
         while (faces.childCount < s.viewers.size) faces.addView(cornerFace(), LinearLayout.LayoutParams(screen.dp(26), screen.dp(26))
             .apply { if (faces.childCount > 0) marginStart = -screen.dp(6) })
@@ -858,6 +858,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
 
     private fun show(which: RoomButton, v: View, params: LayoutParams) {
         panel = which
+        if (which == RoomButton.PEOPLE && stackBox.visibility == VISIBLE) stackBox.visibility = INVISIBLE
         panelBox.addView(v, params)
         v.alpha = 0f; v.translationY = screen.dp(if (which == RoomButton.PEOPLE) 0 else 9).toFloat()
         if (which == RoomButton.PEOPLE) v.translationX = screen.dp(20).toFloat()
@@ -878,6 +879,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         panel = null
         panelBox.removeAllViews()
         pillBox.visibility = VISIBLE
+        if (stackBox.visibility == INVISIBLE) stackBox.visibility = VISIBLE
     }
 
     private fun doingWords(v: Viewer) = screen.getString(when (v.presence) {
@@ -1207,11 +1209,13 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         sync() // the host's Continue Without takes the remote back if the wait is still on
     }
 
-    /** The People panel: everyone's face and how they are doing, then Hide Reactions, Leave Room, and the room's code (host). */
+    /** The People panel: its heading (with the room's code, host), everyone's face and how they are doing, then Hide Reactions
+     *  and Leave Room. */
     private inner class PeoplePanel(s: RoomPlay) : LinearLayout(screen) {
         private val list = LinearLayout(screen).apply { orientation = VERTICAL }
         private val scroll = android.widget.ScrollView(screen).apply { isVerticalScrollBarEnabled = false; isFocusable = false; addView(list) }
-        private val title = label("", Screen.SERIF_NAME, bold = true)
+        // One line: when the code leaves it short, "People (4)" ends in "…" first; the code stays whole.
+        private val title = label("", Screen.SERIF_NAME, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
         // The host's code for late friends, right on the heading line: "Room Code 5163", on the title's baseline.
         private val digits = label("", Screen.SMALL).apply { typeface = screen.semiBoldFace; fontFeatureSettings = "tnum" }
         private val code = LinearLayout(screen).apply {
@@ -1243,11 +1247,11 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         fun bind(s: RoomPlay) {
             title.text = screen.getString(R.string.rp_people_n, s.viewers.size)
             code.visibility = if (s.canSeek && s.code.isNotEmpty()) VISIBLE else GONE
-            digits.text = s.code
+            if (digits.text.toString() != s.code) digits.text = s.code
             val away = s.hostAway
             note.visibility = if (away == null) GONE else VISIBLE
             if (away != null) note.text = screen.resources.getQuantityString(R.plurals.rp_new_host_in, away.seconds, away.seconds)
-            val now = s.viewers.joinToString { "${it.seat.id}/${it.seat.you}/${it.seat.host}" } + "|${s.hideReactions}|${s.canSeek}|${s.code}"
+            val now = s.viewers.joinToString { "${it.seat.id}/${it.seat.you}/${it.seat.host}" } + "|${s.hideReactions}|${s.canSeek}"
             if (now == key) {
                 s.viewers.forEachIndexed { i, v -> (list.getChildAt(i) as PersonRow).show(v) }
                 return

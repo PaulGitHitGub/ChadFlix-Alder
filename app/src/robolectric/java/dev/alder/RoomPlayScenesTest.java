@@ -740,6 +740,73 @@ public class RoomPlayScenesTest {
         RuntimeEnvironment.getApplication().getSharedPreferences("settings", 0).edit().putString("appLanguage", "en-US").commit();
     }
 
+    private RoomPlay hostWithCode(List<Viewer> v) {
+        return new RoomPlay(v, null, null, null, List.of(), List.of(), false, false, false, java.util.Set.of(), null,
+            null, null, false, true, false, false, "5163");
+    }
+
+    @Test public void peoplesHeadingIsOneLineAndTheCodeStaysWhole() throws Exception {
+        animations(false);
+        List<Viewer> four = List.of(new Viewer(MAYA_HOST_YOU, W), new Viewer(SAM_S, W), new Viewer(PRIYA_S, W), new Viewer(JORDAN_S, W));
+        for (String lang : new String[]{"en-US", "de", "es", "fr", "it", "pt", "hi", "ar"}) {
+            for (float scale : new float[]{1f, 1.3f}) { // the TV's Largest font
+                RuntimeEnvironment.getApplication().getSharedPreferences("settings", 0).edit().putString("appLanguage", lang).commit();
+                RuntimeEnvironment.setFontScale(scale);
+                open(hostWithCode(four), false);
+                layer().openPeople();
+                idle(400);
+                ViewGroup panel = (ViewGroup) ((ViewGroup) getField(layer(), "panelBox")).getChildAt(0);
+                TextView title = getField(panel, "title");
+                ViewGroup code = getField(panel, "code");
+                String at = lang + " " + scale + ": ";
+                assertEquals(at + "the heading never wraps", 1, title.getLayout().getLineCount());
+                for (int i = 0; i < code.getChildCount(); i++) {
+                    TextView t = (TextView) code.getChildAt(i);
+                    assertEquals(at + t.getText() + " whole", 1, t.getLayout().getLineCount());
+                    assertEquals(at + t.getText() + " whole", 0, t.getLayout().getEllipsisCount(0));
+                    assertTrue(at + t.getText() + " not squeezed", t.getWidth() >= (int) Math.ceil(t.getPaint().measureText(t.getText().toString())));
+                }
+                assertTrue(at + "inside the panel", code.getRight() <= panel.getWidth() - panel.getPaddingRight());
+                done();
+            }
+        }
+        RuntimeEnvironment.setFontScale(1f);
+        RuntimeEnvironment.getApplication().getSharedPreferences("settings", 0).edit().putString("appLanguage", "en-US").commit();
+        // Short of room, the title gives way first: "…", and the code as it was.
+        open(hostWithCode(four), false);
+        layer().openPeople();
+        idle(400);
+        ViewGroup panel = (ViewGroup) ((ViewGroup) getField(layer(), "panelBox")).getChildAt(0);
+        TextView title = getField(panel, "title");
+        ViewGroup code = getField(panel, "code");
+        int codeWidth = code.getWidth(), height = panel.getHeight();
+        title.setText("Participants de la soirée (4)");
+        idle(50);
+        assertEquals(1, title.getLayout().getLineCount());
+        assertTrue("the title ends in …", title.getLayout().getEllipsisCount(0) > 0);
+        assertEquals("the code keeps its width", codeWidth, code.getWidth());
+        assertEquals("the panel keeps its height", height, panel.getHeight());
+        done();
+    }
+
+    @Test public void theCornerStackHidesWhilePeopleIsOpen() throws Exception {
+        animations(false);
+        List<Viewer> v = List.of(new Viewer(MAYA_HOST_YOU, W), new Viewer(SAM_S, W), new Viewer(seat("Ava", false, false), Presence.BUFFERING, 0L));
+        open(hostWithCode(v), false);
+        View stack = getField(layer(), "stackBox");
+        assertEquals("the faces and Ava's note in the corner", View.VISIBLE, stack.getVisibility());
+        layer().openPeople();
+        idle(400);
+        assertEquals("no ghost under the panel", View.INVISIBLE, stack.getVisibility());
+        RoomPlayUi.INSTANCE.show(hostWithCode(List.of(v.get(0), v.get(1), new Viewer(seat("Ava", false, false), Presence.RECONNECTING, 0L))));
+        idle(50);
+        assertEquals("a room change keeps it hidden", View.INVISIBLE, stack.getVisibility());
+        assertTrue(layer().back());
+        idle(50);
+        assertEquals("back on close", View.VISIBLE, stack.getVisibility());
+        done();
+    }
+
     // ---------------------------------------------------------------- the look-only demo
 
     @Test public void theDemoRoomRunsItsScriptAndLeaves() throws Exception {
@@ -1233,7 +1300,7 @@ public class RoomPlayScenesTest {
             }
             if (sc[0].equals("A2-4-long")) {
                 TextView name = (TextView) find(root, "Bartholomew-Maximilian Fitzgerald");
-                assertNotNull("the long name ends in …", name.getLayout().getEllipsisCount(0) > 0 ? name : null);
+                assertTrue("the long name ends in …", name.getLayout().getEllipsisCount(0) > 0);
                 View sync = ((ViewGroup) root.findViewWithTag("p-bart")).getChildAt(2);
                 int[] nm = new int[2], sy = new int[2];
                 name.getLocationOnScreen(nm); sync.getLocationOnScreen(sy);
