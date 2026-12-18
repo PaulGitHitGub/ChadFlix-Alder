@@ -2918,7 +2918,7 @@ class PlayerActivity : Screen() {
             gravity = Gravity.CENTER
             contentDescription = label
             isFocusable = true
-            if (res != 0) foreground = centred(res, radius, TEXT)
+            if (res != 0) foreground = centred(res, radius, TEXT) // the icon is as wide as the corner radius (showPlayIntent repeats the 28)
             // White means the remote is on it, and nothing else: glass at rest (the main control adds a ring).
             val rest = android.graphics.drawable.LayerDrawable(listOfNotNull(
                 rounded(VIDEO_CONTROL_BASE, radius), glass(radius),

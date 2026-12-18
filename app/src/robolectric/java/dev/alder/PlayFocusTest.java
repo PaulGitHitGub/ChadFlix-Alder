@@ -25,6 +25,7 @@ import org.robolectric.annotation.Config;
 import org.robolectric.util.ReflectionHelpers.ClassParameter;
 import static org.junit.Assert.*;
 import static org.robolectric.util.ReflectionHelpers.callInstanceMethod;
+import static org.robolectric.util.ReflectionHelpers.setField;
 
 /**
  * White means the remote is on it, and nothing else: the player's buttons are glass at rest and white only when focused.
@@ -64,6 +65,52 @@ public class PlayFocusTest {
         return fill == HomeStyle.WHITE || fill == Screen.TEXT;
     }
 
+    /** True when the button's icon is drawn dark (BASE, for a white disc); false when light (TEXT, for glass). */
+    private static boolean darkIcon(TextView button) {
+        Drawable icon = button.getForeground();
+        Bitmap b = Bitmap.createBitmap(112, 112, Bitmap.Config.ARGB_8888);
+        icon.setBounds(0, 0, 112, 112);
+        icon.draw(new Canvas(b));
+        for (int y = 0; y < 112; y++) for (int x = 0; x < 112; x++) {
+            int pixel = b.getPixel(x, y);
+            if (pixel >>> 24 == 255) return (pixel & 0xFF) < 0x80;
+        }
+        throw new AssertionError("the icon drew nothing solid");
+    }
+
+    @Test public void theIconIsDarkOnWhiteAndLightOnGlass() {
+        var player = Robolectric.buildActivity(PlayerActivity.class).get();
+        TextView playPause = button(player, true), other = button(player, false);
+        assertFalse(darkIcon(playPause));
+        assertFalse(darkIcon(other));
+        focus(other, true);
+        assertTrue("a focused secondary button has a light icon on white", darkIcon(other));
+        focus(other, false);
+        assertFalse(darkIcon(other));
+
+        // Pause becomes Play while the remote is on it: the new icon is dark at once, and light once focus leaves.
+        setField(player, "playPause", playPause);
+        LinearLayout row = new LinearLayout(player); // a shared parent, so focus can move from one button to the other
+        row.addView(playPause);
+        row.addView(other);
+        playPause.setFocusableInTouchMode(true);
+        other.setFocusableInTouchMode(true);
+        assertTrue(playPause.requestFocus());
+        assertTrue(darkIcon(playPause));
+        Drawable pause = playPause.getForeground();
+        callInstanceMethod(player, "showPlayIntent", ClassParameter.from(boolean.class, false));
+        assertNotSame(pause, playPause.getForeground());
+        assertTrue("Play's new icon is light on the white disc", darkIcon(playPause));
+        assertTrue(other.requestFocus());
+        assertFalse(playPause.isFocused());
+        assertFalse("Play's icon stayed dark on glass", darkIcon(playPause));
+        // And swapped at rest, it is light, then dark when focus comes back.
+        callInstanceMethod(player, "showPlayIntent", ClassParameter.from(boolean.class, true));
+        assertFalse(darkIcon(playPause));
+        assertTrue(playPause.requestFocus());
+        assertTrue(darkIcon(playPause));
+    }
+
     @Test public void whiteMeansFocusAndNothingElse() {
         var player = Robolectric.buildActivity(PlayerActivity.class).get();
         TextView playPause = button(player, true), other = button(player, false);
@@ -77,6 +124,11 @@ public class PlayFocusTest {
         assertFalse(white(other.getBackground()));
 
         Drawable rest = playPause.getBackground();
+        // The main control's ring: a third layer with no fill, which the others don't have.
+        assertEquals(3, ((LayerDrawable) rest).getNumberOfLayers());
+        assertEquals(2, ((LayerDrawable) other.getBackground()).getNumberOfLayers());
+        GradientDrawable ring = (GradientDrawable) ((LayerDrawable) rest).getDrawable(2);
+        assertEquals(0, ring.getColor().getDefaultColor());
         focus(playPause, true);
         Drawable lit = playPause.getBackground();
         assertTrue(white(lit));
