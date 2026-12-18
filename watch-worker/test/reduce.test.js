@@ -130,7 +130,7 @@ test("skip validates a forward endpoint and waits for fresh reports from the ori
   assert.equal(f.target, 9000);
 });
 
-test("stall deadline never slides and applies before a command, with a room-wide one-minute limit", () => {
+test("stall deadline never slides and applies before a command, and a TV gets three waits in five minutes", () => {
   const f = fixture();
   assert.equal(f.stall(), "ok");
   const rev = f.s.rev;
@@ -143,11 +143,18 @@ test("stall deadline never slides and applies before a command, with a room-wide
   assert.equal(f.send(1, "CONTINUE", { rev }), "stale");
   assert.equal(f.s.at, 15000);
   assert.equal(f.s.mode, "running");
-  f.now = 64999;
-  assert.equal(f.stall(1), "stale");
-  f.now++;
-  assert.equal(f.stall(1), "ok");
-  assert.equal(f.s.until, 75000);
+  // The room stood still for TV 2 once. TV 1's own waits are untouched by that.
+  for (const now of [16000, 30000, 44000]) {
+    f.now = now;
+    assert.equal(f.stall(1), "ok");
+    assert.equal(f.s.until, now + 10000);
+    f.ready(1);
+    f.ready(2);
+    assert.equal(f.s.mode, "running");
+  }
+  f.now = 58000;
+  assert.equal(f.stall(1), "stale", "a fourth inside five minutes: this TV catches up alone");
+  assert.equal(f.stall(2), "ok", "another TV still has its own");
 });
 
 test("a late alarm never skips film and a renewed stall retracts readiness", () => {
@@ -165,8 +172,17 @@ test("a late alarm never skips film and a renewed stall retracts readiness", () 
   g.stall(1);
   g.now = 15000;
   g.send();
-  assert.equal(g.s.mode, "paused");
-  assert.equal(g.s.actor, 0);
+  // Nobody was ready in time and nobody pressed Pause: the room waits on for a landing and
+  // plays on by itself with the first TV back.
+  assert.deepEqual([g.s.mode, g.s.cause, g.s.media, g.s.until], ["hold", "continue", 2000, 30000]);
+  g.ready(2);
+  assert.equal(g.s.mode, "hold");
+  g.now = 18000;
+  g.ready(1);
+  // TV 2 answered three seconds ago, so it is asked once more before the start.
+  assert.equal(g.s.mode, "hold");
+  g.land(1, 2);
+  assert.deepEqual([g.s.mode, g.s.at, g.s.media], ["running", 18500, 2000]);
 });
 
 test("Pause then Play during a buffering wait becomes one landing hold for every TV", () => {
@@ -187,7 +203,7 @@ test("Pause then Play during a buffering wait becomes one landing hold for every
   assert.equal(f.target, 2000);
 });
 
-test("fresh host seek and skip replace a wait, resetting reports but retaining the stall limit", () => {
+test("fresh host seek and skip replace a wait, resetting reports but retaining the TV's waits", () => {
   const f = fixture();
   f.stall();
   for (const [type, media] of [["SEEK", 7000], ["SEEK", 9000], ["SKIP", 11000]]) {
@@ -201,8 +217,11 @@ test("fresh host seek and skip replace a wait, resetting reports but retaining t
   f.ready(2);
   assert.equal(f.s.mode, "hold");
   f.ready(1);
-  f.now += 1000;
-  assert.equal(f.stall(), "stale");
+  for (const answer of ["ok", "ok", "stale"]) {
+    f.now += 1000;
+    assert.equal(f.stall(), answer);
+    f.land(1, 2);
+  }
 });
 
 test("paused scrub stays paused until Play, then both land before scheduled resume", () => {
@@ -298,10 +317,13 @@ test("seek timeout reserves resume lead and suppresses an immediate second wait"
   f.now = f.wakeAt;
   f.send();
   assert.equal(f.s.at, 20800);
-  f.now = 21100;
-  assert.equal(f.stall(), "stale");
-  f.now = 80000;
-  assert.equal(f.stall(), "ok");
+  // The landing TV 2 missed was one of its three waits.
+  for (const answer of ["ok", "ok", "stale"]) {
+    f.now += 1100;
+    assert.equal(f.stall(), answer);
+    f.land(1, 2);
+  }
+  assert.equal(f.stall(1), "ok", "TV 1 missed nothing");
 });
 
 test("a catching viewer retains pause and play but cannot stall or delay the group", () => {
@@ -370,13 +392,11 @@ test("only the deadline can release past a missing viewer on a seek", () => {
   f.now = 20000;
   f.send();
   assert.equal(f.s.at, 20500);
-  f.now = 79999;
-  assert.equal(f.stall(), "stale");
-  f.now++;
+  f.now = 21000;
   assert.equal(f.stall(), "ok");
 });
 
-test("vacant host preserves deadline, no ready member means paused even after a late alarm", () => {
+test("vacant host preserves deadline, no ready member means a landing wait even after a late alarm", () => {
   const f = fixture();
   f.stall();
   f.roster.host = 0;
@@ -387,9 +407,9 @@ test("vacant host preserves deadline, no ready member means paused even after a 
   assert.equal(f.send(2, "CONTINUE"), "forbidden");
   f.now += 2000;
   f.send();
-  assert.equal(f.s.mode, "paused");
-  assert.equal(f.send(2, "PLAY"), "ok");
+  assert.deepEqual([f.s.mode, f.s.cause, f.s.until], ["hold", "continue", f.now + 15000]);
   f.ready(2);
+  assert.equal(f.s.mode, "running");
   assert.equal(f.send(2, "SEEK", { media: 5000 }), "forbidden");
   f.now += 2000;
   assert.equal(f.target, 3500);
@@ -409,7 +429,10 @@ test("departure shrinks a hold without counting departed readiness", () => {
   g.members[0].active = false;
   g.now += 10000;
   g.send();
-  assert.equal(g.s.mode, "paused");
+  assert.deepEqual([g.s.mode, g.s.cause], ["hold", "continue"], "the stalled TV is the only one left: the room waits for it");
+  g.members[1].active = false;
+  g.send();
+  assert.deepEqual([g.s.mode, g.s.actor], ["paused", 0], "nobody is in the film");
 });
 
 test("command IDs are per member, duplicate pause after play cannot reapply", () => {

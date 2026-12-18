@@ -109,11 +109,11 @@ test("a TV that never answers the second round is left behind only at the origin
   r.landed(4060, 2);
   r.at(14999, 0);
   assert.equal(r.s.mode, "hold");
-  const out = reduce({ state: r.s, duration: 7200000, nextStall: 0, lastId: {}, wakeAt: until,
+  const out = reduce({ state: r.s, duration: 7200000, lastId: {}, wakeAt: until,
     barrier: [{ member: 1, ready: false }, { member: 2, ready: true, at: T0 + 4090 }] }, r.roster, until);
   assert.deepEqual(out.late, [1]);
   assert.equal(out.timeline.state.at, until + 500);
-  assert.equal(out.timeline.nextStall, until + 60000);
+  assert.deepEqual(out.timeline.waits, { 1: [until], 2: [] });
 });
 
 // report6 item 5, B Play 3 and 5: the host started 0.49 s after the key, the guest 2.149 s
@@ -177,11 +177,10 @@ test("a return or recheck freezes the room only when nobody else is in the film"
   assert.equal(r.s.mode, "hold");
   assert.equal(r.s.media, r.position(1000));
   delete r.roster.rebind;
-  r.at(16000, 0); // neither landed: the cap charges the allowance for a minute
-  for (const ms of [21000, 42000, 63000, 75999]) {
-    r.roster.rebind = 2;
-    const state = r.s;
-    r.at(ms, 0);
-    assert.equal(r.s, state, "inside the minute it catches up on its own");
-  }
+  r.at(16000, 0); // neither landed in time
+  assert.equal(r.s.mode, "running");
+  // With nobody else in the film there is nobody to keep waiting: it holds the place every time.
+  r.roster.rebind = 2;
+  r.at(21000, 0);
+  assert.deepEqual([r.s.mode, r.s.media], ["hold", r.position(21000)]);
 });

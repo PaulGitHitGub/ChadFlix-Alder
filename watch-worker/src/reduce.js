@@ -3,10 +3,12 @@
 // Route transport, buffering, buffered, finished and source rechecks here.
 // Actor zero is an automatic change. Omit "by" and the name for those pauses.
 export const COUNTDOWN = 10000;
+// The room stands still for one TV's buffering this often. After that the TV catches up alone.
+const WAITS = 3, WINDOW = 300000;
 
 export function lobby(duration, actor, previous) {
-  const { state, nextStall = 0, lastId = {} } = previous ?? {};
-  return { duration, nextStall, lastId, barrier: null, wakeAt: 0,
+  const { state, waits = {}, lastId = {} } = previous ?? {};
+  return { duration, waits, lastId, barrier: null, wakeAt: 0,
     state: { g: (state?.g ?? 0) + 1, rev: (state?.rev ?? 0) + 1, mode: "lobby",
       media: 0, at: 0, until: 0, cause: previous ? "title" : "create", actor } };
 }
@@ -19,13 +21,13 @@ export function canStart({ members, host, seq }, command) {
     waiting.every(m => m.number !== host && command.exclude.includes(m.number));
 }
 
-// Call after the separate START roster/readiness check. A restart retains the room's
-// stall limit and command IDs, including the pause that cancelled a previous countdown.
+// Call after the separate START roster/readiness check. A restart retains each TV's
+// waits and command IDs, including the pause that cancelled a previous countdown.
 export function scheduleStart(previous, now, host) {
-  const { state: { g, rev, mode }, duration, nextStall = 0, lastId = {} } = previous;
+  const { state: { g, rev, mode }, duration, waits = {}, lastId = {} } = previous;
   if (mode !== "lobby") return previous;
   const at = now + COUNTDOWN;
-  return { duration, nextStall, lastId, barrier: null, wakeAt: at + duration,
+  return { duration, waits, lastId, barrier: null, wakeAt: at + duration,
     state: { g, rev: rev + 1, mode: "running", media: 0, at, until: at + duration, cause: "start", actor: host } };
 }
 
@@ -37,12 +39,13 @@ export function position({ state: s, duration }, now) {
 // Commit the returned timeline even on errors: deadlines come first and IDs are single use.
 // Without a command this handles an alarm or a roster change. Only state goes on the wire.
 export function reduce(previous, { host, term, members, rosterChanged, rebind }, now, actor = 0, command = null) {
-  const t = { ...previous, lastId: {} };
+  const t = { ...previous, lastId: {}, waits: {} };
   const result = { timeline: t };
   const watching = [], included = [];
   let rtt = 0;
   for (const m of members) {
     t.lastId[m.member] = previous.lastId[m.member] ?? 0;
+    t.waits[m.member] = (previous.waits?.[m.member] ?? []).filter(at => now - at < WINDOW);
     // Joined and checking seats still owe a landing after file verification.
     if (m.active || m.checking) included.push(m.member);
     if (m.active && !m.catching) {
@@ -63,23 +66,29 @@ export function reduce(previous, { host, term, members, rosterChanged, rebind },
     t.wakeAt = until;
   }
   function release(by = 0) {
-    const { media, until, actor: owner } = t.state;
-    const landing = t.state.cause !== "buffer";
-    if (landing && now >= until) t.nextStall = Math.max(t.nextStall, until + 60000);
+    const { media, until, cause, actor: owner } = t.state;
+    const landing = cause !== "buffer";
+    // A landing the room waited out to its cap counts as a wait for each TV that missed it.
+    if (landing && now >= until) for (const m of t.barrier) if (!m.ready) t.waits[m.member]?.push(now);
+    // An answer given more than one lead ago says nothing about that TV's link now: a TV
+    // that has stood ready through a buffering wait can hear of the restart a second late.
+    // Ask every seat again on a fresh revision, same target and deadline, so the
+    // scheduled start only goes to TVs that answered within the last lead. Twice at
+    // most: a link that stays jittery must not bounce the room until the deadline.
+    // The host's Continue goes at once.
+    const rounds = t.rounds ?? 0;
+    if (!by && rounds < 2 && now + lead < until && t.barrier.some(m => now - m.at > lead))
+      return commit("hold", media, landing ? "continue" : cause, owner, now, until, rounds + 1);
     if (landing && t.barrier.length) {
-      // A landing reported more than one lead ago says nothing about that TV's link now.
-      // Ask every seat again on a fresh revision, same target and deadline, so the
-      // scheduled start only goes to TVs that answered within the last lead. Twice at
-      // most: a link that stays jittery must not bounce the room until the deadline.
-      const rounds = t.rounds ?? 0;
-      if (rounds < 2 && now + lead < until && t.barrier.some(m => now - m.at > lead))
-        return commit("hold", media, "continue", owner, now, until, rounds + 1);
       result.late = t.barrier.filter(m => !m.ready).map(m => m.member);
       // Reserve the whole landing window, then give every TV the same future anchor.
       commit("running", media, "continue", by, now + lead);
     } else if (t.barrier.some(m => m.ready)) {
       commit("running", media, "continue", by, Math.max(now, Math.min(now + lead, until)));
-    } else commit("paused", media, "pause", by);
+    // Nobody is ready and nobody pressed anything: the buffering wait becomes a landing
+    // for the TVs still in the film, and the room plays on by itself when they are back.
+    } else if (!by && included.length) commit("hold", media, "continue", owner);
+    else commit("paused", media, "pause", by);
   }
   // The room arms its alarm for wakeAt. Keep the full wait deadline in STATE.
   function checkHold() {
@@ -90,7 +99,7 @@ export function reduce(previous, { host, term, members, rosterChanged, rebind },
   // One TV returning or rechecking never stops the others. It lands ahead of the room on its
   // own and starts when the room arrives. Only when nobody else is in the film, as after a
   // deployment dropped every link, does it freeze the room so they restart together.
-  if (rebind && t.state.mode === "running" && now >= t.nextStall && included.every(m => m === rebind))
+  if (rebind && t.state.mode === "running" && included.every(m => m === rebind))
     commit("hold", position(t, now), "continue", rebind);
   if (t.barrier) {
     if (t.state.cause === "buffer") t.barrier = t.barrier.filter(m => watching.includes(m.member));
@@ -156,8 +165,8 @@ export function reduce(previous, { host, term, members, rosterChanged, rebind },
     checkHold();
   } else if (type === "STATUS" && phase === "buffering") {
     // Reported only after 1.5 s continuous rebuffer. Explicit seeks have their own barrier.
-    if (!watching.includes(actor) || s.mode !== "running" || now < s.at || now < t.nextStall) return fail("stale");
-    t.nextStall = now + 60000;
+    if (!watching.includes(actor) || s.mode !== "running" || now < s.at || t.waits[actor].length >= WAITS) return fail("stale");
+    t.waits[actor].push(now);
     commit("hold", target, "buffer", actor);
   } else if (type === "STATUS" && phase === "finished") {
     if (actor !== host) return fail("forbidden");
