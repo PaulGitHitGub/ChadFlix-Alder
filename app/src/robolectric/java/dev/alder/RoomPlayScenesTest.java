@@ -478,6 +478,8 @@ public class RoomPlayScenesTest {
         layer().openPeople();
         idle(50);
         View panel = ((ViewGroup)getField(layer(),"panelBox")).getChildAt(0);
+        assertEquals("flush with the faces' corner: top", 52, panel.getTop());
+        assertEquals("and right", 1868, panel.getRight());
         assertEquals(832,panel.getBottom());
         captionTop(760);
         layer().subtitlesMoved();
@@ -810,6 +812,12 @@ public class RoomPlayScenesTest {
             build("1.4-chadflix.26-wtdemo", style);
             boolean bar = style.equals("bar");
             String pre = bar ? "B-" : "A-";
+            if (!bar) { // the room playing, for the faces' corner
+                open(play(List.of(new Viewer(W_MAYA_YOU, W), new Viewer(W_SAM, W), new Viewer(W_JORDAN, W), new Viewer(W_PRIYA, W)),
+                    null, null, null, List.of(), List.of(), false, false), false);
+                waitShot("0-play");
+                done();
+            }
             calls.clear();
             open(waiting(true, false, 6, false), false);
             View box = getField(layer(), bar ? "waitBar" : "waitCard");
@@ -824,15 +832,28 @@ public class RoomPlayScenesTest {
             assertNull("no picture-wide scrim", find(root, "Priya Buffering"));
             if (bar) {
                 idle(400);
-                assertEquals("the faces move up onto the bar's centre line", -22f, ((View) getField(layer(), "stackBox")).getTranslationY(), 0.5f);
-                assertEquals("the line at the top moves under it", 72f, ((View) getField(layer(), "pillBox")).getTranslationY(), 0.5f);
+                assertEquals("the faces stay put, on the bar's centre line", 0f, ((View) getField(layer(), "stackBox")).getTranslationY(), 0f);
+                assertEquals("the line at the top moves under it", 96f, ((View) getField(layer(), "pillBox")).getTranslationY(), 0.5f);
                 assertEquals(0, box.getTop());
-                assertEquals(112, box.getHeight());
+                assertEquals(136, box.getHeight());
+                View avatar = (View) find(box, "Waiting for Priya…").getParent().getParent();
+                avatar = ((ViewGroup) avatar).getChildAt(0);
+                int[] at = new int[2];
+                avatar.getLocationInWindow(at);
+                assertEquals("its avatar's disc 56 px from the left, as the faces' from the right", 56f, at[0] + avatar.getWidth() * 0.075f, 1f);
+                assertEquals("centred on the faces' line", 78, at[1] + avatar.getHeight() / 2);
+                pill.getLocationInWindow(at);
+                assertEquals("the pill too", 78, at[1] + pill.getHeight() / 2);
             } else {
                 idle(400);
                 int[] at = new int[2];
                 box.getLocationInWindow(at);
-                assertEquals("right edge at x 1824", 1824, at[0] + box.getWidth());
+                assertEquals("right edge at x 1868", 1868, at[0] + box.getWidth());
+                View faces = getField(layer(), "faces");
+                faces.getLocationInWindow(at);
+                assertEquals("the faces' discs 56 px from the right", 1868, at[0] + faces.getWidth());
+                assertEquals("and from the top", 52, at[1]);
+                box.getLocationInWindow(at);
                 assertEquals("5 dp under the faces", 114, at[1]);
                 assertEquals("host card 188 tall", 188, box.getHeight());
                 assertEquals("the pill as wide as the card inside", box.getWidth() - 40, pill.getWidth());

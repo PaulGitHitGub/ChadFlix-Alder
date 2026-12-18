@@ -93,9 +93,9 @@ internal class RoomPlayLayer(
     init {
         for (box in listOf(chatBox, reactBox, waitBar, stackBox, pillBox, markBox, panelBox, askBox)) addView(box, LayoutParams(-1, -1))
         chatBox.layoutParams = LayoutParams(screen.dp(CHAT_W), -2, Gravity.BOTTOM or Gravity.START).apply { marginStart = screen.dp(Screen.PAD) }
-        stackBox.layoutParams = LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { topMargin = screen.dp(26); marginEnd = screen.dp(Screen.PAD) }
+        stackBox.layoutParams = LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { topMargin = screen.dp(26); marginEnd = screen.dp(26) } // the faces' discs 56 px from the top and the right
         pillBox.layoutParams = LayoutParams(-1, -2, Gravity.TOP)
-        waitBar.layoutParams = LayoutParams(-1, screen.dp(56), Gravity.TOP)
+        waitBar.layoutParams = LayoutParams(-1, screen.dp(68), Gravity.TOP)
     }
 
     override fun onAttachedToWindow() {
@@ -501,7 +501,9 @@ internal class RoomPlayLayer(
             gravity = Gravity.CENTER_VERTICAL; clipChildren = false
             addView(row)
             if (pill != null) addView(pill, LinearLayout.LayoutParams(-2, -2).apply { marginStart = screen.dp(14) })
-        }, LayoutParams(-2, -1).apply { marginStart = screen.dp(Screen.PAD) })
+        }, LayoutParams(-2, -1).apply { // centred on the faces' line (y 39 dp), its avatar's disc as far in as theirs from the right
+            topMargin = screen.dp(2 * 39 - 68); marginStart = screen.dp(28) - (screen.dp(32) * 0.075f).roundToInt()
+        })
         else {
             box.addView(row)
             if (pill != null) box.addView(pill, LinearLayout.LayoutParams(-1, -2).apply { topMargin = screen.dp(8) }) // as wide as the card
@@ -509,8 +511,8 @@ internal class RoomPlayLayer(
         if (waitIn !== box) moveWait(box, true)
     }
 
-    /** The alert comes (rising 8 dp, or down from the top edge for the bar) or goes the way it came; the bar moves the corner faces
-     *  up onto its centre line and the line at the top down under it. Translations and fades only; from wherever they are. */
+    /** The alert comes (rising 8 dp, or down from the top edge for the bar) or goes the way it came; the bar moves the line at the
+     *  top down under it (the corner faces already sit on its centre line). Translations and fades only; from wherever they are. */
     private fun moveWait(box: ViewGroup, come: Boolean) {
         val bar = box === waitBar
         val rise = screen.dp(if (bar) -8 else 8).toFloat()
@@ -519,10 +521,7 @@ internal class RoomPlayLayer(
         with(screen) {
             val go = box.enter(Screen.FOCUS_MS).alpha(if (come) 1f else 0f).translationY(if (come) 0f else rise)
             if (!come) go.withEndAction { box.visibility = GONE; while (box.childCount > (if (bar) 1 else 0)) box.removeViewAt(box.childCount - 1) }
-            if (bar) {
-                stackBox.enter(Screen.FOCUS_MS).translationY(if (come) -screen.dp(11).toFloat() else 0f)
-                pillBox.enter(Screen.FOCUS_MS).translationY(if (come) screen.dp(36).toFloat() else 0f)
-            }
+            if (bar) pillBox.enter(Screen.FOCUS_MS).translationY(if (come) screen.dp(48).toFloat() else 0f)
         }
     }
 
@@ -774,7 +773,7 @@ internal class RoomPlayLayer(
         hideControls()
         val people = PeoplePanel(s)
         show(RoomButton.PEOPLE, people, LayoutParams(screen.dp(320), -1, Gravity.END).apply {
-            topMargin = screen.dp(27); bottomMargin = screen.dp(27); marginEnd = screen.dp(27)
+            topMargin = screen.dp(26); bottomMargin = screen.dp(27); marginEnd = screen.dp(26) // flush with the faces' corner
         })
         people.firstFocus()?.requestFocus()
     }
