@@ -156,11 +156,12 @@ internal fun chatAlpha(age: Int) = when (age) { 0, 1 -> 1f; 2 -> 0.7f; else -> 0
  * kept clear there so an ordinary next cue moves nothing. A cue the file places is measured where it puts it, by its anchor; a
  * picture cue it cannot place counts as the top (0). [lines] is the player's own count of a text cue's lines (the same one that
  * decides whether a cue fits the bar), or [Int.MAX_VALUE] when it can't tell: then nothing is safe (0). [firstLine] and [step]
- * are the painter's line heights; [gap] is kept above it all.
+ * are the painter's line heights; [gap] is kept above it all. [keep]: the lines kept clear at the foot (the chat asks for one).
  */
+@JvmOverloads
 internal fun subtitlesTop(cues: List<androidx.media3.common.text.Cue>, frameTop: Int, frameBottom: Int, inBar: Boolean,
                           fraction: Float, barLines: Int, barMargin: Int, firstLine: Int, step: Int, gap: Int,
-                          lines: (androidx.media3.common.text.Cue) -> Int): Int {
+                          lines: (androidx.media3.common.text.Cue) -> Int, keep: Int = 3): Int {
     val unset = androidx.media3.common.text.Cue.DIMEN_UNSET
     val h = frameBottom - frameTop
     fun anchored(y: Int, tall: Int, anchor: Int) = when (anchor) {
@@ -189,7 +190,7 @@ internal fun subtitlesTop(cues: List<androidx.media3.common.text.Cue>, frameTop:
         })
     }
     val foot = when {
-        !inBar -> frameBottom - (fraction * h).toInt() - firstLine - (maxOf(3, footLines) - 1) * step
+        !inBar -> frameBottom - (fraction * h).toInt() - firstLine - (maxOf(keep, footLines) - 1) * step
         footLines <= barLines -> frameBottom // in the bar, under the picture
         else -> frameBottom - barMargin - firstLine - (footLines - 1) * step // too many for the bar: wholly in the picture
     }
