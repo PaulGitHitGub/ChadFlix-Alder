@@ -913,7 +913,7 @@ public class RoomPlayScenesTest {
         open(waitFor(true, List.of(W_PRIYA), List.of(), false, null, null), false);
         idle(400);
         ViewGroup row = getField(layer(), "waitRow");
-        TextView words = (TextView) row.getChildAt(0);
+        ViewGroup words = (ViewGroup) row.getChildAt(0);
         DrainButton pill = getField(layer(), "waitPill");
         assertEquals(1, faceCount(find(row, "Waiting for \uFFFC")));
         assertEquals("Continue Without", pill.getContentDescription());
@@ -993,8 +993,8 @@ public class RoomPlayScenesTest {
         open(play(List.of(new Viewer(W_MAYA_YOU, Presence.BUFFERING), new Viewer(W_SAM, W), new Viewer(W_JORDAN, W), new Viewer(W_PRIYA, W)),
             null, null, new Hold(W_MAYA_YOU, 6, 10, false), List.of(), List.of(), false, false), false);
         idle(400);
-        words = (TextView) ((ViewGroup) getField(layer(), "waitRow")).getChildAt(0);
-        assertEquals("Buffering", words.getText().toString());
+        words = (ViewGroup) ((ViewGroup) getField(layer(), "waitRow")).getChildAt(0);
+        assertEquals("Buffering", ((TextView) words.getChildAt(0)).getText().toString());
         assertEquals(34, words.getPaddingStart());
         assertEquals(34, words.getPaddingEnd());
         assertNull(getField(layer(), "waitPill"));
@@ -1008,7 +1008,7 @@ public class RoomPlayScenesTest {
         open(new RoomPlay(List.of(new Viewer(W_MAYA_YOU, W), new Viewer(W_SAM, W), new Viewer(W_JORDAN, W), new Viewer(W_BART, Presence.BUFFERING)),
             null, null, new Hold(W_BART, 6, 10, false)), false);
         idle(400);
-        words = (TextView) ((ViewGroup) getField(layer(), "waitRow")).getChildAt(0);
+        words = (ViewGroup) ((ViewGroup) getField(layer(), "waitRow")).getChildAt(0);
         int one = words.getWidth();
         waitShot("C13-long-name", 0.4f);
         done();
@@ -2053,34 +2053,127 @@ public class RoomPlayScenesTest {
 
     // ---------------------------------------------------------------- recovery: this TV's connection, a missing track
 
+    /** Round 7: this TV's connection in the wait's row at the top centre: a spinner and "Reconnecting…" (nothing to press), then
+     *  "Couldn't Reconnect" with Exit and Continue Alone. */
     @Test public void thisTvLosingTheRoomAndAMissingTrack() throws Exception {
         animations(false);
         List<Viewer> me = List.of(new Viewer(MAYA_HOST, W), new Viewer(SAM_S, W), new Viewer(PRIYA_S, W), new Viewer(ALEX_YOU, Presence.RECONNECTING));
-        open(with(me, null, false, java.util.Set.of(), null, null, Link.LOST, false), true); // held where it was while it can't follow
+        open(with(me, null, false, java.util.Set.of(), null, null, Link.LOST, false), false);
         recordPlayer();
-        assertNotNull(inCard("Connection Lost"));
-        assertNotNull(inCard("Reconnecting…"));
-        assertNotNull(find(root, "Reconnecting"));
-        assertTrue("the remote on Continue Alone", inCard("Continue Alone").isFocused());
-        shotCard("R-conn-lost");
+        ViewGroup row = getField(layer(), "waitRow");
+        assertEquals("no card", 0, showing());
+        assertEquals("one pill", 1, row.getChildCount());
+        ViewGroup pill = (ViewGroup) row.getChildAt(0);
+        assertTrue("the spinner first", pill.getChildAt(0) instanceof RoomFace);
+        assertSame(pill.getChildAt(1), find(row, "Reconnecting…"));
+        assertEquals("y 52", 52, at(pill)[1]);
+        assertEquals(80, pill.getHeight());
+        assertEquals("centred", 960, at(pill)[0] + pill.getWidth() / 2f, 1f);
+        assertNull("nothing to press", row.findFocus());
+        assertEquals("the corner chip goes while it shows", View.GONE, ((View) getField(layer(), "offNote")).getVisibility());
+        shot("D1-reconnecting");
+        // Couldn't Reconnect: the same row, Exit and Continue Alone beside it, the remote on Continue Alone.
         RoomPlayUi.INSTANCE.show(with(me, null, false, java.util.Set.of(), null, null, Link.FAILED, false));
         idle(50);
-        assertNotNull(inCard("Couldn’t Reconnect"));
-        assertNotNull(inCard("Exit, or keep watching on your own."));
-        shotCard("R-conn-failed");
-        clickInCard("Exit");
+        assertEquals(0, showing());
+        assertEquals(3, row.getChildCount());
+        pill = (ViewGroup) row.getChildAt(0);
+        assertEquals("no spinner", 1, pill.getChildCount());
+        assertSame(pill.getChildAt(0), find(row, "Couldn’t Reconnect"));
+        View exit = find(row, "Exit"), alone = find(row, "Continue Alone");
+        assertSame(exit, row.getChildAt(1));
+        assertSame(alone, row.getChildAt(2));
+        assertTrue("the remote on Continue Alone", alone.isFocused());
+        assertEquals("all three on one line", 52, at(exit)[1]);
+        assertEquals(52, at(alone)[1]);
+        assertEquals("8 dp apart", 16, at(exit)[0] - at(pill)[0] - pill.getWidth());
+        assertEquals(16, at(alone)[0] - at(exit)[0] - exit.getWidth());
+        assertEquals("the row centred", 960, at(pill)[0] + (at(alone)[0] + alone.getWidth() - at(pill)[0]) / 2f, 1f);
+        shot("D2-failed");
+        pressFocused(KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertTrue("Right stops at the end", alone.isFocused());
+        pressFocused(KeyEvent.KEYCODE_DPAD_UP);
+        assertTrue("Up stays", alone.isFocused());
+        pressFocused(KeyEvent.KEYCODE_DPAD_DOWN);
+        assertTrue("Down stays", alone.isFocused());
+        pressFocused(KeyEvent.KEYCODE_DPAD_LEFT);
+        assertTrue("Left to Exit", exit.isFocused());
+        pressFocused(KeyEvent.KEYCODE_DPAD_LEFT);
+        assertTrue("and stops there", exit.isFocused());
+        RoomPlayLayer layer = layer();
+        assertEquals("the arrows go to the buttons, not the player", Boolean.FALSE, layer.key(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT), false));
+        long at = getField(layer, "waitFocusAt");
+        assertEquals("an OK that went down before the buttons came does not press one", Boolean.TRUE,
+            layer.key(new KeyEvent(at - 1, at - 1, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 0), false));
+        assertEquals(Boolean.FALSE, layer.key(new KeyEvent(at + 1, at + 1, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 0), false));
+        shot("D2b-failed-exit-focus");
+        pressFocused(KeyEvent.KEYCODE_DPAD_CENTER);
         assertEquals(List.of("leave", "exitPlayer"), calls);
+        assertFalse("pressed: both go still", exit.isEnabled());
+        assertFalse(alone.isEnabled());
         done();
+        // Continue Alone.
         calls.clear();
+        open(with(me, null, false, java.util.Set.of(), null, null, Link.FAILED, false), false);
+        pressFocused(KeyEvent.KEYCODE_DPAD_CENTER);
+        pressFocused(KeyEvent.KEYCODE_DPAD_CENTER);
+        assertEquals("once", List.of("continueAlone"), calls);
+        RoomPlayUi.INSTANCE.show(with(me, null, false, java.util.Set.of(), null, null, Link.FAILED, false)); // the room answers late
+        idle(50);
+        assertNotEquals("the row goes and does not come back", View.VISIBLE, ((View) getField(layer(), "waitRow")).getVisibility());
+        done();
+        // No one to watch on with: Exit alone, and the remote on it.
+        calls.clear();
+        open(new RoomPlay(people(false, W), null, null, null, List.of(), List.of(), false, false, false, java.util.Set.of(), null, null,
+            Link.FAILED, false, false), false);
+        row = getField(layer(), "waitRow");
+        assertEquals(2, row.getChildCount());
+        assertNull(find(row, "Continue Alone"));
+        assertTrue(find(row, "Exit").isFocused());
+        shot("D2c-failed-exit-only");
+        done();
+        // The controls up over it: drawn at rest, out of the remote's reach; back to Continue Alone when they go.
+        open(with(me, null, false, java.util.Set.of(), null, null, Link.FAILED, false), true);
+        row = getField(layer(), "waitRow");
+        alone = find(row, "Continue Alone");
+        controls(button("playPause"));
+        assertTrue(button("playPause").isFocused());
+        assertTrue(alone.isShown());
+        assertFalse(alone.isFocusable());
+        assertFalse(find(row, "Exit").isFocusable());
+        shot("D2d-failed-controls-open");
+        callInstanceMethod(player, "hideControls", ClassParameter.from(boolean.class, true));
+        idle(400);
+        assertTrue(alone.isFocused());
+        done();
+        // Someone else reconnecting: the line at the top as before, the row empty.
+        open(with(people(false, W), new RoomNotice(12, NoticeKind.RECONNECTING, SAM_S, null), false, java.util.Set.of(), null, null, null, false), false);
+        assertNotEquals(View.VISIBLE, ((View) getField(layer(), "waitRow")).getVisibility());
+        shot("D3-other-reconnecting");
+        done();
+        // Back in the room: the row goes and "You're back in the room." takes its place at y 52.
         open(with(me, null, false, java.util.Set.of(), null, null, Link.LOST, false), false);
-        clickInCard("Continue Alone");
-        assertEquals(List.of("continueAlone"), calls);
+        RoomPlayUi.INSTANCE.show(with(people(false, W), new RoomNotice(13, NoticeKind.BACK_IN_ROOM, ALEX_YOU, null), false, java.util.Set.of(), null, null, null, false));
+        idle(400);
+        View back = find(root, "You’re back in the room.");
+        assertNotNull(back);
+        assertNotEquals(View.VISIBLE, ((View) getField(layer(), "waitRow")).getVisibility());
+        assertEquals("in the row's place", 52, at((View) back.getParent())[1], 2);
+        shot("D6-back");
         done();
-        calls.clear();
-        open(with(people(false, W), new RoomNotice(13, NoticeKind.BACK_IN_ROOM, ALEX_YOU, null), false, java.util.Set.of(), null, null, null, false), false);
-        assertNotNull(find(root, "You’re back in the room."));
-        assertNull("the card went with it", card());
-        shot("R-conn-back");
+        // Back in the room, this TV still catching up: its "Buffering" takes the row, the notice 48 dp under it.
+        List<Viewer> v = List.of(new Viewer(MAYA_HOST_YOU, Presence.BUFFERING), new Viewer(SAM_S, W), new Viewer(PRIYA_S, W), new Viewer(JORDAN_S, W));
+        open(new RoomPlay(v, null, null, null, List.of(), List.of(), false, false, false, java.util.Set.of(), null, null, Link.LOST, false), false);
+        RoomPlayUi.INSTANCE.show(new RoomPlay(v, null, new RoomNotice(13, NoticeKind.BACK_IN_ROOM, MAYA_HOST_YOU, null), new Hold(MAYA_HOST_YOU, 6, 10, false),
+            List.of(), List.of(), false, false, false, java.util.Set.of(), null, null, null, false));
+        idle(400);
+        row = getField(layer(), "waitRow");
+        assertNull(find(row, "Reconnecting…"));
+        assertNotNull(find(row, "Buffering"));
+        assertNull("nothing to press", getField(layer(), "waitPill"));
+        back = find(root, "You’re back in the room.");
+        assertEquals("under the wait", 148, at((View) back.getParent())[1], 2);
+        shot("D5-back-under-wait");
         done();
         open(with(people(false, W), new RoomNotice(14, NoticeKind.TRACK_MISSING, null, null), false, java.util.Set.of(), null, null, null, false), false);
         recordPlayer();
@@ -2166,36 +2259,40 @@ public class RoomPlayScenesTest {
         done();
     }
 
-    @Test public void backOnTheConnectionCardAsksAndStayBringsItBack() throws Exception {
+    @Test public void backOnTheConnectionRowAsksAndStayBringsItBack() throws Exception {
         animations(false);
         List<Viewer> me = List.of(new Viewer(MAYA_HOST, W), new Viewer(SAM_S, W), new Viewer(ALEX_YOU, Presence.RECONNECTING));
         RoomPlay lost = with(me, null, false, java.util.Set.of(), null, null, Link.LOST, false);
-        open(lost, true);
+        open(lost, false);
         recordPlayer();
-        assertEquals(1, showing());
-        card().cancel(); // Back
-        idle(50);
+        View row = getField(layer(), "waitRow");
+        press(KeyEvent.KEYCODE_BACK);
         assertNotNull("Leave Room? on top", find(root, "Leave Room?"));
-        assertEquals("and no card over it", 0, showing());
+        assertEquals("and no card", 0, showing());
         RoomPlayUi.INSTANCE.show(lost); // the same state again
         idle(50);
-        assertEquals(0, showing());
         assertTrue(find(root, "Stay").isFocused());
         pressFocused(KeyEvent.KEYCODE_DPAD_CENTER); // Stay
         assertNull(find(root, "Leave Room?"));
-        assertEquals("still out of reach: the card is back", 1, showing());
-        assertNotNull(inCard("Connection Lost"));
-        card().cancel();
+        assertNotNull("still out of reach: the row says so", find(row, "Reconnecting…"));
+        // Couldn't Reconnect under Leave Room?: its buttons out of reach, then the remote back on Continue Alone.
+        RoomPlayUi.INSTANCE.show(with(me, null, false, java.util.Set.of(), null, null, Link.FAILED, false));
         idle(50);
+        press(KeyEvent.KEYCODE_BACK);
+        assertTrue(find(root, "Stay").isFocused());
+        View alone = find(row, "Continue Alone");
+        assertFalse(alone.isFocusable());
         press(KeyEvent.KEYCODE_BACK); // Back on the question is Stay too
         assertNull(find(root, "Leave Room?"));
-        assertEquals(1, showing());
+        assertTrue(alone.isFocused());
         assertTrue(calls.isEmpty());
-        // Continue Alone with a room that answers late: the card does not come back over the movie.
-        clickInCard("Continue Alone");
+        // Continue Alone on Leave Room? with a room that answers late: the row does not come back over the movie.
+        press(KeyEvent.KEYCODE_BACK);
+        assertTrue(find((View) getField(layer(), "askBox"), "Continue Alone").requestFocus());
+        pressFocused(KeyEvent.KEYCODE_DPAD_CENTER);
         RoomPlayUi.INSTANCE.show(lost);
         idle(50);
-        assertEquals(0, showing());
+        assertNotEquals(View.VISIBLE, row.getVisibility());
         assertEquals(List.of("continueAlone"), calls);
         done();
     }
@@ -2219,7 +2316,8 @@ public class RoomPlayScenesTest {
         open(closed, false);
         recordPlayer();
         assertNotNull(find(root, "Room Closed"));
-        assertEquals("Room Closed owns the screen: no pairing or connection card", 0, showing());
+        assertEquals("Room Closed owns the screen: no pairing card", 0, showing());
+        assertNotEquals("and no connection row", View.VISIBLE, ((View) getField(layer(), "waitRow")).getVisibility());
         player.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK)); // a release whose press was elsewhere
         player.dispatchKeyEvent(KeyEvent.changeFlags(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK), 0));
         player.dispatchKeyEvent(KeyEvent.changeFlags(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK), KeyEvent.FLAG_CANCELED));
@@ -2268,10 +2366,10 @@ public class RoomPlayScenesTest {
         assertTrue(player.isFinishing());
         assertEquals(0, showing());
         done();
-        // Offline, on Connection Lost, with the controls up.
+        // Offline, on Couldn't Reconnect, with the controls up.
         calls.clear();
-        open(with(people(false, W), null, false, java.util.Set.of(), null, null, Link.LOST, false), true);
-        card().dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_STOP));
+        open(with(people(false, W), null, false, java.util.Set.of(), null, null, Link.FAILED, false), true);
+        player.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_STOP));
         assertEquals(List.of("pause", "leave"), calls);
         assertTrue(player.isFinishing());
         done();
@@ -2299,7 +2397,8 @@ public class RoomPlayScenesTest {
         assertNotNull("pairing first", inCard("Scan to Pair"));
         RoomPlayUi.INSTANCE.show(with(people(true, W), new RoomNotice(20, NoticeKind.TRACK_MISSING, null, null), false, java.util.Set.of(), null, null, Link.LOST, false));
         idle(50);
-        assertNotNull(inCard("Connection Lost"));
+        assertEquals("the row says it, no card", 0, showing());
+        assertNotNull(find(root, "Reconnecting…"));
         RoomPlayUi.INSTANCE.show(with(people(true, W), new RoomNotice(20, NoticeKind.TRACK_MISSING, null, null), false, java.util.Set.of(), null, null, null, false));
         idle(50);
         assertEquals(1, showing());
@@ -2384,75 +2483,53 @@ public class RoomPlayScenesTest {
         done();
     }
 
-    @Test public void theWaitStaysUnderConnectionLostAndTakesTheRemoteBack() throws Exception {
+    @Test public void theConnectionTakesTheWaitsRowAndGivesItBack() throws Exception {
         animations(false);
         List<Viewer> v = people(true, Presence.BUFFERING);
         Hold hold = new Hold(SAM_S, 7, 10, false);
         open(play(v, null, null, hold, List.of(), List.of(), false, false), false);
-        View box = getField(layer(), "waitRow");
-        View pill = getField(layer(), "waitPill");
+        ViewGroup box = getField(layer(), "waitRow");
+        DrainButton pill = getField(layer(), "waitPill");
         assertEquals(View.VISIBLE, box.getVisibility());
         RoomPlayUi.INSTANCE.show(new RoomPlay(v, null, null, hold, List.of(), List.of(), false, false, false, java.util.Set.of(), null, null, Link.LOST, false));
         idle(50);
-        assertEquals("one card", 1, showing());
-        assertEquals("the wait stays under it", View.VISIBLE, box.getVisibility());
-        assertFalse("its button out of the remote's reach", pill.isFocusable());
+        assertEquals("no card", 0, showing());
+        assertEquals("Reconnecting… in the wait's place", 1, box.getChildCount());
+        assertNotNull(find(box, "Reconnecting…"));
+        assertNull(getField(layer(), "waitPill"));
+        assertNull("Continue Without gone with the wait's words", pill.getParent());
+        assertEquals("no second entrance", 1f, box.getAlpha(), 0f);
         RoomPlayUi.INSTANCE.show(play(v, null, null, new Hold(SAM_S, 5, 10, false), List.of(), List.of(), false, false));
         idle(50);
-        assertEquals(0, showing());
         assertEquals(View.VISIBLE, box.getVisibility());
-        assertSame("the card gone, Continue Without has the remote", pill, root.findFocus());
+        assertNull(find(box, "Reconnecting…"));
+        DrainButton again = getField(layer(), "waitPill");
+        assertSame("the wait back, Continue Without has the remote", again, root.findFocus());
         done();
-        // Leave Room? over Connection Lost: Stay brings the card back with the wait still under it. Continue Alone, the room
-        // slow to answer: nothing of the room's comes back (wait, line at the top, chat, reactions, corner, panels).
-        RoomPlay lost = new RoomPlay(v, null, null, hold, List.of(), List.of(), false, false, false, java.util.Set.of(), null, null, Link.LOST, false);
-        open(lost, false);
-        box = getField(layer(), "waitRow");
-        card().cancel(); // Back
-        idle(50);
-        assertTrue(find(root, "Stay").isFocused());
-        pressFocused(KeyEvent.KEYCODE_DPAD_CENTER);
-        assertEquals("Stay: the card again", 1, showing());
-        assertEquals("the wait still under it", View.VISIBLE, box.getVisibility());
-        card().cancel();
-        idle(50);
-        find(root, "Continue Alone").requestFocus();
-        pressFocused(KeyEvent.KEYCODE_DPAD_CENTER);
-        RoomPlayUi.INSTANCE.show(new RoomPlay(v, null, new RoomNotice(50, NoticeKind.PLAYING, SAM_S, null), new Hold(SAM_S, 6, 10, false),
-            List.of(new ChatLine(60, SAM_S, "Still there?")), List.of(new Reaction(61, PRIYA_S, 1)), false, false, false, java.util.Set.of(), null, null, Link.LOST, false));
-        idle(50);
-        assertEquals(0, showing());
-        assertNotEquals("leaving: no wait alert", View.VISIBLE, box.getVisibility());
-        View f = root.findFocus();
-        assertTrue("and not the remote on Continue Without", !(f instanceof DrainButton));
-        assertNull(find(root, "Still there?"));
-        assertNull(find(root, "Playing"));
-        assertEquals(View.GONE, ((View) getField(layer(), "stackBox")).getVisibility());
-        pressFocused(KeyEvent.KEYCODE_DPAD_CENTER);
-        layer().openPeople();
-        assertFalse("no panel", layer().getOpen());
-        assertEquals("OK can't continue without Sam", List.of("continueAlone"), calls);
-        done();
-        // OK straight on the card's own Continue Alone (where the remote starts), Connection Lost and Couldn't Reconnect alike.
+        // Continue Alone, Leave Room?'s over Reconnecting… or the row's own on Couldn't Reconnect, the room slow to answer:
+        // nothing of the room's comes back (wait, line at the top, chat, reactions, corner, panels).
         for (Link link : new Link[]{Link.LOST, Link.FAILED}) {
             calls.clear();
-            RoomPlay down = new RoomPlay(v, null, null, hold, List.of(), List.of(), false, false, false, java.util.Set.of(), null, null, link, false);
-            open(down, false);
+            open(new RoomPlay(v, null, null, hold, List.of(), List.of(), false, false, false, java.util.Set.of(), null, null, link, false), false);
             box = getField(layer(), "waitRow");
-            Dialog d = card();
-            assertTrue(link + ": the remote on Continue Alone", inCard("Continue Alone").isFocused());
-            d.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER));
-            d.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER));
-            idle(50);
+            if (link == Link.LOST) {
+                press(KeyEvent.KEYCODE_BACK);
+                find(root, "Continue Alone").requestFocus();
+            } else assertTrue(link + ": the remote on Continue Alone", find(box, "Continue Alone").isFocused());
+            pressFocused(KeyEvent.KEYCODE_DPAD_CENTER);
             RoomPlayUi.INSTANCE.show(new RoomPlay(v, null, new RoomNotice(70, NoticeKind.PLAYING, SAM_S, null), new Hold(SAM_S, 6, 10, false),
-                List.of(new ChatLine(71, SAM_S, "Still there?")), List.of(), false, false, false, java.util.Set.of(), null, null, link, false));
+                List.of(new ChatLine(71, SAM_S, "Still there?")), List.of(new Reaction(72, PRIYA_S, 1)), false, false, false, java.util.Set.of(), null, null, link, false));
             idle(50);
             assertEquals(link + ": no card", 0, showing());
-            assertNotEquals(link + ": no wait alert", View.VISIBLE, box.getVisibility());
+            assertNotEquals(link + ": no row", View.VISIBLE, box.getVisibility());
             View g = root.findFocus();
             assertTrue(link + ": not the remote on Continue Without", !(g instanceof DrainButton));
             assertNull(find(root, "Still there?"));
+            assertNull(find(root, "Playing"));
+            assertEquals(View.GONE, ((View) getField(layer(), "stackBox")).getVisibility());
             pressFocused(KeyEvent.KEYCODE_DPAD_CENTER);
+            layer().openPeople();
+            assertFalse("no panel", layer().getOpen());
             assertEquals(link + ": one choice, and OK can't continue without Sam", List.of("continueAlone"), calls);
             done();
         }
@@ -2473,16 +2550,15 @@ public class RoomPlayScenesTest {
             calls.clear();
             open(lost[k], false);
             recordPlayer();
-            assertNotNull(what, inCard("Connection Lost"));
-            card().cancel(); // Back: Leave Room?
-            idle(50);
+            assertNotNull(what, find(root, "Reconnecting…"));
+            press(KeyEvent.KEYCODE_BACK); // Leave Room?
             View b = find(root, choice);
             b.requestFocus();
             pressFocused(KeyEvent.KEYCODE_DPAD_CENTER);
             assertEquals(what, 0, showing());
             RoomPlayUi.INSTANCE.show(lost[k]); // the room has not answered yet
             idle(50);
-            assertEquals(what + ": no card while the room answers", 0, showing());
+            assertEquals(what + ": nothing while the room answers", 0, showing());
             assertEquals(choice.equals("Exit") ? List.of("leave", "exitPlayer") : List.of("continueAlone"), calls);
             if (choice.equals("Continue Alone")) {
                 RoomPlayUi.INSTANCE.show(play(List.of(), null, new RoomNotice(41, NoticeKind.ALONE, null, null), null, List.of(), List.of(), false, false));
@@ -2495,15 +2571,14 @@ public class RoomPlayScenesTest {
         calls.clear();
         open(lost[1], false);
         recordPlayer();
-        card().cancel();
-        idle(50);
+        press(KeyEvent.KEYCODE_BACK);
         find(root, "Continue Alone").requestFocus();
         pressFocused(KeyEvent.KEYCODE_DPAD_CENTER);
         RoomPlayUi.INSTANCE.show(with(me, track, false, java.util.Set.of(), null, null, null, false));
         idle(50);
         assertEquals(1, showing());
         assertNotNull(inCard("Your preferred track isn’t available."));
-        assertNull("not Connection Lost", inCard("Connection Lost"));
+        assertNull("and no row", find(root, "Reconnecting…"));
         done();
     }
 

@@ -21,8 +21,8 @@ import androidx.media3.common.Player
  * Everyone on Leave Room?, seek and skip as usual); the next you are a guest (the timeline is the host's: seeking says so). In each, a
  * script repeats every 40 seconds: chat lines and reactions arrive, the host moves the movie (as a guest), one friend buffers
  * and the 10-second wait alert's Continue Without fills (a guest's alert has no button). The first time round, as host: "Your preferred track isn't available." at 12 s and
- * Connection Lost at 30 s (back 5 s later); as a guest: the host reconnects at 26 s and is back 8 s later; the second time
- * round the host leaves and you are the host after 12 seconds (the room counts 30). Pair Phone shows the QR, then the number
+ * Reconnecting… at 30 s (back 5 s later), the second time Couldn't Reconnect 3 s after it (back at 39 s); as a guest: the host
+ * reconnects at 26 s and is back 8 s later; the second time round the host leaves and you are the host after 12 seconds (the room counts 30). Pair Phone shows the QR, then the number
  * after 4 s (Pair pairs), or Pairing Expired after 20 s. Exit leaves; Continue Alone and End for Everyone leave the room and play on.
  */
 internal object RoomPlayDemo : RoomPlayActions {
@@ -133,6 +133,10 @@ internal object RoomPlayDemo : RoomPlayActions {
             after(12_000) { notice(NoticeKind.TRACK_MISSING, null) }
             after(30_000) { s = s.copy(link = Link.LOST); publish() }
             after(35_000) { s = s.copy(link = null); publish(); notice(NoticeKind.BACK_IN_ROOM, s.you?.seat) }
+        } else if (s.canSeek && round == 2) { // the second time round it gives up: Couldn't Reconnect, then back after all
+            after(30_000) { s = s.copy(link = Link.LOST); publish() }
+            after(33_000) { s = s.copy(link = Link.FAILED); publish() }
+            after(39_000) { s = s.copy(link = null); publish(); notice(NoticeKind.BACK_IN_ROOM, s.you?.seat) }
         } else if (!s.canSeek) {
             val host = s.host
             if (host != null) after(26_000) { presence(host, Presence.RECONNECTING); val from = if (first) 30 else 12; awayFor(host, !first, from, from) }

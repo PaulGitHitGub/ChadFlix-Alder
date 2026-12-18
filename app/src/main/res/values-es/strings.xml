@@ -987,10 +987,8 @@
     <string name="rp_you_host">Ahora eres el anfitrión</string>
     <string name="rp_room_closed">Sala cerrada</string>
     <string name="rp_host_ended">El anfitrión cerró la sala.</string>
-    <string name="rp_conn_lost">Se perdió la conexión</string>
     <string name="rp_reconnecting_dots">Reconectando…</string>
     <string name="rp_conn_failed">No se pudo reconectar</string>
-    <string name="rp_conn_failed_body">Sal o sigue viendo por tu cuenta.</string>
     <string name="rp_back_in_room">Volviste a la sala.</string>
     <string name="rp_track_missing">Tu pista preferida no está disponible.</string>
     <string name="rp_track_other">Elige otra pista en este televisor.</string>
