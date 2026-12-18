@@ -536,7 +536,9 @@ internal fun roomSourceError(error: PlaybackException, position: Long): String {
         "Unexpected end of stream", "End of input", "Software caused connection abort" -> text
         else -> error.errorCodeName
     }
-    return "source class=${error.javaClass.simpleName}/$detail message=$message posMs=$position"
+    // Where the innermost cause was thrown: the network stack or the file parser. Names only.
+    val at = causes.lastOrNull()?.stackTrace?.firstOrNull()?.let { "${it.className.substringAfterLast('.')}.${it.methodName}" }
+    return "source class=${error.javaClass.simpleName}/$detail message=$message at=$at posMs=$position"
 }
 
 // ExoPlayer with our own controls (buildControls) and audio/subtitle panel (openOptions). Resumes where Stremio says you stopped and

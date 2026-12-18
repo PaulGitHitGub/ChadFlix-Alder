@@ -944,7 +944,8 @@ public class RoomAdapterTest extends RoomActivityFixture {
         for (String message : List.of("Connection reset", "Connection reset\\nprivate", "arbitrary private detail")) {
             var error = androidx.media3.exoplayer.ExoPlaybackException.createForSource(new java.io.IOException(message), code);
             String safe = message.equals("Connection reset") ? message : error.getErrorCodeName();
-            assertEquals("source class=ExoPlaybackException/IOException message="+safe+" posMs=371",
+            assertEquals("source class=ExoPlaybackException/IOException message="+safe+
+                    " at=RoomAdapterTest.sourceDiagnosticsExposeOnlyKnownMessages posMs=371",
                 PlayerActivityKt.roomSourceError(error,371));
         }
     }
