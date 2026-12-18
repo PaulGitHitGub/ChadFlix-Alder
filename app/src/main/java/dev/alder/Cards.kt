@@ -284,8 +284,7 @@ internal class MediaCardView(
     private val leftView by leftMade
     private val timeStackMade = lazy { cornerTime(88, showEnd = true) }
     private val timeStack by timeStackMade
-    private val linesMade = lazy { cornerTime(88, showEnd = true) }
-    private val linesView by linesMade // [cornerLines]
+    private val linesView by lazy { cornerTime(88, showEnd = true) } // [cornerLines]
     private val endsTick = Runnable { stampEnds() }
 
     /** The title [CinemaOnly.mark] looks up again when watch state changes. */

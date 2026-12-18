@@ -37,7 +37,7 @@ class NotifyTest {
 
     @Test fun transportStreamsAndMovieNamesStayEligible() {
         for (name in listOf("Body.Cam.2020.1080p.WEB-DL.ts", "Cam (2018) BluRay.mkv", "Cameron.Camelot.2026.WEB-DL.DTS-HD.mkv",
-                "Inside.Out.2.2024.720p.WEBRip.x264", "The.Screenshots.2026.BDRip", "Movie.Remux", "Movie.WEB.ts", "Movie.4K.BluRay"))
+                "Inside.Out.2.2024.720p.WEBRip.x264", "The.Screenshots.2026.BDRip", "Movie.Remux", "Movie.2026.WEB.ts", "Movie.4K.BluRay"))
             assertNotNull(name, answer(link(name)).hit)
         assertNull(answer(link("Movie.TS.1080p.ts")).hit)
     }

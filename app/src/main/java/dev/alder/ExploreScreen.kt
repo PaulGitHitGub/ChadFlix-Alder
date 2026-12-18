@@ -858,7 +858,9 @@ abstract class ExploreScreen : Screen() {
                     if (c > 0) gap else dp(RING_ROOM / 2)
                 if (wall && i == 0 && sortButton.view.visibility == View.VISIBLE) for (c in 0 until band.childCount) band.getChildAt(c).nextFocusUpId = sortButton.view.id
             }
-            bands.filter { it.childCount == 0 }.forEach(results::removeView)
+            val emptied = bands.filter { it.childCount == 0 }
+            emptied.forEach(results::removeView)
+            if (plannedGridLines > 0) plannedGridLines = maxOf(results.childCount, plannedGridLines - emptied.size) // the position rail
             if (wall) catalogueCards.last().let { it.nextFocusRightId = it.id }
             if (moves) { target?.requestFocus(); results.isFocusable = false }
             loadWindow(-1, loadedBand.coerceAtLeast(0))

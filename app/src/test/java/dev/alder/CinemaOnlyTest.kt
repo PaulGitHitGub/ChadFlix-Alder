@@ -1054,4 +1054,83 @@ class CinemaOnlyTest {
         assertTrue(due(verdicts().getValue("tt1"), later))
         assertFalse(due(verdicts().getValue("tt2"), later)) // this build's: on its own timer
     }
+
+    // ---------- review-fable.md fix pass (2026-12-18) ----------
+
+    // M1: a playable film's recheck that fails (the add-on with its copy times out; TMDB doesn't answer) keeps its label.
+    @Test fun aFailedRecheckNeverTakesAPlayableFilmAway() = withSaved {
+        val a = profile()
+        CinemaOnly.load(a, "key")
+        val day = localEpochDay()
+        val y = java.time.LocalDate.ofEpochDay(day).year
+        val running = dates(Triple("US", 3, onDay(day - 23)), Triple("US", 4, onDay(day + 11)))
+        var tmdb: JSONObject? = running
+        var good: Int? = 1
+        withTmdb({ tmdb?.let { JSONObject(it.toString()) } }) {
+            withSources({ good }) {
+                runCheck("tt34966140", y)
+                assertTrue(CinemaOnly.early("tt34966140"))
+                val turned = CinemaOnly.turned
+                var told = 0
+                CinemaOnly.onChange = { told++ }
+                try {
+                    good = null // the add-on timed out
+                    forgetAnswers(); runCheck("tt34966140", y)
+                    assertTrue(CinemaOnly.early("tt34966140"))
+                    assertFalse(CinemaOnly.hides("tt34966140"))
+                    tmdb = null; good = 1 // TMDB didn't answer (the TV just woke)
+                    forgetAnswers(); runCheck("tt34966140", y)
+                    assertTrue(CinemaOnly.early("tt34966140"))
+                    assertFalse(CinemaOnly.slated("tt34966140")) // still Play, not Notify Me
+                    assertEquals(turned, CinemaOnly.turned)
+                    assertEquals(0, told) // no card moved or changed
+                    // A real answer with no good copy does hide it.
+                    tmdb = running; good = 0
+                    forgetAnswers(); runCheck("tt34966140", y)
+                    assertTrue(CinemaOnly.hides("tt34966140"))
+                    assertFalse(CinemaOnly.early("tt34966140"))
+                    assertEquals(1, told)
+                } finally { CinemaOnly.onChange = null }
+            }
+        }
+    }
+
+    // S4: a title's own "Web" and a bare "UHD" aren't a good copy; a bare "WEB" tag after the year or resolution is.
+    @Test fun aTitlesWebOrABareUhdIsNotAGoodCopy() {
+        for (name in listOf("Madame.Web.2024.1080p.HDRip.x264.mkv", "Charlotte's Web 2026 1080p HDRip", "Film.2026.2160p.UHD.HDR10.x265-GRP.mkv",
+                "Film.2026.BD50.iso"))
+            assertFalse(name, source(name).goodCopy)
+        for (name in listOf("Madame.Web.2024.1080p.WEB-DL.DDP5.1", "Film 2026 1080p WEB H264-GRP", "Film.2026.WEB.x264", "Film.2026.1080p.AMZN.WEB.H264",
+                "Film.2026.2160p.UHD.BluRay.x265", "Film.2026.1080p.WEBRip", "Film.2026.REMUX"))
+            assertTrue(name, source(name).goodCopy)
+    }
+
+    // N4: a playable verdict kept past the film's streaming date (the app was closed) is simply out: no label, no Notify Me.
+    @Test fun aPlayableVerdictEndsAtItsStreamingDate() {
+        val today = localEpochDay()
+        val now = System.currentTimeMillis()
+        val kept = CinemaOnly.Check(CinemaOnly.EARLY, today - 1, now - 5 * CinemaOnly.DAY_MS, opens = today - 30)
+        assertFalse(early(kept, today))
+        assertNull(releaseWord(kept, now, today))
+        assertFalse(leftOut(hidden(kept, now), watched = false, hiding = false))
+        val before = CinemaOnly.Check(CinemaOnly.EARLY, today + 1, now, opens = today - 30)
+        assertTrue(early(before, today))
+        assertEquals(R.string.in_theaters_stream, releaseWord(before, now, today))
+    }
+
+    // S3: only films a screen asked about lately are checked again on a timer, and the timers of films checked together spread out.
+    @Test fun onlyFilmsOnAScreenLatelyAreRecheckedAndTheirTimersSpread() = withSaved {
+        CinemaOnly.load(profile(), "key")
+        val wanted = CinemaOnly::class.java.getDeclaredMethod("wanted", String::class.java, Long::class.javaPrimitiveType).apply { isAccessible = true }
+        fun wants(id: String, at: Long) = wanted.invoke(CinemaOnly, id, at) as Boolean
+        val now = System.currentTimeMillis()
+        assertFalse(wants("tt7001", now))
+        CinemaOnly.note(listOf(film("tt7001", java.time.LocalDate.ofEpochDay(localEpochDay()).year)))
+        assertTrue(wants("tt7001", System.currentTimeMillis()))
+        assertFalse(wants("tt7001", now + CinemaOnly.NOTED_MS + 1000))
+        val delays = (1..50).map { spread("tt${1000 + it}", CinemaOnly.RECHECK_MS) }
+        assertTrue(delays.all { it in CinemaOnly.RECHECK_MS..CinemaOnly.RECHECK_MS * 11 / 10 })
+        assertTrue(delays.max() - delays.min() > CinemaOnly.RECHECK_MS / 20) // not all in the same minute
+        assertEquals(CinemaOnly.SECOND_ASK_MS, spread("tt1", CinemaOnly.SECOND_ASK_MS)) // a retry or a streaming date's midnight: on time
+    }
 }
