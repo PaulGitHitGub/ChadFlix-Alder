@@ -4267,11 +4267,10 @@ class PlayerActivity : Screen() {
         armPanelIdle()
         dockPosition(false, controlsGoing)
         hideSample()
-        placeCaptions()
         if (focusButton) focusAudioButton()
         dimmed.forEach { it.animate().alpha(1f).setDuration(FOCUS_MS) }
         menuLayer.exit().alpha(0f).withEndAction {
-            if (!menuOpen) { menuLayer.removeAllViews(); menuLayer.visibility = View.GONE }
+            if (!menuOpen) { menuLayer.removeAllViews(); menuLayer.visibility = View.GONE; panelGone() }
         }
         if (restartHide && shown) showControls(null)
     }
@@ -4787,10 +4786,9 @@ class PlayerActivity : Screen() {
         if (!infoOpen) return
         infoOpen = false
         armPanelIdle()
-        placeCaptions() // the subtitles back where they were
         main.removeCallbacks(dwellInfo)
         infoLayer.exit().alpha(0f).withEndAction {
-            if (!infoOpen) { infoLayer.removeAllViews(); infoLayer.visibility = View.GONE }
+            if (!infoOpen) { infoLayer.removeAllViews(); infoLayer.visibility = View.GONE; panelGone() }
         }
         infoShade?.let { shade -> shade.exit().alpha(0f).withEndAction { if (!infoOpen) shade.visibility = View.GONE } }
         if (restartHide && shown) showControls(null)
@@ -4876,6 +4874,9 @@ class PlayerActivity : Screen() {
     private var barTextWidth = 0f // the width the painter wraps a cue's text to in the bar, less 10% for word wrap, bold and italic
 
     /** Puts the subtitles where Subtitle Position, the picture's bars and the controls say ([captionPlace]). Runs when one of those changes, not per cue. */
+    /** A menu or Info has faded out: the subtitles back, unless the controls are still fading too (their own end places them). */
+    private fun panelGone() { if (shown || controls.visibility != View.VISIBLE) placeCaptions() }
+
     private fun placeCaptions() {
         val subs = view.subtitleView ?: return
         val frame = view.findViewById<View>(androidx.media3.ui.R.id.exo_content_frame) ?: return
@@ -4887,7 +4888,8 @@ class PlayerActivity : Screen() {
             barPicScale = frame.height / (view.height - margin).toFloat()
         } else {
             barPicScale = 1f
-            if (!menuOpen && !infoOpen) subs.setBottomPaddingFraction(place.fraction) // an open menu or Info puts them above itself
+            // An open menu or Info puts them above itself, and they stay there until it has faded out, never crossing it.
+            if (menuLayer.visibility != View.VISIBLE && infoLayer.visibility != View.VISIBLE) subs.setBottomPaddingFraction(place.fraction)
         }
         applyPictureFit(place.inBar)
         subs.setPadding(subs.paddingLeft, 0, subs.paddingRight, if (place.inBar) margin else 0)

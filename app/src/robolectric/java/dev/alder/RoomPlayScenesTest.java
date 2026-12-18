@@ -4847,7 +4847,7 @@ public class RoomPlayScenesTest {
         done();
     }
 
-    /** While the Catching Up notice says it at the top, the corner chip "Catching Up" goes; it comes back after the notice. */
+    /** While the Catching Up notice says it at the top, the corner chip "Catching Up" goes, and stays away after it (exp12). */
     @Test public void theCatchingUpNoticeTakesTheCornerChip() throws Exception {
         animations(false);
         open(play(people(false, Presence.CATCHING_UP), null, new RoomNotice(3, NoticeKind.CATCHING_UP, SAM_S, 4_263_000L), null, List.of(), List.of(), false, false), false);
@@ -4856,8 +4856,7 @@ public class RoomPlayScenesTest {
         assertEquals("the pill says it: no chip", View.GONE, chip.getVisibility());
         shot("catching-up-no-chip");
         idle(3_000);
-        assertEquals("the notice over: the chip back", View.VISIBLE, chip.getVisibility());
-        shot("catching-up-chip-back");
+        assertEquals("the notice over, the same catch-up: still no chip", View.GONE, chip.getVisibility());
         done();
     }
 
@@ -4905,34 +4904,35 @@ public class RoomPlayScenesTest {
         done();
     }
 
-    /** The Catching Up chip under the faces never shows while the Catching Up pill is still on screen, fading included; and
-     *  once the pill is gone, only if catching up still is. */
+    /** The Catching Up chip never shows for a catch-up the pill has said: not under the pill, not as it fades, not in the moment
+     *  between the pill going and the catch-up ending (exp12 TV check: 0.2 s as the demo's catch-up ends). Still on 2 s after the
+     *  pill has gone, the catch-up gets its chip back (fixes-tv-main N2). A later catch-up nobody announced has its chip. */
     @Test public void theCatchingUpChipWaitsForThePillToGo() throws Exception {
         animations(false);
         RoomPlay catching = play(people(false, Presence.CATCHING_UP), null, new RoomNotice(3, NoticeKind.CATCHING_UP, SAM_S, 4_263_000L), null, List.of(), List.of(), false, false);
         open(catching, false);
         View chip = getField(layer(), "offNote");
         View row = getField(layer(), "waitRow");
-        assertEquals("the pill says it: no chip", View.GONE, chip.getVisibility());
-        // The notice's time is up and its pill fades out (150 ms on the TV; this rig ends a fade in one frame, so it is held
-        // here at its midpoint): the pill is still on screen, so still no chip.
-        setField(layer(), "timed", null);
-        row.setAlpha(0.5f);
-        callInstanceMethod(layer(), "stack", ClassParameter.from(RoomPlay.class, catching));
-        assertEquals("no chip while the pill fades", View.GONE, chip.getVisibility());
-        shot("catching-up-pill-fading");
-        callInstanceMethod(layer(), "showNotice"); // the fade runs, and ends
-        idle(50);
-        assertEquals("the pill gone", View.GONE, row.getVisibility());
-        assertEquals("then the chip", View.VISIBLE, chip.getVisibility());
-        shot("catching-up-chip-after-pill");
-        done();
-        // Caught up before the pill has gone: no chip at all.
-        open(catching, false);
-        chip = getField(layer(), "offNote");
+        for (int t = 0; row.getVisibility() != View.GONE; t += 50) {
+            assertTrue("the pill goes", t < 4_000);
+            idle(50);
+            assertEquals("no chip at " + t + " ms", View.GONE, chip.getVisibility());
+        }
+        long gone = android.os.SystemClock.uptimeMillis();
+        RoomPlayUi.INSTANCE.show(play(people(false, Presence.CATCHING_UP), null, null, null, List.of(), List.of(), false, false));
+        idle(200);
+        assertEquals("still catching up, the pill gone: no chip", View.GONE, chip.getVisibility());
+        shot("catching-up-no-chip-after-pill");
+        idle(gone + 1_800 - android.os.SystemClock.uptimeMillis()); // 1.8 s after the pill went (the shot above waits too)
+        assertEquals("not yet", View.GONE, chip.getVisibility());
+        idle(300);
+        assertEquals("still catching up 2 s on: the chip back", View.VISIBLE, chip.getVisibility());
         RoomPlayUi.INSTANCE.show(play(people(false, W), null, null, null, List.of(), List.of(), false, false));
-        idle(4_000);
-        assertEquals(View.GONE, chip.getVisibility());
+        idle(50);
+        assertEquals("caught up", View.GONE, chip.getVisibility());
+        RoomPlayUi.INSTANCE.show(play(people(false, Presence.CATCHING_UP), null, null, null, List.of(), List.of(), false, false));
+        idle(50);
+        assertEquals("a new catch-up with no pill: its chip", View.VISIBLE, chip.getVisibility());
         done();
     }
 
@@ -5016,6 +5016,58 @@ public class RoomPlayScenesTest {
         callInstanceMethod(player, "openMenu");
         idle(12_000);
         assertTrue("the player alone: up until a key", (Boolean) getField(player, "menuOpen"));
+        done();
+    }
+
+    /** Closing Audio & Subtitles or Info: the subtitles stay over it while it fades and move back once it has gone, never
+     *  through it (exp12 TV check). */
+    @Test public void subtitlesMoveBackOnlyOnceThePanelHasGone() throws Exception {
+        animations(false);
+        open(plain(false), false);
+        setField(player, "meta", new Meta(new org.json.JSONObject().put("id", "tt0816692").put("type", "movie").put("name", "Interstellar")
+            .put("description", "A team of explorers travel through a wormhole in space in an attempt to ensure humanity's survival."), null));
+        androidx.media3.ui.SubtitleView sv = subs("Ladies and gentlemen, boys,", "the light of knowledge.");
+        controls(button("playPause"));
+        idle(50);
+        float resting = getField(sv, "bottomPaddingFraction");
+        callInstanceMethod(player, "openMenu");
+        idle(400);
+        float above = getField(sv, "bottomPaddingFraction");
+        assertTrue("over the menu", above > resting);
+        callInstanceMethod(player, "closeMenu", ClassParameter.from(boolean.class, false), ClassParameter.from(boolean.class, true),
+            ClassParameter.from(boolean.class, false));
+        assertEquals("the menu still fading: still over it", above, (Float) getField(sv, "bottomPaddingFraction"), 0.001f);
+        idle(400);
+        assertEquals("gone: back", resting, (Float) getField(sv, "bottomPaddingFraction"), 0.001f);
+        callInstanceMethod(player, "showInfo");
+        idle(400);
+        above = getField(sv, "bottomPaddingFraction");
+        assertTrue("over Info", above > resting);
+        callInstanceMethod(player, "hideInfo", ClassParameter.from(boolean.class, true));
+        assertEquals("Info still fading: still over it", above, (Float) getField(sv, "bottomPaddingFraction"), 0.001f);
+        idle(400);
+        assertEquals("gone: back", resting, (Float) getField(sv, "bottomPaddingFraction"), 0.001f);
+        done();
+    }
+
+    /** The menu open as the controls hide (5 s with no key in a room): the subtitles go down once the controls have gone, not
+     *  before them, and end where they sit with no controls. */
+    @Test public void subtitlesGoDownWithTheControlsWhenAMenuGoesWithThem() throws Exception {
+        animations(false);
+        open(plain(true), false);
+        androidx.media3.ui.SubtitleView sv = subs("Ladies and gentlemen, boys,", "the light of knowledge.");
+        controls(button("playPause"));
+        callInstanceMethod(player, "hideControls", ClassParameter.from(boolean.class, true));
+        idle(400);
+        float bare = getField(sv, "bottomPaddingFraction"); // the controls gone, no menu
+        controls(button("audioButton"));
+        callInstanceMethod(player, "openMenu");
+        idle(400);
+        assertTrue("over the menu", (Float) getField(sv, "bottomPaddingFraction") > bare);
+        callInstanceMethod(player, "hideControls", ClassParameter.from(boolean.class, true));
+        idle(400);
+        assertEquals(View.GONE, ((View) getField(player, "controls")).getVisibility());
+        assertEquals("where they sit with no controls", bare, (Float) getField(sv, "bottomPaddingFraction"), 0.001f);
         done();
     }
 }

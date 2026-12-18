@@ -160,7 +160,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
     override fun onDetachedFromWindow() {
         RoomPlayUi.unlisten(redraw)
         bridge?.safe(false, false)
-        removeCallbacks(noticeOff); removeCallbacks(chatTick); removeCallbacks(liftBack); removeCallbacks(trayIdle); removeCallbacks(trackKept); lift.cancel()
+        removeCallbacks(noticeOff); removeCallbacks(chipBack); removeCallbacks(chatTick); removeCallbacks(liftBack); removeCallbacks(trayIdle); removeCallbacks(trackKept); lift.cancel()
         removeCallbacks(pruneTask); retarget = true; slide.cancel(); retarget = false
         removeCallbacks(joinedOff); joinedLately = false; calmer.end()
         dropCard()
@@ -432,10 +432,12 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         val shown = controlsShown()
         val off = s.off
         // The wait alert, this TV's connection pill or the Catching Up notice says it: no note under the faces meanwhile (a paused
-        // wait has none). Any Catching Up notice will do: the pill then says "Catching Up" whoever it names; until that pill has
-        // wholly faded, so the chip never shows for a moment under it.
+        // wait has none). Any Catching Up notice will do: the pill then says "Catching Up" whoever it names; and once the pill has
+        // said it, the chip stays away until that catch-up ends, so it never pops up as the pill goes (exp12 TV check).
+        // A catch-up still on 2 s after the pill has gone gets its chip back (fixes-tv-main N2), with no flash in between.
+        if (off?.presence != Presence.CATCHING_UP) { catchingTold = null; catchingBack = false; removeCallbacks(chipBack) }
         val waiting = (s.hold != null && !s.hold.paused) || s.link != null ||
-            (off?.presence == Presence.CATCHING_UP && (timed?.kind == NoticeKind.CATCHING_UP || pillCatching))
+            (off?.presence == Presence.CATCHING_UP && (timed?.kind == NoticeKind.CATCHING_UP || off.seat.id == catchingTold && !catchingBack))
         // "Watch Party · 4" with the controls, whenever no chip is under the faces (a wait's included); whoever is held up in its
         // place, controls or not.
         together.visibility = if (shown && (off == null || waiting)) VISIBLE else GONE
@@ -493,8 +495,11 @@ internal class RoomPlayLayer @JvmOverloads constructor(
     // notice takes the pill for its time and the ongoing state comes back after it; the choices stay throughout.
 
     private var noticeSerial = Long.MIN_VALUE
-    /** The pill says (or, fading out, still shows) "Catching Up": the chip under the faces waits for it to go. */
-    private var pillCatching = false
+    /** Whose catch-up a Catching Up pill has said: their chip under the faces stays away until it ends, or [CHIP_BACK_MS] after
+     *  the pill has gone ([catchingBack]). */
+    private var catchingTold: String? = null
+    private var catchingBack = false
+    private val chipBack = Runnable { if (catchingTold != null) { catchingBack = true; drawn?.let { stack(it); changed(it) } } }
     private var localSerial = 0L
     private var timed: RoomNotice? = null
     private val noticeOff = Runnable { timed = null; showNotice(); drawn?.let { wake(it) } }
@@ -611,7 +616,12 @@ internal class RoomPlayLayer @JvmOverloads constructor(
                 host -> waitButton()
             }
         }
-        if (next != null) { tell(next); pillCatching = shown?.kind == NoticeKind.CATCHING_UP }
+        if (next != null) {
+            tell(next)
+            if (shown?.kind == NoticeKind.CATCHING_UP) s.off?.takeIf { it.presence == Presence.CATCHING_UP }?.let {
+                catchingTold = it.seat.id; catchingBack = false; removeCallbacks(chipBack)
+            }
+        }
         if (up != waitUp) moveWait(up)
         focusTop()
     }
@@ -790,7 +800,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
                 waitRow.visibility = GONE
                 while (waitRow.childCount > 1) waitRow.removeViewAt(waitRow.childCount - 1)
                 content.removeAllViews(); saidKey = null; said = null; saidSub = null
-                if (pillCatching) { pillCatching = false; drawn?.let { stack(it); changed(it) } } // the Catching Up chip, if still meant, now
+                if (catchingTold != null && !catchingBack) { removeCallbacks(chipBack); postDelayed(chipBack, CHIP_BACK_MS) }
             }
         }
     }
@@ -1822,7 +1832,8 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         const val RUN_H = 23
         const val TRAY_IDLE_MS = 4_000L
         const val TRACK_CARD_MS = 8_000L // "Your preferred track isn't available." answers itself (Keep Current) after this, on screen
-        const val TRACK_CARD_MIN_MS = 1_000L // less than this left when it could come back: it doesn't
+        const val TRACK_CARD_MIN_MS = 1_000L
+        const val CHIP_BACK_MS = 2_000L // a catch-up the pill said, still on this long after it has gone: its chip comes back // less than this left when it could come back: it doesn't
         const val TRAY_ALONE = 20 // dp: the tray's bottom edge alone (where the buttons' is), and over the timeline row
         const val TRAY_WITH_BAR = 100
         const val PANEL_BOTTOM = 95 // dp: the Chat card's bottom edge, above the buttons

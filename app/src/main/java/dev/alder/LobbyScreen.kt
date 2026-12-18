@@ -107,6 +107,7 @@ class LobbyActivity : Screen() {
         val row = LinearLayout(this).apply { clipChildren = false; clipToPadding = false }
         seats = List(RoomState.MAX_SEATS) { i ->
             RoomSeat(this).also {
+                it.id = View.generateViewId()
                 row.addView(it, LinearLayout.LayoutParams(dp(RoomSeat.WIDTH_DP), -2).apply { if (i > 0) marginStart = dp(6) })
                 // A person's circle opens their menu; an open place has nothing to open.
                 it.setOnClickListener { RoomUi.state?.let { s -> seatClicked(s, i) } }
@@ -208,6 +209,11 @@ class LobbyActivity : Screen() {
             seat.bind(s.seats.getOrNull(i)); seat.visibility = View.VISIBLE
             if (s.matching) seat.isFocusable = false // while the TV finds its copy the circles are all there is: nothing to stop on
         }
+        // Right from the last seat to stop on stays there: past it are only open places, and the search would jump up to the buttons.
+        // Left from the first likewise (a host's own seat before it is not one to stop on).
+        val firstSeat = seats.firstOrNull { it.isFocusable }
+        val lastSeat = seats.lastOrNull { it.isFocusable }
+        seats.forEach { it.nextFocusRightId = if (it === lastSeat) it.id else View.NO_ID; it.nextFocusLeftId = if (it === firstSeat) it.id else View.NO_ID }
         // The seat the remote was on stopped being one to stop on (a guest left, it became yours): the nearest that still is.
         if (onSeat >= 0 && !seats[onSeat].isFocusable) {
             val near = seats.indices.filter { seats[it].isFocusable }.minByOrNull { Math.abs(it - onSeat) }

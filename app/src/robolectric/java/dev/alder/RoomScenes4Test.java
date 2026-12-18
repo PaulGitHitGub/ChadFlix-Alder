@@ -420,6 +420,22 @@ public class RoomScenes4Test {
         shot("guest-lobby-colours", a.getWindow().getDecorView(), null);
     }
 
+    /** Right from the last person's seat stays there: past it are only open places (exp12 TV check: it jumped up to Leave Room). */
+    @Test public void rightFromTheLastFilledSeatStaysPut() throws Exception {
+        new android.app.Instrumentation().setInTouchMode(false);
+        LobbyActivity a = lobby(hostRoom("sam:READY", "priya:CHECKING"), "2");
+        List<RoomSeat> seats = getField(a, "seats");
+        assertTrue(seats.get(2).isFocused());
+        assertSame("Right stays on Priya", seats.get(2), seats.get(2).focusSearch(View.FOCUS_RIGHT));
+        assertSame("Right from Sam is Priya", seats.get(2), seats.get(1).focusSearch(View.FOCUS_RIGHT));
+        assertSame("Left stays on Sam: the host's own seat before him is not one to stop on", seats.get(1), seats.get(1).focusSearch(View.FOCUS_LEFT));
+        // Someone joins: the end moves on to them.
+        RoomUi.INSTANCE.show(hostRoom("sam:READY", "priya:CHECKING", "jordan:JOINED"));
+        idle(50);
+        assertSame(seats.get(3), seats.get(2).focusSearch(View.FOCUS_RIGHT));
+        assertSame(seats.get(3), seats.get(3).focusSearch(View.FOCUS_RIGHT));
+    }
+
     /** "Checking Source…" is one line under each face, even with a TV's wider glyphs, 8 px inside its seat's focus plate, so
      *  side-by-side seats' words stay clearly apart. */
     @Test public void checkingSourceIsOneLineUnderEverySeat() throws Exception {
