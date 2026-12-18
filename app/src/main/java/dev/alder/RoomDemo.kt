@@ -16,7 +16,8 @@ import android.view.Window
  *
  * It is on only in an experimental build: the app's versionName must contain "demo" (a release build never has it), and only
  * while no real room session has set [RoomUi.actions]. TO REMOVE IT: delete this file and the one line `installRoomDemo(this)`
- * in `App.onCreate` (Crashes.kt). Nothing else refers to it.
+ * in `App.onCreate` (Crashes.kt), with RoomPlayDemo.kt and everything its own removal note lists (the player's lines, the
+ * Demo as Guest row and strings, the tests). Nothing else refers to it.
  *
  * Host: Watch Together on a title, Choose a Source, Use Source: the first time the room is made (Checking Source… then Creating
  * Room…) and people join, check their file and press Ready by themselves (one has a file ready but never presses Ready, so
@@ -28,10 +29,16 @@ import android.view.Window
  * Any other code joins like 5163.
  * Slice 4: the room opens on the lobby (faces line up as people join; the host reads out the code). At the end of
  * the countdown the player opens for the room's movie as Play on the title page does, with RoomPlayDemo's friends, chat and
- * People ([RoomPlayDemo.start], you the host); Movie Finished shows when the player closes (Exit or Back; End for Everyone ends the room instead). Choose Another Movie searches the app's own movie
+ * People ([RoomPlayDemo.start], you what you are in the lobby); Movie Finished shows when the player closes (Exit or Back; End for Everyone ends the room instead). Choose Another Movie searches the app's own movie
  * search ("none" finds nothing, "fail" is Search Unavailable) and opens the real Sources list; the first file fails to load,
  * Try Again works, and Use This Movie brings everyone back to a lobby with the new movie.
+ * Demo as Guest (Quick Settings, a "demo" build's row only; owner, 2026-12-17): while On you are a guest all the way. Use Source
+ * opens a pretend host's room for that movie (Checking Source…, then the guest lobby as Join Room's 5163), and the room's movie
+ * plays with you as a guest ([demoAsGuest], [RoomPlayDemo.start]). A room joined by code is a guest's in the player too, On or Off.
  */
+/** Quick Settings › Demo as Guest. Only the demo reads it; the row is drawn in a "demo" build alone (SettingsActivity). */
+internal fun demoAsGuest(c: Context) = c.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("demoGuest", false)
+
 /**
  * App start: turns the demo on in a "demo" build, and Esc into Back there ([EscIsBack]). A top-level function (RoomDemoKt), and the version is checked first, so a
  * plain build touches neither the [RoomDemo] object nor [RoomUi].
@@ -97,6 +104,7 @@ internal object RoomDemo : RoomActions {
     private var change: RoomLobby.Change? = null
     private var pick: RoomMoviePicker.State? = null
     private var prepares = 0 // Use Source on Choose Another Movie's list: the first fails, the rest load
+    private var launches = 0 // each countdown's player launch has its own token
 
     private fun after(ms: Long, step: () -> Unit) {
         val mine = run
@@ -106,6 +114,7 @@ internal object RoomDemo : RoomActions {
     private fun reset() {
         run++; tick++; seconds = 0; cancelled = false; matching = false; noMatch = false; muted = emptySet()
         late = null; finished = null; change = null; pick(null); prepares = 0 // each room fails its first new-movie file once
+        RoomPlayDemo.opening = null; RoomPlayDemo.onClosed = null // a player this room was opening but never got to is not the room's any more
     }
 
     private fun profile() = Profiles.active(app)
@@ -139,6 +148,12 @@ internal object RoomDemo : RoomActions {
 
     override fun useFile(stream: Stream) {
         if (pick != null) return prepare()
+        if (demoAsGuest(app)) { // Host Movie as a guest: a pretend host made the room for this movie
+            reset(); host = false
+            RoomUi.step(RoomStep.CHECKING)
+            after(1500) { enter("5163", titled(stream)) }
+            return
+        }
         reset(); host = true; lastStream = stream
         val answer = attempts++ % 4 // 0 the room is made, then: unavailable, busy, update
         RoomUi.step(RoomStep.CHECKING)
@@ -163,11 +178,14 @@ internal object RoomDemo : RoomActions {
         after(1500) { if (stream != null) openRoom(stream) else RoomUi.step(null) }
     }
 
+    /** The title Watch Together was pressed on, with the picked source's quality. */
+    private fun titled(stream: Stream) = RoomUi.movie?.let { m ->
+        val quality = listOfNotNull(heightLabel(stream.height)?.let { "$it ${app.getString(stream.releaseType)}" }, stream.videoFormat)
+        RoomMovie(m.id, m.title, m.cert, m.facts + quality, m.logo, m.art)
+    } ?: title
+
     private fun openRoom(stream: Stream) {
-        title = RoomUi.movie?.let { m ->
-            val quality = listOfNotNull(heightLabel(stream.height)?.let { "$it ${app.getString(stream.releaseType)}" }, stream.videoFormat)
-            RoomMovie(m.id, m.title, m.cert, m.facts + quality, m.logo, m.art)
-        } ?: title
+        title = titled(stream)
         code = "5163"
         seats = mutableListOf(me(SeatStatus.READY, host = true))
         publish()
@@ -223,9 +241,9 @@ internal object RoomDemo : RoomActions {
 
     override fun cancelJoin() { reset(); RoomUi.step(null) }
 
-    private fun enter(joined: String) {
+    private fun enter(joined: String, movie: RoomMovie = RoomMovie("tt0816692", "Interstellar", "PG-13", listOf("2014", "Adventure", "2h 49m", "4K Blu-ray", "Dolby Vision"), null, null)) {
         this.code = joined
-        title = RoomMovie("tt0816692", "Interstellar", "PG-13", listOf("2014", "Adventure", "2h 49m", "4K Blu-ray", "Dolby Vision"), null, null)
+        title = movie
         seats = mutableListOf(person(0, SeatStatus.READY, host = true), me(SeatStatus.JOINED, host = false),
             person(1, SeatStatus.FILE_READY), person(2, SeatStatus.READY))
         matching = true; noMatch = false
@@ -276,10 +294,14 @@ internal object RoomDemo : RoomActions {
         for (i in 1..from) after(i * 1000L) { if (mine == tick) { seconds = from - i; publish(); if (i == from) playMovie() } }
     }
 
-    /** The countdown is over: the player opens as Play does, in the fake room; when it closes the room's movie is finished. */
+    /** The countdown is over: the player opens as Play does, in the fake room, in the lobby's role; when it closes the room's
+     *  movie is finished, or the room is gone if the pretend host ended it (Room Closed). */
     private fun playMovie() {
-        RoomPlayDemo.onClosed = { movieOver() }
-        app.startActivity(playIntent(app, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        RoomPlayDemo.lobbyHost = host
+        RoomPlayDemo.onClosed = { ended -> if (ended) leaveRoom() else movieOver() }
+        val token = "${title.id}#${++launches}" // this launch only: no other Play's intent has it, so any other is an ordinary movie
+        RoomPlayDemo.opening = token
+        app.startActivity(playIntent(app, title).putExtra("demoRoom", token).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     /** The intent Play on the title page starts (DetailsActivity.openSources), for the room's [movie], from the beginning as a new

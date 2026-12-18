@@ -992,6 +992,8 @@
         <item quantity="other">Nouvel hôte dans %1$d secondes.</item>
     </plurals>
     <string name="room_join">Rejoindre la Salle</string>
+    <string name="demo_guest">Démo en tant qu’Invité</string>
+    <string name="demo_guest_hint">La démo Watch Party vous montre comme invité, avec un ami comme hôte.</string>
     <string name="room_joining_as">Vous rejoignez en tant que</string>
     <string name="room_code_label">Code de la Salle</string>
     <string name="room_watch_together">Soirée Ciné</string>

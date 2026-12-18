@@ -5,24 +5,25 @@ import org.json.JSONArray
 
 /** Ordered references to settings. Values still belong to each setting's original preference. */
 internal class QuickSettings(private val prefs: SharedPreferences, private val key: String, private val known: (String) -> Boolean) {
-    // Keep the optional pin out of the original list so a plain build can't erase its position.
-    private val joinKey = "joinRoom@" + key.substringAfter('@')
-    private val joinAvailable = known("joinRoom")
+    // Keep the optional pins out of the original list so a plain build can't erase their positions.
+    private val profile = "@" + key.substringAfter('@')
+    private val optional = OPTIONAL.filter(known)
     private val saved = prefs.getString(key, null)
     private val items = runCatching { JSONArray(saved ?: "[]").strings() }.getOrDefault(emptyList())
-        .filter { it != "joinRoom" && known(it) }.distinct().toMutableList()
+        .filter { it !in OPTIONAL && known(it) }.distinct().toMutableList()
     val ids: List<String> get() = items
 
     init {
         val cleaned = JSONArray(items).toString()
         if (saved != null && saved != cleaned) prefs.edit().putString(key, cleaned).apply()
-        val index = prefs.getInt(joinKey, 0) // first by default, -1 after removal
-        if (joinAvailable && index >= 0) items.add(index.coerceAtMost(items.size), "joinRoom")
+        // First by default, -1 after removal; the lowest place goes in first, so each lands where it was saved.
+        optional.map { it to prefs.getInt(it + profile, 0) }.filter { it.second >= 0 }.sortedBy { it.second }
+            .forEach { (id, index) -> items.add(index.coerceAtMost(items.size), id) }
     }
 
     private fun save() = prefs.edit().apply {
-        putString(key, JSONArray(items.filterNot { it == "joinRoom" }).toString())
-        if (joinAvailable) putInt(joinKey, items.indexOf("joinRoom"))
+        putString(key, JSONArray(items.filterNot { it in OPTIONAL }).toString())
+        optional.forEach { putInt(it + profile, items.indexOf(it)) }
     }.apply()
 
     fun add(id: String) {
@@ -47,5 +48,10 @@ internal class QuickSettings(private val prefs: SharedPreferences, private val k
         items.add(to, items.removeAt(from))
         save()
         return true
+    }
+
+    private companion object {
+        /** Rows only some builds have: Join Room (rooms on) and Demo as Guest (a "demo" build, RoomDemo.kt). */
+        val OPTIONAL = listOf("joinRoom", "demoGuest")
     }
 }

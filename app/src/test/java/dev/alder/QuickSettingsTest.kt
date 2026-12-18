@@ -25,6 +25,22 @@ class QuickSettingsTest {
         assertEquals(listOf("joinRoom"), rooms().ids)
     }
 
+    @Test fun demoAsGuestIsFirstInADemoBuildKeepsItsPlaceAndIsNoRowInAPlainOne() {
+        fun demo() = QuickSettings(prefs, "quickSettings@me") { it in known || it == "joinRoom" || it == "demoGuest" }
+        assertTrue(read().ids.isEmpty())
+        read().add("demoGuest")
+        assertTrue("a plain build can't pin it", read().ids.isEmpty())
+        read().add("tabs")
+        assertEquals(listOf("demoGuest", "joinRoom", "tabs"), demo().ids)
+        assertTrue(demo().move("demoGuest", 2))
+        assertEquals(listOf("joinRoom", "tabs", "demoGuest"), demo().ids)
+        read().add("uiScale")
+        assertEquals(listOf("tabs", "uiScale"), read().ids)
+        assertEquals(listOf("joinRoom", "tabs", "demoGuest", "uiScale"), demo().ids)
+        assertEquals("uiScale", demo().remove("demoGuest"))
+        assertEquals(listOf("joinRoom", "tabs", "uiScale"), demo().ids)
+    }
+
     @Test fun addingTwiceKeepsOneEntryAndPersistsInsertionOrder() {
         val store = read()
         listOf("tabs", "uiScale", "removed", "tabs").forEach(store::add)

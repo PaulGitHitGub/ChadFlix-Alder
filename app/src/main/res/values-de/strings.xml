@@ -984,6 +984,8 @@
         <item quantity="other">Neuer Gastgeber in %1$d Sekunden.</item>
     </plurals>
     <string name="room_join">Raum Beitreten</string>
+    <string name="demo_guest">Demo als Gast</string>
+    <string name="demo_guest_hint">Die Watch-Party-Demo zeigt dich als Gast, mit einem Freund als Gastgeber.</string>
     <string name="room_joining_as">Beitritt als</string>
     <string name="room_code_label">Raumcode</string>
     <string name="room_watch_together">Watchparty</string>

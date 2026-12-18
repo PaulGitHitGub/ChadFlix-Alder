@@ -992,6 +992,8 @@
         <item quantity="other">Nuovo host tra %1$d secondi.</item>
     </plurals>
     <string name="room_join">Entra nella Stanza</string>
+    <string name="demo_guest">Demo come Ospite</string>
+    <string name="demo_guest_hint">La demo di Watch Party ti mostra come ospite, con un amico come host.</string>
     <string name="room_joining_as">Entri come</string>
     <string name="room_code_label">Codice della Stanza</string>
     <string name="room_watch_together">Serata Cinema</string>
