@@ -219,12 +219,8 @@ internal class Bell(private val s: Screen, bar: FrameLayout, gear: View, onFocus
         view.setColorFilter(if (on) HomeStyle.BLACK else HomeStyle.WHITE)
     }
 
-    /** The red circle's corner of the bell: 23 dp in from its start, 2 dp above it. */
-    private fun place() {
-        val rtl = view.layoutDirection == View.LAYOUT_DIRECTION_RTL // as laid out: this app doesn't mirror (no supportsRtl)
-        badge.x = (if (rtl) view.right - s.dp(23) - badge.width else view.left + s.dp(23)).toFloat()
-        badge.y = (view.top - s.dp(2)).toFloat()
-    }
+    /** The red circle on the bell's corner ([Screen.cornerBadge]), as on the Letterboxd tab. */
+    private fun place() = s.cornerBadge(badge, view, view.left, view.top)
 
     private fun describe() {
         val name = s.getString(R.string.notif_title)

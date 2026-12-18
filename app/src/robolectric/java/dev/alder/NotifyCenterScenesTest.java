@@ -230,6 +230,77 @@ public class NotifyCenterScenesTest {
         assertEquals(View.VISIBLE, bellView.getVisibility()); // the bell stays at zero
     }
 
+    /** lbbadge-20261217 (owner): Letterboxd's friend count sits on its mark's corner exactly as the bell's count does. */
+    @Test public void theFriendCountSitsOnItsMarkAsTheBellsDoes() throws Exception {
+        MainActivity home = home("home.png", true);
+        Class<?> page = Class.forName("dev.alder.MainActivity$Page");
+        Map<Object, TextView> nav = getField(home, "navItems");
+        TextView lb = nav.get(getStaticField(page, "LETTERBOXD"));
+        View bellView = bell().getView();
+        TextView circle = getField(home, "friendBadge");
+        TextView bellCircle = getField(bell(), "badge");
+        assertSame(bellCircle.getParent(), circle.getParent());
+        assertEquals(0, ((android.widget.LinearLayout.LayoutParams) lb.getLayoutParams()).getMarginEnd()); // no room kept beside it
+        assertEquals("Letterboxd, 4 New", lb.getContentDescription().toString());
+        assertSamePlace(lb, circle, bellView, bellCircle);
+        shot("lbbadge-01-home");
+        lb.requestFocus();
+        idle(400);
+        assertSamePlace(lb, circle, bellView, bellCircle);
+        assertEquals(View.VISIBLE, circle.getVisibility());
+        assertEquals(1f, circle.getAlpha(), 0f);
+        shot("lbbadge-02-letterboxd-focused");
+        bellView.requestFocus();
+        shot("lbbadge-03-bell-focused");
+        // Past nine, deferred while the rows move (BADGE_DEFER_MS), then on the same corner; TalkBack says the exact count.
+        setField(home, "homeFocused", true);
+        setField(home, "verticalHeld", true);
+        callInstanceMethod(home, "showFriendCount", ClassParameter.from(int.class, 12), ClassParameter.from(int.class, (int) getField(home, "badgeRevision")));
+        assertEquals("4", circle.getText().toString());
+        setField(home, "verticalHeld", false);
+        idle(500);
+        assertEquals("9+", circle.getText().toString());
+        assertEquals("Letterboxd, 12 New", lb.getContentDescription().toString());
+        assertSamePlace(lb, circle, bellView, bellCircle);
+        lb.requestFocus();
+        shot("lbbadge-04-nine-plus");
+        callInstanceMethod(home, "showFriendCount", ClassParameter.from(int.class, 0), ClassParameter.from(int.class, (int) getField(home, "badgeRevision")));
+        assertEquals(View.INVISIBLE, circle.getVisibility());
+        assertEquals("Letterboxd", lb.getContentDescription().toString());
+        bellView.requestFocus();
+        idle(400);
+        home.getWindow().getDecorView().clearFocus();
+        shot("lbbadge-05-no-badge");
+    }
+
+    /** Large text too: the circle keeps its offset from the 18 dp mark's top-end corner however tall the tab grows. */
+    @Test public void theFriendCountSitsOnItsMarkWithLargeText() throws Exception {
+        RuntimeEnvironment.setFontScale(1.3f);
+        try {
+            MainActivity home = home("home.png", true);
+            TextView lb = ((Map<Object, TextView>) getField(home, "navItems")).get(getStaticField(Class.forName("dev.alder.MainActivity$Page"), "LETTERBOXD"));
+            View bellView = bell().getView();
+            assertTrue(lb.getHeight() > bellView.getHeight());
+            assertSamePlace(lb, getField(home, "friendBadge"), bellView, getField(bell(), "badge"));
+        } finally { RuntimeEnvironment.setFontScale(1f); }
+    }
+
+    /** Both circles: one size, and one offset from their 18 dp mark's top-end corner. */
+    private void assertSamePlace(TextView tab, TextView circle, View bellView, TextView bellCircle) {
+        int mark = (int) (18 * tab.getResources().getDisplayMetrics().density);
+        View bar = (View) tab.getParent();
+        int tabEnd = bar.getLeft() + tab.getLeft() + tab.getPaddingLeft() + mark;
+        int tabTop = bar.getTop() + tab.getTop() + (tab.getHeight() - mark) / 2;
+        int bellEnd = bellView.getLeft() + bellView.getPaddingLeft() + mark;
+        int bellTop = bellView.getTop() + bellView.getPaddingTop();
+        assertEquals(View.VISIBLE, bellCircle.getVisibility());
+        assertEquals(bellCircle.getHeight(), circle.getHeight());
+        assertEquals(bellCircle.getX() - bellEnd, circle.getX() - tabEnd, 0f);
+        assertEquals(bellCircle.getY() - bellTop, circle.getY() - tabTop, 0f);
+        assertEquals(-16f, circle.getX() - tabEnd, 0f); // 8 dp in from the mark's end
+        assertEquals(-18f, circle.getY() - tabTop, 0f); // 9 dp above it
+    }
+
     @Test public void theBellOpensItAndBackPutsEverythingBack() throws Exception {
         MainActivity home = home("home-plain.png", true);
         Object page = getField(home, "page");

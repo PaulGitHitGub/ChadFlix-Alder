@@ -759,7 +759,7 @@ class SearchActivity : ExploreScreen() {
         }
         tabSlot = ImageView(this)
         nav.addView(tabSlot, LinearLayout.LayoutParams(dp(44), -1))
-        barBadges = BarBadges(bar, nav) { if (::topPill.isInitialized) topPill else null }
+        barBadges = BarBadges(bar, nav)
         // Last time's types first, so the first layout has the same names (and capsule place) as Home's bar expects.
         availableTabs = searchTabs(this)
         updateNavTabs()
@@ -806,7 +806,7 @@ class SearchActivity : ExploreScreen() {
         navTabIds = ids
         nav.removeViews(1, nav.childCount - 1)
         tabs.forEach { (id, words) ->
-            nav.addView(barBadges.name(id, words, id == ids.last()).apply {
+            nav.addView(barBadges.name(id, words).apply {
                 val open = Runnable { openTab(id) }
                 // The white pill under the name and its colour are [SearchPill]'s.
                 setOnFocusChangeListener { _, has ->

@@ -185,7 +185,8 @@ public class LetterboxdTabTest {
         assertEquals(3, (int) getField(home, "friendsNew")); // passed on to the off-Home bars
         View nav = (View) lb.getParent();
         float bx = badge.getX() - nav.getLeft();
-        assertTrue(bx > lb.getLeft() + lb.getWidth() / 2f);
+        assertTrue(bx > lb.getLeft() + lb.getWidth() / 2f && bx + badge.getWidth() <= lb.getRight()); // on the mark's corner
+        assertTrue(badge.getY() < nav.getTop() + lb.getTop() + (lb.getHeight() - badge.getHeight()) / 2f);
 
         callInstanceMethod(home, "showFriendCount",
             org.robolectric.util.ReflectionHelpers.ClassParameter.from(int.class, 0),
@@ -249,17 +250,11 @@ public class LetterboxdTabTest {
         }
         layout(header);
         Rect lbRect = boundsInHeader(lb, header);
-        int extra = 0;
-        if (badgeCount > 0) {
-            int dp4 = (int) (4 * home.getResources().getDisplayMetrics().density);
-            int dp8 = (int) (8 * home.getResources().getDisplayMetrics().density);
-            extra = FriendsBadge.INSTANCE.pillExtension(lb.getPaddingEnd() - dp4, badge.getWidth(), dp8, false);
-        }
         View pillBg = new View(home);
         pillBg.setBackground(HomeStyle.INSTANCE.pill(HomeStyle.WHITE));
         ((ViewGroup) header).addView(pillBg, 0);
         layout(header);
-        pillBg.layout(lbRect.left, lbRect.top, lbRect.right + extra, lbRect.bottom);
+        pillBg.layout(lbRect.left, lbRect.top, lbRect.right, lbRect.bottom);
         Bitmap b = Bitmap.createBitmap(1920, 152, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
         c.drawColor(0xFF000000);

@@ -225,24 +225,6 @@ internal class SearchPill(
     private var floor = 0f // the avatar's right edge and a gap: the pill's left edge is drawn no further left
     private var nameViews = emptyList<TextView>()
     private var nameRects = emptyList<RectF>()
-    private val extensions = android.util.SparseIntArray(2)
-
-    /** Extend only the white pill, leaving the name's drawing and focus bounds intact. Negative extends left. */
-    fun extendName(name: View, pixels: Int) {
-        if (extensions.get(name.id) == pixels) return
-        extensions.put(name.id, pixels)
-        if (on === name) {
-            // A running glide still targets the old width. Settle on the new bounds immediately.
-            if (running != null) restOn(name, lit) else relayout()
-        }
-    }
-
-    private fun pillRect(name: View) = rectOf(name).apply {
-        val extension = extensions.get(name.id)
-        if (extension != 0) {
-            if (extension < 0) left += extension else right += extension
-        }
-    }
 
     /** [v]'s bounds in this view, into [out]. */
     private fun rectOf(v: View, out: RectF = RectF()): RectF {
@@ -539,7 +521,7 @@ internal class SearchPill(
         fade?.cancel()
         pillA = if (lit) 1f else 0f
         measure()
-        pillRect(name).let { pillL = it.left; pillR = it.right; pillT = it.top; pillB = it.bottom }
+        rectOf(name).let { pillL = it.left; pillR = it.right; pillT = it.top; pillB = it.bottom }
         squash = 1f; glyphA = 1f; glyphS = 1f; blackA = 0f
         vIconA = 0f; vWordsA = 0f; kIconA = 0f; kWordsA = 0f
         mode = Mode.NAME
@@ -688,7 +670,7 @@ internal class SearchPill(
         if (mode == Mode.NAME && on === name) return invalidate()
         val chained = edgesMoving // a press while an edge is still moving (a held remote)
         begin()
-        val t = pillRect(name)
+        val t = rectOf(name)
         if (mode == Mode.OPEN) {
             go(PILL_R, t.right, 0, 240, O4)
             go(PILL_L, t.left, 40, 220, FOS)
@@ -754,7 +736,7 @@ internal class SearchPill(
         if (mode == Mode.OPEN) {
             pillL = capR.left; pillR = capR.right; pillT = capR.top; pillB = capR.bottom
             if (target != null) rectFor(target).let { blackL = it.left; blackR = it.right; blackT = it.top; blackB = it.bottom }
-        } else if (target != null && target.isAttachedToWindow) pillRect(target).let { pillL = it.left; pillR = it.right; pillT = it.top; pillB = it.bottom }
+        } else if (target != null && target.isAttachedToWindow) rectOf(target).let { pillL = it.left; pillR = it.right; pillT = it.top; pillB = it.bottom }
         invalidate()
     }
 
