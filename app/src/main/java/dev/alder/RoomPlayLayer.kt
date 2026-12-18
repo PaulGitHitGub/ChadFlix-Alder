@@ -35,7 +35,7 @@ internal fun movieClock(ms: Long): String {
  * reactions, and the three panels the player's room buttons open (React, Chat, People). The player tells it what is on screen
  * through the lambdas, calls [sync] when its controls come or go, and asks [key] first about every key.
  */
-internal class RoomPlayLayer(
+internal class RoomPlayLayer @JvmOverloads constructor(
     private val screen: Screen,
     private val controlsShown: () -> Boolean,
     /** A menu, Info, a panel or the loading screen is up over the picture: chat and reactions wait. */
@@ -53,6 +53,8 @@ internal class RoomPlayLayer(
     private val openAudio: () -> Unit,
     /** The app's QR (black on the warm white, its quiet zone included), at most this many px wide. */
     private val qr: (String, Int) -> Bitmap,
+    /** Where the subtitles' words start, gap included: for one line ([now] false), or for the cues up now (at least one line). */
+    private val cueTop: (now: Boolean) -> Int? = { captionTop() },
 ) : FrameLayout(screen) {
     private val redraw = { render() }
     private val bold = screen.semiBoldFace
@@ -65,13 +67,19 @@ internal class RoomPlayLayer(
         letter = seat?.name?.take(1)?.uppercase().orEmpty(); color = seat?.color ?: 0; this.ring = ring
     }
 
-    private fun label(value: String, sp: Float, bold: Boolean = false, color: Int = Screen.TEXT) =
+    private fun label(value: String, sp: Float, bold: Boolean = false, color: Int = HomeStyle.WHITE) =
         screen.text(value, sp, bold, color).apply { includeFontPadding = false }
 
     private fun name(seat: Seat) = if (seat.you) screen.getString(R.string.lbx_you) else seat.name
 
     // The layers, bottom to top; each fills only when it has something to say.
     private val chatBox = LinearLayout(screen).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.BOTTOM }
+    // Behind the chat lines only while they show: BASE at 55% at the bottom, fading out upward and to the right.
+    private val chatShade = View(screen).apply {
+        background = ChatShade(); alpha = 0f; visibility = INVISIBLE
+        if (android.os.Build.VERSION.SDK_INT >= 24) forceHasOverlappingRendering(false) // its alpha needs no layer
+    }
+    private var shadeTo = 0f
     private val reactBox = FrameLayout(screen)
     private val stackBox = LinearLayout(screen).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END; visibility = GONE; clipChildren = false }
     private val pillBox = FrameLayout(screen)
@@ -91,8 +99,9 @@ internal class RoomPlayLayer(
     }
 
     init {
-        for (box in listOf(chatBox, reactBox, waitBar, stackBox, pillBox, markBox, panelBox, askBox)) addView(box, LayoutParams(-1, -1))
+        for (box in listOf(chatShade, chatBox, reactBox, waitBar, stackBox, pillBox, markBox, panelBox, askBox)) addView(box, LayoutParams(-1, -1))
         chatBox.layoutParams = LayoutParams(screen.dp(CHAT_W), -2, Gravity.BOTTOM or Gravity.START).apply { marginStart = screen.dp(Screen.PAD) }
+        chatShade.layoutParams = LayoutParams(screen.dp(SHADE_W), screen.dp(SHADE_H), Gravity.BOTTOM or Gravity.START)
         stackBox.layoutParams = LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { topMargin = screen.dp(26); marginEnd = screen.dp(26) } // the faces' discs 56 px from the top and the right
         pillBox.layoutParams = LayoutParams(-1, -2, Gravity.TOP)
         waitBar.layoutParams = LayoutParams(-1, screen.dp(68), Gravity.TOP)
@@ -108,7 +117,7 @@ internal class RoomPlayLayer(
     override fun onDetachedFromWindow() {
         RoomPlayUi.unlisten(redraw)
         bridge?.safe(false, false)
-        removeCallbacks(noticeOff); removeCallbacks(chatTick)
+        removeCallbacks(noticeOff); removeCallbacks(chatTick); removeCallbacks(liftBack); lift.cancel()
         dropCard()
         for (b in bursts) if (b != null) { b.anim.cancel(); removeCallbacks(b.off) }
         super.onDetachedFromWindow()
@@ -116,6 +125,15 @@ internal class RoomPlayLayer(
 
     /** Where the subtitles reach, measured once a pass ([render], [subtitlesMoved]) and shared by chat and reactions. */
     private var subTop: Int? = null
+    /** The chat's own measure of them: where a one-line cue starts, and where the cues up now do. */
+    private var restTop: Int? = null
+    private var nowTop: Int? = null
+
+    private fun measureSubtitles() {
+        subTop = captionTop()
+        restTop = subTop?.let { cueTop(false) }
+        nowTop = subTop?.let { cueTop(true) }
+    }
 
     /**
      * The subtitles moved, or a new cue came (it may be taller, or placed by the file): chat moves or hides, and a reaction on the
@@ -123,7 +141,7 @@ internal class RoomPlayLayer(
      */
     fun subtitlesMoved() {
         drawn ?: return
-        subTop = captionTop()
+        measureSubtitles()
         fitPeople()
         safeAreas()
         showChat()
@@ -180,7 +198,7 @@ internal class RoomPlayLayer(
             if (askKey == ASK_CLOSED && s.closed) askClosed()
             if (askKey == ASK_LEAVE && !s.closed) askLeave()
         }
-        subTop = captionTop()
+        measureSubtitles()
         if (s.alone && !s.closed) { close(); closeAsk(); dropCard(); trackDue = false }
         if (s.link == null) departed = false // back in the room before it answered: all of it comes back
         if (departed) close()
@@ -271,7 +289,7 @@ internal class RoomPlayLayer(
             faces.removeAllViews()
             return
         }
-        stackBox.visibility = VISIBLE
+        stackBox.visibility = if (panel == RoomButton.PEOPLE) INVISIBLE else VISIBLE // People shows the faces itself: none ghosting under it
         while (faces.childCount > s.viewers.size) faces.removeViewAt(faces.childCount - 1)
         while (faces.childCount < s.viewers.size) faces.addView(cornerFace(), LinearLayout.LayoutParams(screen.dp(26), screen.dp(26))
             .apply { if (faces.childCount > 0) marginStart = -screen.dp(6) })
@@ -386,7 +404,7 @@ internal class RoomPlayLayer(
             setPadding(screen.dp(if (who != null) 7 else 17), 0, screen.dp(17), 0)
             if (who != null) addView(face(who), LinearLayout.LayoutParams(screen.dp(28), screen.dp(28)).apply { marginEnd = screen.dp(9) })
             addView(label(words, Screen.SERIF_NAME, bold = true).apply { setSingleLine() })
-            if (sub != null) addView(label(sub, Screen.SMALL, color = Screen.TEXT_2).apply { fontFeatureSettings = "tnum"; if (count != null) pillSub = this },
+            if (sub != null) addView(label(sub, Screen.SMALL).apply { fontFeatureSettings = "tnum"; if (count != null) pillSub = this },
                 LinearLayout.LayoutParams(-2, -2).apply { marginStart = screen.dp(9) })
         }
         pillBox.addView(pill, LayoutParams(-2, screen.dp(40), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = screen.dp(26) })
@@ -481,7 +499,7 @@ internal class RoomPlayLayer(
                 else -> screen.getString(R.string.rp_waiting_for, names) }, Screen.SERIF_NAME).apply {
                 typeface = screen.heavyFace; setSingleLine(); ellipsize = TextUtils.TruncateAt.END; maxWidth = screen.dp(280)
             })
-            if (h.paused) addView(label(screen.getString(R.string.rp_press_play), Screen.SMALL, color = Screen.TEXT_2))
+            if (h.paused) addView(label(screen.getString(R.string.rp_press_play), Screen.SMALL))
         }
         val row = LinearLayout(screen).apply {
             gravity = Gravity.CENTER_VERTICAL; clipChildren = false
@@ -554,7 +572,7 @@ internal class RoomPlayLayer(
     private fun chatBottom(): Int? {
         val top = subTop ?: return screen.dp(Screen.PAD)
         if (top < height / 2) return null // subtitles high on the picture, or placed by the file: Q22, hidden rather than over them
-        return maxOf(screen.dp(Screen.PAD), height - top + screen.dp(CHAT_GAP))
+        return maxOf(screen.dp(Screen.PAD), height - (restTop ?: top) + screen.dp(CHAT_ABOVE))
     }
 
     private fun chat(s: RoomPlay) {
@@ -571,8 +589,14 @@ internal class RoomPlayLayer(
         val now = SystemClock.uptimeMillis()
         val live = s.chat.filter { (chatSeen[it.id] ?: -1L).let { at -> at >= 0 && now - at < CHAT_MS } }.takeLast(CHAT_SHOWN)
         chatBox.visibility = if (chatHidden(s)) INVISIBLE else VISIBLE
-        // Clear of the subtitles: with them on, the whole stack sits above where they can reach.
-        chatBottom()?.let { bottom -> (chatBox.layoutParams as LayoutParams).let { if (it.bottomMargin != bottom) { it.bottomMargin = bottom; chatBox.layoutParams = it } } }
+        // Clear of the subtitles: with them on, the stack sits 24 px over a one-line cue, raised while a taller one is up.
+        // With them on there is no shade (it could only end in a band right under the newest line): the words take the
+        // subtitles' own look instead, a tight dark shadow drawn twice ([chatLook]).
+        chatBottom()?.let { bottom ->
+            (chatBox.layoutParams as LayoutParams).let { if (it.bottomMargin != bottom) { it.bottomMargin = bottom; chatBox.layoutParams = it } }
+        }
+        val subs = subTop != null
+        if (subs != chatSubs) { chatSubs = subs; for (row in rows.values) chatLook(row) }
         for (id in rows.keys.toList()) if (live.none { it.id == id }) rows.remove(id)?.let { row ->
             // Its 6 seconds are up: it fades. Pushed out by a newer line (or gone from the room's list): it goes at once.
             val at = chatSeen[id]
@@ -585,6 +609,7 @@ internal class RoomPlayLayer(
         live.forEachIndexed { i, line ->
             val row = rows.getOrPut(line.id) {
                 chatRow(line).also {
+                    chatLook(it)
                     chatBox.addView(it, LinearLayout.LayoutParams(-1, -2).apply { topMargin = screen.dp(CHAT_GAP) })
                     it.translationY = screen.dp(8).toFloat(); it.alpha = 0f
                 }
@@ -592,22 +617,81 @@ internal class RoomPlayLayer(
             val to = chatAlpha(live.size - 1 - i)
             if (row.alpha != to || row.translationY != 0f) with(screen) { row.enter().alpha(to).translationY(0f) }
         }
+        shade(if (live.isEmpty() || subs) 0f else 1f, chatBox.visibility == VISIBLE && !subs)
+        liftChat()
         removeCallbacks(chatTick)
         val next = live.minOfOrNull { (chatSeen[it.id] ?: now) + CHAT_MS }
         if (next != null) postDelayed(chatTick, (next - now).coerceAtLeast(0L))
     }
 
-    /** One line: the sender's small face, their name in their colour, and what they said (two lines at most), on the picture. */
+    /** One line: the sender's small face, their name in white, and what they said (two lines at most), on the picture. */
     private fun chatRow(line: ChatLine) = LinearLayout(screen).apply {
         addView(face(line.who), LinearLayout.LayoutParams(screen.dp(18), screen.dp(18)))
         addView(LinearLayout(screen).apply {
             orientation = LinearLayout.VERTICAL
-            addView(label(line.who.name, Screen.SMALL, bold = true, color = line.who.color).onArt().apply { setSingleLine() })
-            addView(label(line.text, Screen.BODY).onArt().apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END })
+            addView(screen.text(line.who.name, Screen.SMALL, bold = true, color = HomeStyle.WHITE, view = ChatText(screen))
+                .apply { includeFontPadding = false; setSingleLine() })
+            addView(screen.text(line.text, Screen.BODY, color = HomeStyle.WHITE, view = ChatText(screen))
+                .apply { includeFontPadding = false; maxLines = 2; ellipsize = TextUtils.TruncateAt.END })
         }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = screen.dp(6) })
     }
 
     private val fading = ArrayList<View>(CHAT_SHOWN)
+    private var chatSubs: Boolean? = null // the look the rows have: subtitles on or off
+
+    /** A chat row's words: the usual soft shadow on the picture; with subtitles on, a tight one (2 px, 1 px down) drawn twice. */
+    private fun chatLook(row: View) {
+        val words = (row as ViewGroup).getChildAt(1) as ViewGroup
+        for (i in 0 until words.childCount) (words.getChildAt(i) as ChatText).apply {
+            twice = subTop != null
+            if (twice) setShadowLayer(screen.dp(1).toFloat(), 0f, screen.resources.displayMetrics.density / 2, 0xFF000000.toInt()) else onArt()
+        }
+    }
+
+    // A cue of two or more lines raises the chat by just enough, without layout; it comes back down
+    // LIFT_HOLD_MS after the last tall cue, so a run of them does not bob it up and down.
+    private var liftTo = 0
+    private var liftHeld = 0L // when a tall cue was last up (the hold counts from when it ends)
+    private var liftWant = 0
+    private var liftFrom = 0f
+    private val liftBack = Runnable { liftChat() }
+    private val lift = ValueAnimator.ofFloat(0f, 1f).apply {
+        duration = LIFT_MS
+        addUpdateListener { a -> chatBox.translationY = liftFrom + (-liftTo - liftFrom) * a.animatedFraction }
+    }
+
+    private fun liftChat() {
+        if (chatBottom() == null) { // hidden for subtitles high on the picture: no raise, and none left over for when it shows again
+            removeCallbacks(liftBack)
+            lift.cancel()
+            liftTo = 0; liftWant = 0; liftHeld = 0L
+            chatBox.translationY = 0f
+            return
+        }
+        val rest = restTop; val now = nowTop
+        val want = if (rest != null && now != null) maxOf(0, rest - now) else 0
+        val at = SystemClock.uptimeMillis()
+        if (want > 0 || liftWant > 0) liftHeld = at // a tall cue is up, or has just gone
+        liftWant = want
+        removeCallbacks(liftBack)
+        val wait = liftHeld + LIFT_HOLD_MS - at
+        if (want < liftTo && rest != null && wait > 0) { postDelayed(liftBack, wait); return } // held up a little longer
+        if (want == liftTo) return
+        liftTo = want
+        lift.cancel()
+        if (animationsOn()) { liftFrom = chatBox.translationY; lift.start() }
+        else chatBox.translationY = (-want).toFloat()
+    }
+
+    /** The shade comes in with the first line and fades out with the last one ([CHAT_FADE_MS]); hidden at once with the chat. */
+    private fun shade(to: Float, shown: Boolean) {
+        if (to != shadeTo) {
+            shadeTo = to
+            if (to == 1f) with(screen) { chatShade.enter().alpha(1f) }
+            else chatShade.animate().alpha(0f).setDuration(CHAT_FADE_MS).withEndAction { if (shadeTo == 0f) chatShade.visibility = INVISIBLE }
+        }
+        chatShade.visibility = if (shown && (shadeTo == 1f || chatShade.alpha > 0f)) VISIBLE else INVISIBLE
+    }
 
     private fun fadeOut(v: View) {
         v.animate().cancel()
@@ -742,7 +826,7 @@ internal class RoomPlayLayer(
             orientation = LinearLayout.VERTICAL
             background = screen.pickerSurface()
             setPadding(screen.dp(10), screen.dp(10), screen.dp(10), screen.dp(10))
-            addView(label(screen.getString(if (paired) R.string.rp_type_on_phone else R.string.rp_pair_hint), Screen.SMALL, color = Screen.TEXT_2),
+            addView(label(screen.getString(if (paired) R.string.rp_type_on_phone else R.string.rp_pair_hint), Screen.SMALL),
                 LinearLayout.LayoutParams(-2, -2).apply { marginStart = screen.dp(4); marginEnd = screen.dp(4); topMargin = screen.dp(2); bottomMargin = screen.dp(4) })
             addView(pair, LinearLayout.LayoutParams(-1, -2).apply { topMargin = screen.dp(5) })
             addView(hide, LinearLayout.LayoutParams(-1, -2).apply { topMargin = screen.dp(5) })
@@ -772,7 +856,7 @@ internal class RoomPlayLayer(
         close()
         hideControls()
         val people = PeoplePanel(s)
-        show(RoomButton.PEOPLE, people, LayoutParams(screen.dp(320), -1, Gravity.END).apply {
+        show(RoomButton.PEOPLE, people, LayoutParams(screen.dp(270), -2, Gravity.END).apply { // 540 px; as tall as its rows, at most to the margin
             topMargin = screen.dp(26); bottomMargin = screen.dp(27); marginEnd = screen.dp(26) // flush with the faces' corner
         })
         people.firstFocus()?.requestFocus()
@@ -791,6 +875,7 @@ internal class RoomPlayLayer(
 
     private fun show(which: RoomButton, v: View, params: LayoutParams) {
         panel = which
+        if (which == RoomButton.PEOPLE && stackBox.visibility == VISIBLE) stackBox.visibility = INVISIBLE
         panelBox.addView(v, params)
         v.alpha = 0f; v.translationY = screen.dp(if (which == RoomButton.PEOPLE) 0 else 9).toFloat()
         if (which == RoomButton.PEOPLE) v.translationX = screen.dp(20).toFloat()
@@ -811,6 +896,7 @@ internal class RoomPlayLayer(
         panel = null
         panelBox.removeAllViews()
         pillBox.visibility = VISIBLE
+        if (stackBox.visibility == INVISIBLE) stackBox.visibility = VISIBLE
     }
 
     private fun doingWords(v: Viewer) = screen.getString(when (v.presence) {
@@ -1011,7 +1097,7 @@ internal class RoomPlayLayer(
             minimumWidth = screen.dp(440)
             setPadding(screen.dp(32), half(47), screen.dp(32), screen.dp(18)) // 23.5: the sheet's 52 px from the card's top to the title's
             addView(label(screen.getString(title), Screen.SERIF_NAME, bold = true), LinearLayout.LayoutParams(-2, -2))
-            addView(label(screen.getString(body), Screen.SMALL, color = Screen.TEXT_2), LinearLayout.LayoutParams(-2, -2).apply { topMargin = screen.dp(6) })
+            addView(label(screen.getString(body), Screen.SMALL), LinearLayout.LayoutParams(-2, -2).apply { topMargin = screen.dp(6) })
             if (middle != null) addView(middle, LinearLayout.LayoutParams(middleW, middleW.takeIf { it > 0 } ?: -2).apply { topMargin = if (middleW > 0) screen.dp(15) else half(21) }) // the digits as low as drawn
             addView(LinearLayout(screen).apply {
                 pills.forEachIndexed { i, b -> addView(b, LinearLayout.LayoutParams(-2, -2).apply { if (i > 0) marginStart = screen.dp(8) }) }
@@ -1113,7 +1199,7 @@ internal class RoomPlayLayer(
         askBox.addView(LinearLayout(screen).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
             addView(label(title, ASK_TITLE_SP, bold = true), LinearLayout.LayoutParams(-2, -2))
-            body?.let { addView(label(it, Screen.BODY, color = Screen.TEXT_2), LinearLayout.LayoutParams(-2, -2).apply { topMargin = screen.dp(8) }) }
+            body?.let { addView(label(it, Screen.BODY), LinearLayout.LayoutParams(-2, -2).apply { topMargin = screen.dp(8) }) }
             addView(LinearLayout(screen).apply {
                 pills.forEachIndexed { i, b -> addView(b, LinearLayout.LayoutParams(-2, -2).apply { if (i > 0) marginStart = screen.dp(10) }) }
             }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = screen.dp(21) })
@@ -1140,35 +1226,49 @@ internal class RoomPlayLayer(
         sync() // the host's Continue Without takes the remote back if the wait is still on
     }
 
-    /** The People panel: everyone's face and how they are doing, then Hide Reactions, Leave Room, and the room's code (host). */
+    /** The People panel: its heading (with the room's code, host), everyone's face and how they are doing, then Hide Reactions
+     *  and Leave Room. */
     private inner class PeoplePanel(s: RoomPlay) : LinearLayout(screen) {
         private val list = LinearLayout(screen).apply { orientation = VERTICAL }
         private val scroll = android.widget.ScrollView(screen).apply { isVerticalScrollBarEnabled = false; isFocusable = false; addView(list) }
-        private val title = label("", Screen.SERIF_NAME, bold = true)
-        private val note = label("", Screen.LABEL_SP, color = Screen.TEXT_3).apply { visibility = GONE }
+        // One line: when the code leaves it short, "People (4)" ends in "…" first; the code stays whole.
+        private val title = label("", Screen.SERIF_NAME, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+        // The host's code for late friends, right on the heading line: "Room Code 5163", on the title's baseline.
+        private val digits = label("", Screen.SMALL).apply { typeface = screen.semiBoldFace; fontFeatureSettings = "tnum" }
+        private val code = LinearLayout(screen).apply {
+            addView(label(screen.getString(R.string.room_code_label), Screen.SMALL))
+            addView(digits, LayoutParams(-2, -2).apply { marginStart = screen.dp(6) })
+            baselineAlignedChildIndex = 0
+        }
+        private val note = label("", Screen.LABEL_SP).apply { visibility = GONE }
         private val foot = LinearLayout(screen).apply { orientation = VERTICAL }
         private var key = ""
 
         init {
             orientation = VERTICAL
             background = screen.pickerSurface()
-            setPadding(screen.dp(12), screen.dp(15), screen.dp(12), screen.dp(12))
-            addView(title, LayoutParams(-2, -2).apply { marginStart = screen.dp(6); bottomMargin = screen.dp(25) / 2 }) // the header as tall as drawn
+            setPadding(screen.dp(10), screen.dp(12), screen.dp(10), screen.dp(10))
+            addView(LinearLayout(screen).apply {
+                addView(title, LayoutParams(0, -2, 1f))
+                addView(code)
+            }, LayoutParams(-1, -2).apply { marginStart = screen.dp(6); marginEnd = screen.dp(6); bottomMargin = screen.dp(9) })
             addView(View(screen).apply { setBackgroundColor(Screen.GLASS_EDGE) }, LayoutParams(-1, screen.dp(1)))
-            addView(note, LayoutParams(-2, -2).apply { marginStart = screen.dp(6); topMargin = screen.dp(8) }) // under the line, as drawn
-            addView(scroll, LayoutParams(-1, 0, 1f).apply { topMargin = screen.dp(5) }) // taller than its room: it follows the remote
+            addView(note, LayoutParams(-2, -2).apply { marginStart = screen.dp(6); topMargin = screen.dp(4) }) // 8 px under the line, as drawn
+            addView(scroll, LayoutParams(-1, 0, 1f).apply { topMargin = screen.dp(4) }) // as tall as its rows; past the margin it scrolls with the remote
             addView(View(screen).apply { setBackgroundColor(Screen.GLASS_EDGE) }, LayoutParams(-1, screen.dp(1)))
-            addView(foot, LayoutParams(-1, -2).apply { topMargin = screen.dp(8) })
+            addView(foot, LayoutParams(-1, -2).apply { topMargin = screen.dp(6) })
             bind(s)
         }
 
         /** Rebuilt only when who is here, or the words of a button, change; otherwise bound in place, so the remote stays put. */
         fun bind(s: RoomPlay) {
             title.text = screen.getString(R.string.rp_people_n, s.viewers.size)
+            code.visibility = if (s.canSeek && s.code.isNotEmpty()) VISIBLE else GONE
+            if (digits.text.toString() != s.code) digits.text = s.code
             val away = s.hostAway
             note.visibility = if (away == null) GONE else VISIBLE
             if (away != null) note.text = screen.resources.getQuantityString(R.plurals.rp_new_host_in, away.seconds, away.seconds)
-            val now = s.viewers.joinToString { "${it.seat.id}/${it.seat.you}/${it.seat.host}" } + "|${s.hideReactions}|${s.canSeek}|${s.code}"
+            val now = s.viewers.joinToString { "${it.seat.id}/${it.seat.you}/${it.seat.host}" } + "|${s.hideReactions}|${s.canSeek}"
             if (now == key) {
                 s.viewers.forEachIndexed { i, v -> (list.getChildAt(i) as PersonRow).show(v) }
                 return
@@ -1178,20 +1278,14 @@ internal class RoomPlayLayer(
             val before = (0 until list.childCount).map { list.getChildAt(it).tag as String }
             list.removeAllViews(); foot.removeAllViews()
             val rows = s.viewers.map { v -> PersonRow(v).apply { tag = "p-${v.seat.id}"; id = View.generateViewId() } }
-            rows.forEach { list.addView(it, LayoutParams(-1, screen.dp(46)).apply { bottomMargin = screen.dp(2) }) }
+            rows.forEach { list.addView(it, LayoutParams(-1, screen.dp(42)).apply { bottomMargin = screen.dp(2) }) }
             val host = s.canSeek
             val pills = listOf(
                 footPill("rx", if (s.hideReactions) R.string.rp_show_reactions else R.string.rp_hide_reactions) { actions?.hideReactions(!s.hideReactions) },
                 footPill("leave", R.string.room_leave) { askLeave() })
             // As many to a row as fit the panel in this language and size.
-            val lines = flow(pills, screen.dp(320 - 24))
+            val lines = flow(pills, screen.dp(270 - 20))
             lines.forEachIndexed { i, line -> foot.addView(row(line).apply { if (i > 0) (layoutParams as LayoutParams).topMargin = screen.dp(5) }) }
-            // The host's code for late friends, as the lobby shows it: "Room Code 5163".
-            if (host && s.code.isNotEmpty()) foot.addView(LinearLayout(screen).apply {
-                addView(label(screen.getString(R.string.room_code_label), Screen.SMALL, color = Screen.TEXT_3))
-                addView(label(s.code, Screen.SMALL, color = Screen.TEXT_2).apply { typeface = screen.semiBoldFace; fontFeatureSettings = "tnum" },
-                    LayoutParams(-2, -2).apply { marginStart = screen.dp(6) })
-            }, LayoutParams(-2, -2).apply { topMargin = screen.dp(8); marginStart = screen.dp(6) })
             // The remote's way, as drawn: rows stop at the sides; the last person goes down to Hide Reactions (the host) or Leave
             // Room (a guest); a row of buttons goes up to the row above (the first goes to the last person) and down to the next.
             val landing = (if (host) pills.firstOrNull { it.tag == "rx" } else pills.firstOrNull { it.tag == "leave" }) ?: pills.first()
@@ -1239,11 +1333,11 @@ internal class RoomPlayLayer(
 
     /** One person: face, name with You and Host after it, what they are doing, and "In Sync" on the right. */
     private inner class PersonRow(var viewer: Viewer) : LinearLayout(screen) {
-        private val name = label("", Screen.BODY, bold = true).apply { setSingleLine() }
+        private val name = label("", Screen.BODY, bold = true).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END }
         private val you = label(screen.getString(R.string.lbx_you), Screen.LABEL_SP, bold = true, color = Screen.TUNGSTEN)
         private val host = label(screen.getString(R.string.room_host), Screen.LABEL_SP, bold = true, color = Screen.TUNGSTEN)
-        private val doing = label("", Screen.LABEL_SP, color = Screen.TEXT_2).apply { setSingleLine() }
-        private val sync = label("", Screen.LABEL_SP, color = Screen.TEXT_3).apply { setSingleLine(); fontFeatureSettings = "tnum" }
+        private val doing = label("", Screen.LABEL_SP).apply { setSingleLine() }
+        private val sync = label("", Screen.LABEL_SP).apply { setSingleLine(); fontFeatureSettings = "tnum" }
         private val face = face(null)
         private val lit = screen.rounded(Screen.ROW_FOCUSED, 8)
 
@@ -1257,13 +1351,13 @@ internal class RoomPlayLayer(
                 orientation = VERTICAL
                 addView(LinearLayout(screen).apply {
                     gravity = Gravity.BOTTOM
-                    addView(name)
+                    addView(name, LayoutParams(-2, -2, 1f)) // a long name gives way, ending in "…", before You and Host do
                     addView(you, LayoutParams(-2, -2).apply { marginStart = screen.dp(6) })
                     addView(host, LayoutParams(-2, -2).apply { marginStart = screen.dp(6) })
-                })
+                }, LayoutParams(-2, -2)) // as wide as its words: the tags stay right after the name
                 addView(doing, LayoutParams(-2, -2).apply { topMargin = screen.dp(1) })
-            }, LayoutParams(0, -2, 1f).apply { marginStart = screen.dp(10) })
-            addView(sync)
+            }, LayoutParams(0, -2, 1f).apply { marginStart = screen.dp(8) })
+            addView(sync, LayoutParams(-2, -2).apply { marginStart = screen.dp(8) })
             onFocusChangeListener = OnFocusChangeListener { _, has -> background = if (has) lit else null }
             setOnClickListener { if (!viewer.seat.you) openPerson(viewer) }
             show(viewer)
@@ -1297,6 +1391,11 @@ internal class RoomPlayLayer(
         const val CHAT_W = 310 // dp: 620 px
         const val CHAT_GAP = 6
         const val CHAT_FADE_MS = 400L
+        const val SHADE_W = 490 // dp: the chat shade, 980 x 560 px from the bottom-left corner
+        const val SHADE_H = 280
+        const val CHAT_ABOVE = 4 // dp: with the subtitles' own gap, the chat ends 24 px over a one-line cue
+        const val LIFT_MS = 200L
+        const val LIFT_HOLD_MS = 2000L
         const val BURST_MS = 1200L
         const val BURST_H = 70 // dp: an emoji and its name chip
         const val CHAT_MENU_W = 230 // dp: 460 px
@@ -1315,7 +1414,7 @@ internal class RoomPlayLayer(
 
 /** One reaction in the picker: the emoji over its word; the app's white with dark words while the remote is on it. */
 internal class EmoTile(screen: Screen, emoji: String, word: String) : LinearLayout(screen) {
-    private val words = screen.text(word, Screen.TAG_SP, color = Screen.TEXT_2).apply { includeFontPadding = false }
+    private val words = screen.text(word, Screen.TAG_SP, color = HomeStyle.WHITE).apply { includeFontPadding = false }
     private val white = screen.rounded(HomeStyle.WHITE, 14)
 
     init {
@@ -1328,7 +1427,54 @@ internal class EmoTile(screen: Screen, emoji: String, word: String) : LinearLayo
         addView(words, LayoutParams(-2, -2).apply { topMargin = screen.dp(3) })
         onFocusChangeListener = OnFocusChangeListener { _, has ->
             background = if (has) white else null
-            words.setTextColor(if (has) Screen.BASE else Screen.TEXT_2)
+            words.setTextColor(if (has) Screen.BASE else HomeStyle.WHITE)
         }
     }
+}
+
+/** The words of a chat line; with subtitles on ([twice]) drawn twice, so their tight shadow has the density of the subtitles'. */
+private class ChatText(context: android.content.Context) : TextView(context) {
+    var twice = false
+        set(value) { if (field != value) { field = value; invalidate() } }
+
+    override fun onDraw(canvas: android.graphics.Canvas) {
+        super.onDraw(canvas)
+        if (twice) super.onDraw(canvas)
+    }
+}
+
+/** The chat shade as drawn (subtitles off only): BASE at 55% along the bottom, 45% at 55% of the way up, nothing at the top;
+ *  full to a third of the width, then easing out to nothing at the right on a few smoothstep stops. Its shader is made when its
+ *  size is set, never while drawing. */
+private class ChatShade : android.graphics.drawable.Drawable() {
+    private val paint = android.graphics.Paint()
+
+    /** [from] to [to] (0..1 of the run) as [EASE] stops, alpha [a0] to [a1] on a smoothstep, appended to [c] and [p]. */
+    private fun ease(c: MutableList<Int>, p: MutableList<Float>, from: Float, to: Float, a0: Float, a1: Float, rgb: Int) {
+        for (i in 0..EASE) {
+            val t = i / EASE.toFloat()
+            val k = t * t * (3 - 2 * t)
+            c += ((a0 + (a1 - a0) * k) * 255).toInt() shl 24 or rgb
+            p += from + (to - from) * t
+        }
+    }
+
+    override fun onBoundsChange(b: android.graphics.Rect) {
+        val base = Screen.BASE and 0xFFFFFF
+        val up = android.graphics.LinearGradient(0f, b.bottom.toFloat(), 0f, b.top.toFloat(),
+            intArrayOf(0x8C000000.toInt() or base, 0x73000000 or base, base), floatArrayOf(0f, 0.55f, 1f), android.graphics.Shader.TileMode.CLAMP)
+        val xc = ArrayList<Int>(); val xp = ArrayList<Float>()
+        ease(xc, xp, 0.33f, 1f, 1f, 0f, 0)
+        xc.add(0, -0x1000000); xp.add(0, 0f)
+        paint.shader = if (android.os.Build.VERSION.SDK_INT < 28) up else android.graphics.ComposeShader(up, // two gradients compose on the GPU from 28
+            android.graphics.LinearGradient(b.left.toFloat(), 0f, b.right.toFloat(), 0f, xc.toIntArray(), xp.toFloatArray(),
+                android.graphics.Shader.TileMode.CLAMP), android.graphics.PorterDuff.Mode.DST_IN)
+    }
+
+    private companion object { const val EASE = 6 }
+
+    override fun draw(canvas: android.graphics.Canvas) = canvas.drawRect(bounds, paint)
+    override fun setAlpha(alpha: Int) { paint.alpha = alpha }
+    override fun setColorFilter(filter: android.graphics.ColorFilter?) { paint.colorFilter = filter }
+    @Deprecated("Deprecated in Java") override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
 }

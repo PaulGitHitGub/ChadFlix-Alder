@@ -36,11 +36,11 @@ class JoinRoomActivity : Screen() {
         intent.removeExtra("roomResult")
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(BASE))
         val root = FrameLayout(this)
-        root.addView(text(R.string.room_join, SERIF_HERO, bold = true).apply { includeFontPadding = false }, at(96, 87))
+        root.addView(text(R.string.room_join, SERIF_HERO, bold = true, color = HomeStyle.WHITE).apply { includeFontPadding = false }, at(96, 87))
         root.addView(nameChip(getString(R.string.room_joining_as), profile), at(96, 178, -2, 68))
-        root.addView(text(R.string.room_code_label, SMALL, color = TEXT_2).apply { includeFontPadding = false }, at(96, 282))
+        root.addView(text(R.string.room_code_label, SMALL, color = HomeStyle.WHITE).apply { includeFontPadding = false }, at(96, 282))
         tiles = List(RoomCode.LENGTH) { i ->
-            text("", CODE, bold = true).apply {
+            text("", CODE, bold = true, color = HomeStyle.WHITE).apply {
                 gravity = Gravity.CENTER; includeFontPadding = false
                 root.addView(this, at(96 + i * 136, 322, 120, 152))
             }
@@ -59,12 +59,12 @@ class JoinRoomActivity : Screen() {
         // The number pad: 1 to 9, then Clear, 0 and Delete.
         val labels = (1..9).map { it.toString() } + listOf(getString(R.string.action_clear), "0", getString(R.string.search_delete))
         keys = labels.mapIndexed { i, label ->
-            val key = text(label, if (label.length == 1) SERIF_HERO else SMALL, bold = true).apply {
+            val key = text(label, if (label.length == 1) SERIF_HERO else SMALL, bold = true, color = HomeStyle.WHITE).apply {
                 gravity = Gravity.CENTER; isFocusable = true; includeFontPadding = false
                 background = rounded(SEGMENT, 10)
                 setOnFocusChangeListener { _, has ->
                     background = rounded(if (has) HomeStyle.WHITE else SEGMENT, 10)
-                    setTextColor(if (has) BASE else TEXT)
+                    setTextColor(if (has) BASE else HomeStyle.WHITE)
                 }
                 setOnClickListener { press(i, label) }
             }
@@ -108,7 +108,7 @@ class JoinRoomActivity : Screen() {
             addView(View(context), LinearLayout.LayoutParams(1, dp(134)))
             addView(roomFace().apply { letter = profile.name.take(1).uppercase(); color = profile.color; ring = Ring.CHECKING },
                 LinearLayout.LayoutParams(dp(100), dp(100)))
-            addView(text(R.string.room_joining, SERIF_TITLE, bold = true).apply { includeFontPadding = false },
+            addView(text(R.string.room_joining, SERIF_TITLE, bold = true, color = HomeStyle.WHITE).apply { includeFontPadding = false },
                 LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(20) })
             addView(cancel, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(24) })
         }
@@ -172,7 +172,7 @@ class JoinRoomActivity : Screen() {
             val has = i < code.length
             tile.text = if (has) code[i].toString() else "•"
             tile.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, if (has) CODE else BODY)
-            tile.setTextColor(if (has) TEXT else TEXT_3)
+            tile.setTextColor(if (has) HomeStyle.WHITE else TEXT_3)
             tile.background = tileFace(i == code.length)
         }
         join.off = !RoomCode.complete(code) || asked

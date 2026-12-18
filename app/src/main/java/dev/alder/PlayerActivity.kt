@@ -3410,7 +3410,8 @@ class PlayerActivity : Screen() {
         val layer = RoomPlayLayer(this,
             controlsShown = { shown },
             covered = { paused || stopped || panelUp() || loading.visibility == View.VISIBLE || stallPanel.visibility == View.VISIBLE },
-            captionTop = ::captionTop,
+            captionTop = { captionTop() },
+            cueTop = { now -> captionTop(1, if (now) player.currentCues.cues else emptyList()) },
             timelineX = { ms ->
                 player.duration.takeIf { it != C.TIME_UNSET && it > 0 }?.let { d ->
                     val knob = dp(6).toFloat() // as the bar draws its knob
@@ -3431,15 +3432,15 @@ class PlayerActivity : Screen() {
      * Watch Together: the highest point the subtitles can reach now, in the player's px (null: none are on). Chat lines and
      * reactions stay above it. It is [subtitlesTop] on where [placeCaptions] puts them, at their size, with the current cues.
      */
-    private fun captionTop(): Int? {
+    private fun captionTop(keep: Int = 3, cues: List<androidx.media3.common.text.Cue> = player.currentCues.cues): Int? {
         if (!player.currentTracks.groups.any { it.type == C.TRACK_TYPE_TEXT && it.isSelected }) return null
         val frame = view.findViewById<View>(androidx.media3.ui.R.id.exo_content_frame) ?: return 0
         val place = placeFor(Settings.subtitlePosition(this), shown) ?: return 0
         val m = captionPaint.fontMetricsInt // placeFor sized it
         // Lines counted as the player decides the bar ([barShownLines]): at 90% of the width, so a wrapped line is never missed.
         val wrap = if (place.inBar) barTextWidth else 0.9f * (frame.width - 2 * (captionPaint.textSize * 0.125f + 0.5f).toInt())
-        return subtitlesTop(player.currentCues.cues, frame.top, frame.bottom, place.inBar, place.fraction, barLines,
-            dp(CAPTION_BAR_MARGIN), m.bottom - m.top, m.descent - m.ascent, dp(8)) { cue -> shownLinesAt(cue, wrap) }
+        return subtitlesTop(cues, frame.top, frame.bottom, place.inBar, place.fraction, barLines,
+            dp(CAPTION_BAR_MARGIN), m.bottom - m.top, m.descent - m.ascent, dp(8), { cue -> shownLinesAt(cue, wrap) }, keep)
     }
 
     /** The room moved on: its buttons, who may seek and People's count follow it; once it is gone the player is its own again. */

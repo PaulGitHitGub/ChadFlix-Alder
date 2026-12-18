@@ -287,6 +287,26 @@ internal object HomeStyle {
     /** "Ends at 10:36 PM" (or "22:36", as the TV keeps time) for a title ending at [at]. */
     fun endsAt(c: Context, at: Long): String = c.getString(R.string.details_ends_at, clockTime(c, at))
 
+    /** The Home facts line's gold "Ends at" into [view], [left] ms from now: "Ends at" in TUNGSTEN at 80%, medium; the time in
+     *  TUNGSTEN, semibold, tabular; [lead] (the lobby's " • ") in white before it. False, the words left alone, when [left] is
+     *  unknown (0). The title page and the lobby both draw it here, so they can't drift apart. */
+    fun showEndsAt(view: TextView, left: Long, medium: android.graphics.Typeface, semiBold: android.graphics.Typeface, lead: String = ""): Boolean {
+        view.setTextColor(Screen.TUNGSTEN and 0xCCFFFFFF.toInt())
+        view.typeface = medium
+        view.fontFeatureSettings = "tnum"
+        if (left <= 0) return false
+        val time = clockTime(view.context, System.currentTimeMillis() + left)
+        val line = lead + view.context.getString(R.string.details_ends_at, time)
+        if (view.text.toString() == line) return true // the same minute: nothing to redraw
+        val at = line.indexOf(time, lead.length)
+        view.text = android.text.SpannableString(line).apply {
+            if (lead.isNotEmpty()) setSpan(android.text.style.ForegroundColorSpan(WHITE), 0, lead.length, 0)
+            setSpan(android.text.style.ForegroundColorSpan(Screen.TUNGSTEN), at, at + time.length, 0)
+            if (android.os.Build.VERSION.SDK_INT >= 28) setSpan(android.text.style.TypefaceSpan(semiBold), at, at + time.length, 0)
+        }
+        return true
+    }
+
     internal fun clockTime(c: Context, at: Long): String = android.text.format.DateFormat.format(
         if (android.text.format.DateFormat.is24HourFormat(c)) "HH:mm" else "h:mm a", at).toString()
 
@@ -1122,4 +1142,18 @@ internal fun animeParams(movie: Boolean, list: String, genre: Int, today: String
     p["with_original_language"] = "ja"
     if (list == "airing") { p.remove("air_date.gte"); p["air_date.gte"] = monthAgo; p["air_date.lte"] = today; p["sort_by"] = "popularity.desc" }
     return p
+}
+
+/** An "Ends at" kept current: [show] now, then again each time the end time's minute turns ([left] ms from now), one post at a
+ *  time on [view]. [stop] when the page goes off screen. */
+internal class EndsTick(private val view: () -> View, private val left: () -> Long,
+                        private val clock: () -> Long = System::currentTimeMillis, private val show: () -> Unit) : Runnable {
+    override fun run() {
+        val v = view()
+        v.removeCallbacks(this)
+        show()
+        v.postDelayed(this, 60_000 - (clock() + left()) % 60_000)
+    }
+
+    fun stop() = view().removeCallbacks(this)
 }

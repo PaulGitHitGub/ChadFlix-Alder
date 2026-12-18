@@ -215,7 +215,7 @@ public class RoomPlayScenesTest {
     }
 
     /** Subtitles on: the layer is told where they reach (the mock's band, y 874, less the gap), and a caption is drawn there. */
-    private void captions() {
+    private TextView captions() {
         captionTop(832);
         TextView line = new TextView(player);
         line.setText("We have to leave before the window closes.");
@@ -225,6 +225,8 @@ public class RoomPlayScenesTest {
         line.setShadowLayer(4, 2, 2, 0xFF000000);
         line.setIncludeFontPadding(false);
         ((ViewGroup) getField(player, "screen")).addView(line, 2, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM) {{ bottomMargin = 96; }});
+        line.setGravity(Gravity.CENTER_HORIZONTAL);
+        return line;
     }
 
     /** Animations off (or back on): the rig's looper runs a turning ring or a started animation past the time asked, so a
@@ -452,7 +454,7 @@ public class RoomPlayScenesTest {
         RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null,
             List.of(new ChatLine(1, SAM_S, "Look at that.")), List.of(new Reaction(2, PRIYA_S, 1)), false, false));
         idle(50);
-        assertEquals(1080 - 700 + 12, ((FrameLayout.LayoutParams) chat.getLayoutParams()).bottomMargin);
+        assertEquals("24 px over where they reach", 1080 - 700 + 8, ((FrameLayout.LayoutParams) chat.getLayoutParams()).bottomMargin);
         assertEquals(View.VISIBLE, chat.getVisibility());
         View burst = ((ViewGroup) getField(layer(), "reactBox")).getChildAt(0);
         assertTrue("the reaction ends above them", burst.getBottom() <= 700);
@@ -480,15 +482,15 @@ public class RoomPlayScenesTest {
         View panel = ((ViewGroup)getField(layer(),"panelBox")).getChildAt(0);
         assertEquals("flush with the faces' corner: top", 52, panel.getTop());
         assertEquals("and right", 1868, panel.getRight());
-        assertEquals(832,panel.getBottom());
-        captionTop(760);
+        assertEquals("four people hug their rows, clear of the band", 52 + 184 + 4 * 88, panel.getBottom(), 2);
+        captionTop(560);
         layer().subtitlesMoved();
         idle(50);
-        assertEquals(760,panel.getBottom());
+        assertEquals("cut at the band: the rows scroll", 560, panel.getBottom());
         captionTop(null);
         layer().subtitlesMoved();
         idle(50);
-        assertTrue(panel.getBottom() > 832);
+        assertEquals("back to its rows' height", 52 + 184 + 4 * 88, panel.getBottom(), 2);
         done();
     }
 
@@ -767,6 +769,73 @@ public class RoomPlayScenesTest {
         RuntimeEnvironment.getApplication().getSharedPreferences("settings", 0).edit().putString("appLanguage", "en-US").commit();
     }
 
+    private RoomPlay hostWithCode(List<Viewer> v) {
+        return new RoomPlay(v, null, null, null, List.of(), List.of(), false, false, false, java.util.Set.of(), null,
+            null, null, false, true, false, false, "5163");
+    }
+
+    @Test public void peoplesHeadingIsOneLineAndTheCodeStaysWhole() throws Exception {
+        animations(false);
+        List<Viewer> four = List.of(new Viewer(MAYA_HOST_YOU, W), new Viewer(SAM_S, W), new Viewer(PRIYA_S, W), new Viewer(JORDAN_S, W));
+        for (String lang : new String[]{"en-US", "de", "es", "fr", "it", "pt", "hi", "ar"}) {
+            for (float scale : new float[]{1f, 1.3f}) { // the TV's Largest font
+                RuntimeEnvironment.getApplication().getSharedPreferences("settings", 0).edit().putString("appLanguage", lang).commit();
+                RuntimeEnvironment.setFontScale(scale);
+                open(hostWithCode(four), false);
+                layer().openPeople();
+                idle(400);
+                ViewGroup panel = (ViewGroup) ((ViewGroup) getField(layer(), "panelBox")).getChildAt(0);
+                TextView title = getField(panel, "title");
+                ViewGroup code = getField(panel, "code");
+                String at = lang + " " + scale + ": ";
+                assertEquals(at + "the heading never wraps", 1, title.getLayout().getLineCount());
+                for (int i = 0; i < code.getChildCount(); i++) {
+                    TextView t = (TextView) code.getChildAt(i);
+                    assertEquals(at + t.getText() + " whole", 1, t.getLayout().getLineCount());
+                    assertEquals(at + t.getText() + " whole", 0, t.getLayout().getEllipsisCount(0));
+                    assertTrue(at + t.getText() + " not squeezed", t.getWidth() >= (int) Math.ceil(t.getPaint().measureText(t.getText().toString())));
+                }
+                assertTrue(at + "inside the panel", code.getRight() <= panel.getWidth() - panel.getPaddingRight());
+                done();
+            }
+        }
+        RuntimeEnvironment.setFontScale(1f);
+        RuntimeEnvironment.getApplication().getSharedPreferences("settings", 0).edit().putString("appLanguage", "en-US").commit();
+        // Short of room, the title gives way first: "…", and the code as it was.
+        open(hostWithCode(four), false);
+        layer().openPeople();
+        idle(400);
+        ViewGroup panel = (ViewGroup) ((ViewGroup) getField(layer(), "panelBox")).getChildAt(0);
+        TextView title = getField(panel, "title");
+        ViewGroup code = getField(panel, "code");
+        int codeWidth = code.getWidth(), height = panel.getHeight();
+        title.setText("Participants de la soirée (4)");
+        idle(50);
+        assertEquals(1, title.getLayout().getLineCount());
+        assertTrue("the title ends in …", title.getLayout().getEllipsisCount(0) > 0);
+        assertEquals("the code keeps its width", codeWidth, code.getWidth());
+        assertEquals("the panel keeps its height", height, panel.getHeight());
+        done();
+    }
+
+    @Test public void theCornerStackHidesWhilePeopleIsOpen() throws Exception {
+        animations(false);
+        List<Viewer> v = List.of(new Viewer(MAYA_HOST_YOU, W), new Viewer(SAM_S, W), new Viewer(seat("Ava", false, false), Presence.BUFFERING, 0L));
+        open(hostWithCode(v), false);
+        View stack = getField(layer(), "stackBox");
+        assertEquals("the faces and Ava's note in the corner", View.VISIBLE, stack.getVisibility());
+        layer().openPeople();
+        idle(400);
+        assertEquals("no ghost under the panel", View.INVISIBLE, stack.getVisibility());
+        RoomPlayUi.INSTANCE.show(hostWithCode(List.of(v.get(0), v.get(1), new Viewer(seat("Ava", false, false), Presence.RECONNECTING, 0L))));
+        idle(50);
+        assertEquals("a room change keeps it hidden", View.INVISIBLE, stack.getVisibility());
+        assertTrue(layer().back());
+        idle(50);
+        assertEquals("back on close", View.VISIBLE, stack.getVisibility());
+        done();
+    }
+
     // ---------------------------------------------------------------- the look-only demo
 
     @Test public void theDemoRoomRunsItsScriptAndLeaves() throws Exception {
@@ -1041,6 +1110,201 @@ public class RoomPlayScenesTest {
         done();
     }
 
+    /** Legibility: white names over the picture, on a soft shade that shows only while lines do. */
+    @Test public void chatShadeShowsOnlyWithTheLines() throws Exception {
+        List<Viewer> four = List.of(new Viewer(MAYA_HOST, W), new Viewer(SAM_S, W), new Viewer(PRIYA_S, Presence.BUFFERING), new Viewer(JORDAN_S, W));
+        open(play(four, null, null, null, List.of(), List.of(), false, false), false);
+        View shade = getField(layer(), "chatShade");
+        assertEquals("no lines, no shade", View.INVISIBLE, shade.getVisibility());
+        List<ChatLine> lines = List.of(new ChatLine(1, JORDAN_S, "that score though"), new ChatLine(2, SAM_S, "here we go 🍿"),
+            new ChatLine(3, PRIYA_S, "lights off!"), new ChatLine(4, MAYA_HOST, "did you see that??"));
+        RoomPlayUi.INSTANCE.show(play(four, new Pause(MAYA_HOST, AT), null, null, lines, List.of(), false, false));
+        idle(500);
+        assertEquals(View.VISIBLE, shade.getVisibility());
+        assertEquals(1f, shade.getAlpha(), 0f);
+        assertEquals(980, shade.getWidth());
+        assertEquals(560, shade.getHeight());
+        assertEquals("flush with the bottom", 1080, shade.getBottom());
+        assertEquals("names in white", HomeStyle.WHITE, ((TextView) find(root, "Maya")).getCurrentTextColor());
+        shot("L4-over-picture");
+        idle(7000);
+        assertNull(find(root, "did you see that??"));
+        assertEquals("it goes with the last line", View.INVISIBLE, shade.getVisibility());
+        done();
+    }
+
+    /** Where the subtitles' words start for the chat (gap included): for one line, and for the cues up now. */
+    private void cueTop(Integer rest, Integer now) {
+        setField(layer(), "cueTop", (kotlin.jvm.functions.Function1<Boolean, Integer>) up -> up ? now : rest);
+    }
+
+    /** The subtitle line's top on screen, once laid out. */
+    private int topOf(View v) { int[] at = new int[2]; v.getLocationOnScreen(at); return at[1]; }
+
+    /** Alpha of the shade as drawn at ([x], [y]) of its own box. */
+    private static int[][] drawnShade(View shade) {
+        Bitmap b = Bitmap.createBitmap(shade.getWidth(), shade.getHeight(), Bitmap.Config.ARGB_8888);
+        shade.getBackground().setBounds(0, 0, shade.getWidth(), shade.getHeight()); // as its view sets them when it draws
+        shade.getBackground().draw(new android.graphics.Canvas(b));
+        int[][] a = new int[b.getWidth()][b.getHeight()];
+        for (int x = 0; x < b.getWidth(); x += 1) for (int y = 0; y < b.getHeight(); y++) a[x][y] = android.graphics.Color.alpha(b.getPixel(x, y));
+        return a;
+    }
+
+    /** With subtitles on the chat ends 24 px over a one-line cue; a two-line cue raises it by just enough, held 2 s after the
+     *  last tall one. No shade while they are on: the words get a tight shadow drawn twice; with them off, the shade and the
+     *  usual shadow are back. The controls coming up hide it at once with the chat. */
+    @Test public void chatSitsJustOverTheSubtitlesAndRisesForATallCue() throws Exception {
+        List<ChatLine> lines = List.of(new ChatLine(1, JORDAN_S, "that score though"), new ChatLine(2, SAM_S, "here we go 🍿"),
+            new ChatLine(3, PRIYA_S, "lights off!"), new ChatLine(4, MAYA_HOST, "did you see that??"));
+        open(plain(false), false);
+        TextView cue = captions();
+        idle(50);
+        int words = topOf(cue), rest = words - 16; // the player's own 8 dp gap over the words
+        cueTop(rest, rest);
+        View shade = getField(layer(), "chatShade"), chat = getField(layer(), "chatBox");
+        RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null, lines, List.of(), false, false));
+        idle(500);
+        assertEquals("24 px over a one-line cue", words - 24, chat.getBottom() + (int) chat.getTranslationY());
+        assertEquals(View.VISIBLE, chat.getVisibility());
+        assertEquals("no shade with subtitles on", View.INVISIBLE, shade.getVisibility());
+        for (TextView t : chatTexts(chat)) {
+            assertTrue(t.getText() + ": drawn twice", getField(t, "twice"));
+            assertEquals("a tight shadow: 2 px", 2f, t.getShadowRadius(), 0.01f);
+            assertEquals(0f, t.getShadowDx(), 0f);
+            assertEquals("1 px down", 1f, t.getShadowDy(), 0.01f);
+            assertEquals(0xFF000000, t.getShadowColor());
+        }
+        shot("L4-over-picture-subs");
+        // A two-line cue: the chat and its shade slide up by just the extra line, without a layout pass.
+        cue.setText("We have to leave before the window closes.\nIt won't open again for years.");
+        idle(50);
+        int two = topOf(cue) - 16;
+        cueTop(rest, two);
+        layer().subtitlesMoved();
+        idle(300);
+        assertEquals("raised by the extra line", -(rest - two), chat.getTranslationY(), 1);
+        assertEquals("still no shade", View.INVISIBLE, shade.getVisibility());
+        assertEquals("its bottom margin did not move", words - 24, chat.getBottom());
+        shot("L4-over-picture-subs2");
+        // Back to one line: it holds for 2 s after the last tall cue, so a run of them does not bob it.
+        cue.setText("We have to leave before the window closes.");
+        cueTop(rest, rest);
+        layer().subtitlesMoved();
+        idle(1000);
+        assertEquals("still up 1 s later", -(rest - two), chat.getTranslationY(), 1);
+        cueTop(rest, two); // another tall cue inside the hold
+        layer().subtitlesMoved();
+        cueTop(rest, rest);
+        layer().subtitlesMoved();
+        idle(1500);
+        assertEquals("the hold starts again from the last tall cue", -(rest - two), chat.getTranslationY(), 1);
+        idle(1000);
+        assertEquals("then back down", 0f, chat.getTranslationY(), 0.5f);
+        // Subtitles off: the shade is back as built (980 x 560, flush with the bottom), and the words' usual soft shadow.
+        captionTop(null);
+        cueTop(null, null);
+        layer().subtitlesMoved();
+        RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null, List.of(new ChatLine(5, SAM_S, "back to normal"),
+            new ChatLine(6, PRIYA_S, "nice")), List.of(), false, false));
+        idle(500);
+        assertEquals(View.VISIBLE, shade.getVisibility());
+        assertEquals(1f, shade.getAlpha(), 0f);
+        assertEquals(560, shade.getHeight());
+        assertEquals(1080, shade.getBottom());
+        assertEquals(0f, shade.getTranslationY(), 0f);
+        for (TextView t : chatTexts(chat)) {
+            assertFalse(t.getText() + ": drawn once", getField(t, "twice"));
+            assertEquals("the usual 8 px shadow", 8f, t.getShadowRadius(), 0.01f);
+        }
+        controls(button("playPause"));
+        assertEquals(View.INVISIBLE, chat.getVisibility());
+        assertEquals("gone at once with the chat", View.INVISIBLE, shade.getVisibility());
+        done();
+    }
+
+    /** Every chat row's name and words. */
+    private static List<TextView> chatTexts(View chat) {
+        List<TextView> out = new ArrayList<>();
+        ViewGroup box = (ViewGroup) chat;
+        for (int i = 0; i < box.getChildCount(); i++) {
+            ViewGroup words = (ViewGroup) ((ViewGroup) box.getChildAt(i)).getChildAt(1);
+            for (int j = 0; j < words.getChildCount(); j++) out.add((TextView) words.getChildAt(j));
+        }
+        assertFalse(out.isEmpty());
+        return out;
+    }
+
+    /** The chat with subtitles on over the designer's four scenes (sign-off 1): dark, mirrored, mid grey, very bright flat. */
+    @Test public void chatWithSubtitlesOverFourScenes() throws Exception {
+        List<ChatLine> lines = List.of(new ChatLine(1, JORDAN_S, "that score though"), new ChatLine(2, SAM_S, "here we go 🍿"),
+            new ChatLine(3, PRIYA_S, "lights off!"), new ChatLine(4, MAYA_HOST, "did you see that??"));
+        Bitmap still = art("back.jpg");
+        android.graphics.Matrix flip = new android.graphics.Matrix();
+        flip.setScale(-1, 1);
+        Object[][] scenes = {
+            {"dark", still},
+            {"flip", still == null ? null : Bitmap.createBitmap(still, 0, 0, still.getWidth(), still.getHeight(), flip, false)}, // no art: the plain run
+            {"mid", 0xFF7D7482},
+            {"flat", 0xFFCFD0D8},
+        };
+        for (Object[] sc : scenes) {
+            open(plain(false), false);
+            ViewGroup screen = getField(player, "screen");
+            ImageView picture = (ImageView) screen.getChildAt(1);
+            if (sc[1] == null || sc[1] instanceof Bitmap) picture.setImageBitmap((Bitmap) sc[1]);
+            else { picture.setImageDrawable(null); picture.setBackgroundColor((Integer) sc[1]); }
+            TextView cue = captions();
+            idle(50);
+            int rest = topOf(cue) - 16;
+            cueTop(rest, rest);
+            RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null, lines, List.of(), false, false));
+            idle(500);
+            assertEquals(View.INVISIBLE, ((View) getField(layer(), "chatShade")).getVisibility());
+            shot("L4-chat-subs-" + sc[0]);
+            done();
+        }
+    }
+
+    @Test public void aHighSubtitleNeverLeavesTheChatRaised() throws Exception {
+        List<ChatLine> lines = List.of(new ChatLine(1, JORDAN_S, "that score though"), new ChatLine(2, SAM_S, "here we go 🍿"));
+        for (boolean animated : new boolean[]{true, false}) {
+            animations(animated);
+            open(plain(false), false);
+            TextView cue = captions();
+            idle(50);
+            int rest = topOf(cue) - 16;
+            cueTop(rest, rest);
+            View chat = getField(layer(), "chatBox"), shade = getField(layer(), "chatShade");
+            RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null, lines, List.of(), false, false));
+            idle(300);
+            // A sign placed by the file near the top: the chat hides, as before, and takes no raise from it.
+            captionTop(80);
+            cueTop(rest, 80);
+            layer().subtitlesMoved();
+            idle(300);
+            assertEquals(View.INVISIBLE, chat.getVisibility());
+            assertEquals("no raise while hidden", 0f, chat.getTranslationY(), 0);
+            captionTop(832);
+            cueTop(rest, rest);
+            layer().subtitlesMoved();
+            idle(50);
+            assertEquals("shown again", View.VISIBLE, chat.getVisibility());
+            assertEquals("in its usual place, not at the top", 0f, chat.getTranslationY(), 0);
+            assertEquals(0f, shade.getTranslationY(), 0);
+            idle(2_500);
+            assertEquals("and no late slide", 0f, chat.getTranslationY(), 0);
+            // Animations off: a tall bottom cue raises it at once.
+            if (!animated) {
+                cueTop(rest, rest - 56);
+                layer().subtitlesMoved();
+                assertEquals(-56f, chat.getTranslationY(), 0);
+            }
+            done();
+        }
+        animations(true);
+    }
+
     @Test public void chatMenu() throws Exception {
         for (boolean paired : new boolean[]{false, true}) {
             open(play(people(false, Presence.WATCHING), null, null, null, List.of(), List.of(), false, paired), false);
@@ -1109,6 +1373,70 @@ public class RoomPlayScenesTest {
         assertNull("no code for a guest", find(root, "Room Code"));
         shot("P7-people-guest");
         done();
+    }
+
+    /** People A + code: 540 px wide at the faces' corner, 184 + 88 px a person tall (host or guest); the host's code on the
+     *  heading's baseline, right-aligned with "In Sync"; a guest's heading is just "People (N)". */
+    @Test public void peopleHugsItsRowsWithTheCodeOnTheHeading() throws Exception {
+        animations(false);
+        long at = (45 * 60 + 12) * 1000L;
+        Seat theo = new Seat("theo", "Theo", MAYA, SeatStatus.READY, false, false, null);
+        List<Viewer> all = List.of(new Viewer(MAYA_HOST_YOU, W), new Viewer(SAM_S, W), new Viewer(PRIYA_S, W), new Viewer(JORDAN_S, W),
+            new Viewer(seat("Ava", false, false), Presence.BUFFERING, at), new Viewer(theo, Presence.CATCHING_UP, at));
+        Seat mayaHost = MAYA_HOST, samYou = seat("Sam", false, true);
+        Object[][] scenes = new Object[9][];
+        for (int n = 1; n <= 6; n++) scenes[n - 1] = new Object[]{"A2-" + n, all.subList(0, n), null, n};
+        scenes[6] = new Object[]{"A2-4-guest", List.of(new Viewer(mayaHost, W), new Viewer(samYou, W), new Viewer(PRIYA_S, W), new Viewer(JORDAN_S, W)), null, 4};
+        scenes[7] = new Object[]{"A2-4-long", List.of(new Viewer(new Seat("christopher", "Christopher", MAYA, SeatStatus.READY, true, true, null), W),
+            new Viewer(new Seat("bart", "Bartholomew-Maximilian Fitzgerald", SAM, SeatStatus.READY, false, false, null), W),
+            new Viewer(PRIYA_S, W), new Viewer(JORDAN_S, W)), null, 4};
+        scenes[8] = new Object[]{"A2-4-away", List.of(new Viewer(mayaHost, Presence.RECONNECTING, at), new Viewer(samYou, W), new Viewer(PRIYA_S, W),
+            new Viewer(JORDAN_S, W)), new HostAway(mayaHost, false, 25), 4};
+        for (Object[] sc : scenes) {
+            @SuppressWarnings("unchecked") List<Viewer> v = (List<Viewer>) sc[1];
+            RoomPlay state = new RoomPlay(v, null, null, null, List.of(), List.of(), false, false, false, java.util.Set.of(), null,
+                (HostAway) sc[2], null, false, true, false, false, "5163");
+            boolean host = state.getCanSeek();
+            open(state, false);
+            layer().openPeople();
+            idle(400);
+            View panel = ((ViewGroup) getField(layer(), "panelBox")).getChildAt(0);
+            int n = (Integer) sc[3];
+            assertEquals(sc[0] + ": 540 wide", 540, panel.getWidth());
+            assertEquals(52, panel.getTop());
+            assertEquals(1868, panel.getRight());
+            assertEquals(sc[0] + ": 184 + 88 a person", 184 + 88 * n + (sc[2] != null ? 35 : 0), panel.getHeight(), 3);
+            TextView title = (TextView) find(root, "People (" + n + ")");
+            View code = find(root, "5163");
+            if (host) {
+                assertNotNull(sc[0] + ": the host's code is on the heading", code);
+                int[] t = new int[2], c = new int[2];
+                title.getLocationOnScreen(t); code.getLocationOnScreen(c);
+                assertEquals("one baseline", t[1] + title.getBaseline(), c[1] + ((TextView) code).getBaseline(), 1);
+                assertEquals("right edge 32 px in, with In Sync", 1868 - 32, c[0] + code.getWidth(), 2);
+            } else {
+                assertNull(sc[0] + ": no code for a guest", find(root, "Room Code"));
+                View sam = root.findViewWithTag("p-sam");
+                if (sam != null) sam.requestFocus(); // as the reference draws it: the remote on the second row
+                idle(50);
+            }
+            if (sc[0].equals("A2-4-long")) {
+                TextView name = (TextView) find(root, "Bartholomew-Maximilian Fitzgerald");
+                assertTrue("the long name ends in …", name.getLayout().getEllipsisCount(0) > 0);
+                View sync = ((ViewGroup) root.findViewWithTag("p-bart")).getChildAt(2);
+                int[] nm = new int[2], sy = new int[2];
+                name.getLocationOnScreen(nm); sync.getLocationOnScreen(sy);
+                assertTrue("and stops 16 px before In Sync", nm[0] + name.getWidth() + 16 <= sy[0]);
+                TextView chris = (TextView) find(root, "Christopher");
+                int[] c = new int[2], y = new int[2];
+                chris.getLocationOnScreen(c);
+                View you = ((ViewGroup) chris.getParent()).getChildAt(1);
+                you.getLocationOnScreen(y);
+                assertEquals("You follows the name, 12 px after it", c[0] + chris.getWidth() + 12, y[0], 1);
+            }
+            shot((String) sc[0]);
+            done();
+        }
     }
 
     // ---------------------------------------------------------------- slice 3b, P4: pairing a phone

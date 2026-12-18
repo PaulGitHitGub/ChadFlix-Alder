@@ -227,16 +227,19 @@ internal class RoomPill(private val screen: Screen, label: String, private val h
 
     private fun look(has: Boolean) {
         background = when { has && off -> ringed; has -> white; off -> dim; first -> litRest; else -> glassRest }
-        setTextColor(when { has && off -> Screen.TEXT_2; has -> Screen.BASE; off -> Screen.TEXT_3; else -> Screen.TEXT })
+        setTextColor(when { off -> Screen.TEXT_2; has -> Screen.BASE; else -> HomeStyle.WHITE })
     }
 }
 
 /** One of the lobby's six places: the circle, the name, where their file stands, and who they are to you. Bound in place, never rebuilt. */
 internal class RoomSeat(private val screen: Screen) : LinearLayout(screen) {
     val face = RoomFace(screen, screen.text("", Screen.SMALL, bold = true).typeface, screen.text("", Screen.SMALL).typeface)
-    private val name = screen.text("", Screen.BODY, bold = true).apply { setSingleLine(); includeFontPadding = false }
-    private val status = screen.text("", Screen.SMALL, color = Screen.TEXT_2).apply { setSingleLine(); includeFontPadding = false }
-    private val role = screen.text("", Screen.LABEL_SP, color = Screen.TEXT_3).apply { setSingleLine(); includeFontPadding = false }
+    private val name = screen.text("", Screen.BODY, bold = true, color = HomeStyle.WHITE).apply { setSingleLine(); includeFontPadding = false }
+    // Two lines at most, centred, never cut: "Checking" over "Source…" when it is wider than the seat.
+    private val status = screen.text("", Screen.SMALL, color = HomeStyle.WHITE).apply {
+        maxLines = 2; gravity = Gravity.CENTER_HORIZONTAL; includeFontPadding = false
+    }
+    private val role = screen.text("", Screen.LABEL_SP, color = HomeStyle.WHITE).apply { setSingleLine(); includeFontPadding = false }
     private val lit = screen.rounded(Screen.ROW_FOCUSED, 10)
 
     init {
@@ -256,19 +259,18 @@ internal class RoomSeat(private val screen: Screen) : LinearLayout(screen) {
     fun bind(seat: Seat?) {
         if (seat == null) {
             face.ring = Ring.EMPTY; face.letter = ""
-            name.text = screen.getString(R.string.room_open_seat); name.setTextColor(Screen.TEXT_3)
-            status.text = " "; status.setTextColor(Screen.TEXT_3)
+            name.text = screen.getString(R.string.room_open_seat); name.setTextColor(HomeStyle.WHITE)
+            status.text = " "
             role.text = ""
             isFocusable = false
             return
         }
         face.letter = seat.name.take(1).uppercase(); face.color = seat.color; face.ring = seat.status.ring()
-        name.text = seat.name; name.setTextColor(Screen.TEXT)
+        name.text = seat.name; name.setTextColor(HomeStyle.WHITE)
         status.text = screen.seatWord(seat)
         status.setTextColor(when {
             seat.status == SeatStatus.UNAVAILABLE -> HomeStyle.LIST_RED
-            seat.status == SeatStatus.READY && !seat.host -> Screen.TEXT
-            else -> Screen.TEXT_2
+            else -> HomeStyle.WHITE
         })
         role.text = listOfNotNull(
             screen.getString(R.string.room_host).takeIf { seat.host && seat.status != SeatStatus.READY },
@@ -300,7 +302,7 @@ internal fun Screen.seatWord(seat: Seat) = when {
 /** A [RoomFace] set in this screen's Inter. */
 internal fun Screen.roomFace() = RoomFace(this, text("", Screen.SMALL, bold = true).typeface, text("", Screen.SMALL).typeface)
 
-/** "Joining as Alex": a profile's circle, then the label (muted) and the name as one line, on a glass chip (Join Room, Host a Watch Party!). */
+/** "Joining as Alex": a profile's circle, then the label and the name (semibold) as one line, on a glass chip (Join Room, Host a Watch Party!). */
 internal fun Screen.nameChip(label: String, profile: Profile): LinearLayout = LinearLayout(this).apply {
     gravity = Gravity.CENTER_VERTICAL
     background = glass(Screen.BUTTON_H / 2)
@@ -318,9 +320,11 @@ private fun LinearLayout.showName(label: String, profile: Profile, lit: Boolean 
     (getChildAt(0) as RoomFace).apply { letter = profile.name.take(1).uppercase(); color = profile.color }
     (getChildAt(1) as TextView).apply {
         text = SpannableString("$label ${profile.name}").apply {
-            setSpan(ForegroundColorSpan(if (lit) Screen.FOCUSED_VALUE else Screen.TEXT_3), 0, label.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            setSpan(ForegroundColorSpan(if (lit) Screen.FOCUSED_VALUE else HomeStyle.WHITE), 0, label.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            // the name steps forward by weight, not colour
+            if (android.os.Build.VERSION.SDK_INT >= 28) setSpan(android.text.style.TypefaceSpan((context as Screen).semiBoldFace), label.length + 1, length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
-        setTextColor(if (lit) HomeStyle.BLACK else Screen.TEXT)
+        setTextColor(if (lit) HomeStyle.BLACK else HomeStyle.WHITE)
     }
 }
 
@@ -353,7 +357,8 @@ private fun Screen.dropRows(rows: List<TextView>, profiles: List<Profile>) {
     (list.parent as View).background = rounded(0xFF1E1A16.toInt(), 12).apply { setStroke(dp(1), Screen.GLASS_EDGE) }
     rows.forEachIndexed { i, row ->
         val check = row.compoundDrawablesRelative[2]?.takeIf { row.currentTextColor == Screen.TUNGSTEN } // the profile in use
-        val words = row.currentTextColor
+        val words = if (check != null) Screen.TUNGSTEN else HomeStyle.WHITE // the profile in use stays tungsten
+        row.setTextColor(words)
         row.setCompoundDrawablesRelative(faceMark(profiles[i], 22), null, row.compoundDrawablesRelative[2], null)
         row.compoundDrawablePadding = dp(8)
         row.minHeight = dp(38); row.setPadding(dp(8), 0, dp(12), 0)
@@ -406,7 +411,7 @@ internal fun Screen.hostMovieCard(profile: Profile, chooseFile: () -> Unit) {
     fun look(lit: Boolean) {
         chip.background = if (lit) white else rest
         chip.showName(label, host, lit)
-        chevron.setColorFilter(if (lit) Screen.FOCUSED_VALUE else Screen.TEXT_3)
+        chevron.setColorFilter(if (lit) Screen.FOCUSED_VALUE else HomeStyle.WHITE)
     }
     chip.apply {
         id = View.generateViewId()

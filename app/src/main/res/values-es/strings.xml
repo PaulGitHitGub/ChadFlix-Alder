@@ -1031,10 +1031,6 @@
     <string name="room_starting">Empezando Juntos…</string>
     <string name="room_start_cancelled">Inicio Cancelado</string>
     <string name="room_waiting_everyone">Esperando a que todos estén listos.</string>
-    <plurals name="room_waiting_for">
-        <item quantity="one">Esperando a %1$d Persona</item>
-        <item quantity="other">Esperando a %1$d Personas</item>
-    </plurals>
     <!-- Watch Together: the person menu, confirmations, source list and join/create errors -->
     <string name="room_retry">Reintentar</string>
     <string name="room_creating">Creando sala…</string>

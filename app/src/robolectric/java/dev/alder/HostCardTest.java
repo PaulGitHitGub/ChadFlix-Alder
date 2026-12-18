@@ -119,7 +119,12 @@ public class HostCardTest {
         assertEquals(588, wide, 20);
         assertEquals("down from the chip is Choose a Source", choose.getId(), chip.getNextFocusDownId());
         assertEquals("the chip stops Left and Right", chip.getId(), chip.getNextFocusRightId());
+        shot("H-host-card-two", card, null);
+        int rest = chip.getWidth();
         chip.requestFocus();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals("the name is semibold lit or not, so the chip keeps its width", rest, chip.getWidth());
+        shot("H-host-card-lit", card, null);
         chip.performClick();
         shadowOf(Looper.getMainLooper()).idle();
         Dialog list = ShadowDialog.getLatestDialog();

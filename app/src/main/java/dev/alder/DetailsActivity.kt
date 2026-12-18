@@ -311,12 +311,9 @@ class DetailsActivity : Screen() {
     // ChadFlix: "Ends at 9:42 PM" at the top left, in place of the clock at the top right. 0 = runtime unknown, hidden.
     private var endsLeftMs = 0L
     private val endsAt by lazy { text("", SMALL, color = TEXT_2).apply { maxLines = 1; visibility = View.INVISIBLE } }
-    private val endsTick = object : Runnable {
-        override fun run() {
-            showEnds()
-            if (shownVerdict != null) verdictsChanged() // past midnight a date can be reached: Play takes Notify Me's place
-            root.postDelayed(this, 60_000 - (System.currentTimeMillis() + endsLeftMs) % 60_000) // when the end time's minute turns
-        }
+    private val endsTick = EndsTick({ root }, { endsLeftMs }) {
+        showEnds()
+        if (shownVerdict != null) verdictsChanged() // past midnight a date can be reached: Play takes Notify Me's place
     }
     private lateinit var hero: FrameLayout
     private lateinit var heroArt: ImageView
@@ -2644,34 +2641,20 @@ class DetailsActivity : Screen() {
                 else getString(R.string.notify_digital, digitalDate(day, localEpochDay()))
             return
         }
-        // The Home facts line's gold: "Ends at" in TUNGSTEN at 80%, medium; the time in TUNGSTEN, semibold, tabular.
-        endsAt.setTextColor(TUNGSTEN and 0xCCFFFFFF.toInt())
-        endsAt.typeface = mediumFace
-        endsAt.fontFeatureSettings = "tnum"
-        val left = endsLeftMs
-        endsAt.visibility = if (left > 0) View.VISIBLE else View.INVISIBLE
-        if (left <= 0) return
-        val time = HomeStyle.clockTime(this, System.currentTimeMillis() + left)
-        val line = getString(R.string.details_ends_at, time)
-        if (endsAt.text.toString() == line) return // the same minute: nothing to redraw
-        val at = line.indexOf(time)
-        endsAt.text = android.text.SpannableString(line).apply {
-            setSpan(android.text.style.ForegroundColorSpan(TUNGSTEN), at, at + time.length, 0)
-            if (android.os.Build.VERSION.SDK_INT >= 28) setSpan(android.text.style.TypefaceSpan(semiBoldFace), at, at + time.length, 0)
-        }
+        // The Home facts line's gold, as the lobby draws it.
+        endsAt.visibility = if (HomeStyle.showEndsAt(endsAt, endsLeftMs, mediumFace, semiBoldFace)) View.VISIBLE else View.INVISIBLE
     }
 
     override fun onResume() {
         super.onResume()
         if (!::root.isInitialized) return
-        root.removeCallbacks(endsTick)
         endsTick.run()
     }
 
     override fun onPause() {
         // Back to Search or a grid without visiting Home first.
         if (type == "series") meta?.videos?.let { videos -> item?.let { Watched.series(key, listOf(it), videos) } }
-        if (::root.isInitialized) root.removeCallbacks(endsTick)
+        if (::root.isInitialized) endsTick.stop()
         cancelStreamResolution()
         super.onPause()
     }
