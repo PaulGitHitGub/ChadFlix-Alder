@@ -134,9 +134,17 @@ async function exercise(mount) {
   check(sent.at(-1).text === "Hello", "send");
   ws.receive("ERROR", { id: sent.at(-1).id, reason: "throttled", retryMs: 1000 });
   check($("draft").value === "Hello" && $("error").textContent.startsWith("Please wait"), "keep draft");
+  $("draft").value = "a".repeat(60);
+  $("draft").dispatchEvent(new Event("input"));
+  check(!$("left").hidden, "left before sending");
   $("send").click();
   ws.receive("ACK", { id: sent.at(-1).id });
-  check(!$("draft").value, "ack");
+  check(!$("draft").value && $("left").hidden, "ack clears the field and its count");
+  $("draft").value = "😃".repeat(30);
+  $("draft").dispatchEvent(new Event("input"));
+  check($("left").textContent === "10 left", "counted as maxlength counts");
+  $("draft").value = "";
+  $("draft").dispatchEvent(new Event("input"));
   ws.receive("MESSAGE", { name: "Jo", member: 2, seq: 5, text: "<b>literal</b>" });
   check(!$("messages").querySelector("b") && $("messages").textContent.includes("<b>literal</b>"), "literal");
   ws.receive("MESSAGE", { name: "pat", member: 7, seq: 5, text: "mine" });

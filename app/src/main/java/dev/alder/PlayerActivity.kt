@@ -3095,6 +3095,8 @@ class PlayerActivity : Screen() {
         bar = SeekBar(this).apply {
             id = View.generateViewId()
             isFocusable = true
+            // The row's own fill shows the focus: no platform box over the track (the designer's fix 1).
+            if (Build.VERSION.SDK_INT >= 26) defaultFocusHighlightEnabled = false
             contentDescription = getString(R.string.player_seek)
             setOnFocusChangeListener { _, focused ->
                 if (!focused) setChapterSnapMode(false)

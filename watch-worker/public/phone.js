@@ -31,6 +31,7 @@
     draft.readOnly = $("approve").disabled = false;
     pick(false);
     draft.value = "";
+    $("left").hidden = true;
     messages.replaceChildren();
     for (const key of ["comparison", "error", "profile"]) $(key).textContent = "";
     $("tvStopped").hidden = !byTv;
@@ -112,9 +113,10 @@
     pick(false);
     if (!$("react").disabled) send("REACT", { id: ++id, emoji });
   };
-  // From 50 characters on, how many are left (the field stops at 70, two lines on the TV).
+  // From 50 characters on, how many are left (the field stops at 70, two lines on the TV), counted as the field's
+  // maxlength counts them (UTF-16 units), so an emoji takes two and the line reaches 0 where the field stops.
   draft.oninput = () => {
-    const n = [...draft.value].length;
+    const n = draft.value.length;
     $("left").hidden = n < 50;
     $("left").textContent = `${Math.max(0, 70 - n)} left`;
   };
@@ -223,7 +225,7 @@
       if (m.id === pending) {
         pending = 0;
         draft.readOnly = false;
-        if (m.type === "ACK") draft.value = "";
+        if (m.type === "ACK") { draft.value = ""; $("left").hidden = true; } // a script's change fires no input event
         ready($("waiting").hidden);
       }
       if (m.type === "ERROR") {

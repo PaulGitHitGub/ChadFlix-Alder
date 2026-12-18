@@ -239,7 +239,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         val code = e.keyCode
         val down = e.action == KeyEvent.ACTION_DOWN
         if (code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || code == KeyEvent.KEYCODE_MEDIA_PLAY || code == KeyEvent.KEYCODE_MEDIA_PAUSE)
-            return if (e.repeatCount > 0 && (asking || waitUp)) true else null // held over a question or the wait: once
+            return if (e.repeatCount > 0 && (asking || waitUp)) true else null // held over a question or a pill up top: once
         if (code == KeyEvent.KEYCODE_MEDIA_STOP && (inRoom || askKey == ASK_CLOSED)) {
             // Stop: silent and out at once, on the first press, whatever is up and whether or not the room answers.
             if (down && e.repeatCount == 0) { dropCard(); exitPlayer(); actions?.leave() }
@@ -391,9 +391,12 @@ internal class RoomPlayLayer @JvmOverloads constructor(
 
     private fun showNotice() { drawn?.let { top(it) } }
 
-    /** What the pill says: [key] tells one content from another (a count alone changes in place, [count]). */
-    private class Said(val key: String, val words: CharSequence, val startDp: Int, val endDp: Int, val sub: CharSequence? = null,
-                       val count: Boolean = false, val lead: (() -> View)? = null)
+    /** What the pill says: [key] tells one content from another (a count alone changes in place, [count]). Its [look] (the
+     *  words with their faces, and the paddings) is made only when it is drawn, not on every render that keeps the same key. */
+    private class Said(val key: String, val sub: CharSequence? = null, val count: Boolean = false, make: () -> Look) {
+        val look by lazy(LazyThreadSafetyMode.NONE, make)
+    }
+    private class Look(val words: CharSequence, val startDp: Int, val endDp: Int, val lead: (() -> View)? = null)
 
     // The pill: its glass and paddings stay; its content fades out and in around a swap.
     private val statement = LinearLayout(screen).apply { gravity = Gravity.CENTER_VERTICAL; background = pillSurface() }
@@ -415,7 +418,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         val h = s.hold?.takeIf { link == null && !it.paused && !s.alone && !departed }
         val who = h?.let { listOf(it.who) + s.viewers.filter { v -> v.presence == Presence.BUFFERING && !v.seat.you && v.seat.id != it.who.id }.map { v -> v.seat } }
         val host = h != null && s.canSeek && !h.who.you
-        if (h != null && (h.seconds != waitSeconds || choiceKey?.startsWith("wait") != true)) {
+        if (h != null && host && (h.seconds != waitSeconds || choiceKey?.startsWith("wait") != true)) {
             // Stamped on each new second (or a new wait) only: a rebuild mid-second must not step the fill back.
             waitSeconds = h.seconds; waitTotal = h.total; waitAt = SystemClock.uptimeMillis()
         }
@@ -423,16 +426,18 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         val away = if (t == null && !departed) s.hostAway else null
         val notice = t ?: away?.let { RoomNotice(0, NoticeKind.RECONNECTING, it.who) }
         val ongoing: Said? = when {
-            link == Link.LOST -> Said("link/lost", screen.getString(R.string.rp_reconnecting_dots), 7, 17) {
-                // The spinner: the cards' own (a turning tungsten arc on a faint track), its ring 44 px across in a 26 dp place.
-                RoomFace(screen, bold, plain).apply { ringOnly = true; ring = Ring.CHECKING
-                    layoutParams = LinearLayout.LayoutParams(screen.dp(23), screen.dp(23)).apply { marginStart = half(3); marginEnd = half(3 + 9) } }
+            link == Link.LOST -> Said("link/lost") {
+                Look(screen.getString(R.string.rp_reconnecting_dots), 7, 17) {
+                    // The spinner: the cards' own (a turning tungsten arc on a faint track), its ring 44 px across in a 26 dp place.
+                    RoomFace(screen, bold, plain).apply { ringOnly = true; ring = Ring.CHECKING
+                        layoutParams = LinearLayout.LayoutParams(screen.dp(23), screen.dp(23)).apply { marginStart = half(3); marginEnd = half(3 + 9) } }
+                }
             }
-            link == Link.FAILED -> Said("link/failed", screen.getString(R.string.rp_conn_failed), 17, 17)
-            h != null -> {
-                val words: CharSequence = if (h.who.you) screen.getString(R.string.rp_buffering) else faces(R.string.rp_waiting_for, who!!)
+            link == Link.FAILED -> Said("link/failed") { Look(screen.getString(R.string.rp_conn_failed), 17, 17) }
+            h != null -> Said("wait/${h.who.you}/${who!!.joinToString { it.id + "=" + it.name }}") {
+                val words: CharSequence = if (h.who.you) screen.getString(R.string.rp_buffering) else faces(R.string.rp_waiting_for, who)
                 val at = facesAt(words) // 7 dp on the side the faces end, 17 dp where words do
-                Said("wait/${who!!.joinToString { it.id + "=" + it.name }}", words, if (at == true) 7 else 17, if (at == false) 7 else 17)
+                Look(words, if (at == true) 7 else 17, if (at == false) 7 else 17)
             }
             else -> null
         }
@@ -469,6 +474,15 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         val who = shown.who
         val at = shown.atMs?.let { movieClock(it) }
         val count = away?.let { screen.resources.getQuantityString(R.plurals.rp_new_host_in, it.seconds, it.seconds) }
+        // Paused during a wait, the pause's pill says what to do in place of the time.
+        val sub = count ?: if (paused && s.hold != null) screen.getString(R.string.rp_press_play) else at.takeIf { paused || shown.kind == NoticeKind.CATCHING_UP }
+        val key = if (away != null) "away/${away.who.id}/${away.left}"
+            else "${shown.serial}/$paused/${shown.kind}/${who?.id}/${shown.atMs}/${paused && s.hold != null}"
+        return Said(key, sub, count != null) { noticeLook(shown, away, paused, at, sub) }
+    }
+
+    private fun noticeLook(shown: RoomNotice, away: HostAway?, paused: Boolean, at: String?, sub: CharSequence?): Look {
+        val who = shown.who
         val words: CharSequence = when {
             away != null -> faces(if (away.left) R.string.rp_host_left else R.string.rp_is_reconnecting, listOf(away.who))
             paused -> if (who!!.you) screen.getString(R.string.rp_paused_by, screen.getString(R.string.lbx_you)) else faces(R.string.rp_paused_by, listOf(who))
@@ -483,22 +497,26 @@ internal class RoomPlayLayer @JvmOverloads constructor(
             shown.kind == NoticeKind.BACK_IN_ROOM -> screen.getString(R.string.rp_back_in_room)
             else -> screen.getString(R.string.rp_alone)
         }
-        // Paused during a wait, the pause's pill says what to do in place of the time.
-        val sub = count ?: if (paused && s.hold != null) screen.getString(R.string.rp_press_play) else at.takeIf { paused || shown.kind == NoticeKind.CATCHING_UP }
         // Words that carry the faces need no face before them (and "Paused by You" none at all): 7 dp on a side the faces end.
         val lead = who != null && words !is Spanned && !paused
         val at0 = facesAt(words)
-        val key = if (away != null) "away/${away.who.id}/${away.left}"
-            else "${shown.serial}/$paused/${shown.kind}/${who?.id}/${shown.atMs}/${paused && s.hold != null}"
-        return Said(key, words, if (lead || at0 == true) 7 else 17, if (at0 == false && sub == null) 7 else 17, sub, count != null,
+        return Look(words, if (lead || at0 == true) 7 else 17, if (at0 == false && sub == null) 7 else 17,
             if (!lead) null else ({ face(who).apply { layoutParams = LinearLayout.LayoutParams(screen.dp(28), screen.dp(28)).apply { marginEnd = screen.dp(9) } } }))
     }
 
     /** The pill to [next]: the same content stays (a count changes in place); new content fades the old out (100 ms), the pill
      *  takes the new width, and it fades in (150 ms). Alpha only; at once with the row away, entering, or animations off. */
     private fun tell(next: Said) {
+        if (next.key == said?.key && next.sub == said?.sub) return // nothing new: its words are not even made
         said = next
         if (next.key == saidKey && !swapping) { if (next.count) saidSub?.text = next.sub; return }
+        if (next.key == saidKey) { // back to the words still fading out: they come back in place, no blink
+            swapping = false
+            content.animate().cancel()
+            content.animate().alpha(1f).setDuration(SWAP_IN_MS)
+            if (next.count) saidSub?.text = next.sub
+            return
+        }
         if (!waitUp || waitRow.visibility != VISIBLE || waitRow.alpha < 1f || !animationsOn()) {
             content.animate().cancel(); swapping = false; fill(next); content.alpha = 1f; return
         }
@@ -516,9 +534,10 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         saidKey = next.key
         saidSub = null
         content.removeAllViews()
-        statement.setPaddingRelative(screen.dp(next.startDp), 0, screen.dp(next.endDp), 0)
-        next.lead?.let { content.addView(it()) }
-        content.addView(label("", Screen.SERIF_NAME, bold = true).apply { maxLines = 1; text = next.words })
+        val look = next.look
+        statement.setPaddingRelative(screen.dp(look.startDp), 0, screen.dp(look.endDp), 0)
+        look.lead?.let { content.addView(it()) }
+        content.addView(label("", Screen.SERIF_NAME, bold = true).apply { maxLines = 1; text = look.words })
         if (next.sub != null) content.addView(label(next.sub.toString(), Screen.SMALL).apply { fontFeatureSettings = "tnum"; if (next.count) saidSub = this },
             LinearLayout.LayoutParams(-2, -2).apply { marginStart = screen.dp(9) })
     }
@@ -613,6 +632,8 @@ internal class RoomPlayLayer @JvmOverloads constructor(
      *  wherever it is; instant with animations off. */
     private fun moveWait(come: Boolean) {
         val rise = -screen.dp(6).toFloat()
+        // Back before its fade ended with no choice now: the old one, already dead, would stay beside the pill.
+        if (come && !waitUp && choiceKey == null) while (waitRow.childCount > 1) waitRow.removeViewAt(waitRow.childCount - 1)
         waitUp = come
         if (come && waitRow.visibility == GONE) { waitRow.visibility = VISIBLE; waitRow.alpha = 0f; waitRow.translationY = rise }
         with(screen) {
@@ -855,7 +876,9 @@ internal class RoomPlayLayer @JvmOverloads constructor(
     /** One person's reaction line while it shows: their face and name over the run of what they pressed. Pooled. */
     private inner class RxLine {
         val run = ReactionRun(screen, art, screen.heavyFace)
+        // The emoji leaving the run's left end slides on past it and fades (the designer's fix 2), under the face, not cut.
         val row = lineRow(null, run.also { it.layoutParams = LinearLayout.LayoutParams(screen.dp(RUN_W), screen.dp(RUN_H)) })
+            .apply { clipChildren = false; (getChildAt(1) as ViewGroup).clipChildren = false }
         var who = ""
         var last = 0L // when they last pressed
 

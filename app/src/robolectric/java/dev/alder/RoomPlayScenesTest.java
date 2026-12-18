@@ -1110,6 +1110,110 @@ public class RoomPlayScenesTest {
         }
     }
 
+    /** Review fixes (round 8): a second change during the 100 ms fade-out: the latest words come in, once. A change back to the
+     *  words still fading out: they come back in place, not refilled (no blink). A count tick during a swap lands in the new words. */
+    @Test public void aChangeMidSwapEndsOnTheLatestWords() throws Exception {
+        animations(true);
+        try {
+            open(waitFor(true, List.of(W_PRIYA), List.of(), false, null, null), false);
+            idle(400);
+            ViewGroup pill = statement();
+            ViewGroup content = (ViewGroup) pill.getChildAt(0);
+            View words = find(pill, "Waiting for ￼");
+            // Back to the words being faded: no refill.
+            RoomPlayUi.INSTANCE.show(waitFor(true, List.of(W_PRIYA, W_SAM), List.of(), false, null, null));
+            assertTrue("fading out", (Boolean) getField(layer(), "swapping"));
+            RoomPlayUi.INSTANCE.show(waitFor(true, List.of(W_PRIYA), List.of(), false, null, null));
+            assertFalse("the fade-out stops", (Boolean) getField(layer(), "swapping"));
+            idle(600);
+            assertSame("the same words, never refilled", words, find(pill, "Waiting for ￼"));
+            assertEquals(1f, content.getAlpha(), 0f);
+            assertEquals("one face", 1, faceCount(words));
+            // Two changes in one fade-out: the latest wins. Then a count tick mid-swap lands in it.
+            RoomPlayUi.INSTANCE.show(waitFor(true, List.of(W_PRIYA, W_SAM), List.of(), false, null, null));
+            RoomPlayUi.INSTANCE.show(waitFor(true, List.of(W_PRIYA), List.of(), false, null, new HostAway(W_SAM, true, 25)));
+            assertTrue((Boolean) getField(layer(), "swapping"));
+            RoomPlayUi.INSTANCE.show(waitFor(true, List.of(W_PRIYA), List.of(), false, null, new HostAway(W_SAM, true, 24)));
+            idle(600);
+            assertNull("the middle one never shows", find(pill, "Waiting for ￼"));
+            assertNotNull("the latest: the host away", find(pill, "￼ Left"));
+            assertNotNull("with the tick that came mid-swap", find(pill, "New host in 24 seconds."));
+            assertEquals(1f, content.getAlpha(), 0f);
+            done();
+        } finally {
+            animations(false);
+        }
+    }
+
+    /** Review fix (round 8): a render that keeps the pill's words (a reaction press while "Paused by (S)" is up) makes nothing:
+     *  the words with their faces are made only when they are drawn. */
+    @Test public void aRenderWithTheSameWordsMakesNothing() throws Exception {
+        animations(false);
+        RoomPlay paused = waitFor(true, List.of(W_PRIYA), List.of(), true, null, null);
+        open(paused, true);
+        idle(50);
+        Object said = getField(layer(), "said");
+        assertNotNull(find(statement(), "Paused by \uFFFC"));
+        for (int i = 1; i <= 5; i++) {
+            RoomPlayUi.INSTANCE.show(new RoomPlay(paused.getViewers(), paused.getPausedBy(), null, paused.getHold(), List.of(),
+                List.of(new Reaction(i, W_SAM, 1)), false, false, false, java.util.Set.of(), null, null, null, false));
+            idle(10);
+        }
+        assertSame("the same content: nothing new made", said, getField(layer(), "said"));
+        done();
+    }
+
+    /** Review fix (round 8): the wait ends and the row fades with its dead Continue Without; a pause comes before the fade ends.
+     *  The row comes back with the pill alone, not the dead button beside it. */
+    @Test public void aPillBackMidFadeLeavesNoDeadChoice() throws Exception {
+        animations(true);
+        try {
+            RoomPlay waiting = waitFor(true, List.of(W_PRIYA), List.of(), false, null, null);
+            open(waiting, false);
+            idle(400);
+            ViewGroup row = getField(layer(), "waitRow");
+            assertEquals("the pill and Continue Without", 2, row.getChildCount());
+            List<Viewer> v = waiting.getViewers();
+            RoomPlayUi.INSTANCE.show(new RoomPlay(v, null, null, null, List.of(), List.of(), false, false, false, java.util.Set.of(), null, null, null, false));
+            assertEquals("fading out with it", 2, row.getChildCount());
+            RoomPlayUi.INSTANCE.show(new RoomPlay(v, new Pause(W_SAM, AT), null, null, List.of(), List.of(), false, false, false, java.util.Set.of(), null, null, null, false));
+            idle(600);
+            assertEquals(View.VISIBLE, row.getVisibility());
+            assertEquals("the pill alone", 1, row.getChildCount());
+            assertNotNull(find(row, "Paused by ￼"));
+            done();
+        } finally {
+            animations(false);
+        }
+    }
+
+    /** Review fix (round 8): "Reconnecting…" to "Couldn't Reconnect" with animations on: the same pill fades its words, the
+     *  spinner goes with them, and Exit and Continue Alone come beside it with the remote. */
+    @Test public void reconnectingTurnsToCouldntReconnectInPlace() throws Exception {
+        animations(true);
+        try {
+            List<Viewer> me = List.of(new Viewer(MAYA_HOST, W), new Viewer(SAM_S, W), new Viewer(ALEX_YOU, Presence.RECONNECTING));
+            open(with(me, null, false, java.util.Set.of(), null, null, Link.LOST, false), false);
+            idle(400);
+            ViewGroup row = getField(layer(), "waitRow"), pill = statement();
+            View content = pill.getChildAt(0);
+            RoomPlayUi.INSTANCE.show(with(me, null, false, java.util.Set.of(), null, null, Link.FAILED, false));
+            assertTrue("fading out", (Boolean) getField(layer(), "swapping"));
+            assertNotNull("the old words while they fade", find(pill, "Reconnecting…"));
+            idle(600);
+            assertSame(pill, statement());
+            assertSame(content, pill.getChildAt(0));
+            assertNotNull(find(pill, "Couldn’t Reconnect"));
+            assertEquals("no spinner", 1, ((ViewGroup) content).getChildCount());
+            assertEquals(1f, content.getAlpha(), 0f);
+            assertEquals("Exit and Continue Alone beside it", 3, row.getChildCount());
+            assertTrue("the remote on Continue Alone", find(row, "Continue Alone").isFocused());
+            done();
+        } finally {
+            animations(false);
+        }
+    }
+
     /** The owner's example: "(J) Left · New host in 25 seconds." counts down in place; Jordan back before it ends: the same pill
      *  says "(J) Is Back" at once, the count gone, no second pill. Or the count runs out: "Sam Is Now the Host" in it. */
     @Test public void theHostAwayPillCountsAndTurnsInPlace() throws Exception {
@@ -1806,6 +1910,11 @@ public class RoomPlayScenesTest {
         play(plain, four, new ArrayList<>(List.of(new long[]{0, 1, 2})), 700); shot0("E-1-one"); done();
         List<long[]> m4 = new ArrayList<>(); mash(m4, 0, 1, 0); mash(m4, 1, 2, 31); mash(m4, 2, 0, 62); mash(m4, 3, 5, 94);
         open(plain.apply(List.of()), false); play(plain, four, new ArrayList<>(m4), 1950); shot0("E-3-mash4"); done();
+        // The designer's fix 2: two mashing, so each run slides; the oldest emoji leaves past the run's left end, fading, not cut.
+        for (int at : new int[]{1950, 1990, 2030}) {
+            List<long[]> m2 = new ArrayList<>(); mash(m2, 0, 1, 0); mash(m2, 1, 2, 31);
+            open(plain.apply(List.of()), false); play(plain, four, m2, at); shot0("F2-mash2-" + at); done();
+        }
         // E-5: the four with subtitles and two typed lines from before.
         List<ChatLine> typed = List.of(new ChatLine(1, PRIYA_S, "lights off!"), new ChatLine(2, MAYA_HOST, "did you see that??"));
         open(plain.apply(List.of()), false); captions();
