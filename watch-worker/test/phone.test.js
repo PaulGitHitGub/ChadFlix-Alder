@@ -134,6 +134,9 @@ async function exercise(mount) {
   check(sent.at(-1).text === "Hello", "send");
   ws.receive("ERROR", { id: sent.at(-1).id, reason: "throttled", retryMs: 1000 });
   check($("draft").value === "Hello" && $("error").textContent.startsWith("Please wait"), "keep draft");
+  $("send").click();
+  ws.receive("ERROR", { id: sent.at(-1).id, reason: "tooLong", retryMs: 0 });
+  check($("draft").value === "Hello" && $("error").textContent === "Keep it to 50 characters and 160 bytes.", "too long, said as such");
   $("draft").value = "a".repeat(40);
   $("draft").dispatchEvent(new Event("input"));
   check(!$("left").hidden, "left before sending");

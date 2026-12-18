@@ -50,6 +50,8 @@ internal fun subsBesideChat(s: RoomPlay?, corner: ChatCorner): Int =
 internal const val SUBS_BESIDE_NEAR = 320
 /** ...and ends 56 px from the other side, the room's inset. */
 internal const val SUBS_BESIDE_FAR = 28
+/** dp: the chat window's top over the bottom (CHAT_FLOOR + CHAT_WINDOW, 318 px): a cue the file places above it is not in its way. */
+internal const val SUBS_BESIDE_TOP = 159
 
 /**
  * Everything Watch Together puts over the movie, drawn from [RoomPlayUi.state] (the player adds it only while a room is open and
@@ -778,8 +780,10 @@ internal class RoomPlayLayer @JvmOverloads constructor(
     private val rows = LinkedHashMap<Long, View>()
     private val chatTick = Runnable { showChat() }
 
-    /** The player's: the cues up now, as the normal player has them, reach into the zone beside the chat (its edge + 32 dp). */
+    /** The player's: the cues up now, as the normal player has them, reach into the zone beside the chat (its edge + 32 dp)... */
     var subsTouch = false
+    /** ...and where those cues' words start, their gap included (null: not known). */
+    var touchTop: Int? = null
     // A line that comes while such a cue is up waits for it to end, until this at the latest; 0 with none waiting.
     private var holdTill = 0L
     // Until when the chat counts as up for the subtitles: MAX_VALUE while a line is up or waiting, then LIFT_HOLD_MS more.
@@ -826,7 +830,9 @@ internal class RoomPlayLayer @JvmOverloads constructor(
     private fun showChat() {
         val s = drawn ?: return
         val now = SystemClock.uptimeMillis()
-        if (holdTill > 0L && (!subsTouch || now >= holdTill)) { // the cue has ended (or it is time): the lines waiting show now
+        if (holdTill > 0L && WAITING !in chatSeen.values) holdTill = 0L // the lines that waited have left the room's list
+        // The cue has ended, it is time, or a reaction line has raised the chat over it already: the lines waiting show now.
+        if (holdTill > 0L && (!subsTouch || now >= holdTill || rx.isNotEmpty())) {
             holdTill = 0L
             for (e in chatSeen.entries) if (e.value == WAITING) e.setValue(now)
         }
@@ -870,7 +876,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         val shown = live.isNotEmpty() && !typedOff || rx.isNotEmpty()
         shade(if (!shown || subs || controlsShown()) 0f else 1f, chatBox.visibility == VISIBLE && !subs && !controlsShown())
         liftChat()
-        upTill = if (live.isNotEmpty() || rx.isNotEmpty() || holdTill > 0L) Long.MAX_VALUE else if (upTill == Long.MAX_VALUE) now + LIFT_HOLD_MS else upTill
+        upTill = if (live.isNotEmpty() && !typedOff || rx.isNotEmpty() || holdTill > 0L) Long.MAX_VALUE else if (upTill == Long.MAX_VALUE) now + LIFT_HOLD_MS else upTill
         removeCallbacks(chatTick)
         var next = if (holdTill > 0L) holdTill else Long.MAX_VALUE
         for (line in live) next = minOf(next, (chatSeen[line.id] ?: now) + CHAT_MS)
@@ -977,10 +983,11 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         }
         val beside = subsBesideChat(drawn, corner) != 0 // never at the top
         val rest = restTop.takeIf { !corner.top && !beside }; val now = nowTop // at the top: nothing to rise over
-        // Beside them, it keeps its corner unless a cue up now (one that came with no chat up) reaches into it: then just over it.
+        // Beside them, it keeps its corner unless a cue up now (one that came with no chat up) reaches into it: then just over that
+        // cue, as high as the chat ever rose over subtitles (their top in the lower half, [chatBottom]); a higher one, never.
         val floor = height - (chatWindow.layoutParams as LayoutParams).bottomMargin - screen.dp(CHAT_PAD)
-        val want = if (rest != null && now != null) maxOf(0, rest - now)
-            else if (beside && subsTouch && now != null && (rows.isNotEmpty() || rx.isNotEmpty())) maxOf(0, floor - now + screen.dp(CHAT_ABOVE)) else 0
+        val over = touchTop.takeIf { beside && subsTouch && (rows.isNotEmpty() || rx.isNotEmpty()) }?.takeIf { it >= height / 2 }
+        val want = if (rest != null && now != null) maxOf(0, rest - now) else if (over != null) maxOf(0, floor - over + screen.dp(CHAT_ABOVE)) else 0
         val at = SystemClock.uptimeMillis()
         if (want > 0 || liftWant > 0) liftHeld = at // a tall cue is up, or has just gone
         liftWant = want
@@ -1798,7 +1805,6 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         const val CHAT_FADE = 20 // dp: rows fade out through the window's top 40 px
         const val CHAT_PAD = 6 // dp: the window past the words' right and bottom, for their shadows
         const val CHAT_SLIDE_MS = 200L
-        const val CHAT_WAIT_MS = 4_000L // a new line waits at most this long for a cue that reaches into the chat's corner
         const val WAITING = -2L // [chatSeen]: a line waiting for such a cue to end
         const val CHAT_OVER_BAR = 102 // dp: with the controls up, reaction lines end 204 px from the bottom, above the timeline row
         const val CHAT_OVER_CORNER = 14 // dp: at Bottom Right the chat ends 28 px over Skip Intro or the open tray, as over the timeline row

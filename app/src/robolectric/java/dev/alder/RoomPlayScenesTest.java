@@ -53,6 +53,7 @@ public class RoomPlayScenesTest {
     private static long BUFFERED = -1; // where the buffer reaches (-1: where it plays)
     private static boolean TRAILER = false, LIVE = false; // the next player opened is a trailer's; its stream is live
     private static CueGroup CUES = CueGroup.EMPTY_TIME_ZERO; // the cues the player has up
+    private static boolean TEXT = false; // a subtitle track is on: the player measures where its cues reach
     private final List<String> calls = new ArrayList<>();
     private final boolean[] playing = {true};
     private PlayerActivity player;
@@ -60,7 +61,7 @@ public class RoomPlayScenesTest {
     private View root;
 
     @Before public void setup() {
-        DURATION = 169 * 60_000L; AT = (71 * 60 + 3) * 1000L; BUFFERED = -1; TRAILER = false; LIVE = false; CUES = CueGroup.EMPTY_TIME_ZERO;
+        DURATION = 169 * 60_000L; AT = (71 * 60 + 3) * 1000L; BUFFERED = -1; TRAILER = false; LIVE = false; CUES = CueGroup.EMPTY_TIME_ZERO; TEXT = false;
         java.util.Locale.setDefault(java.util.Locale.US);
         new android.app.Instrumentation().setInTouchMode(false);
         RuntimeEnvironment.getApplication().getSharedPreferences("settings", 0).edit().putString("appLanguage", "en-US").commit();
@@ -141,7 +142,9 @@ public class RoomPlayScenesTest {
                 case "isCurrentMediaItemLive": return LIVE;
                 case "getPlaybackState": return 3;
                 case "getPlaybackSuppressionReason": return 0;
-                case "getCurrentTracks": return Tracks.EMPTY;
+                case "getCurrentTracks": return !TEXT ? Tracks.EMPTY : new Tracks(List.of(new Tracks.Group(new androidx.media3.common.TrackGroup(
+                    new androidx.media3.common.Format.Builder().setSampleMimeType(androidx.media3.common.MimeTypes.APPLICATION_SUBRIP).build()),
+                    false, new int[]{androidx.media3.common.C.FORMAT_HANDLED}, new boolean[]{true})));
                 case "getCurrentCues": return CUES;
                 case "getPlaybackParameters": return PlaybackParameters.DEFAULT;
                 case "getTrackSelectionParameters": return androidx.media3.common.TrackSelectionParameters.DEFAULT_WITHOUT_CONTEXT;
@@ -2735,6 +2738,7 @@ public class RoomPlayScenesTest {
         RoomPlayUi.INSTANCE.show(chatting(List.of(new ChatLine(1, PRIYA_S, "did you see that??"))));
         idle(3900);
         assertNull("still waiting at 3.9 s", find(chatBox(), "did you see that??"));
+        setField(layer(), "touchTop", top); // the player's measure of the cue that reaches the chat (the rig has no track to measure)
         idle(200);
         assertNotNull("shown at 4 s", find(chatBox(), "did you see that??"));
         int floor = window.getBottom() - 12;
@@ -2742,6 +2746,136 @@ public class RoomPlayScenesTest {
         sv = subs("Cooper, this is no time for caution.");
         assertTrue("the next one beside it", ink(sv)[0] >= 640);
         assertEquals("and the chat back down", 0f, window.getTranslationY(), 0);
+        done();
+    }
+
+    /** A line that waited for a cue gets its own 6 s on screen from when it shows (review M1): the room keeps it 6 s and the 4 s
+     *  a wait can take (RoomSocialTest), and the layer times the row itself. Here it waits 3 s, so it is up until 9 s. */
+    @Test public void aLineThatWaitedIsUpItsOwnSixSeconds() throws Exception {
+        animations(false);
+        open(plain(false), false);
+        subs("We have to leave before the window closes.");
+        RoomPlayUi.INSTANCE.show(chatting(List.of(new ChatLine(1, PRIYA_S, "did you see that??"))));
+        idle(3_000);
+        subs(); // the cue ends: the line shows
+        assertNotNull(find(chatBox(), "did you see that??"));
+        idle(5_800);
+        assertNotNull("still up 5.8 s after it showed (8.8 s after it came)", find(chatBox(), "did you see that??"));
+        idle(800);
+        assertNull("gone 6 s after it showed", rowOf("did you see that??"));
+        done();
+    }
+
+    /** The row for [words] while it is up and not fading out. */
+    private View rowOf(String words) {
+        View v = find(chatBox(), words);
+        while (v != null && v.getParent() != chatBox()) v = (View) v.getParent();
+        return v == null || v.getAlpha() < 1f || ((List<?>) getField(layer(), "fading")).contains(v) ? null : v;
+    }
+
+    /** The chat rises only over the foot cues that reach it, measured on their own (review M2): a sign at the top up with them
+     *  does not throw it up the screen. Never higher than it ever rose over subtitles: past the middle of the screen it keeps its
+     *  corner. A sign placed in the lower half above the chat window is not in its way: no raise, no move. */
+    @Test public void theChatRisesOnlyOverTheFootCueThatReachesIt() throws Exception {
+        animations(false);
+        TEXT = true;
+        open(plain(false), false);
+        View window = getField(layer(), "chatWindow");
+        androidx.media3.ui.SubtitleView sv = subs(topCue("[ COOPER STATION, 2091 ]"), new Cue.Builder().setText("We have to leave before the window closes.").build());
+        assertTrue(layer().getSubsTouch());
+        Integer foot = layer().getTouchTop();
+        System.out.println("touching foot cue starts at " + foot + "; all cues up start at " + getField(layer(), "nowTop"));
+        assertNotNull(foot);
+        assertTrue("the foot cue's own top, not the sign's " + foot, foot > 1080 / 2);
+        RoomPlayUi.INSTANCE.show(play(people(false, W), null, null, null, List.of(), List.of(new Reaction(1, PRIYA_S, 1)), false, false));
+        idle(50);
+        int floor = window.getBottom() - 12;
+        assertEquals("just over the foot cue", foot - 8, floor + (int) window.getTranslationY());
+        done();
+        // A foot cue so tall it starts above the middle: the chat keeps its corner.
+        open(plain(false), false);
+        window = getField(layer(), "chatWindow");
+        subs("We have to leave before the window closes.", "2", "3", "4", "5", "6", "7", "8", "9", "10");
+        assertTrue(layer().getSubsTouch());
+        assertTrue("it starts above the middle " + layer().getTouchTop(), layer().getTouchTop() < 1080 / 2);
+        RoomPlayUi.INSTANCE.show(play(people(false, W), null, null, null, List.of(), List.of(new Reaction(1, PRIYA_S, 1)), false, false));
+        idle(50);
+        assertEquals("no raise past the middle", 0f, window.getTranslationY(), 0);
+        done();
+        // A sign the file puts at 60% (above the chat window, which starts at y 762): not in the chat's way.
+        open(plain(false), false);
+        window = getField(layer(), "chatWindow");
+        Cue sign = new Cue.Builder().setText("ENDURANCE MISSION CONTROL, LEVEL FOUR").setLine(0.6f, Cue.LINE_TYPE_FRACTION)
+            .setLineAnchor(Cue.ANCHOR_TYPE_MIDDLE).build();
+        sv = subs(sign);
+        assertFalse("a sign above the chat window reaches nothing", layer().getSubsTouch());
+        RoomPlayUi.INSTANCE.show(play(people(false, W), null, null, null, designChat(1), List.of(new Reaction(1, PRIYA_S, 1)), false, false));
+        idle(50);
+        assertNotNull("lines show at once", find(chatBox(), "pausing for snacks, does anybody want some?"));
+        assertEquals("no raise", 0f, window.getTranslationY(), 0);
+        sv = subs(sign);
+        assertCentred("with the chat up, the sign stays as the file has it", ink(sv));
+        Cue low = sign.buildUpon().setLine(0.9f, Cue.LINE_TYPE_FRACTION).setLineAnchor(Cue.ANCHOR_TYPE_END).build();
+        assertTrue("one the file puts at the foot goes beside it", ink(subs(low))[0] >= 640);
+        done();
+    }
+
+    /** A cue up keeps its place while another joins it (review S1): a wide cue up, a message waiting for it, and a second
+     *  speaker's line joining it: the first does not move. The next cue on its own goes beside the chat. */
+    @Test public void aCueUpKeepsItsPlaceWhenAnotherJoinsIt() throws Exception {
+        animations(false);
+        open(plain(false), false);
+        String wide = "We have to leave before the window closes.";
+        androidx.media3.ui.SubtitleView sv = subs(wide);
+        int[] first = ink(sv);
+        RoomPlayUi.INSTANCE.show(chatting(List.of(new ChatLine(1, PRIYA_S, "did you see that??"))));
+        idle(50);
+        assertTrue("the chat counts as up (a line waits)", layer().getChatUp());
+        sv = subs(new Cue.Builder().setText(wide).build(), new Cue.Builder().setText("No. We wait.").build()); // the same cue, a new object
+        assertArrayEquals("the first stays where it was", first, ink(sv, 0));
+        subs(new Cue.Builder().setText("No. We wait.").build()); // the first ends
+        assertNotNull("the line shows as it ends", find(chatBox(), "did you see that??"));
+        sv = subs(wide);
+        assertTrue("the next cue on its own goes beside it", ink(sv)[0] >= 640);
+        done();
+    }
+
+    /** The chat hidden under the controls is not up for the subtitles (review S3): 2 s after they come, cues are centred. */
+    @Test public void cuesAreCentredWhileTheControlsHideTheChat() throws Exception {
+        animations(false);
+        open(plain(false), false);
+        RoomPlayUi.INSTANCE.show(chatting(List.of(new ChatLine(1, PRIYA_S, "did you see that??"))));
+        idle(50);
+        assertTrue(layer().getChatUp());
+        controls(button("playPause"));
+        idle(2_100);
+        assertFalse("hidden under the controls: not up", layer().getChatUp());
+        assertCentred("a cue now", ink(subs("We have to leave before the window closes.")));
+        done();
+    }
+
+    /** A reaction line raising the chat over the cue ends a message's wait (review S6); a waiting message that leaves the room's
+     *  list ends it too (N5). */
+    @Test public void aReactionEndsTheWait() throws Exception {
+        animations(false);
+        open(plain(false), false);
+        subs("We have to leave before the window closes.");
+        RoomPlayUi.INSTANCE.show(chatting(List.of(new ChatLine(1, PRIYA_S, "did you see that??"))));
+        idle(500);
+        assertNull("waiting", find(chatBox(), "did you see that??"));
+        RoomPlayUi.INSTANCE.show(play(people(false, W), null, null, null, List.of(new ChatLine(1, PRIYA_S, "did you see that??")),
+            List.of(new Reaction(2, SAM_S, 1)), false, false));
+        idle(50);
+        assertNotNull("shown with the reaction", find(chatBox(), "did you see that??"));
+        done();
+        open(plain(false), false);
+        subs("We have to leave before the window closes.");
+        RoomPlayUi.INSTANCE.show(chatting(List.of(new ChatLine(1, PRIYA_S, "did you see that??"))));
+        idle(500);
+        assertTrue((long) getField(layer(), "holdTill") > 0);
+        RoomPlayUi.INSTANCE.show(chatting(List.of())); // its sender muted
+        idle(50);
+        assertEquals("nothing waits any more", 0L, (long) getField(layer(), "holdTill"));
         done();
     }
 
@@ -2755,10 +2889,12 @@ public class RoomPlayScenesTest {
         assertTrue(ink(sv)[0] >= 640);
         idle(6_000 + 1_000);
         assertNull("the line has gone", find(chatBox(), "did you see that??"));
+        subs();
         sv = subs("We have to leave before the window closes.");
         assertTrue("1 s after: still beside it", ink(sv)[0] >= 640);
         idle(1_200);
         assertFalse(layer().getChatUp());
+        subs(); // that cue ends (the same words with no gap are the same cue, and keep their place)
         sv = subs("We have to leave before the window closes.");
         assertCentred("2 s after: centred again", ink(sv));
         done();

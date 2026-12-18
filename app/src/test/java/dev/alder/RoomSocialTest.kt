@@ -80,7 +80,7 @@ internal class RoomSocialTest : RoomPlaybackFixture() {
         for (seq in 5..8) reaction(seq, seq - 3)
         assertEquals(listOf(2L, 3L, 4L), social.lines.map { it.seq })
         assertEquals(initial + 100, social.lines.first().receivedAt)
-        assertEquals(initial + 6100, social.lines.first().expiresAt)
+        assertEquals("kept 6 s, and 4 s more for a line that waited for a cue", initial + 100 + CHAT_MS + CHAT_WAIT_MS, social.lines.first().expiresAt)
         assertEquals(listOf(RoomReaction.SURPRISED, RoomReaction.SAD, RoomReaction.APPLAUSE),
             social.reactions.map { it.value })
         tick(1199)
@@ -89,7 +89,7 @@ internal class RoomSocialTest : RoomPlaybackFixture() {
         tick(1)
         assertTrue(social.reactions.isEmpty())
         assertTrue(updates > count)
-        tick(4499)
+        tick(4499 + CHAT_WAIT_MS)
         assertEquals(3, social.lines.size)
         tick(1)
         assertEquals(listOf("line 3", "line 4"), social.lines.map { it.value })

@@ -138,6 +138,12 @@ test("refused drafts use the chat window without unpairing, abusive frame floods
   }
   await phone.input("CHAT", { text: "Hello" });
   assert.equal(phone.last("ERROR").retryMs, 10000);
+  w.tick(10000);
+  // A page loaded before the limit fell to 50 (it allowed 70): the reply says the message is too long, not that it has a link.
+  await phone.input("CHAT", { text: "a".repeat(60) });
+  assert.deepEqual(phone.last("ERROR"), frame("ERROR", { id: 7, reason: "tooLong", retryMs: 0 }));
+  await phone.input("CHAT", { text: "😂".repeat(41) });
+  assert.equal(phone.last("ERROR").reason, "tooLong", "over 160 bytes");
   assert.ok(!phone.closed);
   assert.equal(h.ws.last("MESSAGE"), undefined);
   w.tick(10000);

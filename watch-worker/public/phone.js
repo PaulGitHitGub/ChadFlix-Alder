@@ -230,7 +230,8 @@
       }
       if (m.type === "ERROR") {
         if (!member) return fail();
-        $("error").textContent = m.reason === "badText" ? "Remove links and private information." : "Please wait before sending again.";
+        $("error").textContent = m.reason === "badText" ? "Remove links and private information." :
+          m.reason === "tooLong" ? "Keep it to 50 characters and 160 bytes." : "Please wait before sending again.";
       }
     } else fail();
   }

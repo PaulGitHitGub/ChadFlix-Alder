@@ -98,7 +98,9 @@ internal class RoomSocial(private val session: RoomSession, private val changed:
             if (!chatSafe || chatHidden) return
             val text = m.getString("text")
             if (!RoomWire.validChat(text)) return
-            lines = lines.takeLast(2) + Event(seq, id, sender.name, text, now, now + 6000)
+            // Kept long enough for a line that waited for a cue ([CHAT_WAIT_MS]) to have its own CHAT_MS once it shows: the
+            // player times each line it shows itself.
+            lines = lines.takeLast(2) + Event(seq, id, sender.name, text, now, now + CHAT_MS + CHAT_WAIT_MS)
         } else {
             if (!reactionsSafe || reactionsHidden) return
             val choice = RoomReaction.entries[m.getInt("emoji")]

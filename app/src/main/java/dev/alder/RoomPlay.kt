@@ -141,6 +141,8 @@ internal object RoomPlayUi {
 
 /** How long a line of chat stays up, and a notice (the one that waits for a press, [Pause], stays until play). */
 internal const val CHAT_MS = 6_000L
+/** A new line waits at most this long for a cue that reaches into the chat's corner to end ([RoomPlayLayer]); then it shows. */
+internal const val CHAT_WAIT_MS = 4_000L
 internal const val NOTICE_MS = 2_600L
 internal const val NOTICE_LONG_MS = 3_000L // "Only the host can move the movie." is read a little longer
 
