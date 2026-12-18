@@ -17,12 +17,13 @@ internal class RoomLandings {
      *  seek that is their nearest-rank p90, and before the first the 5 s a new range cost in the
      *  three-TV pass.
      *
-     *  For a reopen it is the fastest of its recent opens, and before the first the fastest of the
-     *  two-TV pass (6 s). Late, it finds the room in what it buffered meanwhile and is a second from
-     *  playing. Early, it can only wait: aimed 13 s ahead, pass 8's reopens stood still for 2 to 7 s. */
+     *  For a reopen it is the fastest of its recent opens, counting the fastest of the two-TV pass
+     *  (6 s) until it has three of its own: one TV's took 11.3 and then 6.2 s. Late, it finds the
+     *  room in what it buffered meanwhile and is a second from playing. Early, it can only wait:
+     *  aimed 13 s ahead, pass 8's reopens stood still for 2 to 7 s. */
     fun lead(open: Boolean = false): Long {
         val usual = when {
-            open -> opens.minOrNull() ?: 6000L
+            open -> (if (opens.size < 3) opens + 6000L else opens).min()
             seeks.isEmpty() -> 5000L
             else -> seeks.sorted()[(seeks.size * 9 - 1) / 10]
         }

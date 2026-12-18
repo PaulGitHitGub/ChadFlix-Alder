@@ -548,15 +548,19 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         val history = RoomLandings()
         history.record(200) // seeks are their own history
         assertEquals(7000L, history.lead(open = true))
-        history.record(10670, open = true)
-        assertEquals(11670L, history.lead(open = true))
-        history.record(6175, open = true)
+        // One slow open says little: the same TV took 11.3 s and then 6.2 s.
         history.record(11279, open = true)
-        assertEquals(7175L, history.lead(open = true))
+        assertEquals(7000L, history.lead(open = true))
+        history.record(5236, open = true)
+        assertEquals(6236L, history.lead(open = true))
         assertEquals(1200L, history.lead())
-        // No lead outlasts a hold by much.
+        // A TV whose opens are always slower is believed after three, and no lead outlasts a hold by much.
         val slow = RoomLandings()
-        slow.record(40000, open = true)
+        repeat(2) { slow.record(10670, open = true) }
+        assertEquals(7000L, slow.lead(open = true))
+        slow.record(9728, open = true)
+        assertEquals(10728L, slow.lead(open = true))
+        repeat(10) { slow.record(40000, open = true) }
         assertEquals(25000L, slow.lead(open = true))
     }
 
