@@ -321,12 +321,13 @@ internal class RoomPreparation(
         }
     }
 
-    // A local retry follows the latest room anchor, never the personal resume point. A moving room
-    // is met ahead by what this TV's reopens take: landing early only waits, and stops nobody.
+    // A local retry follows the latest room anchor, never the personal resume point. A room that
+    // plays on is met ahead by what this TV's reopens take, and stops nobody. With nobody else in
+    // the film the room holds its place for this TV, so it opens right there.
     fun reopenPosition(): Long {
-        if (owner == null || view == null || session?.snapshot?.g != view.g ||
-            session.lobby?.you?.included != true) return 0
-        val ahead = if (session.lobby?.mode == "running") session.landings.lead(open = true) else 0
+        val lobby = session?.lobby
+        if (owner == null || view == null || session?.snapshot?.g != view.g || lobby?.you?.included != true) return 0
+        val ahead = if (lobby.mode == "running" && lobby.accompanied) session.landings.lead(open = true) else 0
         return (session.positionMs() + ahead).coerceIn(0, (view.title.getLong("duration") - 1000).coerceAtLeast(0))
     }
 

@@ -1017,6 +1017,10 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertEquals("checking", lastPhase());
         RoomPreparation check = new RoomPreparation(app, film, openingRow, session, session.getSnapshot(), screen,
             unused -> Unit.INSTANCE, unused -> Unit.INSTANCE);
+        // Pass 8, 11:41 PM: the open began before the hold arrived and aimed 13 s past the frame the
+        // room then held, for a second landing back on it. It opens where the room is.
+        assertEquals("running", session.getLobby().getMode());
+        assertEquals(session.positionMs(), check.reopenPosition());
         getLink().receive("STATE","\"g\":1,\"rev\":6,\"mode\":\"hold\",\"media\":17343,\"at\":2100,\"until\":17100,\"actor\":1,\"cause\":\"continue\"");
         assertEquals(17343L, check.reopenPosition());
     }

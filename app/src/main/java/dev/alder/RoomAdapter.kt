@@ -134,8 +134,8 @@ internal class RoomAdapter(
 
     // A TV reopening a copy that stopped mid-film stays out of the others' waits. With nobody
     // else in the film, the room holds its place for it instead.
-    private fun rechecking(lobby: RoomLobby?) = if (recovering != null && lobby != null &&
-        lobby.seats.any { !it.you && it.included && it.ready && it.phase != "reconnecting" }) "loading" else "checking"
+    private fun rechecking(lobby: RoomLobby?) =
+        if (recovering != null && lobby?.accompanied == true) "loading" else "checking"
 
     private fun checkFile(title: RoomMovie, stream: Stream?, view: RoomSession.Snapshot?) {
         clearFile()

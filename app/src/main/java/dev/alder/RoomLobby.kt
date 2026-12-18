@@ -23,6 +23,8 @@ internal data class RoomLobby(
     val canCancelStart = you.host && seconds > 0
     val inProgress = seconds == 0 && mode != "lobby" && mode != "finished"
     val waiting = inProgress && !you.included
+    // Somebody else is in the film, so the room plays on while this TV reopens its copy.
+    val accompanied = seats.any { !it.you && it.included && it.ready && it.phase != "reconnecting" }
     val updating = pendingReady != null
     val needsFileCheck = mode != "finished" && you.phase == "joined"
     val canReady = !updating && !you.ready && you.phase == "fileReady" && mode != "finished" &&
