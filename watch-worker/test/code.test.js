@@ -88,7 +88,7 @@ test("hard expiry retires the previous code, including on the first access after
 test("backoff gates correct guesses too, survives restart, and never blocks credentialed RESUME", async t => {
   const w = world(t), h = await w.host(), ip = "2001:db8::1";
   const miss = h.code === "0000" ? "0001" : "0000";
-  for (let i = 0; i < 3; ++i) assert.equal((await w.join(miss, ip)).reason, "expired");
+  for (let i = 0; i < 5; ++i) assert.equal((await w.join(miss, ip)).reason, "expired");
   assert.equal((await w.join(h.code, "2001:db8:0:ffff::2")).reason, "throttled");
   const guest = await w.attach(await w.join(h.code, "2001:db8:1:1::2"), { name: "Guest" });
   await guest.lose();
@@ -103,11 +103,13 @@ test("backoff gates correct guesses too, survives restart, and never blocks cred
     w.tick(1);
     assert.equal((await w.join(miss, ip)).reason, "expired");
   }
-  w.tick(3600000);
+  // Remembered until ten minutes after that block, and no longer.
+  w.tick(40 * 60000 - 1);
   assert.equal((await w.join(miss, ip)).reason, "expired");
   assert.equal((await w.join(miss, ip)).retryMs, 1800000);
-  w.tick(6 * 3600000);
-  for (let i = 0; i < 3; ++i) assert.equal((await w.join(miss, ip)).reason, "expired");
+  w.tick(40 * 60000);
+  for (let i = 0; i < 5; ++i) assert.equal((await w.join(miss, ip)).reason, "expired");
+  assert.equal((await w.join(miss, ip)).retryMs, 60000);
 });
 
 test("global rolling miss gate survives unload and leaves creation and resume independent", async t => {
@@ -125,28 +127,24 @@ test("global rolling miss gate survives unload and leaves creation and resume in
   assert.equal((await w.join(miss)).reason, "expired");
 });
 
-test("a known code cannot reset local misses or use up the global budget from one address", async t => {
+test("a right code clears an address's wrong ones, a block is not lifted by knowing one, and nothing readable is stored", async t => {
   const w = world(t), h = await w.host();
   const miss = h.code === "0000" ? "0001" : "0000";
-  await w.join(miss);
-  await w.join(miss);
+  for (let i = 0; i < 4; i++) await w.join(miss);
   assert.equal((await w.join(h.code)).type, "OPEN");
-  await w.join(miss);
-  assert.equal((await w.join(h.code)).retryMs, 60000);
+  for (let i = 0; i < 4; i++) assert.equal((await w.join(miss)).reason, "expired");
+  assert.equal((await w.join(h.code)).type, "OPEN");
   const db = w.env.DIRECTORY.objects.get("v1").db;
-  assert.equal(db.get("directory").misses.length, 3);
-  assert.equal(Object.values(db.get("joins"))[0].recent.length, 4);
-  for (const minutes of [1, 2, 4]) {
-    for (let i = 0; i < minutes * 4; i++) {
-      w.tick(15000);
-      await h.ws.sendFrame("PING", { a: Date.now(), rev: 1 });
-    }
-    assert.equal((await w.join(h.code)).type, "OPEN");
-    w.env.DIRECTORY.objects.get("v1").restart();
-    assert.equal((await w.join(miss)).reason, "expired");
-    assert.equal((await w.join(h.code)).retryMs, minutes * 120000);
-  }
-  assert.equal(db.get("directory").misses.length, 6);
+  assert.equal(db.get("directory").misses.length, 8);
+  assert.deepEqual(Object.values(db.get("joins")).map(a => [a.recent.length, a.misses]), [[10, 0]]);
+  for (let i = 0; i < 5; i++) assert.equal((await w.join(miss)).reason, "expired");
+  w.env.DIRECTORY.objects.get("v1").restart();
+  assert.equal((await w.join(h.code)).retryMs, 60000);
+  w.tick(60000);
+  assert.equal((await w.join(h.code)).type, "OPEN");
+  assert.equal((await w.join(miss)).reason, "expired");
+  assert.equal((await w.join(h.code)).type, "OPEN");
+  assert.equal(db.get("directory").misses.length, 14);
   assert.equal((await w.join(h.code, "friend")).type, "OPEN");
   assert.ok(!JSON.stringify([...db]).includes(await digest(h.code)));
   assert.ok(!JSON.stringify([...db]).includes(w.env.LOOKUP_SECRET));
@@ -210,13 +208,13 @@ test("clock probes and single missed heartbeat allowance survive object sleep", 
 test("valid lookups also spend the rolling per-address budget", async t => {
   const w = world(t);
   await w.join("0000");
-  w.tick(6 * 3600000 - 1000);
+  w.tick(600000 - 1000);
   const h = await w.host();
   for (let i = 0; i < 18; i++) {
     const seat = await w.attach(await w.join(h.code), { name: "Sam" });
     await seat.sendFrame("LEAVE", { id: 1 });
   }
-  w.tick(1000); // The six-hour miss expires, but none of these recent successes has expired.
+  w.tick(1000); // The miss would have been forgotten by now. None of these recent successes has expired.
   const limit = await w.join(h.code);
   assert.equal(limit.reason, "throttled");
   assert.equal(limit.retryMs, 59000);

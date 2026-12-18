@@ -2597,12 +2597,13 @@ class PlayerActivity : Screen() {
             }
             if (isFinishing || paused || stopped) return true
             this.room?.key(event, shown)?.let { return it || super.dispatchKeyEvent(event) }
-            // A link lost under a paused film is not on screen yet (the bridge holds it back): until it is, Back is what it
-            // is with the room in reach (the controls, then Leave Room?), never out of the room at once.
+            // A link lost under a paused film is not on screen yet (the bridge holds it back): until it is, the keys are what
+            // they are with the room in reach. Back stays that for as long as the link is out, said or not (the controls,
+            // then Leave Room?): never out of the room at once, and never swallowed.
             val overlay = room.state.layer != RoomExit.Layer.BASE && roomBridge?.holding != true
             if (event.keyCode == KeyEvent.KEYCODE_BACK) {
                 if (first) when {
-                    overlay -> room.back()
+                    overlay && room.state.layer != RoomExit.Layer.RECONNECT -> room.back()
                     menuOpen -> backInMenu()
                     infoOpen -> hideInfo()
                     scrubTo >= 0 -> {
@@ -2625,12 +2626,14 @@ class PlayerActivity : Screen() {
             }
             if (overlay || playback?.controls == null) {
                 when (event.keyCode) {
-                    KeyEvent.KEYCODE_HEADSETHOOK, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE,
-                    in KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE..KeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
-                    in KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD..KeyEvent.KEYCODE_MEDIA_STEP_BACKWARD -> {
-                        if (first) roomBridge?.speak() // the room cannot take it: a lost link not yet said is said now
+                    KeyEvent.KEYCODE_HEADSETHOOK, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+                    KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> {
+                        if (first) roomBridge?.speak() // Play, which the room cannot take: a lost link not yet said is said now
                         return true
                     }
+                    // A seek it cannot take either moves nothing, and does not say the lost link before its four seconds.
+                    in KeyEvent.KEYCODE_MEDIA_STOP..KeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
+                    in KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD..KeyEvent.KEYCODE_MEDIA_STEP_BACKWARD -> return true
                     // OK where it is Play (no controls up, or on Play or the bar), with the lost link not yet said: the same.
                     KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER ->
                         if (roomBridge?.holding == true && (!shown || playPause.hasFocus() || bar.hasFocus())) {

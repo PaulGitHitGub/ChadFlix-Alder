@@ -39,15 +39,15 @@ async function join(d, env, { ip, hash }, now) {
   const code = await lookup(env, "invite", hash);
   const found = d.rooms.find(r => r.version && codes(r).includes(code));
   if (found) {
-    // Knowing one invitation must not replenish the address's miss budget.
-    if (!a.misses) a.until = now + MINUTE;
-    a.retry = 0;
+    // A right code clears the address's wrong ones: a removed guest tries the old codes first.
+    Object.assign(a, { misses: 0, retry: 0, until: now + MINUTE });
     return { route: found.route, version: found.version };
   }
   d.misses.push(now);
-  a.until = now + LIFE;
-  a.misses = Math.min(8, a.misses + 1);
-  if (a.misses >= 3) a.retry = now + MINUTE * Math.min(30, 2 ** (a.misses - 3));
+  a.misses = Math.min(10, a.misses + 1);
+  if (a.misses >= 5) a.retry = now + MINUTE * Math.min(30, 2 ** (a.misses - 5));
+  // Wrong codes are forgotten after ten minutes without one, counted from the end of a block.
+  a.until = Math.max(now, a.retry) + 10 * MINUTE;
   return error("expired");
 }
 
@@ -129,11 +129,9 @@ export class Directory {
       // Keep JOIN pressure out of CREATE and credentialed RESUME, including storage reads.
       if ((m?.op === "join" && d.misses.length < 30) || d.joinExpiry <= now) {
         d.joins = await store.get("joins") ?? {};
-        for (const [key, a] of Object.entries(d.joins)) if (a.until <= now) {
-          // A successful lookup in the last minute can outlive six-hour miss memory.
-          const until = a.recent.at(-1) + MINUTE;
-          if (until > now) d.joins[key] = { recent: a.recent, misses: 0, retry: 0, until };
-          else delete d.joins[key];
+        // Nothing is kept more than ten minutes past its last try or block: a later date is the six-hour rule's.
+        for (const [key, a] of Object.entries(d.joins)) {
+          if (a.until <= now || a.until > Math.max(a.recent.at(-1) ?? 0, a.retry) + 10 * MINUTE) delete d.joins[key];
         }
       }
       for (const r of [...d.rooms]) if (now >= r.until) retire(d, r, now);

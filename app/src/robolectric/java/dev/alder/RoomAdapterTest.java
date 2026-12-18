@@ -1366,10 +1366,7 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertEquals(Link.LOST,playUI.getState().getLink());
         assertSame(playUI.getState().getYou(), playUI.getState().getOff());
         assertEquals(Presence.RECONNECTING, playUI.getState().getOff().getPresence());
-        assertTrue(actions.getGuardBack());
-        tick(1000);
-        assertFalse(actions.getGuardBack());
-        tick(31000);
+        tick(32000);
         assertEquals(Link.FAILED,playUI.getState().getLink());
         actions.continueAlone();
         assertTrue(playUI.getState().getAlone());
@@ -1418,6 +1415,18 @@ public class RoomAdapterTest extends RoomActivityFixture {
         return null;
     }
 
+    /** Back with Connection Lost said: to the card's own window, as on a TV, or to the player when no card has the remote. */
+    private void backOnLost() {
+        android.os.Looper main = android.os.Looper.getMainLooper();
+        shadowOf(main).idleFor(java.time.Duration.ofMillis(50)); // a card's window is up
+        android.app.Dialog card = org.robolectric.shadows.ShadowDialog.getLatestDialog();
+        if (card != null && card.isShowing() && find(card.getWindow().getDecorView(),"Connection Lost") != null) {
+            card.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_BACK));
+            card.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,KeyEvent.KEYCODE_BACK));
+        } else press(KeyEvent.KEYCODE_BACK,false);
+        shadowOf(main).idle();
+    }
+
     /** A paused film whose link has been out [ms], with nothing yet said of it. */
     private RoomPlayLayer quietlyLost(boolean host, long ms) {
         playFilm();
@@ -1449,7 +1458,11 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertTrue(sent("END").isEmpty());
         assertFalse(session.getClosed());
         assertFalse(screen.isFinishing());
-        assertTrue("the card is new: a Back meant for the question is not its answer",actions.getGuardBack());
+        // A Back right behind the card is not lost and does not leave: it asks again.
+        assertNull(find(layer,"Leave Room?"));
+        backOnLost();
+        assertNotNull(find(layer,"Leave Room?"));
+        assertFalse(session.getClosed());
     }
 
     @Test public void backWhileAGuestsLostLinkIsNotYetSaidAsksLeaveRoom() {
@@ -1501,31 +1514,120 @@ public class RoomAdapterTest extends RoomActivityFixture {
     @Test public void okOverThePictureWhileALostLinkIsNotYetSaidSaysItAtOnce() { saidAtOnce(true); }
 
     private void saidAtOnce(boolean ok) {
-        quietlyLost(true,1500);
-        RoomPlayerBridge actions = (RoomPlayerBridge)playUI.getActions();
+        RoomPlayLayer layer = quietlyLost(true,1500);
         // OK over the picture is Play too. Its release finds the card up (this bare screen has no window to give it to).
         if (ok) assertTrue(screen.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_CENTER)));
         else press(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,false);
         assertEquals(Link.LOST,playUI.getState().getLink());
-        assertTrue(actions.getGuardBack());
-        press(KeyEvent.KEYCODE_BACK,false);
-        assertFalse("a Back right behind it is not an answer to the card",session.getClosed());
+        backOnLost();
+        assertFalse("a Back right behind it does not leave",session.getClosed());
+        assertNotNull("it asks",find(layer,"Leave Room?"));
         // Said once: the hold's own clock does not say it again or change the card.
         RoomPlay said = playUI.getState();
         shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(3000));
         assertSame(said,playUI.getState());
     }
 
-    /** The card that comes up when the four seconds are over is as new as one shown at once: Back is guarded for its first second. */
-    @Test public void connectionLostShownAfterTheQuietSecondsGuardsBack() {
-        quietlyLost(false,3900);
-        RoomPlayerBridge actions = (RoomPlayerBridge)playUI.getActions();
-        tick(1500);
-        assertFalse("the guard that began with the loss is long over",actions.getGuardBack());
-        assertNull(playUI.getState().getLink());
+    /** Pass 13: a Back in the first second of Connection Lost was swallowed. It asks Leave Room?, whenever it comes: with the
+     *  card up at once (a film that was playing), or the moment it comes up after the four seconds. Host and guest. */
+    @Test public void backRightBehindConnectionLostAsksLeaveRoom() {
+        RoomPlayLayer layer = quietlyLost(false,3900);
         shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(200));
         assertEquals(Link.LOST,playUI.getState().getLink());
-        assertTrue(actions.getGuardBack());
+        backOnLost();
+        for (String words : List.of("Leave Room?","Stay","Exit","Continue Alone")) assertNotNull(words,find(layer,words));
+        assertTrue("the remote on Stay",find(layer,"Stay").isFocused());
+        assertFalse(session.getClosed());
+        assertFalse(screen.isFinishing());
+    }
+
+    @Test public void backTheMomentAPlayingHostsLinkIsLostAsksLeaveRoom() {
+        playFilm();
+        RoomPlayLayer layer = mountLayer();
+        tick(1000);
+        getLink().lose();
+        assertEquals("a playing film's lost link is said at once",Link.LOST,playUI.getState().getLink());
+        backOnLost();
+        for (String words : List.of("Leave Room?","Stay","Exit","Continue Alone","End for Everyone"))
+            assertNotNull(words,find(layer,words));
+        assertTrue(find(layer,"Stay").isFocused());
+        assertFalse(session.getClosed());
+        assertFalse(screen.isFinishing());
+    }
+
+    /** Connection Lost said with no card over it (the card answered, or a screen that says it without one): Back reaches the
+     *  player, which asks Leave Room? as the card's own Back does. It left the room at once. */
+    @Test public void backOnThePlayerWhileConnectionLostIsSaidAsksLeaveRoom() {
+        playFilm();
+        RoomPlayLayer layer = mountLayer();
+        tick(1000);
+        getLink().lose();
+        android.os.Looper main = android.os.Looper.getMainLooper();
+        shadowOf(main).idleFor(java.time.Duration.ofMillis(50));
+        org.robolectric.shadows.ShadowDialog.getLatestDialog().dismiss();
+        shadowOf(main).idle();
+        assertFalse("no card",layer.getOpen());
+        assertEquals(Link.LOST,playUI.getState().getLink());
+        backOnLost();
+        for (String words : List.of("Leave Room?","Stay","Exit","Continue Alone","End for Everyone"))
+            assertNotNull(words,find(layer,words));
+        assertFalse(session.getClosed());
+        assertFalse(screen.isFinishing());
+    }
+
+    /** Pass 13: the film had been paused by a TV that had since left the room. It has no "Paused by" line, and its lost link
+     *  was said at once, with the remote on Continue Alone: the tester's Back was swallowed and the OK after it left the room. */
+    @Test public void aFilmPausedBySomeoneWhoHasLeftWaitsItsFourSecondsToo() {
+        playFilm();
+        RoomPlayLayer layer = mountLayer();
+        timeline(7,"paused","pause",0,1,1,3,now()+1000,"watching",true);
+        assertNull("nobody here paused it",playUI.getState().getPausedBy());
+        RoomPlay paused = playUI.getState();
+        getLink().lose();
+        android.os.Looper main = android.os.Looper.getMainLooper();
+        shadowOf(main).idleFor(java.time.Duration.ofMillis(300));
+        assertSame("nothing said yet",paused,playUI.getState());
+        // The tester's keys: Back 0.3 s after the loss, Right three times, OK.
+        press(KeyEvent.KEYCODE_BACK,false);
+        assertNotNull(find(layer,"Leave Room?"));
+        assertTrue(find(layer,"Stay").isFocused());
+        find(layer,"End for Everyone").performClick();
+        assertEquals("End for Everyone says the link is out",Link.LOST,playUI.getState().getLink());
+        assertTrue(sent("END").isEmpty());
+        assertFalse(session.getClosed());
+        assertFalse(screen.isFinishing());
+    }
+
+    @Test public void thatFilmsLostLinkIsSaidAtFourSeconds() {
+        playFilm();
+        timeline(7,"paused","pause",0,1,1,3,now()+1000,"watching",true);
+        getLink().lose();
+        android.os.Looper main = android.os.Looper.getMainLooper();
+        shadowOf(main).idleFor(java.time.Duration.ofMillis(3900));
+        assertNull(playUI.getState().getLink());
+        shadowOf(main).idleFor(java.time.Duration.ofMillis(200));
+        assertEquals(Link.LOST,playUI.getState().getLink());
+    }
+
+    /** Pass 13: a seek the room cannot take must not say the lost link before its four seconds: only Play and End for Everyone do. */
+    @Test public void aSeekWhileALostLinkIsNotYetSaidDoesNotSayIt() {
+        quietlyLost(true,1500);
+        RoomPlay paused = playUI.getState();
+        screen.getWindow().getDecorView(); // Left and Right go on to the player's own window
+        for (int code : List.of(KeyEvent.KEYCODE_DPAD_RIGHT,KeyEvent.KEYCODE_DPAD_LEFT,KeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
+                KeyEvent.KEYCODE_MEDIA_REWIND,KeyEvent.KEYCODE_MEDIA_NEXT,KeyEvent.KEYCODE_MEDIA_PREVIOUS,
+                KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD,KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD)) {
+            screen.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,code));
+            screen.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,code));
+            assertSame(KeyEvent.keyCodeToString(code),paused,playUI.getState());
+        }
+        assertTrue(sent("SEEK").isEmpty() && sent("SKIP").isEmpty());
+        android.os.Looper main = android.os.Looper.getMainLooper();
+        shadowOf(main).idleFor(java.time.Duration.ofMillis(2300));
+        assertNull("still its four seconds",playUI.getState().getLink());
+        shadowOf(main).idleFor(java.time.Duration.ofMillis(300));
+        assertEquals(Link.LOST,playUI.getState().getLink());
+        assertFalse(session.getClosed());
     }
 
     @Test public void endedRoomLeavesRecoveryOnScreenUntilExit() {

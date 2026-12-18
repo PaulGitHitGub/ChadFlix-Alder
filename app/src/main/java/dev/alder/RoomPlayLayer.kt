@@ -863,7 +863,6 @@ internal class RoomPlayLayer(
 
     /** Play/Pause and Stop while a card's window has the remote: the player's, once a press, as over the picture. */
     private fun mediaKey(code: Int, e: KeyEvent): Boolean = when (code) {
-        KeyEvent.KEYCODE_BACK -> bridge?.guardBack == true
         KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_STOP -> {
             if (e.repeatCount == 0) screen.dispatchKeyEvent(e)
             true
@@ -944,8 +943,10 @@ internal class RoomPlayLayer(
 
     private fun goAlone() { departed = true; actions?.continueAlone() }
 
-    /** Connection Lost (still trying) or Couldn't Reconnect: your face, then Exit or Continue Alone (the remote on the second).
-     *  Back asks Leave Room?, which stays on top; Stay brings this back while the room is still out of reach. */
+    /** Connection Lost (still trying) or Couldn't Reconnect: your face, then Exit or Continue Alone. Couldn't Reconnect opens
+     *  with the remote on Continue Alone. Connection Lost opens with it on neither: both leave a room this TV is still in, so
+     *  the card itself has it, where an OK meant for the film presses nothing; Right goes to Continue Alone, any other arrow
+     *  to Exit. Back asks Leave Room?, which stays on top; Stay brings this back while the room is still out of reach. */
     private fun linkCard(s: RoomPlay, link: Link): Dialog {
         val lost = link == Link.LOST
         val alone = screen.getString(R.string.rp_continue_alone)
@@ -953,12 +954,22 @@ internal class RoomPlayLayer(
             screen.getString(if (lost) R.string.rp_reconnecting_dots else R.string.rp_conn_failed_body), back = ::askLeave,
             buttons = if (s.canContinueAlone) arrayOf(screen.getString(R.string.key_exit) to ::exit, alone to ::goAlone)
                 else arrayOf(screen.getString(R.string.key_exit) to ::exit))
-        (d.findViewById<ViewGroup>(android.R.id.content)?.getChildAt(0) as? LinearLayout)?.addView(
-            face(s.you?.seat, Ring.CHECKING), 0, LinearLayout.LayoutParams(screen.dp(84), screen.dp(84)).apply {
-                topMargin = half(6); bottomMargin = half(23) }) // the face 55 px under the card's top, the title 52 px under its ring
+        val box = d.findViewById<ViewGroup>(android.R.id.content)?.getChildAt(0) as? LinearLayout
+        box?.addView(face(s.you?.seat, Ring.CHECKING), 0, LinearLayout.LayoutParams(screen.dp(84), screen.dp(84)).apply {
+            topMargin = half(6); bottomMargin = half(23) }) // the face 55 px under the card's top, the title 52 px under its ring
         d.window?.decorView?.let { v ->
-            (withText(v, screen.getString(R.string.key_exit)) as? RoomPill)?.first = true // the safe one, lit, as drawn
-            withText(v, alone)?.requestFocus()
+            val out = withText(v, screen.getString(R.string.key_exit))
+            (out as? RoomPill)?.first = true // the safe one, lit, as drawn
+            val on = withText(v, alone) ?: out
+            if (lost && box != null && out != null && on != null) {
+                out.id = View.generateViewId()
+                if (on !== out) on.id = View.generateViewId()
+                box.isFocusable = true
+                if (android.os.Build.VERSION.SDK_INT >= 26) box.defaultFocusHighlightEnabled = false
+                box.nextFocusLeftId = out.id; box.nextFocusUpId = out.id; box.nextFocusDownId = out.id
+                box.nextFocusRightId = on.id
+                box.requestFocus()
+            } else on?.requestFocus()
         }
         return d
     }

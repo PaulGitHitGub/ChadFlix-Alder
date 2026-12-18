@@ -194,15 +194,12 @@ public class RoomExitTest extends RoomActivityFixture {
         assertFalse(view().getReadyAgain());
     }
 
-    @Test public void reconnectSwallowsOnlyTheFirstSecondOfBack() {
+    /** Back while the link is out asks Leave Room? on the room's screen (RoomAdapterTest). This bare player has none to
+     *  ask on, so it leaves: no Back is swallowed any more (pass 13). */
+    @Test public void reconnectBackWithNoRoomScreenToAskOnLeaves() {
         bind(2);
         getLink().lose();
-        back();
-        tick(999);
-        back();
-        assertFalse(screen.isFinishing());
         assertEquals(RECONNECT, view().getLayer());
-        tick(1);
         back();
         assertTrue(screen.isFinishing());
         empty();

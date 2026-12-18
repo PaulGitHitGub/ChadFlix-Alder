@@ -1355,12 +1355,13 @@ public class RoomPlayScenesTest {
         assertNotNull(inCard("Connection Lost"));
         assertNotNull(inCard("Reconnecting…"));
         assertNotNull(find(root, "Reconnecting"));
-        assertTrue("the remote on Continue Alone", inCard("Continue Alone").isFocused());
+        assertFalse("still in the room: the remote on neither way out of it", inCard("Continue Alone").isFocused() || inCard("Exit").isFocused());
         shotCard("R-conn-lost");
         RoomPlayUi.INSTANCE.show(with(me, null, false, java.util.Set.of(), null, null, Link.FAILED, false));
         idle(50);
         assertNotNull(inCard("Couldn’t Reconnect"));
         assertNotNull(inCard("Exit, or keep watching on your own."));
+        assertTrue("the room is gone: the remote on Continue Alone", inCard("Continue Alone").isFocused());
         shotCard("R-conn-failed");
         clickInCard("Exit");
         assertEquals(List.of("leave", "exitPlayer"), calls);
@@ -1727,13 +1728,28 @@ public class RoomPlayScenesTest {
         assertFalse("no panel", layer().getOpen());
         assertEquals("OK can't continue without Sam", List.of("continueAlone"), calls);
         done();
-        // OK straight on the card's own Continue Alone (where the remote starts), Connection Lost and Couldn't Reconnect alike.
+        // OK on the card's own Continue Alone. Couldn't Reconnect starts the remote there. Connection Lost starts it on neither
+        // button (pass 13: one stray OK took a host out of its room): OK does nothing, Left is Exit, Right is Continue Alone.
         for (Link link : new Link[]{Link.LOST, Link.FAILED}) {
             calls.clear();
             RoomPlay down = new RoomPlay(v, null, null, hold, List.of(), List.of(), false, false, false, java.util.Set.of(), null, null, link, false);
             open(down, false);
             box = getField(layer(), "waitCard");
             Dialog d = card();
+            if (link == Link.LOST) {
+                View start = d.getCurrentFocus();
+                assertNotNull(start);
+                assertFalse(inCard("Continue Alone").isFocused() || inCard("Exit").isFocused());
+                d.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER));
+                d.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER));
+                idle(50);
+                assertEquals("OK with the remote on neither", List.of(), calls);
+                assertEquals(1, showing());
+                assertSame("Left", inCard("Exit"), start.focusSearch(View.FOCUS_LEFT));
+                assertSame("Down", inCard("Exit"), start.focusSearch(View.FOCUS_DOWN));
+                assertSame("Right", inCard("Continue Alone"), start.focusSearch(View.FOCUS_RIGHT));
+                inCard("Continue Alone").requestFocus();
+            }
             assertTrue(link + ": the remote on Continue Alone", inCard("Continue Alone").isFocused());
             d.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER));
             d.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER));

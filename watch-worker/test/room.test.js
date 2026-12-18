@@ -177,7 +177,7 @@ test("reject duplicate keys, extra fields, binary, oversized, bad UTF-8, bad ver
 
 test("per-address limits, actor limits, edge backstop and rolling expiry", async t => {
   const w = world(t);
-  for (let i = 0; i < 3; i++) assert.equal((await w.join("0251")).reason, "expired");
+  for (let i = 0; i < 5; i++) assert.equal((await w.join("0251")).reason, "expired");
   assert.equal((await w.join("0251")).reason, "throttled");
   w.tick(60000);
   assert.equal((await w.join("0251")).reason, "expired");
@@ -219,7 +219,7 @@ test("IPv6 aliases share their /64 for both edge and directory limits", async t 
     w.tick(10000);
   }
   assert.equal((await w.create("2001:db8::abcd:0:1:2")).reason, "throttled");
-  for (let i = 0; i < 3; i++) assert.equal((await w.join("0251", "2001:db8::" + i)).reason, "expired");
+  for (let i = 0; i < 5; i++) assert.equal((await w.join("0251", "2001:db8::" + i)).reason, "expired");
   assert.equal((await w.join("0251", "2001:db8:0:0:1::")).reason, "throttled");
   assert.equal(new Set(keys).size, 1);
   assert.equal((await w.create("2001:db8:0:1::1")).type, "OPEN");
@@ -249,13 +249,13 @@ test("fresh digests per reservation and JOIN budget survive restart and expire o
   w.tick(59000);
   await dir.instance.alarm();
   assert.equal(attempts().length, 3);
-  w.tick(3540000);
-  await dir.instance.alarm();
-  assert.equal(attempts().length, 0);
   assert.ok(dir.db.has("joins"));
-  w.tick(5 * 3600000);
+  w.tick(600000); // ten minutes after the one-minute block
   await dir.instance.alarm();
   assert.ok(!dir.db.has("joins"));
+  w.tick(2940000);
+  await dir.instance.alarm();
+  assert.equal(attempts().length, 0);
 });
 
 test("room recovers after eviction, no plaintext credentials in storage, no chat history", async t => {
