@@ -1598,7 +1598,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
 
     private companion object {
         const val SHADE = 0xD10E0C0A.toInt() // BASE @ 82%: the small notes on the picture
-        const val CHAT_W = 310 // dp: 620 px
+        const val CHAT_W = 330 // dp: 660 px, so 70 characters keep to two lines with letters 10% wider than the rig's (a TV's are 4 to 7%)
         const val CHAT_GAP = 6
         const val SWAP_OUT_MS = 100L // the top pill's words fade out, then the new ones in
         const val SWAP_IN_MS = 150L

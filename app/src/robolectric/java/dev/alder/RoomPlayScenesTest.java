@@ -2127,7 +2127,8 @@ public class RoomPlayScenesTest {
     }
 
     /** A TV draws Inter 4 to 7% wider than the rig: with every word 8% wider, nothing in the top pill, its choices, the dock, the
-     *  corner, People, a question or a card ends in "…", outgrows its view, or is cut by its parent (owner, exp9 on the TV). */
+     *  corner, People, a question or a card ends in "…", outgrows its view, or is cut by its parent (owner, exp9 on the TV); and
+     *  chat at its 70-character limit keeps to two lines with them 10% wider. */
     @Test public void widerWordsCutNothing() throws Exception {
         // The rig rounds each letter's advance, so one size can come out at 5 or 10%: over the room's sizes it is 8%.
         float wider = 0;
@@ -2224,6 +2225,14 @@ public class RoomPlayScenesTest {
         RoomPlayUi.INSTANCE.show(with(people(false, W), null, false, java.util.Set.of(), new Pairing(PairStep.CHECK, "", "4827"), null, null, false));
         noneCut("pair check");
         done();
+        // Chat at the 70-character limit, its letters 10% wider: still two lines, none cut.
+        Screen.textWiden = 1.10f;
+        for (int i = 0; i < SAID.length; i++) {
+            open(plain(false), false);
+            RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null, List.of(new ChatLine(1, SAM_S, SAID[i].substring(0, 70).trim())), List.of(), false, false));
+            noneCut("chat " + i);
+            done();
+        }
         assertEquals("nothing cut", "", String.join("\n", cut));
     }
 
@@ -2384,7 +2393,7 @@ public class RoomPlayScenesTest {
         "Brand's speech about love being the one thing that transcends time and space always divides people, what do you all think?"};
 
     /** Chat at 70 characters, 2 lines (owner, 2026-12-17): realistic sentences cut to the limit all fit in the column's two
-     *  lines (572 px of 29 px words) with no ellipsis; at 80 most did not (the measure, in the report). Three at the limit,
+     *  lines (612 px of 29 px words) with no ellipsis; at 80 most did not (the measure, in the report). Three at the limit,
      *  with subtitles on, for the report's height. */
     @Test public void chatAtTheLimit() throws Exception {
         animations(false);
