@@ -333,8 +333,8 @@ class ReleasesActivity : Screen() {
         // Dates menu, which takes Blur Spoilers' place on Movies. Each line to 8 short of the agenda: Large text grows into
         // the gap; Filters and the Dates menu give way ([pills]).
         fun row(y: Float) = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }.at(48f, y, 344f, 28f)
-        val above = row(440f)
-        val controls = row(476f)
+        val topLine = row(440f)
+        val bottomLine = row(476f)
         // Design B's pills: as wide as their words, 8 apart, 12 in, words 8 from their icons.
         fun control(into: LinearLayout, click: () -> Unit, hold: () -> Unit) = line(13f).apply {
             typeface = semiBoldFace
@@ -360,11 +360,11 @@ class ReleasesActivity : Screen() {
             setOnFocusChangeListener { _, _ -> styleSwitch() }
             setOnClickListener { down() }
         }
-        above.addView(switch, LinearLayout.LayoutParams(px(128), px(28)))
-        filter = control(above, ::filtersMenu, ::filtersMenu)
+        topLine.addView(switch, LinearLayout.LayoutParams(px(128), px(28)))
+        filter = control(topLine, ::filtersMenu, ::filtersMenu)
         // To 8 short of the agenda: a long Filters ("Filters  Theatrical", other languages) ends in "…" instead.
         filter.maxWidth = px(344) - px(8) - px(128)
-        week = control(controls, ::datesMenu, ::datesMenu) // Upcoming: no week stepping; OK opens the Dates menu
+        week = control(bottomLine, ::datesMenu, ::datesMenu) // Upcoming: no week stepping; OK opens the Dates menu
         // Blur Spoilers under the switch, 8 before the Dates menu (TV only; gone on Movies): as wide as its words, to 208, Settings'
         // switch at its end.
         blur = line(13f, color = TEXT_2).apply {
@@ -381,7 +381,7 @@ class ReleasesActivity : Screen() {
             setOnClickListener { flipBlur() }
             onCardHold { flipBlur() }
         }
-        controls.addView(blur, 0, LinearLayout.LayoutParams(-2, px(28)).apply { marginEnd = px(8) })
+        bottomLine.addView(blur, 0, LinearLayout.LayoutParams(-2, px(28)).apply { marginEnd = px(8) })
         blurOn = Settings.blurThumbnails(this)
         styleBlur()
         fun segment(words: Int, x: Float, w: Float) = line(13f).apply {

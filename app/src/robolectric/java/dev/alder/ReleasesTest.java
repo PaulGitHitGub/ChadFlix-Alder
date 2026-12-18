@@ -763,6 +763,8 @@ public class ReleasesTest {
         assertSame(week,root.findFocus()); // the pick's control keeps the remote
         assertEquals(today.plusDays(7).format(java.time.format.DateTimeFormatter.ofPattern("MMM d")),week.getText().toString());
         assertEquals("",((TextView)getField(activity,"plot")).getText().toString()); // B: the note is in Filters only
+        key(KeyEvent.KEYCODE_DPAD_RIGHT); // no posters, no empty-week pill (Movies): Right from Upcoming goes to Filters
+        assertSame(filter,root.findFocus());
     }
 
     private void pick(View menu, String row) {
