@@ -44,7 +44,7 @@ internal fun Screen.restBehind(card: Dialog) {
  * and Back runs [back] (or only closes it). A button closes the card, then runs. The page behind a card is at rest ([restBehind]).
  */
 internal fun Screen.roomCard(title: String, message: String? = null, note: String? = null, spinner: Boolean = false,
-                             wide: Boolean = false, back: (() -> Unit)? = null, under: View? = null,
+                             back: (() -> Unit)? = null, under: View? = null,
                              vararg buttons: Pair<String, () -> Unit>): Dialog {
     lateinit var dialog: Dialog
     val pills = buttons.map { (label, go) ->
@@ -55,7 +55,6 @@ internal fun Screen.roomCard(title: String, message: String? = null, note: Strin
         gravity = Gravity.CENTER_HORIZONTAL
         background = pickerSurface()
         setPadding(dp(32), dp(if (spinner) 28 else 25), dp(32), dp(24)) // less over a title: its font's own room above the letters makes up the sheet's gap
-        minimumWidth = dp(if (wide) 424 else 380) // as wide as its words when they are wider (Update Required)
         if (spinner) addView(roomFace().apply { ringOnly = true; ring = Ring.CHECKING },
             LinearLayout.LayoutParams(dp(40), dp(40)).apply { bottomMargin = dp(12) })
         addView(text(title, Screen.SERIF_TITLE, bold = true).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-2, -2))

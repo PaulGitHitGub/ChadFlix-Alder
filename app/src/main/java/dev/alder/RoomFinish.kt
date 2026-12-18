@@ -370,7 +370,7 @@ internal fun Screen.askLeaveRoom(stay: (() -> Unit)? = null): Dialog? {
     val leaveAlone = { if (RoomUi.state?.seats?.any { !it.host } == true) RoomUi.actions?.leaveRoom() else end() }
     if (s.seats.none { !it.host }) return roomCard(getString(R.string.room_leave_q), back = stay,
         buttons = arrayOf(stays, getString(R.string.room_leave) to { leaveAlone(); Unit }))
-    return roomCard(getString(R.string.room_leave_q), getString(R.string.room_leave_host_body), wide = true, back = stay, buttons = arrayOf(
+    return roomCard(getString(R.string.room_leave_q), getString(R.string.room_leave_host_body), back = stay, buttons = arrayOf(
         stays, getString(R.string.room_leave_keep_going) to { RoomUi.actions?.leaveRoom(); Unit }, getString(R.string.room_end_everyone) to end))
 }
 
