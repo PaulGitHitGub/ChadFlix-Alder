@@ -944,8 +944,9 @@ class PlayerActivity : Screen() {
         view.subtitleView?.useSubtitleAppearance()
         applyPictureFit()
         // A new video size moves the bars: Subtitle Position follows (posted, as it may re-parent the subtitles).
-        view.findViewById<View>(androidx.media3.ui.R.id.exo_content_frame)?.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
-            if (top != oldTop || bottom != oldBottom) view.post { placeCaptions(); refreshPreview() }
+        // Beside a Watch Party's chat, a new width moves their box too.
+        view.findViewById<View>(androidx.media3.ui.R.id.exo_content_frame)?.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+            if (top != oldTop || bottom != oldBottom || subsBeside != 0 && (left != oldLeft || right != oldRight)) view.post { placeCaptions(); refreshPreview() }
         }
         pausedShade = View(this).apply { setBackgroundColor(0x4D000000); visibility = View.GONE }
         upNextPanel = FrameLayout(this).apply { visibility = View.GONE }
@@ -982,7 +983,7 @@ class PlayerActivity : Screen() {
             addView(stillPanel, FrameLayout.LayoutParams(-1, -1))
             addView(skip, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, dp(PAD), dp(PAD + 40)) })
         }
-        if (roomCells.isNotEmpty() && RoomPlayUi.state != null) buildRoom()
+        if (roomButtons.isNotEmpty() && RoomPlayUi.state != null) buildRoom()
         setContentView(screen)
         val initialId = metaId
         background({
@@ -997,7 +998,7 @@ class PlayerActivity : Screen() {
             if (episode != null) episodeNumber(episode.season, episode.episode)?.let { videoOver = loadingOver(m.name, it) }
             loadingType.retitle(videoTitle, videoOver)
             if (infoOpen) showInfo()
-            nextCell.visibility = if (isTrailer || nextVideo() == null) View.GONE else View.VISIBLE
+            showNext()
         }
 
         player.addListener(object : Player.Listener {
@@ -1083,7 +1084,7 @@ class PlayerActivity : Screen() {
                 hideLoading()
                 if (!player.playWhenReady && exitPanel?.isEnabled != true) {
                     pausedShade.visibility = View.VISIBLE
-                    if (!panelUp() && upNextPanel.visibility != View.VISIBLE) showControls(playPause)
+                    if (!panelUp(tray = room?.trayUp == true) && upNextPanel.visibility != View.VISIBLE) showControls(playPause) // over a tray opened alone too
                 }
                 dismissBackdrop()
                 main.removeCallbacks(startTimeout)
@@ -1181,7 +1182,6 @@ class PlayerActivity : Screen() {
                         !tracks.isTypeSelected(C.TRACK_TYPE_AUDIO) || !tracks.isTypeSupported(C.TRACK_TYPE_AUDIO)))
                     return trailerFailed("missing or unsupported track")
                 tracksAt = System.currentTimeMillis()
-                trackStatus.text = trackStatus(tracks)
                 room?.subtitlesMoved() // subtitles on or off: chat and reactions move
                 refreshBadges(tracks)
                 if (selectAddonSub) tracks.groups.firstOrNull(::isAddonSub)?.let { g ->
@@ -2019,7 +2019,8 @@ class PlayerActivity : Screen() {
     }
 
     private fun record(): JSONObject? {
-        if (roomExit != null) return null
+        // A room keeps no progress, nor does the look-only demo's (RoomDemo): its rooms start at the beginning, every pick.
+        if (roomExit != null || RoomUi.actions is RoomDemo) return null
         // Nothing is saved until a picture shows: a source that never starts would otherwise reset the resume point.
         // Live TV has no progress to keep, nor does a channel or event whose stream doesn't say it's live.
         if (isTrailer || !started || player.isCurrentMediaItemLive || isLiveType(type)) return null
@@ -2040,7 +2041,14 @@ class PlayerActivity : Screen() {
         return item
     }
 
+    /** Next Episode on the bar only for an episode with a next one (none for a trailer, or in a room: it plays one film). */
+    private fun showNext() {
+        nextCell?.visibility = if (isTrailer || room != null || nextVideo() == null) View.GONE else View.VISIBLE
+        chainDock()
+    }
+
     /** The episode after this one, or null for a film, the last episode, or before the episode list is in. */
+
     private fun nextVideo(onlyAired: Boolean = true): Video? {
         val videos = meta?.videos ?: return null
         val at = videos.indexOfFirst { it.id == videoId }.takeIf { it >= 0 } ?: return null
@@ -2068,6 +2076,7 @@ class PlayerActivity : Screen() {
         removeExitPanel()
         offeringLower = true
         closePanels()
+        if (shown) hideControls(force = true) // the card takes the bar's right corner, as Next Episode's does
         stallPanel.removeAllViews()
         val card = column(Gravity.START).apply {
             setPadding(dp(16), dp(15), dp(16), dp(14))
@@ -2537,6 +2546,8 @@ class PlayerActivity : Screen() {
                         event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)) return false
                 if (room.controls?.canSeek == true) return false
                 if (first) room.allowSeek()
+                if (first && !shown && ::playPause.isInitialized &&
+                    (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)) showControls(playPause)
             }
             KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_CENTER -> {
                 if (scrubTo < 0 || !bar.hasFocus()) return false
@@ -2569,7 +2580,9 @@ class PlayerActivity : Screen() {
         pausedShade.visibility = if (playWhenReady || !started || exitPanel != null || wait) View.GONE else View.VISIBLE
         (skip.getChildAt(0) as? DrainButton)?.running = playWhenReady
         if (playWhenReady) { if (shown) showControls(null) }
-        else if (started && !wait && !panelUp() && upNextPanel.visibility != View.VISIBLE &&
+        // A pause brings the controls over the tray opened alone as well (it goes as they take the remote), never leaving the
+        // film paused with nothing on screen once the tray's 4 s are up.
+        else if (started && !wait && !panelUp(tray = room?.trayUp == true) && upNextPanel.visibility != View.VISIBLE &&
             stallPanel.visibility != View.VISIBLE && stillPanel.visibility != View.VISIBLE) showControls(playPause)
     }
 
@@ -2789,7 +2802,12 @@ class PlayerActivity : Screen() {
             return true
         }
         if (!shown && down) when (event.keyCode) {
-            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> { showControls(bar); return true }
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                // In a room: the host's timeline, one step on; a guest's Pause, and the notice that only the host moves the movie.
+                showControls(if (bar.isFocusable) bar else playPause)
+                if (room?.inRoom == true) scrub(if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) -SKIP else SKIP)
+                return true
+            }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
                 wakeKey = event.keyCode
                 if (roomExit != null) roomPlayback?.toggle()
@@ -2797,7 +2815,11 @@ class PlayerActivity : Screen() {
                 showControls(playPause)
                 return true
             }
-            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> { showControls(); return true }
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
+                // In a room Up opens the React tray alone, on the reaction sent last.
+                if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP && room?.inRoom == true && room?.openTray(alone = true) == true) return true
+                showControls(); return true
+            }
         }
         if (shown) showControls(null) // any key keeps them up a while longer
         back("system")
@@ -2894,9 +2916,9 @@ class PlayerActivity : Screen() {
         val now = TimelineMarkers.skippable(segments, position, skipped)
             ?.takeIf { scrubTo < 0 || TimelineMarkers.skippable(segments, scrubTo, skipped) === it }
         // An open menu, the Info pop-up, the exit panel or the chapter picker hides it for as long as it is up, the
-        // controls while they fade out, and the loading screen while it shows.
+        // controls while they fade out, and the loading screen while it shows. Not the React tray: it moves beside it.
         if (roomExit != null && roomPlayback?.controls?.canSeek != true || room?.guest == true || now == null ||
-            upNextPanel.visibility == View.VISIBLE || panelUp() || (!shown && controls.visibility == View.VISIBLE) ||
+            upNextPanel.visibility == View.VISIBLE || panelUp(tray = false) || (!shown && controls.visibility == View.VISIBLE) ||
             loading.visibility == View.VISIBLE || chapterSnapMode) {
             if (skip.visibility == View.VISIBLE) closeSkip(passOn = false)
         } else if (skip.tag !== now || skip.visibility != View.VISIBLE) {
@@ -2915,7 +2937,9 @@ class PlayerActivity : Screen() {
                 focusRing = true
                 setOnClickListener { closeSkip(passOn = false, jump = true) }
                 setOnKeyListener { _, code, event ->
-                    // Up from the bar lands here; Down goes back to it, Left and Right stay.
+                    // Up from the bar lands here; Down goes back to it, Left and Right stay. Beside the React tray, Right goes
+                    // back to its first reaction.
+                    if (code == KeyEvent.KEYCODE_DPAD_RIGHT && room?.trayAt(trayBox) == true) return@setOnKeyListener event.action != KeyEvent.ACTION_DOWN || room?.focusTray() == true
                     if (code == KeyEvent.KEYCODE_DPAD_DOWN && event.action == KeyEvent.ACTION_DOWN) bar.requestFocus()
                     code == KeyEvent.KEYCODE_DPAD_DOWN || code == KeyEvent.KEYCODE_DPAD_UP ||
                         code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT
@@ -2923,6 +2947,7 @@ class PlayerActivity : Screen() {
             })
             skip.visibility = View.VISIBLE
             placeSkip()
+            if (skip.width == 0 && room?.open == true) skip.post { placeSkip() } // beside the tray once it has its size
             if (!wasShown) riseIn(skip.getChildAt(0))
             if (hadFocus) skip.getChildAt(0)?.requestFocus()
             if (shown) updateProgress() // the chapter label makes way at once
@@ -2937,17 +2962,47 @@ class PlayerActivity : Screen() {
     }
 
     /** Skip Intro over the picture, or above the bar's right end while the controls are up (where Up from the bar
-     *  reaches it, clear of Next Episode's place); it takes focus only then: with the controls down OK goes to it directly. */
-    private fun placeSkip() {
-        skip.translationY = if (shown) -dp(SKIP_RAISE).toFloat() else 0f
-        skip.getChildAt(0)?.isFocusable = shown
+     *  reaches it, clear of Next Episode's place); it takes focus only then: with the controls down OK goes to it directly.
+     *  Beside the open React tray (owner 2026-12-17): 16 px left of it and centred on it, where Left from the first reaction
+     *  reaches it. [slide]: there over [SKIP_SLIDE_MS] from wherever it is (at once with animations off); nothing if already. */
+    private fun placeSkip(slide: Boolean = false) {
+        room?.cornerMoved() // at Bottom Right the chat rises over it
+        val beside = skip.visibility == View.VISIBLE && skip.width > 0 && room?.trayAt(trayBox) == true
+        val toX = if (beside) (trayBox.left - dp(8) - skip.right).toFloat() else 0f
+        val toY = if (beside) (trayBox.centerY() - (skip.top + skip.bottom) / 2).toFloat()
+            else if (shown) -dp(if (room?.inRoom == true) ROOM_SKIP_RAISE else SKIP_RAISE).toFloat() else 0f
+        skip.getChildAt(0)?.isFocusable = shown || beside
+        if (if (skipSlide.isRunning) toX == skipToX && toY == skipToY else skip.translationX == toX && skip.translationY == toY) return
+        skipSlide.cancel()
+        skipToX = toX; skipToY = toY
+        if (!slide || !animationsOn() || skip.visibility != View.VISIBLE) { skip.translationX = toX; skip.translationY = toY; return }
+        skipFromX = skip.translationX; skipFromY = skip.translationY
+        skipSlide.setCurrentFraction(0f) // from its start, wherever the last one was
+        skipSlide.start()
+    }
+
+    private val trayBox = android.graphics.Rect()
+    private var skipFromX = 0f
+    private var skipFromY = 0f
+    private var skipToX = 0f
+    private var skipToY = 0f
+    private val skipSlide by lazy {
+        android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = SKIP_SLIDE_MS
+            interpolator = android.view.animation.DecelerateInterpolator(1.5f)
+            addUpdateListener { a ->
+                val f = a.animatedFraction
+                skip.translationX = skipFromX + (skipToX - skipFromX) * f
+                skip.translationY = skipFromY + (skipToY - skipFromY) * f
+            }
+        }
     }
 
     /** Hides Skip Intro: [jump] past the intro (OK), or [passOn] it for the rest of this intro (Back). It fades out, or
      *  goes at once when [instant]: under an opening menu, the Info pop-up or the loading screen, which the fade would sit over. */
     private fun closeSkip(passOn: Boolean, jump: Boolean = false, instant: Boolean = false) {
         val segment = skip.tag as? IntroSegment
-        if (skip.hasFocus()) bar.requestFocus() // first: else focus lands on another control for a moment
+        if (skip.hasFocus() && room?.focusTray() != true) bar.requestFocus() // first: else focus lands on another control for a moment
         if (jump) segment?.takeIf { canSeek() }?.let {
             scrubTo = -1 // a pending scrub would drag it back into the intro
             main.removeCallbacks(seekTask)
@@ -2956,6 +3011,7 @@ class PlayerActivity : Screen() {
         if (passOn) segment?.let { skipped += it }
         if (instant) skip.visibility = View.GONE
         else sinkOut(skip) // gone at once for keys and checks; the pill fades out
+        room?.cornerMoved()
         if (shown) updateProgress() // the chapter label back at once
     }
 
@@ -2967,16 +3023,16 @@ class PlayerActivity : Screen() {
     private lateinit var length: TextView
     private lateinit var playPause: TextView
     private lateinit var audioButton: TextView
-    private lateinit var trackStatus: TextView // "English  ·  Spanish subtitles", under the bar whenever the controls are up
-    private lateinit var nextCell: FrameLayout
+    private var nextCell: View? = null // Next Episode (alone; not built in a room)
     private lateinit var infoButton: TextView
-    // Watch Together: what the room draws over the movie and its three buttons, built only when the player opens in a room.
+    // Watch Together: what the room draws over the movie, built only when the player opens in a room. The bar is the same alone or
+    // in a room (owner 2026-12-18): a row of pills under a thin timeline ([buildDock]).
     private var room: RoomPlayLayer? = null
-    private var roomCells = emptyList<View>() // React, Chat, People
-    private var roomGroups = emptyList<View>() // the row's two halves, centred as one in a room
-    private var streamCell: View? = null
-    private var peopleButton: TextView? = null
-    private var rowButtons = emptyList<View>()
+    private var roomButtons = emptyList<RoomPill>() // React, Chat, People
+    private var dockPills = emptyList<RoomPill>() // the row, left to right
+    private var streamPill: View? = null // Change Source, back once the room is gone
+    private var hostChip: LinearLayout? = null // a guest's: who hosts, between the two groups
+    private var timeRow: View? = null
     private var roomShape = "" // what roomChanged last laid out
     private var waitPause = false // the pause on screen is a room's wait: playIntent left the shade and the controls out
     private val dimmed = mutableListOf<View>() // the other buttons, dimmed while the menu is open
@@ -2993,7 +3049,6 @@ class PlayerActivity : Screen() {
         videoTitle == show -> code
         else -> "$show$DOT$code"
     }
-    private val buttonLabels = mutableMapOf<View, TextView>()
     private var shown = false
     private var wakeKey = 0
     private var scrubTo = -1L
@@ -3025,7 +3080,7 @@ class PlayerActivity : Screen() {
         if (chapterSnapMode == enabled) return
         chapterSnapMode = enabled
         chapterPill.background = pillBackground(enabled)
-        chapterPill.setTextColor(if (enabled) Screen.TUNGSTEN else Screen.TEXT_2)
+        chapterPill.setTextColor(if (enabled) Screen.TUNGSTEN else HomeStyle.WHITE)
         bar.invalidate()
         if (shown) updateProgress()
         if (!paused && !stopped && !isTrailer) checkSegments() // Skip Intro steps aside for the chapter picker
@@ -3040,13 +3095,12 @@ class PlayerActivity : Screen() {
         topName = text(name, SERIF_HERO, serif = true).onArt().apply {
             maxLines = 2; ellipsize = TextUtils.TruncateAt.END
         }
-        endsAt = text("", BODY, bold = true, color = 0xB3FFFFFF.toInt()).onArt().apply { maxLines = 1; visibility = View.GONE }
+        endsAt = text("", BODY, bold = true, color = 0xB3FFFFFF.toInt()).onArt().apply { maxLines = 1; includeFontPadding = false; visibility = View.GONE }
         videoTitle = intent.getStringExtra("episode")?.substringAfter("  ·  ", "")?.takeIf { it.isNotBlank() } ?: name
         videoOver = loadingOver(name, intent.getStringExtra("episode")?.substringBefore("  ·  ")?.takeIf { parseEpisodeLabel(it) != null })
         refreshBadges()
 
-        trackStatus = text("", SMALL, color = TEXT_2).onArt().apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
-        chapterPill = text("", SMALL, color = TEXT_2).onArt().apply {
+        chapterPill = text("", SMALL, color = HomeStyle.WHITE).onArt().apply {
             setPadding(dp(10), dp(3), dp(10), dp(3))
             background = pillBackground(false)
             visibility = View.INVISIBLE
@@ -3058,6 +3112,8 @@ class PlayerActivity : Screen() {
         bar = SeekBar(this).apply {
             id = View.generateViewId()
             isFocusable = true
+            // The row's own fill shows the focus: no platform box over the track (the designer's fix 1).
+            if (Build.VERSION.SDK_INT >= 26) defaultFocusHighlightEnabled = false
             contentDescription = getString(R.string.player_seek)
             setOnFocusChangeListener { _, focused ->
                 if (!focused) setChapterSnapMode(false)
@@ -3123,6 +3179,8 @@ class PlayerActivity : Screen() {
                                 setChapterSnapMode(true)
                                 return@setOnKeyListener true
                             }
+                            // The dock: Up from the timeline opens the React tray.
+                            if (room?.inRoom == true) { if (event.action == KeyEvent.ACTION_DOWN) room?.openTray(alone = false); return@setOnKeyListener true }
                             return@setOnKeyListener false
                         }
                         KeyEvent.KEYCODE_DPAD_DOWN -> {
@@ -3145,106 +3203,186 @@ class PlayerActivity : Screen() {
             }
         }
 
-        audioButton = button(getString(R.string.player_audio_subtitles), R.drawable.ic_subtitles) { enterMenu() }
-        val streamButton = button(getString(R.string.player_change_stream), R.drawable.ic_sources) { changeStream() }
-        playPause = button(getString(R.string.player_pause), R.drawable.ic_pause, primary = true) {
-            if (roomExit != null) roomPlayback?.toggle()
-            else if (player.playWhenReady) player.pause() else player.play()
-        }
-        val nextButton = button(getString(R.string.player_next_episode), R.drawable.ic_next_episode) { playNext() }
-        val inRoom = !isTrailer && RoomPlayUi.state != null &&
-            (RoomPlayUi.actions as? RoomPlayerBridge)?.let { it.screen === this } != false
-        val reactButton = if (inRoom) button(getString(R.string.rp_react), R.drawable.ic_room_react) { room?.openPicker() } else null
-        val chatButton = if (inRoom) roomChatButton() else null
-        peopleButton = if (inRoom) button(getString(R.string.rp_people_n, 0), R.drawable.ic_room_people) { room?.openPeople() } else null
-        val cells = if (inRoom) ArrayList<View>(3) else null
-        // ChadFlix: OK does nothing here (it used to open the title page): the Info pop-up shows while this button has focus.
-        infoButton = button(getString(R.string.player_info), R.drawable.ic_info) {}
-        // Landing on Audio & Subtitles opens its menu and landing on Info shows the pop-up, after a short dwell.
+        // One bar for the player and a Watch Party (owner 2026-12-18): the room adds its pills and the host's chip to the same row.
+        return buildDock(inRoom = !isTrailer && RoomPlayUi.state != null && (RoomPlayUi.actions as? RoomPlayerBridge)?.let { it.screen === this } != false)
+    }
+
+    /** ChadFlix: "Ends at 2:40 PM" at the top left over its shade, once; it replaces the logo, the name and the clock up here. The
+     *  player's own, and a Watch Party's the same (owner 2026-12-18). */
+    private fun FrameLayout.topEndsAt() {
+        addView(View(context).apply {
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x990E0C0A.toInt(), 0x000E0C0A))
+        }, FrameLayout.LayoutParams(-1, dp(120), Gravity.TOP))
+        addView(endsAt, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply {
+            marginStart = dp(PAD); topMargin = dp(31)
+        })
+    }
+
+    /** Landing on Audio & Subtitles opens its menu and landing on Info shows the pop-up, after a short dwell. */
+    private fun dwells() {
         audioButton.apply {
             val face = onFocusChangeListener
             setOnFocusChangeListener { v, has -> face?.onFocusChange(v, has); audioFocusChanged(has) }
-            setOnKeyListener { _, code, event ->
-                (code == KeyEvent.KEYCODE_DPAD_UP).also { if (it && event.action == KeyEvent.ACTION_DOWN) enterMenu() }
-            }
         }
         infoButton.apply {
             val face = onFocusChangeListener
             setOnFocusChangeListener { v, has -> face?.onFocusChange(v, has); infoFocusChanged(has) }
         }
-        nextCell = buttonCell(nextButton).apply { visibility = View.GONE }
-        val buttons = LinearLayout(this).apply {
-            clipChildren = false // a focused button's label is wider than its cell
-            clipToPadding = false
-            gravity = Gravity.CENTER_HORIZONTAL or Gravity.TOP
-            if (!isTrailer) {
-                addView(LinearLayout(context).apply {
-                    clipChildren = false; clipToPadding = false
-                    gravity = Gravity.END or Gravity.TOP
-                    // In a room React takes Change Stream's place (the room plays one file), and the row centres as a whole;
-                    // Change Stream comes back if the room goes.
-                    addView(buttonCell(streamButton).also { dimmed += it; if (inRoom) { streamCell = it; it.visibility = View.GONE } })
-                    if (reactButton != null) addView(buttonCell(reactButton).also { dimmed += it; cells!! += it })
-                    addView(buttonCell(audioButton))
-                    addView(View(context).apply { setBackgroundColor(GLASS_EDGE) },
-                        LinearLayout.LayoutParams(dp(1), dp(22)).apply { topMargin = dp(14); marginEnd = dp(10) })
-                }.also { if (inRoom) roomGroups = listOf(it) }, if (inRoom) LinearLayout.LayoutParams(-2, -2) else LinearLayout.LayoutParams(0, -2, 1f))
+    }
+
+    /** One of the dock's pills: its icon and words (none: round), glass over the picture, white with the remote on it. */
+    private fun pill(words: Int, icon: Int, onClick: () -> Unit) =
+        RoomPill(this, if (words == 0) "" else getString(words), DOCK_PILL_H, SMALL, 0, icon = icon, onVideo = true).apply {
+            id = View.generateViewId()
+            setPadding(dp(11), 0, dp(13), 0) // 22 and 26 px
+            setOnClickListener { onClick() }
+        }
+
+    /**
+     * The player's controls, alone or in a Watch Party (owner 2026-12-17, Option B "Tray"; the player's own since 2026-12-18): one
+     * bottom shade; the timeline row (elapsed, a thin track, time left; "Ends at" at the top left); under it Pause (ringed at rest),
+     * Audio & Subtitles and Info on the left, and on the right Next Episode (an episode with a next one) and Change Source, always
+     * last. [inRoom]: React, Chat and People take the right instead, with the host's face for a guest in the middle, and Up from
+     * the row goes to the timeline (the host) or the React tray. Change Source comes back if the room goes. A trailer has Pause alone.
+     */
+    private fun buildDock(inRoom: Boolean): FrameLayout {
+        // Every word of the dock pure white (owner 2026-12-17), but the gold the design asks for: "Host".
+        elapsed.apply { textSize = BODY; typeface = semiBoldFace; fontFeatureSettings = "tnum"; includeFontPadding = false; minWidth = dp(48); setTextColor(HomeStyle.WHITE) }
+        length.apply { fontFeatureSettings = "tnum"; includeFontPadding = false; setTextColor(HomeStyle.WHITE); gravity = Gravity.END }
+        playPause = pill(R.string.player_pause, R.drawable.ic_pause) {
+            if (roomExit != null) roomPlayback?.toggle()
+            else if (player.playWhenReady) player.pause() else player.play()
+        }.apply { gravity = Gravity.START or Gravity.CENTER_VERTICAL; setPaddingRelative(dp(11), 0, 0, 0); ring = true } // fixed width: Play does not move the row
+        audioButton = pill(R.string.player_audio_subtitles, R.drawable.ic_subtitles) { enterMenu() }
+        infoButton = pill(R.string.player_info, R.drawable.ic_info) {}.apply {
+            text = ""; contentDescription = getString(R.string.player_info); setPadding(dp(9), 0, dp(9), 0)
+        }
+        dwells()
+        // Next Episode only on an episode with a next video (none in a room: it plays one film); Change Source last, out of a room.
+        // Each bar builds only its own: the room's three pills and host chip in a room, Next Episode alone.
+        val next = if (inRoom) null else pill(R.string.player_next_episode, R.drawable.ic_next_episode) { playNext() }.apply { visibility = View.GONE }
+        nextCell = next
+        val stream = pill(R.string.player_change_stream, R.drawable.ic_sources) { changeStream() }.apply { visibility = if (inRoom || isTrailer) View.GONE else View.VISIBLE }
+        streamPill = stream
+        if (isTrailer) { audioButton.visibility = View.GONE; infoButton.visibility = View.GONE }
+        if (inRoom) {
+            lateinit var chat: RoomPill
+            chat = pill(R.string.rp_chat, R.drawable.ic_room_chat) {
+                val layer = room ?: return@pill
+                val at = IntArray(2).also(chat::getLocationInWindow)[0] - IntArray(2).also(layer::getLocationInWindow)[0]
+                layer.chatX = at + chat.width / 2f
+                layer.openChatMenu()
             }
-            addView(buttonCell(playPause, true).also { dimmed += it })
-            if (!isTrailer) {
-                addView(LinearLayout(context).apply {
-                    clipChildren = false; clipToPadding = false
-                    gravity = Gravity.START or Gravity.TOP
-                    addView(View(context).apply { setBackgroundColor(GLASS_EDGE) },
-                        LinearLayout.LayoutParams(dp(1), dp(22)).apply { topMargin = dp(14); marginStart = dp(10) })
-                    if (cells != null) for (b in arrayOf(chatButton!!, peopleButton!!)) addView(buttonCell(b).also { dimmed += it; cells += it })
-                    addView(nextCell.also { dimmed += it })
-                    addView(buttonCell(infoButton).also { dimmed += it })
-                }.also { if (inRoom) roomGroups = roomGroups + it }, if (inRoom) LinearLayout.LayoutParams(-2, -2) else LinearLayout.LayoutParams(0, -2, 1f))
+            val react = pill(R.string.rp_react, R.drawable.ic_room_react) { room?.openTray(alone = false) }
+            val people = RoomPill(this, getString(R.string.rp_people_n, 0), DOCK_PILL_H, SMALL, 0, icon = R.drawable.ic_room_people, onVideo = true).apply {
+                id = View.generateViewId(); setPadding(dp(11), 0, dp(13), 0); setOnClickListener { room?.openPeople() }
+            }
+            roomButtons = listOf(react, chat, people)
+            hostChip = LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(RoomFace(this@PlayerActivity, semiBoldFace, mediumFace), LinearLayout.LayoutParams(dp(22), dp(22)))
+                addView(text("", BODY, color = HomeStyle.WHITE).onArt().apply { typeface = heavyFace; includeFontPadding = false; setSingleLine() },
+                    LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6) })
+                addView(text(getString(R.string.room_host), LABEL_SP, color = TUNGSTEN).onArt().apply { typeface = heavyFace; includeFontPadding = false },
+                    LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6) })
+                visibility = View.GONE
             }
         }
-        for (button in listOf(streamButton, audioButton, playPause, nextButton, infoButton))
-            button.nextFocusUpId = bar.id
-        if (cells != null) {
-            roomCells = cells
-            rowButtons = listOfNotNull(reactButton, audioButton, playPause, chatButton, peopleButton, nextButton, infoButton)
-            for (button in rowButtons) button.nextFocusUpId = bar.id
+        val chip = hostChip
+        dockPills = listOf(playPause as RoomPill, audioButton as RoomPill, infoButton as RoomPill) +
+            roomButtons + listOfNotNull(next) + stream
+        for (p in dockPills) {
+            if (p !== audioButton) dimmed += p
+            p.setOnKeyListener { _, code, event ->
+                if (code != KeyEvent.KEYCODE_DPAD_UP && code != KeyEvent.KEYCODE_DPAD_DOWN) return@setOnKeyListener false
+                if (event.action == KeyEvent.ACTION_DOWN && code == KeyEvent.KEYCODE_DPAD_UP) dockUp()
+                true // Down from the row stays; Up is the timeline's or the tray's
+            }
         }
-        playPause.id = View.generateViewId()
+        if (chip != null) dimmed += chip
+        bar.buffer = !inRoom // the player's own loaded stretch; a room's track has none, from its first frame
+        chainDock()
+        val row = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            clipChildren = false; clipToPadding = false
+            val h = dp(DOCK_PILL_H)
+            // Fixed, so Play does not move the row: the wider of Pause and Play in this TV's letters, with the pill's start padding,
+            // its icon and the icon's gap (read off the pill: before it is attached its start icon is not yet resolved into the
+            // padding), and the pills' 26 px end.
+            val words = playPause.paint.let { maxOf(it.measureText(getString(R.string.player_pause)), it.measureText(getString(R.string.action_play))) }
+            val icon = playPause.compoundDrawablesRelative[0]?.bounds?.width() ?: 0
+            addView(playPause, LinearLayout.LayoutParams(kotlin.math.ceil(words).toInt() + playPause.paddingStart + icon +
+                playPause.compoundDrawablePadding + dp(13), h))
+            addView(audioButton, LinearLayout.LayoutParams(-2, h).apply { marginStart = dp(6) })
+            addView(infoButton, LinearLayout.LayoutParams(h, h).apply { marginStart = dp(6) })
+            addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
+            if (chip != null) addView(chip, LinearLayout.LayoutParams(-2, h).apply { marginStart = dp(6); marginEnd = dp(6) })
+            addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
+            roomButtons.forEachIndexed { i, b -> addView(b, LinearLayout.LayoutParams(-2, h).apply { if (i > 0) marginStart = dp(6) }) }
+            if (next != null) addView(next, LinearLayout.LayoutParams(-2, h))
+            addView(stream, LinearLayout.LayoutParams(-2, h).apply { marginStart = dp(6) })
+        }
+        // Elapsed, the track and time left on one line; lit as a row while the host's remote is on the track.
+        val times = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            clipChildren = false; clipToPadding = false
+            setPadding(dp(8), 0, dp(8), 0)
+            addView(elapsed, LinearLayout.LayoutParams(-2, -2))
+            addView(bar, LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = dp(12 - DOCK_SEEK_ROOM); marginEnd = dp(12 - DOCK_SEEK_ROOM) })
+            addView(length, LinearLayout.LayoutParams(-2, -2))
+        }
+        timeRow = times
+        val lit = rounded(ROW_FOCUSED, DOCK_SEEK_H / 2)
+        bar.setOnFocusChangeListener { _, focused ->
+            if (!focused) setChapterSnapMode(false)
+            times.background = if (focused) lit else null
+            bar.invalidate()
+        }
         bar.nextFocusDownId = playPause.id
         return FrameLayout(this).apply {
             visibility = View.GONE
             alpha = 0f
+            clipChildren = false
+            topEndsAt()
+            // The bottom shade: BASE at 84% along the bottom, 50% 120 px up, nothing at 300 px.
             addView(View(context).apply {
-                background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                    intArrayOf(0x990E0C0A.toInt(), 0x000E0C0A))
-            }, FrameLayout.LayoutParams(-1, dp(120), Gravity.TOP))
-            addView(View(context).apply {
-                background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP,
-                    intArrayOf(0xBF0E0C0A.toInt(), 0x590E0C0A, 0x000E0C0A))
-            }, FrameLayout.LayoutParams(-1, dp(220), Gravity.BOTTOM))
-            // ChadFlix: "Ends at 2:40 PM" at the top left, once; it replaces the logo, the name and the clock up here.
-            addView(endsAt, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply {
-                marginStart = dp(PAD); topMargin = dp(31)
-            })
+                background = android.graphics.drawable.ShapeDrawable(android.graphics.drawable.shapes.RectShape()).apply {
+                    shaderFactory = object : android.graphics.drawable.ShapeDrawable.ShaderFactory() {
+                        override fun resize(width: Int, height: Int) = android.graphics.LinearGradient(0f, height.toFloat(), 0f, 0f,
+                            intArrayOf(0xD60E0C0A.toInt(), 0x800E0C0A.toInt(), 0x000E0C0A), floatArrayOf(0f, 0.4f, 1f), android.graphics.Shader.TileMode.CLAMP)
+                    }
+                }
+            }, FrameLayout.LayoutParams(-1, dp(150), Gravity.BOTTOM))
             addView(chapterPill, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply {
-                leftMargin = dp(PAD); bottomMargin = dp(137)
+                leftMargin = dp(PAD); bottomMargin = dp(DOCK_SEEK_BOTTOM + DOCK_SEEK_H + 2)
             })
-            addView(bar, FrameLayout.LayoutParams(-1, dp(SEEK_BAR_H), Gravity.BOTTOM).apply {
-                leftMargin = dp(PAD); rightMargin = dp(PAD); bottomMargin = dp(SEEK_BAR_BOTTOM)
+            addView(times, FrameLayout.LayoutParams(-1, dp(DOCK_SEEK_H), Gravity.BOTTOM).apply {
+                leftMargin = dp(PAD - 8); rightMargin = dp(PAD - 8); bottomMargin = dp(DOCK_SEEK_BOTTOM)
             })
-            addView(elapsed, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply {
-                leftMargin = dp(PAD); bottomMargin = dp(91)
-            })
-            addView(length, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply {
-                rightMargin = dp(PAD); bottomMargin = dp(91)
-            })
-            // ChadFlix: the menu and the pop-up, empty until they open, under the buttons so the focused one stays lit.
             addView(menuLayer, FrameLayout.LayoutParams(-1, -1))
             addView(infoLayer, FrameLayout.LayoutParams(-1, -1))
-            addView(buttons, FrameLayout.LayoutParams(-1, dp(76), Gravity.BOTTOM).apply {
-                bottomMargin = dp(11)
+            addView(row, FrameLayout.LayoutParams(-1, dp(DOCK_PILL_H), Gravity.BOTTOM).apply {
+                leftMargin = dp(PAD); rightMargin = dp(PAD); bottomMargin = dp(20)
             })
+        }
+    }
+
+    /** Left and Right along the dock's pills that show, stopping at the ends. */
+    private fun chainDock() {
+        val shown = dockPills.filter { it.visibility != View.GONE }
+        shown.forEachIndexed { i, p ->
+            p.nextFocusLeftId = shown[maxOf(i - 1, 0)].id; p.nextFocusRightId = shown[minOf(i + 1, shown.lastIndex)].id
+            p.nextFocusUpId = p.id; p.nextFocusDownId = p.id
+        }
+    }
+
+    /** Up from the dock's row: into the Audio & Subtitles menu while it is open over its button; else the timeline for whoever
+     *  can move the movie, the React tray for a guest. */
+    private fun dockUp() {
+        when {
+            menuOpen && audioButton.isFocused -> enterMenu()
+            bar.isFocusable -> bar.requestFocus()
+            else -> room?.openTray(alone = false)
         }
     }
 
@@ -3341,91 +3479,23 @@ class PlayerActivity : Screen() {
         }
     }
 
-    /** An icon of [size] dp in the middle of whatever it's drawn over (a button's circle). */
-    private fun centred(res: Int, size: Int, tint: Int) = getDrawable(res)?.mutate()?.let { d ->
-        d.setTint(tint)
-        android.graphics.drawable.LayerDrawable(arrayOf(d)).apply {
-            setLayerSize(0, dp(size), dp(size)); setLayerGravity(0, Gravity.CENTER)
-        }
-    }
-
-    private fun button(label: String, res: Int, primary: Boolean = false, onClick: () -> Unit): TextView {
-        val words = text(label, SMALL, color = TEXT_2).onArt().apply {
-            gravity = Gravity.CENTER; visibility = View.INVISIBLE
-            maxLines = 1; ellipsize = TextUtils.TruncateAt.END
-        }
-        val radius = if (primary) 25 else 20
-        val control = text("", BODY).apply {
-            gravity = Gravity.CENTER
-            contentDescription = label
-            isFocusable = true
-            if (res != 0) foreground = centred(res, if (primary) 25 else 20, if (primary) BASE else TEXT)
-            if (primary) {
-                fun face(focused: Boolean) = GradientDrawable().apply {
-                    setColor(if (focused) HomeStyle.WHITE else TEXT); cornerRadius = dp(radius).toFloat() // D10: one focus white
-                }
-                background = face(false)
-                setOnFocusChangeListener { view, focused ->
-                    view.background = face(focused)
-                    view.grow(focused).start()
-                    words.visibility = if (focused) View.VISIBLE else View.INVISIBLE
-                }
-            } else {
-                fun face(focused: Boolean) = android.graphics.drawable.LayerDrawable(arrayOf(
-                    rounded(VIDEO_CONTROL_BASE, radius), glass(radius, focused)))
-                background = face(false)
-                setOnFocusChangeListener { view, focused ->
-                    view.background = face(focused)
-                    words.visibility = if (focused) View.VISIBLE else View.INVISIBLE
-                }
-            }
-            setOnClickListener { onClick() }
-        }
-        buttonLabels[control] = words
-        return control
-    }
-
-    private fun buttonCell(control: TextView, primary: Boolean = false) = FrameLayout(this).apply {
-        clipChildren = false
-        clipToPadding = false
-        addView(control, FrameLayout.LayoutParams(dp(if (primary) 50 else 40), dp(if (primary) 50 else 40),
-            Gravity.TOP or Gravity.CENTER_HORIZONTAL))
-        addView(buttonLabels.getValue(control), FrameLayout.LayoutParams(dp(160), dp(18),
-            Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(if (primary) 53 else 48) })
-        layoutParams = LinearLayout.LayoutParams(dp(if (primary) 70 else 62), dp(76))
-    }
-
-    /** Chat: its card centres over the button. Made only in a room. */
-    private fun roomChatButton(): TextView {
-        lateinit var chat: TextView
-        chat = button(getString(R.string.rp_chat), R.drawable.ic_room_chat) {
-            val layer = room ?: return@button
-            val at = IntArray(2).also(chat::getLocationInWindow)[0] - IntArray(2).also(layer::getLocationInWindow)[0]
-            layer.chatX = at + chat.width / 2f
-            layer.openChatMenu()
-        }
-        return chat
-    }
-
     /** Watch Together over the movie: the room's layer, wired to these controls. Built only when the player opens in a room. */
     private fun buildRoom() {
         val layer = RoomPlayLayer(this,
             controlsShown = { shown },
-            covered = { paused || stopped || panelUp() || loading.visibility == View.VISIBLE || stallPanel.visibility == View.VISIBLE },
+            covered = { paused || stopped || panelUp(tray = false) || loading.visibility == View.VISIBLE || stallPanel.visibility == View.VISIBLE },
             captionTop = { captionTop() },
             cueTop = { now -> captionTop(1, if (now) player.currentCues.cues else emptyList()) },
             timelineX = { ms ->
-                player.duration.takeIf { it != C.TIME_UNSET && it > 0 }?.let { d ->
-                    val knob = dp(6).toFloat() // as the bar draws its knob
-                    bar.left + knob + (bar.width - 2 * knob) * (ms.coerceIn(0, d) / d.toFloat())
-                }
+                player.duration.takeIf { it != C.TIME_UNSET && it > 0 && bar.width > 0 }?.let { (timeRow?.left ?: 0) + bar.left + bar.xAt(ms) }
             },
-            toButton = { b -> showControls((roomCells[b.ordinal] as ViewGroup).getChildAt(0)) },
+            toButton = { b -> showControls(roomButtons[b.ordinal]) },
             hideControls = { hideControls(force = true) },
             changed = ::roomChanged,
             exitPlayer = { player.pause(); roomExit?.exit() ?: actOnExit(ExitAction.LEAVE) }, // silent at once, not when the player has gone
             openAudio = { showControls(audioButton); enterMenu() },
             qr = { words, px -> qrBitmap(words, px, pairing = roomExit != null) })
+        layer.beside = skip
         room = layer
         screen.addView(layer, screen.indexOfChild(controls) + 1, FrameLayout.LayoutParams(-1, -1))
     }
@@ -3445,11 +3515,17 @@ class PlayerActivity : Screen() {
             dp(CAPTION_BAR_MARGIN), m.bottom - m.top, m.descent - m.ascent, dp(8), { cue -> shownLinesAt(cue, wrap) }, keep)
     }
 
-    /** The room moved on: its buttons, who may seek and People's count follow it; once it is gone the player is its own again. */
+    /** The room moved on: its buttons, who may seek, the host's chip and People's count follow it; once it is gone the player is its
+     *  own again (Change Source back, the room's buttons gone). */
     private fun roomChanged(s: RoomPlay?) {
+        // Once as the party starts, then as Hide Chat (or leaving) changes it: the subtitles never jump sideways in between.
+        subsBesideChat(s, room?.corner ?: ChatCorner.BOTTOM_LEFT).let { if (it != subsBeside) { subsBeside = it; placeBeside(); room?.subtitlesMoved() } }
         val inRoom = s != null && !s.alone
-        val seek = s?.guest != true // a guest's timeline is read-only: Up from the buttons stops
-        val shape = "$inRoom/$seek/${s?.viewers?.size}"
+        val seek = s?.guest != true // a guest's timeline is read-only: no dot, and the remote never lands on it
+        roomButtons.firstOrNull()?.held = room?.trayUp == true
+        if (::skip.isInitialized) placeSkip(slide = true) // beside the React tray while it is open
+        val host = s?.viewers?.firstOrNull { it.seat.host }?.seat
+        val shape = "$inRoom/$seek/${s?.viewers?.size}/${host?.id}/${host?.name}"
         if (s == null) room = null
         // A wait that ends in a pause (the host's, or nobody was ready in time) leaves the decoder paused as it was, so no
         // play intent changes: the pause is a viewer's now, and its shade and controls come.
@@ -3459,23 +3535,25 @@ class PlayerActivity : Screen() {
         if (shape == roomShape) return // most events change nothing here: no new layout under the controls' fade
         roomShape = shape
         val lost = currentFocus.let { it == null || !it.isShown }
-        if (!inRoom && (lost || roomCells.any { it.hasFocus() }) && shown) playPause.requestFocus()
-        for (c in roomCells) c.visibility = if (inRoom) View.VISIBLE else View.GONE
-        if (!inRoom) { // an ordinary player again: Change Stream back, the row as it always is
-            streamCell?.visibility = View.VISIBLE
-            for (g in roomGroups) g.layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-            roomGroups = emptyList()
+        if (!inRoom && (lost || roomButtons.any { it.hasFocus() }) && shown) playPause.requestFocus()
+        for (b in roomButtons) b.visibility = if (inRoom) View.VISIBLE else View.GONE
+        streamPill?.visibility = if (inRoom) View.GONE else View.VISIBLE
+        hostChip?.let { chip ->
+            chip.visibility = if (inRoom && !seek && host != null) View.VISIBLE else View.GONE
+            if (host != null) {
+                (chip.getChildAt(0) as RoomFace).apply { letter = host.name.take(1).uppercase(); color = host.color }
+                (chip.getChildAt(1) as TextView).text = host.name
+            }
         }
+        chainDock()
         bar.isFocusable = seek
+        bar.dot = seek
+        bar.buffer = !inRoom
         if (!seek) { dropScrub(); if (bar.isFocused) playPause.requestFocus() }
-        for (b in rowButtons) {
-            if (b.id == View.NO_ID) b.id = View.generateViewId()
-            b.nextFocusUpId = if (seek) bar.id else b.id
-        }
         if (!seek && skip.visibility == View.VISIBLE) closeSkip(passOn = false, instant = true)
-        if (s != null) peopleButton?.let {
+        if (s != null) roomButtons.lastOrNull()?.let {
             val words = getString(R.string.rp_people_n, s.viewers.size)
-            buttonLabels[it]?.text = words; it.contentDescription = words
+            it.text = words; it.contentDescription = words
         }
     }
 
@@ -3489,8 +3567,9 @@ class PlayerActivity : Screen() {
     /** Brings the controls up with [focus] focused (null: leaves focus where it is) and restarts the time to hide. */
     /** The Play/Pause button shows what OK would do: Pause while playing, Play while paused. */
     private fun showPlayIntent(playing: Boolean) {
-        playPause.foreground = centred(if (playing) R.drawable.ic_pause else R.drawable.ic_play, 25, BASE)
-        buttonLabels[playPause]?.text = getString(if (playing) R.string.player_pause else R.string.action_play)
+        val words = getString(if (playing) R.string.player_pause else R.string.action_play)
+        (playPause as RoomPill).icon(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
+        playPause.text = words
     }
 
     private fun showControls(focus: View? = playPause) {
@@ -3532,6 +3611,26 @@ class PlayerActivity : Screen() {
         }.start()
     }
 
+    private var timesFor = -1
+
+    /** Elapsed and time left as wide as this film's longest of each ("0:00:00" for an hour or more, tabular figures), fixed once
+     *  per form: the track's ends never move while it plays (owner 2026-12-18), and a new second only redraws the two labels (a
+     *  fixed width: no layout pass on each tick). Live, or a length not known: "Live" or the time so far, and no time left, the
+     *  track to the row's end. */
+    private fun fitTimes(duration: Long, live: Boolean) {
+        val form = when { live || duration <= 0 -> 3; duration >= 3_600_000 -> 2; duration >= 600_000 -> 1; else -> 0 }
+        if (form == timesFor || elapsed.layoutParams == null || length.layoutParams == null) return // not in the row yet: once they are
+        timesFor = form
+        val widest = arrayOf("0:00", "00:00", "0:00:00", "0:00:00")[form]
+        fun fit(v: TextView, vararg words: String) {
+            val w = words.maxOf { v.paint.measureText(it) }
+            v.layoutParams = v.layoutParams.apply { width = maxOf(v.minWidth, kotlin.math.ceil(w).toInt() + v.paddingLeft + v.paddingRight) }
+        }
+        if (form == 3) fit(elapsed, widest, getString(R.string.player_live)) else fit(elapsed, widest)
+        length.visibility = if (form == 3) View.GONE else View.VISIBLE
+        if (form != 3) fit(length, "−$widest")
+    }
+
     private fun updateProgress() {
         main.removeCallbacks(progressTask)
         if (!shown) return
@@ -3540,6 +3639,9 @@ class PlayerActivity : Screen() {
         val position = if (scrubTo >= 0) scrubTo else player.currentPosition
         if (shown) {
             if (!bar.isIndeterminate) {
+                fitTimes(duration, live)
+                val seekable = !live && room?.guest != true // live TV has nothing to move to: the remote never lands on its timeline
+                if (bar.isFocusable != seekable) { if (!seekable && bar.isFocused) playPause.requestFocus(); bar.isFocusable = seekable }
                 bar.set(position, player.bufferedPosition, if (live) 0L else duration)
                 elapsed.text = if (live) getString(R.string.player_live) else clock(position)
                 length.text = if (live || duration <= 0) "" else "−${clock((duration - position).coerceAtLeast(0))}"
@@ -3553,9 +3655,9 @@ class PlayerActivity : Screen() {
                     else -> active.title
                 }
                 chapterPill.visibility = View.VISIBLE
-                val knob = dp(if (bar.isFocused) 9 else 6).toFloat()
-                val barWidth = bar.width.takeIf { it > 0 } ?: (controls.width - 2 * dp(PAD))
-                val knobX = knob + (barWidth - 2 * knob) * (if (duration > 0) position.coerceIn(0, duration) / duration.toFloat() else 0f)
+                val barWidth = controls.width - 2 * dp(PAD)
+                val knobX = if (bar.width > 0) (timeRow?.left ?: 0) + bar.left - dp(PAD) + bar.xAt(position) // from the chapter pill's left
+                    else barWidth * (if (duration > 0) position.coerceIn(0, duration) / duration.toFloat() else 0f) // not laid out yet
                 chapterPill.post {
                     val pillWidth = chapterPill.width
                     val targetX = (knobX - pillWidth / 2f).coerceIn(0f, (barWidth - pillWidth).toFloat().coerceAtLeast(0f))
@@ -3676,7 +3778,9 @@ class PlayerActivity : Screen() {
     private val dwellMenu = Runnable { if (audioButton.isFocused && !menuOpen && shown && !paused) openMenu() }
     private val dwellInfo = Runnable { if (infoButton.isFocused && !infoOpen && shown && !paused) showInfo() }
 
-    private fun panelUp() = menuOpen || infoOpen || exitPanel != null || room?.open == true || roomExit?.state?.layer?.let { it != RoomExit.Layer.BASE } == true
+    /** A menu, the Info pop-up, a prompt or a room panel is up. [tray] false: not counting the React tray, which covers nothing. */
+    private fun panelUp(tray: Boolean = true) = menuOpen || infoOpen || exitPanel != null ||
+        (if (tray) room?.open else room?.covering) == true || roomExit?.state?.layer?.let { it != RoomExit.Layer.BASE } == true
     private fun isRtl() = controls.layoutDirection == View.LAYOUT_DIRECTION_RTL
 
 
@@ -3973,7 +4077,7 @@ class PlayerActivity : Screen() {
         subsColumn.checkedKey = subsColumn.items.firstOrNull { it.track.selected }?.track?.id
         fillColumn(audioColumn); fillColumn(subsColumn)
         menuLayer.addView(panel, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply {
-            bottomMargin = dp(MENU_BOTTOM)
+            bottomMargin = dp(DOCK_MENU_BOTTOM)
         })
         positionMenuPanel()
         menuBusy = false
@@ -3997,7 +4101,7 @@ class PlayerActivity : Screen() {
         val rows = maxOf(audioColumn.rows.size, subsColumn.rows.size, appearanceRows.size).coerceAtMost(menuRows)
         val height = dp(menuHeightDp(rows))
         // An open More grows the panel downward, so its top and the rows above the one in use stay where they were (A-029)
-        val bottom = dp(MENU_BOTTOM) - if (audioColumn.expanded || subsColumn.expanded) (height - dp(menuHeightDp(foldedRows))).coerceAtLeast(0) else 0
+        val bottom = dp(DOCK_MENU_BOTTOM) - if (audioColumn.expanded || subsColumn.expanded) (height - dp(menuHeightDp(foldedRows))).coerceAtLeast(0) else 0
         if (layout.marginStart == start && layout.width == width && layout.height == height && layout.bottomMargin == bottom) return
         layout.height = height
         layout.bottomMargin = bottom
@@ -4594,7 +4698,7 @@ class PlayerActivity : Screen() {
             place(InfoRow.BADGES, chips)
         }
         infoLayer.addView(stack, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply {
-            marginStart = dp(PAD); bottomMargin = dp(INFO_BOTTOM)
+            marginStart = dp(PAD); bottomMargin = dp(DOCK_INFO_BOTTOM)
         })
         if (refresh) return
         infoLayer.alpha = 0f
@@ -4619,19 +4723,6 @@ class PlayerActivity : Screen() {
         }
         infoShade?.let { shade -> shade.exit().alpha(0f).withEndAction { if (!infoOpen) shade.visibility = View.GONE } }
         if (restartHide && shown) showControls(null)
-    }
-
-    /** What's playing, in a few words: "English  ·  Spanish subtitles", or "English  ·  Subtitles off". */
-    private fun trackStatus(tracks: Tracks): String {
-        fun name(language: String?) = Languages.code(language)?.let(Languages::name)
-        val audio = tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected }?.getTrackFormat(0)?.language
-        val text = tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_TEXT && it.isSelected }
-        val subtitles = when {
-            text == null || C.TRACK_TYPE_TEXT in player.trackSelectionParameters.disabledTrackTypes -> getString(R.string.subtitles_off)
-            else -> name(if (isAddonSub(text)) chosenSub?.lang else text.getTrackFormat(0).language)
-                ?.let { getString(R.string.subtitles_in, it) } ?: getString(R.string.subtitles_on)
-        }
-        return listOfNotNull(name(audio), subtitles).joinToString(DOT)
     }
 
     /** Sets subtitle delay in milliseconds live on the renderer without reloading playback. */
@@ -4728,11 +4819,45 @@ class PlayerActivity : Screen() {
             if (!menuOpen) subs.setBottomPaddingFraction(place.fraction) // an open menu puts them above itself (placeMenuCaptions)
         }
         applyPictureFit(place.inBar)
-        subs.setPadding(0, 0, 0, if (place.inBar) margin else 0)
+        subs.setPadding(subs.paddingLeft, 0, subs.paddingRight, if (place.inBar) margin else 0)
+        placeBeside()
         applySubtitleSize()
         if (place.inBar) subs.setCues(barCues(player.currentCues.cues))
         else if (wasInBar) subs.setCues(player.currentCues.cues)
         room?.subtitlesMoved() // chat and reactions keep clear of where the subtitles now are
+    }
+
+    /** Watch Party (owner 2026-12-17): the subtitles' box beside the chat, -1 a Bottom Left chat, 1 a Bottom Right one, 0 full width. */
+    private var subsBeside = 0
+    private var besideWaits = false
+
+    /**
+     * The subtitles laid out beside the chat ([subsBesideChat]): from [SUBS_BESIDE_NEAR] off the chat's side of the screen to
+     * [SUBS_BESIDE_FAR] off the other, centred there, on their own bottom line; or full width again. Only the side padding of their
+     * view, on the room's events that change it and when their frame moves; never per frame.
+     */
+    private fun placeBeside() {
+        val subs = view.subtitleView ?: return
+        val home = subs.parent as? View ?: return
+        if (subsBeside != 0 && home.width == 0) { // the party began before the player was laid out: once it is
+            if (!besideWaits) home.addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
+                override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
+                    v.removeOnLayoutChangeListener(this); besideWaits = false; v.post { placeBeside() }
+                }
+            })
+            besideWaits = true
+            return
+        }
+        if (subsBeside == 0) besideWaits = false // a wait left armed (the subtitles moved before their first layout) never blocks the next
+        var left = 0
+        var right = 0
+        if (subsBeside != 0) {
+            val x = IntArray(2).also(home::getLocationInWindow)[0] - IntArray(2).also(view::getLocationInWindow)[0]
+            val (fromLeft, fromRight) = if (subsBeside < 0) dp(SUBS_BESIDE_NEAR) to dp(SUBS_BESIDE_FAR) else dp(SUBS_BESIDE_FAR) to dp(SUBS_BESIDE_NEAR)
+            left = (fromLeft - x).coerceIn(0, home.width)
+            right = (fromRight - (view.width - x - home.width)).coerceIn(0, home.width - left)
+        }
+        if (subs.paddingLeft != left || subs.paddingRight != right) subs.setPadding(left, subs.paddingTop, right, subs.paddingBottom)
     }
 
     /**
@@ -4880,7 +5005,9 @@ class PlayerActivity : Screen() {
         const val RESUME_SLACK = 10_000L // how far apart the saved and fresh resume points may be before it jumps
         const val SKIP = 10_000L // ms a Left/Right press on the bar moves
         const val SEEK_SETTLE = 600L // ms after the last skip before seeking
-        const val SKIP_RAISE = 49 // dp Skip Intro rises with the controls up: its foot level with the chapter pill's, above the bar
+        const val SKIP_SLIDE_MS = 150L // Skip Intro to the React tray's side and back
+        const val SKIP_RAISE = 10 // dp Skip Intro rises with the controls up: its foot 20 px over the timeline row
+        const val ROOM_SKIP_RAISE = 49 // dp in a room, as the room's dock has always had it (its look unchanged but the Ring)
         const val HIDE = 5_000L // ms the controls stay up while playing
         const val START_WAIT = 12_000L // ms for a source to show a picture before the next is tried (4K DV from debrid took 6 s)
         const val ADDON_SUB = "addon-subtitle" // the id an addon subtitle file is attached under
@@ -4893,7 +5020,7 @@ class PlayerActivity : Screen() {
     }
 }
 
-/** Tungsten playback progress over a dark track, with a warm-white knob on focus. */
+/** Tungsten playback progress over a dark track: the dock's thin timeline, its white dot larger on focus. */
 private class SeekBar(context: Context) : View(context) {
     private var position = 0L
     private var buffered = 0L
@@ -4951,29 +5078,46 @@ private class SeekBar(context: Context) : View(context) {
         invalidate()
     }
 
+    /** The timeline: a 6 px hairline end to end, its fill, and a dot (18 px, 32 focused) only for whoever can move the movie
+     *  ([dot]); no glow. [buffer]: what is loaded ahead, the player's own (owner 2026-12-18), not a room's. */
+    var buffer = true
+        set(value) { if (field != value) { field = value; invalidate() } }
+    var dot = true
+        set(value) { if (field != value) { field = value; invalidate() } }
+
+    /** Where the track's ends are: the dot's room with its shadow; the layout places the view that much wider. */
+    private fun inset() = DOCK_SEEK_ROOM * d
+
+    /** [t] of the movie as x in this view. */
+    fun xAt(t: Long): Float {
+        val inset = inset()
+        return inset + (width - 2 * inset) * (if (duration > 0) t.coerceIn(0, duration) / duration.toFloat() else 0f)
+    }
+
     override fun onDraw(canvas: Canvas) {
-        val knob = (if (isFocused) 9 else 6) * d
-        val line = (if (isFocused) 4 else 3) * d
+        val knob = (if (isFocused) 8f else 4.5f) * d
+        val line = (if (isFocused) 5 else 3) * d
+        val inset = inset()
         val y = height / 2f
-        fun x(t: Long) = knob + (width - 2 * knob) * (if (duration > 0) t.coerceIn(0, duration) / duration.toFloat() else 0f)
+        fun x(t: Long) = xAt(t)
         fun stretch(to: Float, color: Int) {
             paint.color = color
-            canvas.drawRoundRect(knob, y - line / 2, to, y + line / 2, line / 2, line / 2, paint)
+            canvas.drawRoundRect(inset, y - line / 2, to, y + line / 2, line / 2, line / 2, paint)
         }
         if (isIndeterminate) {
-            stretch(width - knob, 0x33F3EEE6)
-            val trackW = width - 2 * knob
-            val centerX = knob + trackW * pulseFraction
+            stretch(width - inset, 0x33F3EEE6)
+            val trackW = width - 2 * inset
+            val centerX = inset + trackW * pulseFraction
             val halfSpan = trackW * 0.22f
             paint.color = Screen.TUNGSTEN
             paint.setShadowLayer(6 * d, 0f, 0f, Screen.TUNGSTEN_GLOW)
-            canvas.drawRoundRect((centerX - halfSpan).coerceAtLeast(knob), y - line / 2,
-                (centerX + halfSpan).coerceAtMost(width - knob), y + line / 2, line / 2, line / 2, paint)
+            canvas.drawRoundRect((centerX - halfSpan).coerceAtLeast(inset), y - line / 2,
+                (centerX + halfSpan).coerceAtMost(width - inset), y + line / 2, line / 2, line / 2, paint)
             paint.clearShadowLayer()
             return
         }
         // A light track: the dark one vanished over a dark picture.
-        stretch(width - knob, 0x40F3EEE6)
+        stretch(width - inset, 0x47F3EEE6)
 
         // Tint spans for Intro / Recap if present
         if (duration > 0) {
@@ -4987,10 +5131,8 @@ private class SeekBar(context: Context) : View(context) {
             }
         }
 
-        stretch(x(buffered), 0x73F3EEE6)
-        paint.setShadowLayer(4 * d, 0f, 0f, Screen.TUNGSTEN_GLOW)
+        if (buffer) stretch(x(buffered), 0x73F3EEE6)
         stretch(x(position), Screen.TUNGSTEN)
-        paint.clearShadowLayer()
 
         // Marker ticks along the bar
         if (duration > 0 && markers.size > 1) {
@@ -5008,8 +5150,10 @@ private class SeekBar(context: Context) : View(context) {
             }
         }
 
-        paint.color = Screen.TEXT
-        if (duration > 0) canvas.drawCircle(x(position), y, knob, paint)
+        paint.color = HomeStyle.WHITE
+        paint.setShadowLayer(3 * d, 0f, 0.5f * d, 0x80000000.toInt())
+        if (duration > 0 && dot) canvas.drawCircle(x(position), y, knob, paint)
+        paint.clearShadowLayer()
     }
 }
 

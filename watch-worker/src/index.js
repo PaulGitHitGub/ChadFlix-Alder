@@ -22,7 +22,7 @@ export default {
           url.protocol === "https:" && env.ASSETS) {
         const asset = await env.ASSETS.fetch(request);
         const page = new Response(asset.body, asset);
-        page.headers.set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; " +
+        page.headers.set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; " +
           "connect-src 'self' wss://" + url.host + "; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
         return page;
       }

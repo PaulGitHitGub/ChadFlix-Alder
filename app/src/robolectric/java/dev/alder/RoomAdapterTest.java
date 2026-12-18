@@ -147,6 +147,27 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertTrue(getJobs().isEmpty());
     }
 
+    /** A new room starts where the room says, the beginning, even when the host's copy of the film sits at their own saved place
+     *  (10:18, the A/B's Continue Watching point): the player opened for a room reads no resume point, and the room moves it. */
+    @Test public void aNewRoomStartsAtTheBeginningNotTheSavedPlace() throws Exception {
+        host();
+        roster(true, "fileReady", true, 5);
+        button("start").performClick();
+        timeline(2, "running", "start", 0, 1, 1, 1, now()+4000, "fileReady", true);
+        tick(3000);
+        Intent intent = shadowOf(lobby.get()).getNextStartedActivity();
+        assertEquals("no resume point asked", -1L, intent.getLongExtra("resumeAt", -1L));
+        screen.setIntent(intent);
+        RoomFile file = adapter.take(screen);
+        position = 618_000; // the decoder where the viewer left it
+        adapter.bind(screen, file);
+        tick(1500);
+        // The room moves the decoder to its own place, a little ahead of its half second in (the seek's lead), and holds it there.
+        assertFalse("moved: " + seeks, seeks.isEmpty());
+        assertTrue("from the beginning, not 10:18: " + position, position < 10_000);
+        assertFalse("never at the saved place", seeks.contains(618_000L));
+    }
+
     @Test public void joinPadAndGuestConsentKeepACheckedCopyUntilDeparture() throws Exception {
         ActivityController<JoinRoomActivity> join = Robolectric.buildActivity(JoinRoomActivity.class).setup();
         for (char d : "0042".toCharArray()) {
@@ -1336,7 +1357,7 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertFalse(session.getClosed());
         assertFalse(playing);
         assertEquals(1,released);
-        assertEquals(List.of(new kotlin.Pair<>("😂", 2)), ui.getState().getFinished().getReactions());
+        assertEquals(List.of(new kotlin.Pair<>(2, 2)), ui.getState().getFinished().getReactions());
         Intent done = shadowOf(screen).getNextStartedActivity();
         assertEquals(MovieFinishedActivity.class.getName(), done.getComponent().getClassName());
         ActivityController<MovieFinishedActivity> page = Robolectric.buildActivity(MovieFinishedActivity.class, done).setup();

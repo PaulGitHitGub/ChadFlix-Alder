@@ -346,6 +346,7 @@ abstract class Screen : Activity() {
             textSize = sp
             setTextColor(color)
             typeface = if (bold || serif) fonts.semiBold else fonts.medium // ChadFlix: Alder's serif headings in Inter too
+            if (textWiden != 1f) textScaleX = textWiden
             LEADING[sp]?.let { lead ->
                 val want = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, lead, resources.displayMetrics)
                 setLineSpacing(want - paint.getFontMetricsInt(null), 1f)
@@ -554,8 +555,8 @@ abstract class Screen : Activity() {
 
     internal fun rounded(color: Int, radiusDp: Int) = GradientDrawable().apply { setColor(color); cornerRadius = dp(radiusDp).toFloat() }
 
-    internal fun pickerSurface(): Drawable = LayerDrawable(arrayOf(
-        rounded(0xF01E1A16.toInt(), 14).apply { setStroke(dp(1), GLASS_EDGE) }, Highlight(dp(14).toFloat())
+    internal fun pickerSurface(radiusDp: Int = 14): Drawable = LayerDrawable(arrayOf(
+        rounded(0xF01E1A16.toInt(), radiusDp).apply { setStroke(dp(1), GLASS_EDGE) }, Highlight(dp(radiusDp).toFloat())
     ))
 
     /** House Lights' single glass recipe; focus brightens the face (no rim: dots are the only indicator). */
@@ -2042,6 +2043,8 @@ abstract class Screen : Activity() {
         }
         private var loadedFonts: Fonts? = null // main thread only
         private const val WHATS_NEW_HERO_CACHE_SIZE = 2
+        /** Tests only: every word drawn this much wider, as a TV's glyphs are (the rig draws Inter 4 to 7% narrower). */
+        @JvmField var textWiden = 1f
         const val PAD = 48
         const val TILE_RADIUS = 8
         const val GLASS_INSET = 28 // dp a glass panel sits in from the screen's edges

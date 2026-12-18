@@ -31,6 +31,7 @@
     draft.readOnly = $("approve").disabled = false;
     pick(false);
     draft.value = "";
+    $("left").hidden = true;
     messages.replaceChildren();
     for (const key of ["comparison", "error", "profile"]) $(key).textContent = "";
     $("tvStopped").hidden = !byTv;
@@ -112,6 +113,13 @@
     pick(false);
     if (!$("react").disabled) send("REACT", { id: ++id, emoji });
   };
+  // From 50 characters on, how many are left (the field stops at 70, two lines on the TV), counted as the field's
+  // maxlength counts them (UTF-16 units), so an emoji takes two and the line reaches 0 where the field stops.
+  draft.oninput = () => {
+    const n = draft.value.length;
+    $("left").hidden = n < 50;
+    $("left").textContent = `${Math.max(0, 70 - n)} left`;
+  };
   draft.onkeydown = e => {
     if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); draft.blur(); }
   };
@@ -119,7 +127,7 @@
     if ($("send").disabled) return;
     const text = draft.value.trim();
     const message = !text ? "Enter a message." :
-      [...text].length > 160 || encoder.encode(text).length > 512 ? "Keep it under 160 characters and 512 bytes." :
+      [...text].length > 70 || encoder.encode(text).length > 224 ? "Keep it to 70 characters and 224 bytes." :
       /[\p{Cc}\p{Cs}\p{Cf}\p{Zl}\p{Zp}]|:\/\/|www\.|[\p{L}\d-]+\.[a-z]{2,}\b|(?:token|password|secret)\s*[:=]/iu.test(text.normalize("NFKC"))
         ? "Remove links and private information." : "";
     $("error").textContent = message;
@@ -197,11 +205,14 @@
         typeof m.name === "string" && positive(m.member) && positive(m.seq)) {
       if (!$("waiting").hidden) return;
       if (m.type === "REACTION" && !Number.isInteger(m.emoji)) return fail();
-      const content = m.type === "MESSAGE" ? m.text : ["👍", "❤️", "😂", "😮", "😢", "👏"][m.emoji];
+      // A reaction is Apple's artwork, as on the TV: the picker's own image, its word for a screen reader.
+      const art = m.type === "REACTION" ? picker.children[m.emoji] : null;
+      const content = m.type === "MESSAGE" ? m.text : art?.getAttribute("aria-label");
       if (typeof content !== "string") return fail();
       // Seat 1 takes the first profile colour of the design's list, seat 5 the fifth, seat 6 the first again.
       const row = piece("div", "m c" + ((m.member - 1) % 5)), lines = piece("div");
-      const who = piece("span", "who", m.member === member ? "You" : m.name), said = piece("span", "said", content);
+      const who = piece("span", "who", m.member === member ? "You" : m.name), said = piece("span", "said", art ? "" : content);
+      if (art) said.append(Object.assign(document.createElement("img"), { src: art.firstElementChild.getAttribute("src"), alt: content, className: "emoji" }));
       who.dir = said.dir = "auto"; // A name can never reorder the text beside it.
       lines.append(who, said);
       const face = piece("span", "face", [...m.name][0]?.toUpperCase() ?? "");
@@ -214,7 +225,7 @@
       if (m.id === pending) {
         pending = 0;
         draft.readOnly = false;
-        if (m.type === "ACK") draft.value = "";
+        if (m.type === "ACK") { draft.value = ""; $("left").hidden = true; } // a script's change fires no input event
         ready($("waiting").hidden);
       }
       if (m.type === "ERROR") {

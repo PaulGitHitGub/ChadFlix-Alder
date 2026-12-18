@@ -178,9 +178,12 @@ internal fun Screen.personMenu(name: String, line: String, options: List<RoomOpt
     dialog = Dialog(this).apply { requestWindowFeature(Window.FEATURE_NO_TITLE); setContentView(card) }
     dialog.window?.apply {
         setBackgroundDrawable(ColorDrawable(0))
-        setLayout(dp(296), -2) // the design draws 280; the longest line needs the extra to stay on one line in the app's own Inter
         setDimAmount(0.6f)
     }
+    // As wide as its longest line on one line, as measured on this TV (its Inter draws wider than the rig's); never under the
+    // 296 dp the design's 280 took here.
+    card.minimumWidth = dp(296)
+    fitCard(dialog, card)
     dialog.show()
     if (this !is PlayerActivity) restBehind(dialog)
     rows.firstOrNull()?.requestFocus()

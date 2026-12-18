@@ -48,8 +48,8 @@ internal object RoomWire {
         "INVITATION" to "code until", "PONG" to "a b c rev", "ACK" to "id", "CLOSED" to "reason"
     )
 
-    fun validChat(s: String) = s.isNotBlank() && s == s.trim() && s.codePointCount(0, s.length) <= 160 &&
-        s.toByteArray().size <= 512 && !unsafe.containsMatchIn(s) &&
+    fun validChat(s: String) = s.isNotBlank() && s == s.trim() && s.codePointCount(0, s.length) <= 70 && // two lines on the TV
+        s.toByteArray().size <= 224 && !unsafe.containsMatchIn(s) &&
         !privateText.containsMatchIn(Normalizer.normalize(s, Normalizer.Form.NFKC).lowercase())
 
     private fun displayName(s: String) = s.codePointCount(0, s.length) in 1..24 &&

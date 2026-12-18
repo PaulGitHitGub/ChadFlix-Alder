@@ -222,7 +222,7 @@ class PlayerMenuTest {
         val scale = setOf(4, 8, 12, 16, 24, 32)
         for (above in InfoRow.values()) for (row in InfoRow.values()) assertTrue("$above to $row", infoGap(above, row) in scale)
         assertTrue(INFO_BADGE_GAP in scale && INFO_META_H in 4..32 step 4)
-        assertEquals(48, INFO_BOTTOM - (SEEK_BAR_BOTTOM + SEEK_BAR_H)) // 48 dp above the seek bar's top
+        assertEquals(48, DOCK_INFO_BOTTOM - (DOCK_SEEK_BOTTOM + DOCK_SEEK_H)) // 48 dp above the timeline row's top
     }
 
     @Test fun infoRowsGroupTitleTextAndTags() {
@@ -403,14 +403,14 @@ class PlayerMenuTest {
     }
 
     @Test fun theMenuGrowsUpFromTheSeekLine() {
-        assertEquals(143, MENU_BOTTOM)
-        assertEquals(265, 540 - MENU_BOTTOM - menuHeightDp(3))
-        assertEquals(231, 540 - MENU_BOTTOM - menuHeightDp(4))
+        assertEquals(97, DOCK_MENU_BOTTOM) // 20 dp over the timeline row's line (owner 2026-12-18: one bar)
+        assertEquals(311, 540 - DOCK_MENU_BOTTOM - menuHeightDp(3))
+        assertEquals(277, 540 - DOCK_MENU_BOTTOM - menuHeightDp(4))
         val rows = menuRowCount(540)
         assertEquals(5, rows)
-        val top = 540 - MENU_BOTTOM - menuHeightDp(rows)
-        assertEquals(197, top)
-        assertEquals(185, menuCaptionBottomPx(top, 12))
+        val top = 540 - DOCK_MENU_BOTTOM - menuHeightDp(rows)
+        assertEquals(243, top)
+        assertEquals(231, menuCaptionBottomPx(top, 12))
         // a short screen shows fewer rows, never fewer than 3
         assertEquals(3, menuRowCount(300))
     }

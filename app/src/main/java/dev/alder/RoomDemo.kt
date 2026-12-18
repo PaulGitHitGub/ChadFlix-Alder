@@ -256,7 +256,7 @@ internal object RoomDemo : RoomActions {
             set("me", SeatStatus.FILE_READY)
             return
         }
-        if (late != null) { set("me", SeatStatus.READY); after(4000) { late = null; movieOver() }; return } // Catching Up…
+        if (late != null) { set("me", SeatStatus.READY); after(4000) { late = null; movieOver() }; return } // Catching Up
         val next = if (mine.status == SeatStatus.READY) SeatStatus.FILE_READY else SeatStatus.READY
         set("me", next)
         if (!host && next == SeatStatus.READY && seats.all { it.status == SeatStatus.READY }) after(3000) { if (seats.all { it.status == SeatStatus.READY }) countdown() }
@@ -282,14 +282,15 @@ internal object RoomDemo : RoomActions {
         app.startActivity(playIntent(app, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
-    /** The intent Play on the title page starts (DetailsActivity.openSources), for the room's [movie]. */
+    /** The intent Play on the title page starts (DetailsActivity.openSources), for the room's [movie], from the beginning as a new
+     *  room plays ("Playback starts at the beginning."), never the viewer's own saved place. */
     private fun playIntent(context: Context, movie: RoomMovie): Intent =
         Intent(context, newPlayerScreen(Settings.alwaysList(context)))
             .putExtra("type", "movie").putExtra("id", movie.id).putExtra("videoId", movie.id).putExtra("name", movie.title)
-            .putExtra("background", movie.art).putExtra("logo", movie.logo)
+            .putExtra("background", movie.art).putExtra("logo", movie.logo).putExtra("startOver", true)
 
     private fun movieOver() {
-        finished = RoomFinished(9, reactions = listOf("😂" to 14, "❤️" to 9, "👏" to 6, "😮" to 4))
+        finished = RoomFinished(9, reactions = listOf(2 to 14, 1 to 9, 5 to 6, 3 to 4)) // Laugh, Love, Applause, Surprised
         change = null
         seats = seats.map { it.copy(status = SeatStatus.JOINED) }.toMutableList()
         publish()

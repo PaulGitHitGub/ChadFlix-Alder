@@ -87,7 +87,7 @@ const privateText = new RegExp(
   String.raw`(?=[a-z0-9_-]*[0-9])(?=[a-z0-9_-]*[a-z])[a-z0-9_-]{32,}|</?[a-z][^>]*>`);
 export function chatText(raw) {
   const text = raw.trim();
-  if (!text || [...text].length > 160 || utf8.encode(text).length > 512 ||
+  if (!text || [...text].length > 70 || utf8.encode(text).length > 224 ||
       /[\p{Cc}\p{Cs}\p{Cf}\p{Zl}\p{Zp}]/u.test(text) ||
       privateText.test(text.normalize("NFKC").toLowerCase())) return null;
   return text;

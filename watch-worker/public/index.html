@@ -46,11 +46,12 @@
         <div id="messages" aria-live="polite"></div>
       </div>
       <div id="picker" role="group" aria-label="React" hidden>
-        <button>👍<small>Like</small></button><button>❤️<small>Love</small></button>
-        <button>😂<small>Laugh</small></button><button>😮<small>Surprised</small></button>
-        <button>😢<small>Sad</small></button><button>👏<small>Applause</small></button>
+        <button aria-label="Like"><img src="emoji/like.png" alt=""></button><button aria-label="Love"><img src="emoji/love.png" alt=""></button>
+        <button aria-label="Laugh"><img src="emoji/laugh.png" alt=""></button><button aria-label="Surprised"><img src="emoji/surprised.png" alt=""></button>
+        <button aria-label="Sad"><img src="emoji/sad.png" alt=""></button><button aria-label="Applause"><img src="emoji/applause.png" alt=""></button>
       </div>
-      <input id="draft" dir="auto" aria-label="Message" placeholder="Message" enterkeyhint="done" autocomplete="off">
+      <input id="draft" dir="auto" aria-label="Message" placeholder="Message" enterkeyhint="done" autocomplete="off" maxlength="70">
+      <p id="left" class="hint" aria-live="polite" hidden></p>
       <p class="hint">Don’t share personal information or links.</p>
       <p id="error" role="alert"></p>
       <button id="send" class="main" disabled>Send</button>

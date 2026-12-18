@@ -24,7 +24,7 @@ internal class RoomSocial(private val session: RoomSession, private val changed:
     private val counts = IntArray(RoomReaction.entries.size)
     private var film = 0L
     fun tally() = counts.withIndex().filter { it.value > 0 }.sortedByDescending { it.value }
-        .map { listOf("👍", "❤️", "😂", "😮", "😢", "👏")[it.index] to it.value }
+        .map { it.index to it.value } // [REACTIONS] index to count
 
     private var chatSafe = false
     private var reactionsSafe = false

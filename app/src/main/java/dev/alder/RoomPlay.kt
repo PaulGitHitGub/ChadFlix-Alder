@@ -13,7 +13,7 @@ internal enum class Presence { WATCHING, BUFFERING, CATCHING_UP, RECONNECTING, W
 internal data class Viewer @JvmOverloads constructor(val seat: Seat, val presence: Presence = Presence.WATCHING, val atMs: Long? = null)
 
 /** What the one-line notice at the top says. Each is on screen for a moment; [PAUSED_BY] is not one of them (see [Pause]). */
-internal enum class NoticeKind { PLAYING, MOVED, ONLY_HOST, STALE_SEEK, BUFFERING, CATCHING_UP, RECONNECTING, ALONE,
+internal enum class NoticeKind { PLAYING, MOVED, ONLY_HOST, STALE_SEEK, CATCHING_UP, RECONNECTING, ALONE,
     /** [RoomNotice.who] is back before a new host took over; is now the host (you: "You're Now the Host"); this TV is back. */
     HOST_BACK, NEW_HOST, BACK_IN_ROOM,
     /** Not a line but a card: the audio or subtitle track the room chose is not in this TV's file. */
@@ -48,9 +48,10 @@ internal data class ChatLine(val id: Long, val who: Seat, val text: String)
 /** A reaction on its way: [emoji] indexes [REACTIONS]. */
 internal data class Reaction(val id: Long, val who: Seat, val emoji: Int)
 
-/** Q21: the six reactions, with the word the picker puts under each. */
-internal val REACTIONS = listOf("👍" to R.string.rp_like, "❤️" to R.string.rp_love, "😂" to R.string.rp_laugh,
-    "😮" to R.string.rp_surprised, "😢" to R.string.rp_sad, "👏" to R.string.rp_applause)
+/** Q21: the six reactions as Apple's artwork (160 px images, owner 2026-12-17); the word is each tray tile's spoken name. */
+internal val REACTIONS = listOf(R.drawable.emoji_like to R.string.rp_like, R.drawable.emoji_love to R.string.rp_love,
+    R.drawable.emoji_laugh to R.string.rp_laugh, R.drawable.emoji_surprised to R.string.rp_surprised,
+    R.drawable.emoji_sad to R.string.rp_sad, R.drawable.emoji_applause to R.string.rp_applause)
 
 internal data class RoomPlay @JvmOverloads constructor(
     val viewers: List<Viewer>,
@@ -141,10 +142,10 @@ internal object RoomPlayUi {
 /** How long a line of chat stays up, and a notice (the one that waits for a press, [Pause], stays until play). */
 internal const val CHAT_MS = 6_000L
 internal const val NOTICE_MS = 2_600L
-internal const val NOTICE_LONG_MS = 3_000L // "Only the host can move the movie." and "Sam Is Buffering" are read a little longer
+internal const val NOTICE_LONG_MS = 3_000L // "Only the host can move the movie." is read a little longer
 
-/** At most this many chat lines are up at once: the newest. */
-internal const val CHAT_SHOWN = 4
+/** The demo room keeps only its newest few lines (the chat's window shows what fits). */
+internal const val DEMO_CHAT_KEPT = 4
 
 /** How much of its colour a chat line keeps: the newest two in full, then 70%, then 40%. [age]: 0 is the newest. */
 internal fun chatAlpha(age: Int) = when (age) { 0, 1 -> 1f; 2 -> 0.7f; else -> 0.4f }

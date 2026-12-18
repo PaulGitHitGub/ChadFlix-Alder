@@ -108,7 +108,6 @@ internal enum class InfoRow { LOGO, EPISODE, PLOT, RATINGS, BADGES }
 
 internal const val INFO_META_H = 20 // dp, a ratings or badges row
 internal const val INFO_BADGE_GAP = 8 // dp between badges
-internal const val INFO_BOTTOM = 183 // dp from the screen's bottom: 48 above the seek bar's top (SEEK_BAR_BOTTOM + SEEK_BAR_H)
 
 /**
  * dp between a row and the row above it that is showing, on a 4 / 8 / 12 / 16 dp scale: the logo then the episode or plot 12, the
@@ -185,13 +184,12 @@ internal const val MENU_ROW_H = 32
 internal const val MENU_ROW_PITCH = 34 // a row and the 2 dp between two rows
 internal const val MENU_MAX_ROWS = 5 // rows a column shows at most; past that it scrolls
 internal const val MENU_HEAD_H = 30 // a column's title (17 at SMALL), 5, its 1 dp rule, and 7 (plus the first row's 1 dp margin: 8) to the first row
-internal const val MENU_BOTTOM = 143 // 20 dp above the seek line
 internal const val MENU_SAMPLE_GAP = 24
 internal const val MENU_TOP_ROOM = 120 // dp at least above the panel, for the sample subtitle
 
 /** How many rows a column shows on a screen [screenDp] high before it scrolls: [MENU_MAX_ROWS], fewer only when the screen is short. */
 internal fun menuRowCount(screenDp: Int): Int =
-    ((screenDp - MENU_BOTTOM - MENU_HEAD_H - MENU_TOP_ROOM) / MENU_ROW_PITCH).coerceIn(3, MENU_MAX_ROWS)
+    ((screenDp - DOCK_MENU_BOTTOM - MENU_HEAD_H - MENU_TOP_ROOM) / MENU_ROW_PITCH).coerceIn(3, MENU_MAX_ROWS)
 
 /** The panel's fixed height for [rows] rows: the title block and the rows. */
 internal fun menuHeightDp(rows: Int): Int = MENU_HEAD_H + rows * MENU_ROW_PITCH
@@ -392,5 +390,13 @@ internal fun audioFormatText(codec: String?, mime: String?, label: String?, chan
 internal fun rowDetail(expanded: Boolean, role: String, format: String): String =
     if (!expanded) "" else listOf(role, format).filter { it.isNotEmpty() }.joinToString(" · ")
 
-internal const val SEEK_BAR_BOTTOM = 111 // dp from the screen's bottom to the seek bar
-internal const val SEEK_BAR_H = 24 // dp, the seek bar's height
+// The seek bar draws in its own layer, which cuts whatever passes its ends: its track lies this far in from them, and the view
+// reaches as far past the track's place, so the dot with its shadow is whole at the start and the end.
+internal const val DOCK_SEEK_ROOM = 11 // dp: the dot, focused (8), and its shadow (3)
+
+// The player's bar, alone or in a Watch Party (owner 2026-12-17, Option B; the player's own since 2026-12-18).
+internal const val DOCK_SEEK_BOTTOM = 66 // dp from the screen's bottom to the timeline row (y 904-948 at 1080)
+internal const val DOCK_SEEK_H = 22
+internal const val DOCK_PILL_H = 36 // dp: the dock's 72 px pills, 40 px over the bottom edge
+internal const val DOCK_MENU_BOTTOM = DOCK_SEEK_BOTTOM + DOCK_SEEK_H / 2 + 20 // 97: 20 over the line
+internal const val DOCK_INFO_BOTTOM = DOCK_SEEK_BOTTOM + DOCK_SEEK_H + 48 // 136: 48 over the row

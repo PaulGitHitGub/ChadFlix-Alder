@@ -146,14 +146,18 @@ class MovieFinishedActivity : Screen() {
         }, LinearLayout.LayoutParams(dp(100), dp(119)).apply { if (people.childCount > 0) marginStart = dp(6) })
     }
 
-    /** How often each reaction showed during the movie, as glass chips; none, no row. */
+    /** How often each reaction showed during the movie, as glass chips (its 40 px image and the count); none, no row. */
     private fun tally(done: RoomFinished) {
         tally.removeAllViews()
-        for ((emoji, n) in done.reactions) tally.addView(text("$emoji $n", BODY, color = HomeStyle.WHITE).apply {
-            includeFontPadding = false
+        for ((emoji, n) in done.reactions) tally.addView(LinearLayout(this).apply {
             gravity = Gravity.CENTER
             background = glass(15)
-            setPadding(dp(12), 0, dp(12), 0)
+            setPadding(dp(10), 0, dp(12), 0)
+            val (image, word) = REACTIONS[emoji.coerceIn(0, REACTIONS.lastIndex)]
+            addView(ImageView(this@MovieFinishedActivity).apply { setImageResource(image); contentDescription = getString(word) },
+                LinearLayout.LayoutParams(dp(20), dp(20)))
+            addView(text("$n", BODY, color = HomeStyle.WHITE).apply { includeFontPadding = false; fontFeatureSettings = "tnum" },
+                LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(5) })
         }, LinearLayout.LayoutParams(-2, dp(30)).apply { if (tally.childCount > 0) marginStart = dp(7) })
         tally.visibility = if (done.reactions.isEmpty()) View.GONE else View.VISIBLE
     }

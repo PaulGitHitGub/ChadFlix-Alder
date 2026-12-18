@@ -5,7 +5,7 @@ import android.widget.TextView
 
 /**
  * The lobby's words for a guest who arrives while the movie plays (G7): "Movie in Progress", then where their file stands (or
- * Catching Up… once they've pressed Ready), then where the group is: "Join at 1:12:40", or "Paused at 1:12:40".
+ * Catching Up once they've pressed Ready), then where the group is: "Join at 1:12:40", or "Paused at 1:12:40".
  */
 internal fun Screen.lateLine(s: RoomState): String {
     val me = s.you ?: return ""

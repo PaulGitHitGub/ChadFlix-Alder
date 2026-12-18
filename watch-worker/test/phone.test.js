@@ -112,12 +112,21 @@ async function exercise(mount) {
   check(!$("react").disabled && look("react") === look("disconnect") && look("send") !== look("react"), "enabled look");
   // The live region must be rendered before the first line arrives, or a screen reader skips that line.
   check(shown("messages") && !$("messages").textContent, "live region ready");
-  for (const [text, hint] of [[" ", "Enter"], ["www.example.invalid", "Remove"], ["界".repeat(161), "Keep"], ["😃".repeat(129), "Keep"]]) {
+  for (const [text, hint] of [[" ", "Enter"], ["www.example.invalid", "Remove"], ["界".repeat(71), "Keep"], ["😃".repeat(57), "Keep"]]) {
     $("draft").value = text;
     $("send").click();
     check($("error").textContent.startsWith(hint) && sent.at(-1).type === "CONFIRM", "draft validation");
   }
+  // 70 characters at most; from 50 on, how many are left.
+  check($("draft").maxLength === 70, "maxlength");
+  for (const [n, left] of [[49, null], [50, "20 left"], [67, "3 left"]]) {
+    $("draft").value = "a".repeat(n);
+    $("draft").dispatchEvent(new Event("input"));
+    check(left === null ? $("left").hidden : !$("left").hidden && $("left").textContent === left, "left " + n);
+  }
   $("draft").value = "Hello";
+  $("draft").dispatchEvent(new Event("input"));
+  check($("left").hidden, "left hidden again");
   $("draft").focus();
   $("draft").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
   check(document.activeElement !== $("draft") && sent.at(-1).type === "CONFIRM", "done");
@@ -125,9 +134,17 @@ async function exercise(mount) {
   check(sent.at(-1).text === "Hello", "send");
   ws.receive("ERROR", { id: sent.at(-1).id, reason: "throttled", retryMs: 1000 });
   check($("draft").value === "Hello" && $("error").textContent.startsWith("Please wait"), "keep draft");
+  $("draft").value = "a".repeat(60);
+  $("draft").dispatchEvent(new Event("input"));
+  check(!$("left").hidden, "left before sending");
   $("send").click();
   ws.receive("ACK", { id: sent.at(-1).id });
-  check(!$("draft").value, "ack");
+  check(!$("draft").value && $("left").hidden, "ack clears the field and its count");
+  $("draft").value = "😃".repeat(30);
+  $("draft").dispatchEvent(new Event("input"));
+  check($("left").textContent === "10 left", "counted as maxlength counts");
+  $("draft").value = "";
+  $("draft").dispatchEvent(new Event("input"));
   ws.receive("MESSAGE", { name: "Jo", member: 2, seq: 5, text: "<b>literal</b>" });
   check(!$("messages").querySelector("b") && $("messages").textContent.includes("<b>literal</b>"), "literal");
   ws.receive("MESSAGE", { name: "pat", member: 7, seq: 5, text: "mine" });
@@ -152,6 +169,12 @@ async function exercise(mount) {
   $("react").click();
   $("picker").children[3].click();
   check(sent.at(-1).emoji === 3 && $("picker").hidden && expanded() === "false", "reaction");
+  // Apple's artwork, as on the TV: an image in each picker button and on a reaction row, never the emoji text.
+  check([...$("picker").querySelectorAll("img")].map(i => i.getAttribute("src")).join() ===
+    ["like", "love", "laugh", "surprised", "sad", "applause"].map(n => "emoji/" + n + ".png").join(), "picker art");
+  ws.receive("REACTION", { name: "Jo", member: 2, seq: 7, emoji: 1 });
+  const art = $("messages").lastElementChild.querySelector(".said img");
+  check(art && art.getAttribute("src") === "emoji/love.png" && art.alt === "Love" && !$("messages").lastElementChild.querySelector(".said").textContent.includes("❤"), "reaction art");
   $("draft").value = "new draft";
   document.hidden = true;
   document.dispatchEvent(new Event("visibilitychange"));
