@@ -353,6 +353,38 @@ public class CwPosterTest {
         }
     }
 
+    /**
+     * Fable's re-check R1: the poster fails, the details bring no art. Scrolling past the card (Home's loadRest calls load()
+     * on every card in the window) neither asks for the failed poster again nor blinks the card's name off.
+     */
+    @Test public void aFailedPosterWithNoArtIsNotAskedForAgainWhenScrolledPast() throws Exception {
+        java.util.concurrent.ThreadPoolExecutor pool = getField(Images.INSTANCE, "pool"), joiners = getField(Images.INSTANCE, "joiners");
+        MainActivity home = home();
+        MediaCardView card = continueRow(home, List.of(item(home, entry("tt0000007", "Seven", SAVED7).put("poster", "")))).get(0);
+        int[] asked = {0};
+        card.setOnRequestMeta(() -> { asked[0]++; return kotlin.Unit.INSTANCE; }); // the details come back with no art
+        try {
+            failInFlight(PLAIN7, card);
+            show(List.of(card), Map.of());
+            for (int i = 0; i < 100 && asked[0] == 0; i++) { Thread.sleep(20); shadowOf(Looper.getMainLooper()).idle(); }
+            assertEquals(1, asked[0]);
+            assertNull(shown(card));
+            View face = getField(card, "face");
+            assertEquals(1f, face.getAlpha(), 0f); // its name shows
+            long cardJobs = pool.getTaskCount(), joined = joiners.getTaskCount();
+            for (int pass = 0; pass < 2; pass++) { // scrolled past, there and back
+                card.load(null);
+                assertEquals("no blink on pass " + pass, 1f, face.getAlpha(), 0f);
+                shadowOf(Looper.getMainLooper()).idle();
+            }
+            assertEquals(cardJobs, pool.getTaskCount());
+            assertEquals(joined, joiners.getTaskCount());
+            assertEquals(1, asked[0]);
+        } finally {
+            ((Map<?, ?>) getField(Images.INSTANCE, "inFlight")).clear();
+        }
+    }
+
     /** Fable's SHOULD: a saved poster that loads never asks MetaHub for its copy. */
     @Test public void aGoodSavedPosterNeverAsksMetaHub() throws Exception {
         java.util.concurrent.ThreadPoolExecutor pool = getField(Images.INSTANCE, "pool"), ahead = getField(Images.INSTANCE, "aheadPool");

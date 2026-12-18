@@ -5414,7 +5414,11 @@ class MainActivity : Screen() {
                 return@apply
             }
             posterFallback = item.posterFallback
-            posterBackup = item.posterBackup
+            // posterhd: a catalog poster that fails tries MetaHub's for an IMDb title before the stretched 16:9 art. Made with the
+            // card, not with every catalog item's data.
+            posterBackup = item.posterBackup ?: item.poster?.let { listed ->
+                metahubPoster(item.id)?.takeIf { it != listed && !Images.missing(it) }
+            }
             if (page == Page.LETTERBOXD) {
                 posterFallback = item.letterboxdPoster?.wrapper
                 item.activity?.takeIf { it.name != null }?.let { friend ->
@@ -5923,8 +5927,6 @@ class MainActivity : Screen() {
         if (m.activity == null) m.description.orEmpty() else "", facts(m),
         null, 0f, resume = false, catalogTrailers = m.trailerStreams, letterboxdPoster = m.letterboxdPoster, activity = m.activity,
         catalogTrailerYtId = m.trailerYtId, newActivity = newActivity, rowGenres = rowGenres,
-        // posterhd: an add-on poster that fails tries MetaHub's for an IMDb title before the stretched 16:9 art.
-        posterBackup = (m.letterboxdPoster?.picture ?: m.poster)?.let { listed -> metahubPoster(m.id)?.takeIf { it != listed && !Images.missing(it) } },
     ).apply { if (canSave) Plots.best(id, about) }
 
     private data class HomeLibrary(

@@ -794,6 +794,9 @@ internal class MediaCardView(
 
     fun refresh(poster: String? = posterUrl, art: String? = artUrl, isSettled: Boolean = settled, blur: Boolean = false, keepPicture: Boolean = false) {
         if (blur != blurStill) { blurStill = blur; shownUrl = null }
+        // ChadFlix (posterhd): art arriving for a card whose poster failed with nothing behind it: load again, to show the art.
+        // Until then the card keeps its address, so scrolling past it doesn't ask for the failed poster again.
+        if (artUrl == null && art != null && image.drawable == null) shownUrl = null
         posterUrl = poster
         artUrl = art
         settled = isSettled
@@ -1151,7 +1154,8 @@ internal class MediaCardView(
         }
         var now = true // from memory: no fade, it's simply there
         // A poster that fails: the saved one, then MetaHub's, and only then the title's art (16:9, soft in a poster card).
-        // Two at most: a card never has both a saved fallback and MetaHub's (a rated swap shows MetaHub's itself).
+        // Two at most. Only a Letterboxd card has both a saved fallback (its wrapper) and MetaHub's: picture, wrapper, MetaHub's,
+        // and its art is left out (before posterhd it was picture, wrapper).
         val art = artUrl?.takeIf { it != url && !wide }
         val isPoster = url == posterUrl
         val orElse = if (isPoster) posterFallback ?: posterBackup ?: art else art
@@ -1173,7 +1177,7 @@ internal class MediaCardView(
             }
             // ChadFlix (posterhd): the poster and its fallbacks failed before the title's art was known: ask for the details,
             // and let the art's arrival load this card again (the failed addresses are skipped, not asked for again).
-            if (!retry && isPoster && artUrl == null && !expanded) { shownUrl = null; onRequestMeta?.invoke() }
+            if (!retry && isPoster && artUrl == null && !expanded) onRequestMeta?.invoke() // [refresh] loads again if art comes
         }) {
             if (live) fitLogo()
             val showTitle = (posterFallback == null || loadedUrl != posterFallback) && (posterBackup == null || loadedUrl != posterBackup) && cardNeedsTitle(live, wide, loadedUrl, posterUrl)
