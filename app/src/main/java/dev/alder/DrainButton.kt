@@ -8,8 +8,6 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.text.TextDirectionHeuristics
-import android.text.TextPaint
-import android.text.TextUtils
 import android.view.View
 import dev.alder.Screen.Companion.BASE
 import dev.alder.Screen.Companion.TEXT
@@ -28,12 +26,12 @@ internal class DrainButton(
     detail: String?,
     bold: Typeface,
     medium: Typeface,
-    // The Watch Party wait's smaller pill sets these; the defaults are Skip Intro's and Next Episode's.
+    // The Watch Party wait's pill sets these (and the corners); the defaults are Skip Intro's and Next Episode's.
     textSp: Float = 15f,
     private val heightDp: Float = 44f,
     padDp: Float = 22f,
-    /** Above 0: the button is at most this wide, its label cut with "…" once, here. */
-    maxWidthDp: Float = 0f,
+    /** The corners: Skip Intro's 12 dp; the Watch Party wait's 20 dp, round as the pill beside it. */
+    radiusDp: Float = 12f,
     /** The share of the timer gone, 0 to 1, read on each redraw while the button shows. */
     private val full: LoadingType.Readiness,
 ) : View(context) {
@@ -47,13 +45,12 @@ internal class DrainButton(
     private val detailPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = medium; textSize = labelPaint.textSize; shader = edge(INK_DETAIL, TEXT_DETAIL) }
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = edge(TEXT, DARK) }
     private val edgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = dp(1f); color = EDGE }
-    private val radius = dp(12f)
+    private val radius = dp(radiusDp)
     private val padding = dp(padDp)
     private val rtl = TextDirectionHeuristics.FIRSTSTRONG_LTR.isRtl(words, 0, words.length)
     private val detailText = detail?.let { if (rtl) "$it · " else " · $it" }
     private val detailWidth = detailText?.let(detailPaint::measureText) ?: 0f
-    private val label = if (maxWidthDp <= 0f) words else TextUtils.ellipsize(words, TextPaint(labelPaint),
-        dp(maxWidthDp) - 2 * padding - detailWidth, TextUtils.TruncateAt.END).toString()
+    private val label = words
     private val labelWidth = labelPaint.measureText(label)
     private val box = RectF()
     private var textY = 0f // the label's baseline, centring it

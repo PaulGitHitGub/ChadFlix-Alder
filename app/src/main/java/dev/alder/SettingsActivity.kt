@@ -150,10 +150,6 @@ object Settings {
     fun previewQuality(c: Context) = savedPreviewQuality(prefs(c).getInt("previewQuality", DEFAULT_TRAILER_QUALITY))
     /** ChadFlix: Settings › Picture & Sound › Show FPS, for this TV: a frame counter in Home's top-left corner. */
     fun showFps(c: Context) = prefs(c).getBoolean("showFps", false)
-    /** A trial build (its versionName has "demo", "exp" or "wt-staging"): trial settings show. A release never has them. */
-    fun experimental(c: Context) = Updates.mine(c).let { "demo" in it || "exp" in it || "wt-staging" in it }
-    /** Watch Party › Wait Alert, for this TV, trial builds only: true is the Top Bar, false the Card (always, in a release). */
-    fun waitBar(c: Context) = experimental(c) && prefs(c).getString("waitAlert", "card") == "bar"
     /** ChadFlix: Settings › Picture & Sound › Background wash, for this TV: Home's soft wash behind the rows, or black. */
     fun wash(c: Context) = prefs(c).getBoolean("wash", true)
     fun setClearDialogue(c: Context, on: Boolean) = prefs(c).edit().putBoolean("clearDialogue", on).apply()
@@ -445,11 +441,7 @@ class SettingsActivity : Screen() {
             })
     }
     private val quick by lazy {
-        QuickSettings(prefs, Settings.profileKey(this, "quickSettings")) { it in quickRows }.also { q ->
-            // Wait Alert is pinned once, the first time a trial build opens Settings; unpinned after, it stays so.
-            val pinned = Settings.profileKey(this, "waitAlertPinned")
-            if ("waitAlert" in quickRows && !prefs.getBoolean(pinned, false)) { q.add("waitAlert"); prefs.edit().putBoolean(pinned, true).apply() }
-        }
+        QuickSettings(prefs, Settings.profileKey(this, "quickSettings")) { it in quickRows }
     }
     private var reordering = false
     private var pickedSetting: View? = null
@@ -836,9 +828,6 @@ class SettingsActivity : Screen() {
                         startActivity(Intent(this, JoinRoomActivity::class.java))
                     }
                 }
-                // Trial builds only: how a Watch Party wait shows, until the owner picks one (then this row goes).
-                if (RoomUi.available && Settings.experimental(this)) option(Choice("waitAlert", getString(R.string.wait_alert),
-                    getString(R.string.wait_alert_hint), listOf("card" to getString(R.string.wait_alert_card), "bar" to getString(R.string.wait_alert_bar))))
                 add("shareStreams") {
                     choiceRow(Choice("shareStreams", getString(R.string.share_streams), getString(R.string.share_streams_hint),
                         listOf(false to off, true to on)), read = { Profiles.sharesStreams(this, me.id) },

@@ -239,10 +239,6 @@
     <string name="background_wash">Blurred Background</string>
     <string name="background_wash_hint">A soft, dimmed blur of the focused title behind the home rows. Off: plain black.</string>
     <string name="show_fps_hint">A frames-per-second counter in the top-left corner of the home pages.</string>
-    <string name="wait_alert">Wait Alert</string>
-    <string name="wait_alert_card">Card</string>
-    <string name="wait_alert_bar">Top Bar</string>
-    <string name="wait_alert_hint">How a wait shows when someone is buffering. Card sits under the faces at the top right; Top Bar runs across the top of the picture.</string>
     <string name="customize_home">Customize Home</string>
     <string name="customize_general">General</string>
     <string name="always_first">Always First</string>
@@ -953,20 +949,14 @@
     <string name="rp_paused_by">Paused by %1$s</string>
     <string name="rp_playing">Playing</string>
     <string name="rp_moved_to">Moved to %1$s</string>
-    <string name="rp_moved_here">%1$s Moved Here</string>
+    <string name="rp_moved_here">Moved Here</string>
     <string name="rp_only_host">Only the host can move the movie.</string>
     <string name="rp_stale">Playback changed. Try again.</string>
     <string name="rp_is_reconnecting">%1$s Is Reconnecting</string>
     <string name="rp_alone">Watching on Your Own</string>
-    <string name="rp_paused">Paused</string>
     <string name="rp_press_play">Press Play to continue.</string>
-    <string name="rp_waiting_for">Waiting for %1$s…</string>
-    <string name="rp_continue_without">Continue Without %1$s</string>
-    <string name="rp_two_names">%1$s and %2$s</string>
-    <plurals name="rp_n_people">
-        <item quantity="one">%1$d Person</item>
-        <item quantity="other">%1$d People</item>
-    </plurals>
+    <string name="rp_waiting_for">Waiting for %1$s</string>
+    <string name="rp_continue_without">Continue Without</string>
     <string name="rp_pair_hint">Pair your phone to type messages.</string>
     <string name="rp_type_on_phone">Type on your phone.</string>
     <string name="rp_pair_phone">Pair Phone</string>

@@ -842,10 +842,6 @@
     <string name="background_wash">Unscharfer Hintergrund</string>
     <string name="background_wash_hint">Eine weiche, abgedunkelte Unschärfe des ausgewählten Titels hinter den Zeilen. Aus: einfach schwarz.</string>
     <string name="show_fps_hint">Ein Bilder-pro-Sekunde-Zähler oben links auf den Startseiten.</string>
-    <string name="wait_alert">Warte-Hinweis</string>
-    <string name="wait_alert_card">Karte</string>
-    <string name="wait_alert_bar">Obere Leiste</string>
-    <string name="wait_alert_hint">Wie eine Wartezeit erscheint, wenn jemand lädt. Karte steht unter den Gesichtern oben rechts; Obere Leiste läuft oben über das Bild.</string>
     <string name="customize_home">Startseite anpassen</string>
     <string name="customize_general">Allgemein</string>
     <string name="always_first">Immer zuerst</string>
@@ -948,20 +944,14 @@
     <string name="rp_paused_by">Pausiert von %1$s</string>
     <string name="rp_playing">Läuft</string>
     <string name="rp_moved_to">Gesprungen zu %1$s</string>
-    <string name="rp_moved_here">%1$s ist hierher gesprungen</string>
+    <string name="rp_moved_here">Hierher gesprungen</string>
     <string name="rp_only_host">Nur der Gastgeber kann den Film verschieben.</string>
     <string name="rp_stale">Die Wiedergabe hat sich geändert. Bitte erneut versuchen.</string>
     <string name="rp_is_reconnecting">%1$s verbindet sich neu</string>
     <string name="rp_alone">Du schaust allein weiter</string>
-    <string name="rp_paused">Pausiert</string>
     <string name="rp_press_play">Drücke Wiedergabe, um fortzufahren.</string>
-    <string name="rp_waiting_for">Warten auf %1$s…</string>
-    <string name="rp_continue_without">Ohne %1$s weiter</string>
-    <string name="rp_two_names">%1$s und %2$s</string>
-    <plurals name="rp_n_people">
-        <item quantity="one">%1$d Person</item>
-        <item quantity="other">%1$d Personen</item>
-    </plurals>
+    <string name="rp_waiting_for">Warten auf %1$s</string>
+    <string name="rp_continue_without">Ohne sie weiter</string>
     <string name="rp_pair_hint">Koppel dein Handy, um Nachrichten zu schreiben.</string>
     <string name="rp_type_on_phone">Schreib auf deinem Handy.</string>
     <string name="rp_pair_phone">Handy koppeln</string>

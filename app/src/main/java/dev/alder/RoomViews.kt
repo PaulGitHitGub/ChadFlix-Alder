@@ -451,3 +451,62 @@ internal fun Screen.hostMovieCard(profile: Profile, chooseFile: () -> Unit) {
     }
     look(false)
 }
+
+/**
+ * Faces in place of a name in a sentence ("Waiting for (P)", "(P) Is Back", round 5, owner 2026-12-17): the corner stack's own
+ * discs, [boxPx] square, each [stepPx] after the last (the first person underneath), centred on the text's line. Four people or
+ * more: the first two, then a white "+N" disc for the rest, so never more than three. In reading order (Arabic: from the right).
+ * Everything is made here, once; drawing allocates nothing.
+ */
+internal class FaceSpan(context: Context, seats: List<Seat>, private val boxPx: Int, private val stepPx: Int, bold: Typeface, plain: Typeface) :
+    android.text.style.ReplacementSpan() {
+    private val discs = (if (seats.size > 3) seats.take(2) else seats).map { seat ->
+        RoomFace(context, bold, plain).apply {
+            letter = seat.name.take(1).uppercase(); color = seat.color
+            background = android.graphics.drawable.InsetDrawable(android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(RIM)
+            }, 1)
+            layout(0, 0, boxPx, boxPx)
+        }
+    }
+    private val more = if (seats.size > 3) "+${seats.size - 2}" else null
+    private val count = discs.size + (if (more != null) 1 else 0)
+    private val rtl = TextUtils.getLayoutDirectionFromLocale(java.util.Locale.getDefault()) == View.LAYOUT_DIRECTION_RTL
+    private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = RIM }
+    private val white = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = HomeStyle.WHITE }
+    private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Screen.BASE; typeface = bold; textAlign = Paint.Align.CENTER; textSize = boxPx * 0.34f }
+
+    private val width get() = boxPx + stepPx * (count - 1)
+
+    override fun getSize(paint: Paint, text: CharSequence?, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int {
+        if (fm != null) { // the line as tall as the box, centred where the words are
+            val mid = (paint.ascent() + paint.descent()) / 2
+            val top = (mid - boxPx / 2f).toInt()
+            val bottom = top + boxPx
+            fm.ascent = minOf(fm.ascent, top); fm.top = minOf(fm.top, top)
+            fm.descent = maxOf(fm.descent, bottom); fm.bottom = maxOf(fm.bottom, bottom)
+        }
+        return width
+    }
+
+    override fun draw(canvas: Canvas, text: CharSequence?, start: Int, end: Int, x: Float, top: Int, y: Int, bottom: Int, paint: Paint) {
+        val boxTop = y + (paint.ascent() + paint.descent()) / 2 - boxPx / 2f
+        for (k in 0 until count) {
+            val left = if (rtl) x + width - boxPx - k * stepPx else x + k * stepPx
+            val face = discs.getOrNull(k)
+            if (face != null) {
+                canvas.save()
+                canvas.translate(left, boxTop)
+                face.draw(canvas)
+                canvas.restore()
+            } else { // "+N", today's badge as the last disc
+                val c = boxPx / 2f
+                canvas.drawCircle(left + c, boxTop + c, c - 1, rim)
+                canvas.drawCircle(left + c, boxTop + c, c * 0.85f, white)
+                canvas.drawText(more!!, left + c, boxTop + c - (ink.ascent() + ink.descent()) / 2, ink)
+            }
+        }
+    }
+
+    private companion object { const val RIM = 0xB30E0C0A.toInt() } // the corner faces' dark rim
+}

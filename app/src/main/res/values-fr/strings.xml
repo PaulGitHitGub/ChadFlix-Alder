@@ -850,10 +850,6 @@
     <string name="background_wash">Arrière-plan flouté</string>
     <string name="background_wash_hint">Un flou doux et assombri du titre sélectionné derrière les rangées. Désactivé : noir uni.</string>
     <string name="show_fps_hint">Un compteur d\'images par seconde en haut à gauche des pages d\'accueil.</string>
-    <string name="wait_alert">Alerte d\'attente</string>
-    <string name="wait_alert_card">Carte</string>
-    <string name="wait_alert_bar">Barre du haut</string>
-    <string name="wait_alert_hint">Comment une attente s\'affiche quand quelqu\'un charge. Carte se place sous les visages en haut à droite ; Barre du haut traverse le haut de l\'image.</string>
     <string name="customize_home">Personnaliser l\'accueil</string>
     <string name="customize_general">Général</string>
     <string name="always_first">Toujours en premier</string>
@@ -956,20 +952,14 @@
     <string name="rp_paused_by">Mis en pause par %1$s</string>
     <string name="rp_playing">Lecture</string>
     <string name="rp_moved_to">Déplacé à %1$s</string>
-    <string name="rp_moved_here">%1$s a déplacé ici</string>
+    <string name="rp_moved_here">Déplacé ici</string>
     <string name="rp_only_host">Seul l’hôte peut déplacer le film.</string>
     <string name="rp_stale">La lecture a changé. Réessayez.</string>
     <string name="rp_is_reconnecting">%1$s se reconnecte</string>
     <string name="rp_alone">Vous regardez seul</string>
-    <string name="rp_paused">En pause</string>
     <string name="rp_press_play">Appuyez sur Lecture pour continuer.</string>
-    <string name="rp_waiting_for">En attente de %1$s…</string>
-    <string name="rp_continue_without">Continuer sans %1$s</string>
-    <string name="rp_two_names">%1$s et %2$s</string>
-    <plurals name="rp_n_people">
-        <item quantity="one">%1$d personne</item>
-        <item quantity="other">%1$d personnes</item>
-    </plurals>
+    <string name="rp_waiting_for">En attente de %1$s</string>
+    <string name="rp_continue_without">Continuer sans eux</string>
     <string name="rp_pair_hint">Associez votre téléphone pour écrire des messages.</string>
     <string name="rp_type_on_phone">Écrivez sur votre téléphone.</string>
     <string name="rp_pair_phone">Associer un téléphone</string>

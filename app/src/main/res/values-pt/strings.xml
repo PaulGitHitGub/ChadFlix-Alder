@@ -850,10 +850,6 @@
     <string name="background_wash">Fundo desfocado</string>
     <string name="background_wash_hint">Um desfoque suave e escurecido do título selecionado atrás das linhas. Desativado: preto liso.</string>
     <string name="show_fps_hint">Um contador de quadros por segundo no canto superior esquerdo das páginas iniciais.</string>
-    <string name="wait_alert">Alerta de espera</string>
-    <string name="wait_alert_card">Cartão</string>
-    <string name="wait_alert_bar">Barra superior</string>
-    <string name="wait_alert_hint">Como uma espera aparece quando alguém está carregando. Cartão fica sob os rostos no canto superior direito; Barra superior atravessa o topo da imagem.</string>
     <string name="customize_home">Personalizar início</string>
     <string name="customize_general">Geral</string>
     <string name="always_first">Sempre primeiro</string>
@@ -956,20 +952,14 @@
     <string name="rp_paused_by">Pausado por %1$s</string>
     <string name="rp_playing">Reproduzindo</string>
     <string name="rp_moved_to">Movido para %1$s</string>
-    <string name="rp_moved_here">%1$s moveu para cá</string>
+    <string name="rp_moved_here">Movido para cá</string>
     <string name="rp_only_host">Só o anfitrião pode mover o filme.</string>
     <string name="rp_stale">A reprodução mudou. Tente de novo.</string>
     <string name="rp_is_reconnecting">%1$s está reconectando</string>
     <string name="rp_alone">Assistindo sozinho</string>
-    <string name="rp_paused">Pausado</string>
     <string name="rp_press_play">Aperte Reproduzir para continuar.</string>
-    <string name="rp_waiting_for">Esperando %1$s…</string>
-    <string name="rp_continue_without">Continuar sem %1$s</string>
-    <string name="rp_two_names">%1$s e %2$s</string>
-    <plurals name="rp_n_people">
-        <item quantity="one">%1$d pessoa</item>
-        <item quantity="other">%1$d pessoas</item>
-    </plurals>
+    <string name="rp_waiting_for">Esperando %1$s</string>
+    <string name="rp_continue_without">Continuar sem eles</string>
     <string name="rp_pair_hint">Pareie seu celular para digitar mensagens.</string>
     <string name="rp_type_on_phone">Digite no seu celular.</string>
     <string name="rp_pair_phone">Parear celular</string>
