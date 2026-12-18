@@ -455,15 +455,25 @@ public class CalendarTvTest {
         assertEquals(View.VISIBLE,blur.getVisibility());
         assertEquals("Blur Spoilers",blur.getText().toString());
         assertEquals("Blur Spoilers, Off",blur.getContentDescription().toString());
-        assertArrayEquals(new int[]{368,48},at(blur));
-        assertArrayEquals(new int[]{96,48},at(sw));
-        // The switch: Down to This Week (no empty-week pill), Up back; Right on TV to Blur Spoilers, Left back, the mode kept.
+        // Two lines of pills (owner, 2026-12-17): Upcoming and Blur Spoilers over Movies | TV and Filters.
+        assertArrayEquals(new int[]{96,880},at(week));
+        assertArrayEquals(new int[]{96 + week.getWidth() + 16,880},at(blur));
+        assertArrayEquals(new int[]{96,952},at(sw));
+        assertArrayEquals(new int[]{96 + 256 + 16,952},at(filter));
+        // The switch: Down stays, Up to Upcoming (no empty-week pill), Down back; Right on TV to Filters, Left back, the mode kept;
+        // Upcoming: Right to Blur Spoilers, Left back.
         key(KeyEvent.KEYCODE_DPAD_DOWN);
-        assertSame(week,focus());
-        key(KeyEvent.KEYCODE_DPAD_UP);
         assertSame(sw,focus());
+        key(KeyEvent.KEYCODE_DPAD_UP);
+        assertSame(week,focus());
         key(KeyEvent.KEYCODE_DPAD_RIGHT);
         assertSame(blur,focus());
+        key(KeyEvent.KEYCODE_DPAD_LEFT);
+        assertSame(week,focus());
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        assertSame(sw,focus());
+        key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertSame(filter,focus());
         key(KeyEvent.KEYCODE_DPAD_LEFT);
         assertSame(sw,focus());
         assertTrue((boolean)getField(activity,"tv"));
@@ -475,7 +485,7 @@ public class CalendarTvTest {
         assertEquals("S2 · E5 · Trojan’s Horse",hero("facts"));
         assertEquals("Apple TV",hero("network"));
         assertEquals(SEVERANCE,hero("plot"));
-        assertArrayEquals(new int[]{96,120},at(getField(activity,"art")));
+        assertArrayEquals(new int[]{96,48},at(getField(activity,"art")));
         assertNotNull(text(root,"S2 · E1 · FX"));
         assertNotNull(text(root,"Season Premiere"));
         assertNotNull(text(root,"Finale"));
@@ -483,7 +493,7 @@ public class CalendarTvTest {
         await(() -> faces().getChildAt(8).getVisibility() == View.VISIBLE); // the remote rested: the series' cast
         assertEquals("John Turturro",((TextView)faces().getChildAt(9)).getText().toString().replace('\n',' '));
         assertEquals("AS",((TextView)((ViewGroup)faces().getChildAt(0)).getChildAt(0)).getText().toString());
-        assertArrayEquals(new int[]{96,784},at(faces().getChildAt(0)));
+        assertArrayEquals(new int[]{96,712},at(faces().getChildAt(0)));
         shot("s3");
         shot("top-2");
         shot("cast-tv");
@@ -508,9 +518,9 @@ public class CalendarTvTest {
         key(KeyEvent.KEYCODE_DPAD_DOWN); // the bottom line: stays
         assertSame(filter,focus());
         key(KeyEvent.KEYCODE_DPAD_LEFT);
-        assertSame(week,focus());
-        key(KeyEvent.KEYCODE_DPAD_UP); // This Week: Up to the switch
         assertSame(sw,focus());
+        key(KeyEvent.KEYCODE_DPAD_UP); // the switch: Up to Upcoming
+        assertSame(week,focus());
         filter.requestFocus();
         key(KeyEvent.KEYCODE_DPAD_UP);
         assertSame(blur,focus());
@@ -778,8 +788,8 @@ public class CalendarTvTest {
         key(KeyEvent.KEYCODE_DPAD_UP); // Filters, Blur Spoilers, the tab bar
         key(KeyEvent.KEYCODE_DPAD_UP);
         assertSame(calendar,focus());
-        assertEquals(96f,((View)getField(activity,"switch")).getTranslationY(),0.01f);
-        assertEquals(96f,((View)getField(activity,"blur")).getTranslationY(),0.01f);
+        assertEquals(0f,((View)getField(activity,"switch")).getTranslationY(),0.01f); // with the pills: never lowered
+        assertEquals(0f,((View)getField(activity,"blur")).getTranslationY(),0.01f);
         assertEquals(96f,((View)getField(activity,"agenda")).getTranslationY(),0.01f);
         assertEquals(View.INVISIBLE,faces().getVisibility());
         assertEquals("Story hidden",((View)getField(activity,"plot")).getContentDescription().toString());
@@ -912,9 +922,10 @@ public class CalendarTvTest {
         TextView action = getField(activity,"action");
         assertSame(action,focus());
         assertArrayEquals(new int[]{818,566},at(action));
-        key(KeyEvent.KEYCODE_DPAD_UP); // Up: Movies | TV, and Down from it back to the pill
-        assertSame(getField(activity,"switch"),focus());
-        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        key(KeyEvent.KEYCODE_DPAD_UP); // Up: no tab bar, stays; Up from Movies | TV comes to it
+        assertSame(action,focus());
+        ((View)getField(activity,"switch")).requestFocus();
+        key(KeyEvent.KEYCODE_DPAD_UP);
         assertSame(action,focus());
         key(KeyEvent.KEYCODE_DPAD_RIGHT); // stays
         assertSame(action,focus());
@@ -942,8 +953,8 @@ public class CalendarTvTest {
         assertSame(getField(activity,"filter"),focus()); // from a tile: Filters through the first results
         key(KeyEvent.KEYCODE_DPAD_RIGHT);
         assertEquals("Dune: Part Two",focused());
-        key(KeyEvent.KEYCODE_DPAD_LEFT); // Filters, then Up: the switch (Movies: no Blur Spoilers)
-        key(KeyEvent.KEYCODE_DPAD_UP);
+        key(KeyEvent.KEYCODE_DPAD_LEFT); // Filters, then Left: the switch
+        key(KeyEvent.KEYCODE_DPAD_LEFT);
         View sw = getField(activity,"switch");
         assertSame(sw,focus());
         assertEquals("Dune: Part Two",hero("name"));
@@ -1360,7 +1371,9 @@ public class CalendarTvTest {
             assertSame(getField(activity,"switch"),focus());
             assertTrue(readingOn());
             int gen = getField(activity,"generation");
-            key(KeyEvent.KEYCODE_DPAD_UP); // the switch: Up to the bar
+            key(KeyEvent.KEYCODE_DPAD_UP); // the switch: Up to Upcoming, Up again to the bar
+            assertSame(getField(activity,"week"),focus());
+            key(KeyEvent.KEYCODE_DPAD_UP);
             assertSame(getField(activity,"calendarName"),focus());
             assertFalse((boolean)getField(activity,"loading"));
             assertTrue((int)getField(activity,"generation") > gen);

@@ -293,10 +293,10 @@ class ReleasesActivity : Screen() {
             scaleType = ImageView.ScaleType.CENTER_CROP
             background = rounded(HomeStyle.PLACEHOLDER, 8)
             clipToOutline = true
-        }.at(48f, 60f, 320f, 180f)
-        name = line(24f, true).apply { letterSpacing = -1.4f / 48; cut(700) }.at(48f, 256f, 320f, 30f)
+        }.at(48f, 24f, 320f, 180f)
+        name = line(24f, true).apply { letterSpacing = -1.4f / 48; cut(700) }.at(48f, 220f, 320f, 30f)
         // B's boxes, nudged to where the browser draws their words. TV: the episode, then its network 12 after it.
-        val factsRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }.at(48f, 293f, 320f, 16.25f)
+        val factsRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }.at(48f, 257f, 320f, 16.25f)
         facts = line(13f, color = HomeStyle.PLOT).apply { cut(500) }
         factsRow.addView(facts, LinearLayout.LayoutParams(-2, -1))
         network = line(13f, color = TEXT_2).apply { cut(500); visibility = View.GONE }
@@ -306,10 +306,10 @@ class ReleasesActivity : Screen() {
             maxLines = 3 // cast A: the fourth line is the faces'
             leading(20.44f)
             cut(450)
-        }.at(48f, 322.25f, 320f, 61.32f)
+        }.at(48f, 286.25f, 320f, 61.32f)
         // Cast A: up to five faces (40, every 64) with the name under each in two lines, made once and never focusable;
         // empty until the remote rests on a title ([moreFacts]). A status line takes the slot while it shows.
-        cast = FrameLayout(this).at(48f, 392f, 320f, 71.5f)
+        cast = FrameLayout(this).at(48f, 356f, 320f, 71.5f)
         repeat(CAST) { i ->
             val face = FrameLayout(this).apply {
                 background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(0x33F3D9B1) }
@@ -328,11 +328,14 @@ class ReleasesActivity : Screen() {
         }
         // What's wrong with the results, if anything, just over the pills: its two lines end at their top.
         range = line(13f, color = TEXT_2).apply { maxLines = 2; gravity = Gravity.BOTTOM or Gravity.START; leading(16.25f); cut(500) }
-            .at(48f, 435f, 320f, 32.5f)
-        val controls = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }.at(48f, 476f, 320f, 28f)
-        controls.layoutParams.width = px(344) // to 8 short of the agenda: Large text grows into the gap; Filters gives way ([pills])
+            .at(48f, 399f, 320f, 32.5f)
+        // The pills on two lines, 8 apart: the Dates menu and Blur Spoilers over Movies | TV and Filters (owner, 2026-12-17).
+        // Each to 8 short of the agenda: Large text grows into the gap; Filters and Blur Spoilers give way ([pills]).
+        fun row(y: Float) = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }.at(48f, y, 344f, 28f)
+        val above = row(440f)
+        val controls = row(476f)
         // Design B's pills: as wide as their words, 8 apart, 12 in, words 8 from their icons.
-        fun control(click: () -> Unit, hold: () -> Unit) = line(13f).apply {
+        fun control(into: LinearLayout, click: () -> Unit, hold: () -> Unit) = line(13f).apply {
             typeface = semiBoldFace
             cut(600)
             isFocusable = true
@@ -344,21 +347,22 @@ class ReleasesActivity : Screen() {
             setOnFocusChangeListener { _, _ -> pills() }
             setOnClickListener { click() }
             onCardHold(action = hold)
-            controls.addView(this, LinearLayout.LayoutParams(-2, px(28)).apply {
-                if (controls.childCount != 0) marginStart = px(8)
+            into.addView(this, LinearLayout.LayoutParams(-2, px(28)).apply {
+                if (into.childCount != 0) marginStart = px(8)
             })
         }
-        week = control(::datesMenu, ::datesMenu) // Upcoming: no week stepping; OK opens the Dates menu
-        filter = control(::filtersMenu, ::filtersMenu)
-        // The Movies | TV switch over the art (calr2 addendum 3), one focus stop as Search's: the mode a lit segment.
+        week = control(above, ::datesMenu, ::datesMenu) // Upcoming: no week stepping; OK opens the Dates menu
+        // The Movies | TV switch, Filters' left (calr2 addendum 3), one focus stop as Search's: the mode a lit segment.
         switch = FrameLayout(this).apply {
             isFocusable = true
             noHighlight()
             background = HomeStyle.pill(0x12FFFFFF)
             setOnFocusChangeListener { _, _ -> styleSwitch() }
             setOnClickListener { down() }
-        }.at(48f, 24f, 128f, 28f)
-        // Blur Spoilers, 8 after it (TV only; hidden, never gone, on Movies): as wide as its words, Settings' switch at its end.
+        }
+        controls.addView(switch, LinearLayout.LayoutParams(px(128), px(28)))
+        filter = control(controls, ::filtersMenu, ::filtersMenu)
+        // Blur Spoilers, 8 after the Dates menu (TV only; hidden, never gone, on Movies): as wide as its words, Settings' switch at its end.
         blur = line(13f, color = TEXT_2).apply {
             setText(R.string.cal_blur_spoilers)
             cut(500)
@@ -367,13 +371,12 @@ class ReleasesActivity : Screen() {
             background = HomeStyle.pill(0x12FFFFFF)
             setPadding(px(12), 0, px(6), 0)
             compoundDrawablePadding = px(8)
-            maxWidth = px(208) // to 8 short of the posters: a long word ends in "…"
             visibility = View.INVISIBLE
             setOnFocusChangeListener { _, _ -> styleBlur() }
             setOnClickListener { flipBlur() }
             onCardHold { flipBlur() }
         }
-        root.addView(blur, FrameLayout.LayoutParams(-2, px(28), Gravity.START).apply { marginStart = px(184); topMargin = px(24) })
+        above.addView(blur, LinearLayout.LayoutParams(-2, px(28)).apply { marginStart = px(8) })
         blurOn = Settings.blurThumbnails(this)
         styleBlur()
         fun segment(words: Int, x: Float, w: Float) = line(13f).apply {
@@ -447,7 +450,7 @@ class ReleasesActivity : Screen() {
     }
 
     /**
-     * The Calendar tab: Home's bar while it has the remote, the top controls, the art, its words and the rows 48 lower under it,
+     * The Calendar tab: Home's bar while it has the remote, the art, its words and the rows 48 lower under it,
      * the status and cast hidden; back at once when it goes. The pills stay.
      */
     private fun headers() {
@@ -459,8 +462,6 @@ class ReleasesActivity : Screen() {
         name.translationY = lowered
         (facts.parent as View).translationY = lowered
         plot.translationY = lowered
-        switch.translationY = lowered
-        blur.translationY = lowered
         agenda.translationY = lowered - px(top * tier.pitch)
         castSlot()
     }
@@ -1086,7 +1087,8 @@ class ReleasesActivity : Screen() {
         }
         ends(filter, soft)
         // The row ends short of the agenda: a long Filters ("Filters  Theatrical", other languages) ends in "…" instead.
-        filter.maxWidth = px(344) - px(8) - wide(week)
+        filter.maxWidth = px(344) - px(8) - px(128)
+        blur.maxWidth = px(344) - px(8) - wide(week) // a long word ends in "…"
     }
 
     /** Design B as a browser draws it: Inter's optical size follows the type's size (to 32), at B's [weight]. */
@@ -1778,30 +1780,36 @@ class ReleasesActivity : Screen() {
                     else vertical(i, if (up) -1 else 1)
                 }
             }
-            // Movies | TV, over the art: Movies or TV at once, once a press (never again for its repeats), the remote kept on it;
-            // Right on TV goes on to Blur Spoilers. Up: the top bar (from a tile: stays); Down: the empty week's pill, else This Week.
+            // Movies | TV, Filters' left: Movies or TV at once, once a press (never again for its repeats), the remote kept on
+            // it; Right on TV goes on to Filters. Up: the empty week's pill, else the Dates menu; Down stays.
             switch.isFocused -> when {
-                dx != 0 -> if (event.repeatCount == 0) { if (dx > 0 && tv) blur.requestFocus() else mode(dx > 0) }
-                up -> if (tab) toBar()
-                else -> (if (actionShown) action else week).requestFocus()
+                dx != 0 -> if (event.repeatCount == 0) { if (dx > 0 && tv) filter.requestFocus() else mode(dx > 0) }
+                up -> (if (actionShown) action else week).requestFocus()
             }
-            // Blur Spoilers: Left back to Movies | TV, Right to the poster selected (else the empty week's pill), Down to the
-            // empty week's pill, else Filters.
+            // Blur Spoilers, over Filters: Left to the Dates menu, Right to the poster selected (else the empty week's pill),
+            // Up the top bar (from a tile: stays), Down to the empty week's pill, else Filters.
             blur.isFocused -> when {
-                dx < 0 -> switch.requestFocus()
+                dx < 0 -> week.requestFocus()
                 dx > 0 -> if (currentCard() != null || actionShown) down()
                 up -> if (tab) toBar()
                 else -> (if (actionShown) action else filter).requestFocus()
             }
-            actionFocused -> if (up) switch.requestFocus() else if (dx == 0) filter.requestFocus()
-            dx != 0 -> when {
-                week.isFocused -> if (dx > 0) filter.requestFocus()
-                // Right to the poster selected, else TV's empty-week pill.
-                filter.isFocused -> if (dx < 0) week.requestFocus() else if (currentCard() != null || actionShown) down()
+            actionFocused -> if (up) { if (tab) toBar() } else if (dx == 0) filter.requestFocus()
+            // The Dates menu, over Movies | TV: Right to Blur Spoilers on TV, else Filters; Up the top bar (from a tile: stays);
+            // Down to Movies | TV.
+            week.isFocused -> when {
+                dx > 0 -> (if (tv) blur else filter).requestFocus()
+                dx < 0 -> {}
+                up -> if (tab) toBar()
+                else -> switch.requestFocus()
             }
-            // The pills, the page's lowest: Up to TV's empty-week pill, else Blur Spoilers over Filters on TV, else Movies | TV;
-            // Down stays.
-            up -> (if (actionShown) action else if (filter.isFocused && tv) blur else switch).requestFocus()
+            // Filters, the page's lowest: Left to Movies | TV, Right to the poster selected, else TV's empty-week pill; Up to that
+            // pill, else Blur Spoilers on TV, else the Dates menu; Down stays.
+            filter.isFocused -> when {
+                dx < 0 -> switch.requestFocus()
+                dx > 0 -> if (currentCard() != null || actionShown) down()
+                up -> (if (actionShown) action else if (tv) blur else week).requestFocus()
+            }
         }
         return true
     }
