@@ -33,5 +33,15 @@ public class DemoCountdownPlaysTest {
         assertEquals(PlayerActivity.class.getName(), started.getComponent().getClassName());
         assertEquals("tt0816692", started.getStringExtra("id"));
         assertEquals("Interstellar", started.getStringExtra("name"));
+        // From the beginning, as the card says, though Interstellar is in Continue Watching at 29% (the A/B, 2026-12-18).
+        assertTrue("starts over", started.getBooleanExtra("startOver", false));
+        assertEquals("the beginning, not a saved place", Long.valueOf(0L),
+            PlayerActivityKt.startPosition(false, true, started.getLongExtra("resumeAt", -1L), -1L));
+    }
+
+    /** Play on a title page still resumes: the second it asks for, or (none asked) the saved place from the library. */
+    @Test public void normalPlaybackStillResumes() {
+        assertEquals(Long.valueOf(618_000L), PlayerActivityKt.startPosition(false, false, 618_000L, -1L));
+        assertNull("none asked: the library's saved place", PlayerActivityKt.startPosition(false, false, -1L, -1L));
     }
 }

@@ -282,11 +282,12 @@ internal object RoomDemo : RoomActions {
         app.startActivity(playIntent(app, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
-    /** The intent Play on the title page starts (DetailsActivity.openSources), for the room's [movie]. */
+    /** The intent Play on the title page starts (DetailsActivity.openSources), for the room's [movie], from the beginning as a new
+     *  room plays ("Playback starts at the beginning."), never the viewer's own saved place. */
     private fun playIntent(context: Context, movie: RoomMovie): Intent =
         Intent(context, newPlayerScreen(Settings.alwaysList(context)))
             .putExtra("type", "movie").putExtra("id", movie.id).putExtra("videoId", movie.id).putExtra("name", movie.title)
-            .putExtra("background", movie.art).putExtra("logo", movie.logo)
+            .putExtra("background", movie.art).putExtra("logo", movie.logo).putExtra("startOver", true)
 
     private fun movieOver() {
         finished = RoomFinished(9, reactions = listOf(2 to 14, 1 to 9, 5 to 6, 3 to 4)) // Laugh, Love, Applause, Surprised
