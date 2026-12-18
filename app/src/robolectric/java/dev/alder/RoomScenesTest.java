@@ -375,14 +375,14 @@ public class RoomScenesTest {
         assertTrue("the card stays until the room answers", guestCard.isShowing());
     }
 
-    /** Ready is white (its word, ring and tick badge); the remote's ring stands off it, on the seat's lit tile. */
+    /** Ready is white (its word pure white, its ring and tick badge the warm white); the remote's ring stands off it, on the seat's lit tile. */
     @Test public void readyIsWhiteAndTheRemoteStillShows() throws Exception {
         LobbyActivity a = lobby(host(0, false, "sam:READY", "priya:READY", "jordan:FILE_READY"), null);
         List<RoomSeat> seats = getField(a, "seats");
         RoomFace sam = getField(seats.get(1), "face");
         assertEquals(Screen.TEXT, ((android.graphics.Paint) getField(sam, "line")).getColor());
         assertEquals(Screen.TEXT, ((android.graphics.Paint) getField(sam, "badge")).getColor());
-        assertEquals(Screen.TEXT, ((TextView) find(seats.get(1), "Ready")).getCurrentTextColor());
+        assertEquals(HomeStyle.WHITE, ((TextView) find(seats.get(1), "Ready")).getCurrentTextColor());
         seats.get(1).requestFocus();
         assertTrue(sam.getPicked());
         assertNotNull("the lit tile", seats.get(1).getBackground());
@@ -948,11 +948,11 @@ public class RoomScenesTest {
         press(a, KeyEvent.KEYCODE_BACK);
         Dialog leave = ShadowDialog.getLatestDialog();
         assertTrue("the remote is still on Start", start.isFocused());
-        assertEquals("behind Leave Room? Start is at rest", Screen.TEXT, start.getCurrentTextColor());
+        assertEquals("behind Leave Room? Start is at rest", HomeStyle.WHITE, start.getCurrentTextColor());
         // The room refreshes under the card (every state change redraws the buttons): still at rest.
         RoomUi.INSTANCE.show(host(0, false, "sam:READY", "priya:READY", "jordan:READY"));
         idle(100);
-        assertEquals(Screen.TEXT, start.getCurrentTextColor());
+        assertEquals(HomeStyle.WHITE, start.getCurrentTextColor());
         press(leave, KeyEvent.KEYCODE_DPAD_CENTER); // Stay
         assertFalse(leave.isShowing());
         assertEquals("the look is back when the card closes", Screen.BASE, start.getCurrentTextColor());
@@ -979,7 +979,7 @@ public class RoomScenesTest {
         TextView ready = (TextView) tagged(g.getWindow().getDecorView(), "ready");
         assertEquals("Not Ready", ready.getText().toString());
         assertTrue(ready.isFocused());
-        assertEquals(Screen.TEXT, ready.getCurrentTextColor());
+        assertEquals(HomeStyle.WHITE, ready.getCurrentTextColor());
         guestLeave.dismiss();
         idle(50); // a dialog tells its listener on the next message
         assertEquals(Screen.BASE, ready.getCurrentTextColor());

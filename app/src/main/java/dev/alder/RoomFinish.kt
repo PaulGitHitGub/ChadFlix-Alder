@@ -51,18 +51,18 @@ class MovieFinishedActivity : Screen() {
         super.onCreate(savedInstanceState)
         if (RoomUi.state?.finished == null) return finish()
         logo = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER; visibility = View.GONE }
-        titleText = text("", SERIF_HERO, bold = true).apply { includeFontPadding = false; visibility = View.GONE }
-        sub = text("", BODY, color = TEXT_2).apply { includeFontPadding = false }
+        titleText = text("", SERIF_HERO, bold = true, color = HomeStyle.WHITE).apply { includeFontPadding = false; visibility = View.GONE }
+        sub = text("", BODY, color = HomeStyle.WHITE).apply { includeFontPadding = false }
         people = LinearLayout(this)
         tally = LinearLayout(this)
         pills = LinearLayout(this)
-        foot = text("", SMALL, color = TEXT_3).apply { includeFontPadding = false }
+        foot = text("", SMALL, color = HomeStyle.WHITE).apply { includeFontPadding = false }
         column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             addView(logo, LinearLayout.LayoutParams(dp(210), dp(60)).apply { bottomMargin = dp(13) })
             addView(titleText, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(13) })
-            addView(text(R.string.room_movie_finished, SERIF_HERO, bold = true).apply { includeFontPadding = false }, LinearLayout.LayoutParams(-2, -2))
+            addView(text(R.string.room_movie_finished, SERIF_HERO, bold = true, color = HomeStyle.WHITE).apply { includeFontPadding = false }, LinearLayout.LayoutParams(-2, -2))
             addView(sub, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(9) })
             addView(people, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(20) })
             addView(tally, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(15) })
@@ -138,10 +138,10 @@ class MovieFinishedActivity : Screen() {
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(0, dp(9), 0, 0)
             addView(roomFace().apply { letter = p.name.take(1).uppercase(); color = p.color }, LinearLayout.LayoutParams(dp(60), dp(60)))
-            addView(text(p.name, SMALL, bold = true).apply { includeFontPadding = false; setSingleLine(); ellipsize = TextUtils.TruncateAt.END },
+            addView(text(p.name, SMALL, bold = true, color = HomeStyle.WHITE).apply { includeFontPadding = false; setSingleLine(); ellipsize = TextUtils.TruncateAt.END },
                 LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(9) })
             val role = listOfNotNull(getString(R.string.room_host).takeIf { p.host }, getString(R.string.lbx_you).takeIf { p.you })
-            addView(text(role.joinToString(" · "), LABEL_SP, color = TEXT_2).apply { includeFontPadding = false },
+            addView(text(role.joinToString(" · "), LABEL_SP, color = HomeStyle.WHITE).apply { includeFontPadding = false },
                 LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(3) })
         }, LinearLayout.LayoutParams(dp(100), dp(119)).apply { if (people.childCount > 0) marginStart = dp(6) })
     }
@@ -149,7 +149,7 @@ class MovieFinishedActivity : Screen() {
     /** How often each reaction showed during the movie, as glass chips; none, no row. */
     private fun tally(done: RoomFinished) {
         tally.removeAllViews()
-        for ((emoji, n) in done.reactions) tally.addView(text("$emoji $n", BODY).apply {
+        for ((emoji, n) in done.reactions) tally.addView(text("$emoji $n", BODY, color = HomeStyle.WHITE).apply {
             includeFontPadding = false
             gravity = Gravity.CENTER
             background = glass(15)
@@ -187,7 +187,7 @@ class MovieFinishedActivity : Screen() {
     private fun pickerPage(): FrameLayout {
         // Clickable so nothing under it is reached, never focusable: a focused page draws the TV's grey focus wash over all of it.
         val page = FrameLayout(this).apply { setBackgroundColor(BASE); visibility = View.GONE; isClickable = true; isFocusable = false }
-        page.addView(text(R.string.room_choose_movie, SERIF_HERO, bold = true).apply { includeFontPadding = false }, at(96, 84))
+        page.addView(text(R.string.room_choose_movie, SERIF_HERO, bold = true, color = HomeStyle.WHITE).apply { includeFontPadding = false }, at(96, 84))
         search = (text("", SMALL * 1.1f, view = EditText(this)) as EditText).apply {
             tag = "search"
             hint = getString(R.string.room_search_movies)
@@ -232,7 +232,7 @@ class MovieFinishedActivity : Screen() {
     /** Search Movies is a pill: white with dark words while the remote is on it, the lighter glass of a screen's first button at rest. */
     private fun searchLook(has: Boolean) {
         search.background = if (has) searchOn else searchOff
-        val ink = if (has) BASE else TEXT
+        val ink = if (has) BASE else HomeStyle.WHITE
         search.setTextColor(ink)
         search.setHintTextColor(ink and 0x00FFFFFF or (0xB8 shl 24)) // the words at 72%, as drawn
         searchIcon.setTint(ink)
@@ -318,7 +318,7 @@ class MovieFinishedActivity : Screen() {
                 setOnFocusChanged { has -> if (has) rail.scrollToCard(i) }
                 setOnClickListener { RoomUi.picker?.let { shown -> RoomUi.actions?.pickMovie(shown, i) } }
             }
-            val name = text(meta.name, SMALL, color = TEXT_2).apply {
+            val name = text(meta.name, SMALL, color = HomeStyle.WHITE).apply {
                 includeFontPadding = false; setSingleLine(); ellipsize = TextUtils.TruncateAt.END; setPadding(0, dp(10), 0, 0)
             }
             rail.appendCard(card, name)

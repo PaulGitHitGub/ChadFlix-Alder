@@ -1012,6 +1012,29 @@ public class RoomPlayScenesTest {
         done();
     }
 
+    /** Legibility: white names over the picture, on a soft shade that shows only while lines do. */
+    @Test public void chatShadeShowsOnlyWithTheLines() throws Exception {
+        List<Viewer> four = List.of(new Viewer(MAYA_HOST, W), new Viewer(SAM_S, W), new Viewer(PRIYA_S, Presence.BUFFERING), new Viewer(JORDAN_S, W));
+        open(play(four, null, null, null, List.of(), List.of(), false, false), false);
+        View shade = getField(layer(), "chatShade");
+        assertEquals("no lines, no shade", View.INVISIBLE, shade.getVisibility());
+        List<ChatLine> lines = List.of(new ChatLine(1, JORDAN_S, "that score though"), new ChatLine(2, SAM_S, "here we go 🍿"),
+            new ChatLine(3, PRIYA_S, "lights off!"), new ChatLine(4, MAYA_HOST, "did you see that??"));
+        RoomPlayUi.INSTANCE.show(play(four, new Pause(MAYA_HOST, AT), null, null, lines, List.of(), false, false));
+        idle(500);
+        assertEquals(View.VISIBLE, shade.getVisibility());
+        assertEquals(1f, shade.getAlpha(), 0f);
+        assertEquals(980, shade.getWidth());
+        assertEquals(560, shade.getHeight());
+        assertEquals("flush with the bottom", 1080, shade.getBottom());
+        assertEquals("names in white", HomeStyle.WHITE, ((TextView) find(root, "Maya")).getCurrentTextColor());
+        shot("L4-over-picture");
+        idle(7000);
+        assertNull(find(root, "did you see that??"));
+        assertEquals("it goes with the last line", View.INVISIBLE, shade.getVisibility());
+        done();
+    }
+
     @Test public void chatMenu() throws Exception {
         for (boolean paired : new boolean[]{false, true}) {
             open(play(people(false, Presence.WATCHING), null, null, null, List.of(), List.of(), false, paired), false);

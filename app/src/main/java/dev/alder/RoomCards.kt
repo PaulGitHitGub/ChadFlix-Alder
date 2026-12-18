@@ -57,11 +57,11 @@ internal fun Screen.roomCard(title: String, message: String? = null, note: Strin
         setPadding(dp(32), dp(if (spinner) 28 else 25), dp(32), dp(24)) // less over a title: its font's own room above the letters makes up the sheet's gap
         if (spinner) addView(roomFace().apply { ringOnly = true; ring = Ring.CHECKING },
             LinearLayout.LayoutParams(dp(40), dp(40)).apply { bottomMargin = dp(12) })
-        addView(text(title, Screen.SERIF_TITLE, bold = true).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-2, -2))
+        addView(text(title, Screen.SERIF_TITLE, bold = true, color = HomeStyle.WHITE).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-2, -2))
         under?.let { addView(it, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(12) }) } // Host a Watch Party!'s name chip
-        message?.let { addView(text(it, Screen.BODY, color = Screen.TEXT_2).apply { gravity = Gravity.CENTER },
+        message?.let { addView(text(it, Screen.BODY, color = HomeStyle.WHITE).apply { gravity = Gravity.CENTER },
             LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(3); bottomMargin = dp(3) }) } // the sheet's gaps: closer to the title
-        note?.let { addView(text(it, Screen.BODY, color = Screen.TEXT_3).apply { gravity = Gravity.CENTER },
+        note?.let { addView(text(it, Screen.BODY, color = HomeStyle.WHITE).apply { gravity = Gravity.CENTER },
             LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(2) }) }
         addView(LinearLayout(context).apply {
             pills.forEachIndexed { i, pill -> addView(pill, LinearLayout.LayoutParams(-2, -2).apply { if (i > 0) marginStart = dp(8) }) }
@@ -135,8 +135,8 @@ internal class RoomOption(val label: String, val sub: String, val go: () -> Unit
 
 /** A menu row: dark on the app's white while the remote is on it. */
 private class OptionRow(private val screen: Screen, private val option: RoomOption) : LinearLayout(screen) {
-    private val label = screen.text(option.label, Screen.PICKER_ROW_SP, color = Screen.TEXT).apply { includeFontPadding = false }
-    private val sub = screen.text(option.sub, Screen.LABEL_SP, color = Screen.TEXT_2).apply { includeFontPadding = false }
+    private val label = screen.text(option.label, Screen.PICKER_ROW_SP, color = HomeStyle.WHITE).apply { includeFontPadding = false }
+    private val sub = screen.text(option.sub, Screen.LABEL_SP, color = HomeStyle.WHITE).apply { includeFontPadding = false }
     private val white by lazy { screen.rounded(HomeStyle.WHITE, 8) }
 
     init {
@@ -153,9 +153,9 @@ private class OptionRow(private val screen: Screen, private val option: RoomOpti
 
     private fun look(has: Boolean) {
         background = if (has) white else null
-        label.setTextColor(if (has) 0xFF141414.toInt() else Screen.TEXT)
+        label.setTextColor(if (has) 0xFF141414.toInt() else HomeStyle.WHITE)
         sub.setTextColor(when {
-            !has -> Screen.TEXT_2
+            !has -> HomeStyle.WHITE
             screen is PlayerActivity -> 0xAD141414.toInt()
             else -> 0x73141414
         })
@@ -170,8 +170,8 @@ internal fun Screen.personMenu(name: String, line: String, options: List<RoomOpt
         orientation = LinearLayout.VERTICAL
         background = pickerSurface()
         setPadding(dp(12), dp(18), dp(12), dp(12))
-        addView(text(name, Screen.PICKER_HEADING_SP, bold = true).apply { includeFontPadding = false }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(12) })
-        addView(text(line, Screen.SMALL, color = Screen.TEXT_2).apply { includeFontPadding = false },
+        addView(text(name, Screen.PICKER_HEADING_SP, bold = true, color = HomeStyle.WHITE).apply { includeFontPadding = false }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(12) })
+        addView(text(line, Screen.SMALL, color = HomeStyle.WHITE).apply { includeFontPadding = false },
             LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(12); topMargin = dp(5) })
         rows.forEachIndexed { i, row -> addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(if (i == 0) 12 else 4) }) }
     }

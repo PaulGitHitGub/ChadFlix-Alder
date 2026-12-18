@@ -60,33 +60,32 @@ class LobbyActivity : Screen() {
         super.onCreate(savedInstanceState)
         if (RoomUi.state == null) return finish()
         val root = FrameLayout(this).apply { clipChildren = false }
-        root.addView(text(R.string.room_watch_together, SMALL, color = TEXT_2).apply { includeFontPadding = false }, at(96, 51))
-        titleText = text("", SERIF_HERO, bold = true).apply { includeFontPadding = false; visibility = View.GONE }
+        titleText = text("", SERIF_HERO, bold = true, color = HomeStyle.WHITE).apply { includeFontPadding = false; visibility = View.GONE }
         root.addView(titleText, at(96, 120, 1100))
         logo = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER; visibility = View.GONE }
         root.addView(logo, at(96, 80, 480, 136))
-        cert = text("", TAG_SP, bold = true, color = TEXT_2).apply {
+        cert = text("", TAG_SP, bold = true, color = HomeStyle.WHITE).apply {
             includeFontPadding = false
             background = rounded(0, 3).apply { setStroke(dp(1), GLASS_EDGE) }
             gravity = Gravity.CENTER
             minHeight = dp(16)
             setPadding(dp(7), 0, dp(7), 0)
         }
-        factsText = text("", SMALL, color = TEXT_2).apply { includeFontPadding = false }
+        factsText = text("", SMALL, color = HomeStyle.WHITE).apply { includeFontPadding = false }
         facts = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(cert); addView(factsText)
         }
         root.addView(facts, at(96, 235))
-        count = text("", CODE, bold = true).apply { includeFontPadding = false }
-        sub = text("", BODY, color = TEXT_2).apply { includeFontPadding = false }
-        lateAt = text("", BODY, color = TEXT_3).apply { includeFontPadding = false }
+        count = text("", CODE, bold = true, color = HomeStyle.WHITE).apply { includeFontPadding = false }
+        sub = text("", BODY, color = HomeStyle.WHITE).apply { includeFontPadding = false }
+        lateAt = text("", BODY, color = HomeStyle.WHITE).apply { includeFontPadding = false }
         root.addView(column(Gravity.START, count, sub.marginTop(3), lateAt.marginTop(4)), at(96, 298))
         pills = LinearLayout(this).apply { clipChildren = false }
         root.addView(pills, at(96, 500, -2, 56))
         // The host's code, to read out: label and digits on one baseline, centred between the buttons and the seats.
-        codeLabel = text(R.string.room_code_label, CODE_LABEL_SP, color = TEXT_3).apply { includeFontPadding = false }
-        codeText = text("", CODE_DIGITS_SP, bold = true).apply {
+        codeLabel = text(R.string.room_code_label, CODE_LABEL_SP, color = HomeStyle.WHITE).apply { includeFontPadding = false }
+        codeText = text("", CODE_DIGITS_SP, bold = true, color = HomeStyle.WHITE).apply {
             includeFontPadding = false; fontFeatureSettings = "tnum"; letterSpacing = CODE_SPACING
         }
         codeLine = LinearLayout(this).apply {
@@ -105,8 +104,8 @@ class LobbyActivity : Screen() {
             }
         }
         root.addView(row, at(78, 650))
-        noteWords = text(R.string.room_start_cancelled, SERIF_NAME, bold = true).apply { includeFontPadding = false }
-        noteSub = text(R.string.room_waiting_everyone, SMALL, color = TEXT_2).apply { includeFontPadding = false }
+        noteWords = text(R.string.room_start_cancelled, SERIF_NAME, bold = true, color = HomeStyle.WHITE).apply { includeFontPadding = false }
+        noteSub = text(R.string.room_waiting_everyone, SMALL, color = HomeStyle.WHITE).apply { includeFontPadding = false }
         note = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             visibility = View.GONE
@@ -317,7 +316,7 @@ class LobbyActivity : Screen() {
         card?.dialog?.dismiss()
         this.card?.dismiss(); this.card = null; cardSeat = null // a menu or question open under the countdown goes when it starts
         val dialog = Dialog(this).apply { requestWindowFeature(Window.FEATURE_NO_TITLE) }
-        val digit = text(s.seconds.toString(), CODE, bold = true).apply { includeFontPadding = false }
+        val digit = text(s.seconds.toString(), CODE, bold = true, color = HomeStyle.WHITE).apply { includeFontPadding = false }
         val stop = RoomPill(this, getString(if (s.isHost) R.string.action_cancel else R.string.room_not_ready), BUTTON_H, SMALL * 1.1f, 16)
             .apply { setOnClickListener { if (!off) { off = true; stopStart() } } } // once: the room answers by moving on
         val panel = LinearLayout(this).apply {
@@ -325,7 +324,7 @@ class LobbyActivity : Screen() {
             gravity = Gravity.CENTER_HORIZONTAL
             background = pickerSurface()
             setPadding(dp(32), dp(26), dp(32), dp(24))
-            addView(text(R.string.room_starting, SERIF_TITLE, bold = true), LinearLayout.LayoutParams(-2, -2))
+            addView(text(R.string.room_starting, SERIF_TITLE, bold = true, color = HomeStyle.WHITE), LinearLayout.LayoutParams(-2, -2))
             addView(digit, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(13) / 2 })
             addView(stop, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(20) })
         }

@@ -119,6 +119,7 @@ public class HostCardTest {
         assertEquals(588, wide, 20);
         assertEquals("down from the chip is Choose a Source", choose.getId(), chip.getNextFocusDownId());
         assertEquals("the chip stops Left and Right", chip.getId(), chip.getNextFocusRightId());
+        shot("H-host-card-two", card, null);
         chip.requestFocus();
         chip.performClick();
         shadowOf(Looper.getMainLooper()).idle();
