@@ -126,6 +126,23 @@ public class DemoGuestRoomTest {
         assertTrue("Continue Alone plays it on", player.getPlayWhenReady());
     }
 
+    /** A lobby of two others: the room adds one more whose name is not already there. */
+    @Test public void aSmallLobbyIsPaddedWithANewName() {
+        RoomUi.INSTANCE.show(RoomFixturesKt.roomFixture("Interstellar", List.of("2014"), List.of(
+            new Seat("p0", "Alex", 0xFF2E9A62, SeatStatus.READY, true, false, null),
+            new Seat("me", "Justin", 0xFFD2692B, SeatStatus.READY, false, true, null),
+            new Seat("p1", "Priya", 0xFF3D76D6, SeatStatus.READY, false, false, null)), null, null, null, null, false, false));
+        RoomPlayDemo.INSTANCE.setLobbyHost(false);
+        RoomPlayDemo.INSTANCE.setOnClosed(ended -> kotlin.Unit.INSTANCE);
+        RoomPlayDemo.INSTANCE.setOpening("t");
+        RoomPlayDemo.INSTANCE.start(app, new Intent().putExtra("demoRoom", "t"), null);
+        List<String> names = new ArrayList<>();
+        for (Viewer v : play().getViewers()) if (!v.getSeat().getYou()) names.add(v.getSeat().getName());
+        assertEquals(3, names.size());
+        assertEquals(List.of("Alex", "Priya"), names.subList(0, 2));
+        assertEquals("no name twice", 3, new java.util.HashSet<>(names).size());
+    }
+
     /** [view] at 1920 x 1080, into -PvoiceFrames. */
     private static void frame(String name, View view) throws Exception {
         String dir = System.getProperty("voiceFrames");

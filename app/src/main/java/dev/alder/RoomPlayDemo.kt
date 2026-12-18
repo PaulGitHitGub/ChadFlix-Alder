@@ -129,11 +129,11 @@ internal object RoomPlayDemo : RoomPlayActions {
         run++
         always = !host && demoAsGuest(context); ended = false
         val me = (if (host) RoomUi.host else null) ?: Profiles.active(context)
-        val names = listOf("Maya", "Sam", "Priya", "Jordan").filter { !it.equals(me?.name, true) }
-        val you = Seat("me", me?.name ?: context.getString(R.string.lbx_you), me?.color ?: seatColor(0), SeatStatus.READY, host = host, you = true)
         val lobby = RoomUi.state?.seats?.filter { !it.you }.orEmpty() // the lobby's people, as named and coloured there
+        val names = listOf("Maya", "Sam", "Priya", "Jordan").filter { n -> !n.equals(me?.name, true) && lobby.none { it.name == n } }
+        val you = Seat("me", me?.name ?: context.getString(R.string.lbx_you), me?.color ?: seatColor(0), SeatStatus.READY, host = host, you = true)
         val others = (0 until 3).map { i ->
-            Seat("p$i", lobby.getOrNull(i)?.name ?: names[i], lobby.getOrNull(i)?.color ?: seatColor(i + 1L), SeatStatus.READY, host = !host && i == 0)
+            Seat("p$i", lobby.getOrNull(i)?.name ?: names[i - lobby.size], lobby.getOrNull(i)?.color ?: seatColor(i + 1L), SeatStatus.READY, host = !host && i == 0)
         }
         s = RoomPlay((if (host) listOf(you) + others else others.take(1) + you + others.drop(1)).map { Viewer(it) }, code = if (host) "5163" else "")
         round = 0
