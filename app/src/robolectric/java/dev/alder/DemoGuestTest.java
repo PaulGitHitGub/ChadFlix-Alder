@@ -31,6 +31,7 @@ public class DemoGuestTest {
         if (controller != null) controller.pause().stop().destroy();
         RoomPlayDemo.INSTANCE.stop(app);
         RoomPlayDemo.INSTANCE.setOnClosed(null);
+        RoomPlayDemo.INSTANCE.setOpening(null);
         RoomPlayDemo.INSTANCE.setLobbyHost(true);
         RoomPlayUi.INSTANCE.setActions(null);
         RoomDemo.INSTANCE.leaveRoom();
@@ -98,11 +99,11 @@ public class DemoGuestTest {
         assertTrue(RoomDemoKt.demoAsGuest(app));
     }
 
-    @Test public void onEveryMovieIsAGuestsAndStaysOneUntilTheRoomCloses() {
+    @Test public void onTheRoomsMovieIsAGuestsAndStaysOneUntilTheRoomCloses() {
         guest(true);
         Boolean[] closed = {null};
         RoomPlayDemo.INSTANCE.setOnClosed(ended -> { closed[0] = ended; return kotlin.Unit.INSTANCE; }); // as the lobby demo's host
-        RoomPlayDemo.INSTANCE.start(app, null);
+        RoomPlayDemo.INSTANCE.setOpening("tt1"); RoomPlayDemo.INSTANCE.start(app, "tt1", null);
         assertTrue("a guest, even from a lobby you hosted", play().getGuest());
         assertFalse(play().getCanSeek());
         Seat first = play().getHost();
@@ -153,7 +154,7 @@ public class DemoGuestTest {
     @Test public void offTheLobbysRoleGoesIntoThePlayer() {
         RoomPlayDemo.INSTANCE.setOnClosed(ended -> kotlin.Unit.INSTANCE);
         RoomPlayDemo.INSTANCE.setLobbyHost(false); // a room joined with a code
-        RoomPlayDemo.INSTANCE.start(app, null);
+        RoomPlayDemo.INSTANCE.setOpening("tt1"); RoomPlayDemo.INSTANCE.start(app, "tt1", null);
         assertTrue(play().getGuest());
         idle(130_000);
         assertTrue("Off: you are the new host when the host leaves, as before", play().getCanSeek());
@@ -161,7 +162,7 @@ public class DemoGuestTest {
         RoomPlayUi.INSTANCE.setActions(null);
         RoomPlayDemo.INSTANCE.setOnClosed(ended -> kotlin.Unit.INSTANCE);
         RoomPlayDemo.INSTANCE.setLobbyHost(true); // a room you made
-        RoomPlayDemo.INSTANCE.start(app, null);
+        RoomPlayDemo.INSTANCE.setOpening("tt1"); RoomPlayDemo.INSTANCE.start(app, "tt1", null);
         assertTrue(play().getCanSeek());
     }
 

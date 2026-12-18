@@ -944,7 +944,7 @@ class PlayerActivity : Screen() {
         upNextPanel = FrameLayout(this).apply { visibility = View.GONE }
         stillPanel = FrameLayout(this).apply { visibility = View.GONE }
         quiet = intent.getIntExtra("quiet", 0)
-        if (!isTrailer && RoomUi.actions is RoomDemo) RoomPlayDemo.start(this, player) // look-only demo builds only (RoomDemo.install)
+        if (!isTrailer && RoomUi.actions is RoomDemo) RoomPlayDemo.start(this, intent.getStringExtra("id"), player) // look-only demo builds only (RoomDemo.install), and only the movie its lobby opened
         controls = buildControls()
         loading = buildLoading()
         stallPanel = FrameLayout(this).apply { visibility = View.GONE }

@@ -6,33 +6,35 @@ import android.os.Looper
 import androidx.media3.common.Player
 
 /**
- * LOOK-ONLY DEMO of the movie's room screens, like slice 2's lobby demo: before the room server is online, any movie opened in
- * an experimental build plays as if three friends were watching too, so the faces, notices, wait alert, chat, reactions and
+ * LOOK-ONLY DEMO of the movie's room screens, like slice 2's lobby demo: before the room server is online, the movie the lobby
+ * demo's countdown opens in an experimental build plays as if three friends were watching too, so the faces, notices, wait alert, chat, reactions and
  * People can be walked through with the remote. Nothing here talks to a network. The movie is never moved, but a buffering friend
  * really holds it as in a real room: it pauses (the player's playWhenReady, as RoomPlayback's Deck.play does for a hold) as
  * the wait begins, published first so the player knows the pause is the room's, and plays on from the same place when the wait
  * ends (countdown 0 or Continue Without), unless you paused or played it yourself meanwhile, or left.
  *
  * It is on only while slice 2's lobby demo is (RoomDemo.install: the versionName contains "demo", which a release build never
- * has) and no real room session has set [RoomPlayUi.actions]; the player checks that before touching this object. TO REMOVE IT: delete this file and the two `RoomPlayDemo` lines in PlayerActivity (onCreate and
+ * has) and no real room session has set [RoomPlayUi.actions]; the player checks that before touching this object. Only the
+ * player the lobby demo opened is in the room ([opening]): every other Play, from a title page, Continue Watching, Next Episode
+ * or a resume, is an ordinary movie with nothing of the room (owner, 2026-12-17). TO REMOVE IT: delete this file and the two `RoomPlayDemo` lines in PlayerActivity (onCreate and
  * onDestroy). Nothing else refers to it.
  *
- * Movies take turns: the first one you open you are the host (Continue Without on the wait alert, Remove in People, End for
- * Everyone on Leave Room?, seek and skip as usual); the next you are a guest (the timeline is the host's: seeking says so). In each, a
- * script repeats every 40 seconds: chat lines and reactions arrive, the host moves the movie (as a guest), one friend buffers
- * and the 10-second wait alert's Continue Without fills (a guest's alert has no button). The first time round, as host: "Your preferred track isn't available." at 12 s and
- * Reconnecting… at 30 s (back 5 s later), the second time Couldn't Reconnect 3 s after it (back at 39 s); as a guest: the host
- * reconnects at 26 s and is back 8 s later; the second time round the host leaves and you are the host after 12 seconds (the room counts 30). Pair Phone shows the QR, then the number
+ * You are what you were in the lobby: the host of a room you made (Continue Without on the wait alert, Remove in People, End
+ * for Everyone on Leave Room?, seek and skip as usual), a guest in one you joined by code (the timeline is the host's: seeking
+ * says so). The host's
+ * script repeats every 40 seconds: chat lines and reactions arrive, one friend buffers
+ * and the 10-second wait alert's Continue Without fills. The first time round: "Your preferred track isn't available." at 12 s and
+ * Reconnecting… at 30 s (back 5 s later), the second time Couldn't Reconnect 3 s after it (back at 39 s). Pair Phone shows the QR, then the number
  * after 4 s (Pair pairs), or Pairing Expired after 20 s. Exit leaves; Continue Alone and End for Everyone leave the room and play on.
  *
- * A guest's loop is longer, 136 seconds, and shows each thing a guest can meet in turn ([guestScript] lists the times). With
- * Quick Settings › Demo as Guest On ([demoAsGuest]) every movie is a guest's: a friend takes over when the host leaves, and the
+ * A guest's loop is longer, 136 seconds, and shows each thing a guest can meet in turn ([guestScript] lists the times); the
+ * host leaves near its end and you are the host from then on. With
+ * Quick Settings › Demo as Guest On ([demoAsGuest]) the room's movie is always a guest's: a friend takes over when the host leaves, and the
  * new host ends the room at the end of the second time round (Room Closed).
  */
 internal object RoomPlayDemo : RoomPlayActions {
     private val main = Handler(Looper.getMainLooper())
     private var run = 0 // a new movie (or leaving) makes every step still waiting stale
-    private var opens = 0
     private var serial = 0L
     private var ids = 0L
     private var s = RoomPlay(emptyList())
@@ -67,9 +69,17 @@ internal object RoomPlayDemo : RoomPlayActions {
 
     private var owner: Context? = null
 
-    /** A movie opens in a demo build (the player asks only while slice 2's RoomDemo is on): it opens in the fake room. */
-    fun start(context: Context, player: Player? = null) =
-        begin(context, if (demoAsGuest(context)) false else if (onClosed != null) lobbyHost else opens++ % 2 == 0, player)
+    /** The lobby demo's countdown is opening the player for this title id: that one launch is the room's, and no other. */
+    var opening: String? = null
+
+    /** A movie ([id]) opens in a demo build (the player asks only while slice 2's RoomDemo is on): it opens in the fake room
+     *  only if the lobby demo is opening it ([opening], used up here), in the lobby's role ([lobbyHost]), or as a guest
+     *  whatever the lobby said with Demo as Guest On. Any other movie plays as usual. */
+    fun start(context: Context, id: String?, player: Player? = null) {
+        if (opening == null || opening != id) return
+        opening = null
+        begin(context, lobbyHost && !demoAsGuest(context), player)
+    }
 
     /** Set by the lobby demo when its countdown opens the player: you are what you were in the lobby ([lobbyHost]), and when it
      *  closes this runs once (true: the pretend host ended the room). */

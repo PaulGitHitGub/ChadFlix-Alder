@@ -32,8 +32,8 @@ import android.view.Window
  * search ("none" finds nothing, "fail" is Search Unavailable) and opens the real Sources list; the first file fails to load,
  * Try Again works, and Use This Movie brings everyone back to a lobby with the new movie.
  * Demo as Guest (Quick Settings, a "demo" build's row only; owner, 2026-12-17): while On you are a guest all the way. Use Source
- * opens a pretend host's room for that movie (Checking Source…, then the guest lobby as Join Room's 5163), and every movie plays
- * with you as a guest ([demoAsGuest], [RoomPlayDemo.start]). A room joined by code is a guest's in the player too, On or Off.
+ * opens a pretend host's room for that movie (Checking Source…, then the guest lobby as Join Room's 5163), and the room's movie
+ * plays with you as a guest ([demoAsGuest], [RoomPlayDemo.start]). A room joined by code is a guest's in the player too, On or Off.
  */
 /** Quick Settings › Demo as Guest. Only the demo reads it; the row is drawn in a "demo" build alone (SettingsActivity). */
 internal fun demoAsGuest(c: Context) = c.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("demoGuest", false)
@@ -112,6 +112,7 @@ internal object RoomDemo : RoomActions {
     private fun reset() {
         run++; tick++; seconds = 0; cancelled = false; matching = false; noMatch = false; muted = emptySet()
         late = null; finished = null; change = null; pick(null); prepares = 0 // each room fails its first new-movie file once
+        RoomPlayDemo.opening = null // a player this room was opening but never got to is not the room's any more
     }
 
     private fun profile() = Profiles.active(app)
@@ -296,6 +297,7 @@ internal object RoomDemo : RoomActions {
     private fun playMovie() {
         RoomPlayDemo.lobbyHost = host
         RoomPlayDemo.onClosed = { ended -> if (ended) leaveRoom() else movieOver() }
+        RoomPlayDemo.opening = title.id // this launch only: any other Play is an ordinary movie
         app.startActivity(playIntent(app, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
