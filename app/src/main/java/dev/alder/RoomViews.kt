@@ -262,7 +262,7 @@ internal class RoomPill(private val screen: Screen, label: String, private val h
 internal class RoomSeat(private val screen: Screen) : LinearLayout(screen) {
     val face = RoomFace(screen, screen.text("", Screen.SMALL, bold = true).typeface, screen.text("", Screen.SMALL).typeface)
     private val name = screen.text("", Screen.BODY, bold = true, color = HomeStyle.WHITE).apply { setSingleLine(); includeFontPadding = false }
-    // One line across the seat (its side padding too), centred; a word a little too wide for it ("Checking Source…" on a TV's
+    // One line, centred, 8 px inside the seat's focus plate; a word a little too wide for that ("Checking Source…" on a TV's
     // wider glyphs) is set up to a tenth smaller rather than wrapped; anything longer takes two lines, never cut.
     private val status = screen.text("", Screen.SMALL, color = HomeStyle.WHITE).apply {
         maxLines = 2; gravity = Gravity.CENTER_HORIZONTAL; includeFontPadding = false
@@ -279,7 +279,7 @@ internal class RoomSeat(private val screen: Screen) : LinearLayout(screen) {
         setPadding(screen.dp(4), screen.dp(9), screen.dp(4), screen.dp(10))
         addView(face, LayoutParams(screen.dp(FACE_DP), screen.dp(FACE_DP)))
         addView(name, LayoutParams(-2, -2).apply { topMargin = screen.dp(9) })
-        addView(status, LayoutParams(-2, -2).apply { topMargin = screen.dp(3); marginStart = -screen.dp(4); marginEnd = -screen.dp(4) })
+        addView(status, LayoutParams(-2, -2).apply { topMargin = screen.dp(3) })
         addView(role, LayoutParams(-2, screen.dp(14)).apply { topMargin = screen.dp(4) })
         onFocusChangeListener = View.OnFocusChangeListener { _, has -> background = if (has) lit else null; face.picked = has }
     }
@@ -298,7 +298,7 @@ internal class RoomSeat(private val screen: Screen) : LinearLayout(screen) {
         name.text = seat.name; name.setTextColor(HomeStyle.WHITE)
         val word = screen.seatWord(seat)
         val wide = status.paint.measureText(word) * statusPx / status.textSize // at the full size: unchanged, no new layout
-        status.setTextSize(TypedValue.COMPLEX_UNIT_PX, statusPx * (screen.dp(WIDTH_DP) / wide).coerceIn(0.9f, 1f))
+        status.setTextSize(TypedValue.COMPLEX_UNIT_PX, statusPx * (screen.dp(WIDTH_DP - 8) / wide).coerceIn(0.9f, 1f))
         status.text = word
         status.setTextColor(when {
             seat.status == SeatStatus.UNAVAILABLE -> HomeStyle.LIST_RED

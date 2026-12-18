@@ -1384,7 +1384,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
                 else -> trackCard()
             }
         }
-        if (now == TRACK) { trackUpAt = SystemClock.uptimeMillis(); removeCallbacks(trackKept); postDelayed(trackKept, trackLeft) } // the room plays on
+        if (now == TRACK && cardKey == TRACK) { trackUpAt = SystemClock.uptimeMillis(); removeCallbacks(trackKept); postDelayed(trackKept, trackLeft) } // the room plays on
     }
 
     /** Room Closed: Exit (also Back) or Continue Alone, over the whole picture. */

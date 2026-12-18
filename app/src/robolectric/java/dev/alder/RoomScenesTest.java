@@ -354,7 +354,7 @@ public class RoomScenesTest {
             {guest(0, false, "FILE_READY", "sam:READY"), "Press Ready when you’re set. • " + ends},
             {guest(0, false, "READY", "sam:READY"), "Waiting for the host to start. • " + ends},
             {late, null}, // checked below: its own words, from where the group is
-            {matching("CHECKING", false), null}, // finding the file: no status line
+            {matching("CHECKING", false), ends}, // finding the file: Ends at alone (design A-match, exp11 review)
         };
         for (Object[] st : states) {
             LobbyActivity a = lobby((RoomState) st[0], null);
@@ -403,16 +403,8 @@ public class RoomScenesTest {
             android.text.Layout l = status.getLayout();
             assertEquals(words + ": never cut", 0, l.getEllipsisCount(0));
             for (int n = 0; n < l.getLineCount(); n++) assertTrue(words + " fits its seat", l.getLineWidth(n) <= status.getWidth() + 0.5f);
-            // One line each (exp11 TV check), "Checking Source…" and "Reconnecting 0:24" set a touch smaller to fit the seat;
-            // only a word far wider than the seat would stack, first word over the rest.
+            // One line each (exp11 TV check), "Checking Source…" and "Reconnecting 0:24" set a touch smaller to fit the seat.
             assertEquals(words, 1, l.getLineCount());
-            if (l.getLineCount() == 2) {
-                assertEquals(words.split(" ")[0], words.substring(l.getLineStart(0), l.getLineEnd(0)).trim());
-                assertEquals("centred", l.getLineLeft(0) + l.getLineRight(0), l.getLineLeft(1) + l.getLineRight(1), 2);
-                int[] at = new int[2];
-                status.getLocationOnScreen(at);
-                assertTrue("clear of the screen's bottom", at[1] + status.getHeight() < 960);
-            }
             assertEquals("the seats keep their pitch", 78 + 248 * i, seats.get(i).getLeft() + ((View) seats.get(i).getParent()).getLeft(), 1);
         }
     }

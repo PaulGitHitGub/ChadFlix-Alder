@@ -2571,7 +2571,7 @@ class PlayerActivity : Screen() {
         // Before the picture the wait (LoadingType) stays alone: no shade, controls or scrub bar over it.
         pausedShade.visibility = if (playWhenReady || !started || exitPanel != null || wait) View.GONE else View.VISIBLE
         (skip.getChildAt(0) as? DrainButton)?.running = playWhenReady
-        if (playWhenReady) { if (shown) showControls(null) }
+        if (playWhenReady) { if (shown) showControls(null); armPanelIdle() } // a menu opened while paused goes 5 s after play
         // A pause brings the controls over the tray opened alone as well (it goes as they take the remote), never leaving the
         // film paused with nothing on screen once the tray's 4 s are up.
         else if (started && !wait && !panelUp(tray = room?.trayUp == true) && upNextPanel.visibility != View.VISIBLE &&
@@ -4711,6 +4711,7 @@ class PlayerActivity : Screen() {
         if (height > 0) {
             stack.measure(View.MeasureSpec.makeMeasureSpec(screen.width, View.MeasureSpec.AT_MOST), View.MeasureSpec.UNSPECIFIED)
             captionsAbove(height - dp(DOCK_INFO_BOTTOM) - stack.measuredHeight, height)
+            room?.subtitlesMoved()
         }
         if (refresh) return
         infoLayer.alpha = 0f

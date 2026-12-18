@@ -4588,6 +4588,23 @@ public class RoomPlayScenesTest {
         done();
     }
 
+    /** A menu opened while the room is paused stays while it is paused, and goes 5 s after the room plays again. */
+    @Test public void aMenuOpenedWhilePausedGoesFiveSecondsAfterPlay() throws Exception {
+        animations(false);
+        open(plain(true), true);
+        controls(button("audioButton"));
+        callInstanceMethod(player, "openMenu");
+        idle(6_000);
+        assertTrue("paused: it stays", (Boolean) getField(player, "menuOpen"));
+        playing[0] = true;
+        callInstanceMethod(player, "playIntent", ClassParameter.from(boolean.class, true), ClassParameter.from(int.class, 1));
+        idle(4_800);
+        assertTrue((Boolean) getField(player, "menuOpen"));
+        idle(400);
+        assertFalse("5 s after play: gone", (Boolean) getField(player, "menuOpen"));
+        done();
+    }
+
     /** In a room an open Audio & Subtitles menu or Info goes with the bar after 5 s with no key (a key keeps it up); the player
      *  alone keeps it up until a key, as .26 does. */
     @Test public void aMenuInARoomGoesWithTheBarsTimer() throws Exception {
@@ -4598,7 +4615,8 @@ public class RoomPlayScenesTest {
         idle(4_000);
         assertTrue((Boolean) getField(player, "menuOpen"));
         // A key in the menu, as the player first sees it (the rest of its way ends in the rig's empty window).
-        try { player.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)); } catch (NullPointerException rigWindow) { }
+        try { player.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)); }
+        catch (NullPointerException rigWindow) { assertTrue("only the rig's empty window", String.valueOf(rigWindow.getMessage()).contains("mDecor")); }
         idle(4_500);
         assertTrue("a key keeps it up", (Boolean) getField(player, "menuOpen"));
         idle(700);
