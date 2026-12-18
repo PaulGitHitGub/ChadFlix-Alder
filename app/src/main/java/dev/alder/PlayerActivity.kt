@@ -2559,6 +2559,7 @@ class PlayerActivity : Screen() {
         // A room holding for a buffering friend paused it, not the viewer: the wait alert says so over the whole picture, and the
         // host's Continue Without keeps the remote (no shade, no controls).
         val wait = !playWhenReady && roomWaits()
+        waitPause = wait
         // Before the picture the wait (LoadingType) stays alone: no shade, controls or scrub bar over it.
         pausedShade.visibility = if (playWhenReady || !started || exitPanel != null || wait) View.GONE else View.VISIBLE
         (skip.getChildAt(0) as? DrainButton)?.running = playWhenReady
@@ -2970,6 +2971,7 @@ class PlayerActivity : Screen() {
     private var peopleButton: TextView? = null
     private var rowButtons = emptyList<View>()
     private var roomShape = "" // what roomChanged last laid out
+    private var waitPause = false // the pause on screen is a room's wait: playIntent left the shade and the controls out
     private val dimmed = mutableListOf<View>() // the other buttons, dimmed while the menu is open
     private lateinit var endsAt: TextView
     private lateinit var playerLogo: ImageView // the Info pop-up's logo, or its name when there is none
@@ -3441,6 +3443,11 @@ class PlayerActivity : Screen() {
         val seek = s?.guest != true // a guest's timeline is read-only: Up from the buttons stops
         val shape = "$inRoom/$seek/${s?.viewers?.size}"
         if (s == null) room = null
+        // A wait that ends in a pause (the host's, or nobody was ready in time) leaves the decoder paused as it was, so no
+        // play intent changes: the pause is a viewer's now, and its shade and controls come.
+        if (waitPause && !player.playWhenReady && !roomWaits() &&
+            (roomExit?.session?.let { it.lobby?.mode == "paused" } ?: (s?.pausedBy != null || s?.hold?.paused == true)))
+            playIntent(false, 0)
         if (shape == roomShape) return // most events change nothing here: no new layout under the controls' fade
         roomShape = shape
         val lost = currentFocus.let { it == null || !it.isShown }

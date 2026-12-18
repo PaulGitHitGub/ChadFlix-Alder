@@ -627,6 +627,35 @@ public class RoomPlayScenesTest {
         }
     }
 
+    /** A wait that ends in a pause leaves the movie paused as the wait had it, so the player hears of no new pause: the
+     *  paused shade and the controls must still come, or the picture stands frozen with no Play button. */
+    @Test public void aWaitThatEndsPausedBringsThePausedShadeAndTheControls() throws Exception {
+        build("1.4-chadflix.26-wtdemo", "card");
+        open(play(people(true, W), null, null, null, List.of(), List.of(), false, false), false);
+        RoomPlayUi.INSTANCE.show(waiting(true, false, 10, false));
+        playing[0] = false;
+        callInstanceMethod(player, "playIntent", ClassParameter.from(boolean.class, false), ClassParameter.from(int.class, 1));
+        RoomPlayUi.INSTANCE.show(waiting(true, false, 9, false));
+        idle(400);
+        assertFalse((Boolean) getField(player, "shown"));
+        assertEquals(View.GONE, ((View) getField(player, "pausedShade")).getVisibility());
+        RoomPlayUi.INSTANCE.show(waiting(true, false, 9, true)); // the host paused during the wait
+        idle(400);
+        assertEquals(View.VISIBLE, ((View) getField(player, "pausedShade")).getVisibility());
+        assertTrue("Play is there to press", (Boolean) getField(player, "shown"));
+        done();
+        // A wait that ends in the movie playing on brings neither, even before the movie has started again.
+        open(play(people(true, W), null, null, null, List.of(), List.of(), false, false), false);
+        RoomPlayUi.INSTANCE.show(waiting(true, false, 10, false));
+        playing[0] = false;
+        callInstanceMethod(player, "playIntent", ClassParameter.from(boolean.class, false), ClassParameter.from(int.class, 1));
+        RoomPlayUi.INSTANCE.show(play(people(true, W), null, null, null, List.of(), List.of(), false, false));
+        idle(400);
+        assertFalse((Boolean) getField(player, "shown"));
+        assertEquals(View.GONE, ((View) getField(player, "pausedShade")).getVisibility());
+        done();
+    }
+
     /** Fill and remote across a wait's changes: a rebuild mid-second, a second OK after the press, an early end, a handover. */
     @Test public void theWaitAlertKeepsItsFillAndRemoteThroughChanges() throws Exception {
         build("1.4-chadflix.26-wtdemo", "bar");
