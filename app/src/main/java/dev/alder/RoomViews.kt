@@ -299,7 +299,7 @@ internal fun Screen.seatWord(seat: Seat) = when {
 /** A [RoomFace] set in this screen's Inter. */
 internal fun Screen.roomFace() = RoomFace(this, text("", Screen.SMALL, bold = true).typeface, text("", Screen.SMALL).typeface)
 
-/** "Joining as Alex": a profile's circle, then the label (muted) and the name as one line, on a glass chip (Join Room, Host a Watch Party!). */
+/** "Joining as Alex": a profile's circle, then the label and the name (semibold) as one line, on a glass chip (Join Room, Host a Watch Party!). */
 internal fun Screen.nameChip(label: String, profile: Profile): LinearLayout = LinearLayout(this).apply {
     gravity = Gravity.CENTER_VERTICAL
     background = glass(Screen.BUTTON_H / 2)

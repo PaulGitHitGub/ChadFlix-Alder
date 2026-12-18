@@ -74,7 +74,7 @@ internal class RoomPlayLayer(
     private val chatBox = LinearLayout(screen).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.BOTTOM }
     // Behind the chat lines only while they show: BASE at 55% at the bottom, fading out upward and to the right.
     private val chatShade = View(screen).apply {
-        background = ChatShade(); alpha = 0f; visibility = INVISIBLE
+        background = ChatShade(screen.dp(SHADE_H)); alpha = 0f; visibility = INVISIBLE
         if (android.os.Build.VERSION.SDK_INT >= 24) forceHasOverlappingRendering(false) // its alpha needs no layer
     }
     private var shadeTo = 0f
@@ -579,8 +579,11 @@ internal class RoomPlayLayer(
         val live = s.chat.filter { (chatSeen[it.id] ?: -1L).let { at -> at >= 0 && now - at < CHAT_MS } }.takeLast(CHAT_SHOWN)
         chatBox.visibility = if (chatHidden(s)) INVISIBLE else VISIBLE
         // Clear of the subtitles: with them on, the whole stack sits above where they can reach.
-        chatBottom()?.let { bottom -> (chatBox.layoutParams as LayoutParams).let { if (it.bottomMargin != bottom) { it.bottomMargin = bottom; chatBox.layoutParams = it } } }
-        chatBottom()?.let { bottom -> (chatShade.layoutParams as LayoutParams).let { lp -> (bottom - screen.dp(Screen.PAD)).let { if (lp.bottomMargin != it) { lp.bottomMargin = it; chatShade.layoutParams = lp } } } }
+        // The shade stays on the screen's bottom and grows by as much as the chat rose: solid below the chat, its fade above it.
+        chatBottom()?.let { bottom ->
+            (chatBox.layoutParams as LayoutParams).let { if (it.bottomMargin != bottom) { it.bottomMargin = bottom; chatBox.layoutParams = it } }
+            (chatShade.layoutParams as LayoutParams).let { lp -> (screen.dp(SHADE_H) + bottom - screen.dp(Screen.PAD)).let { if (lp.height != it) { lp.height = it; chatShade.layoutParams = lp } } }
+        }
         for (id in rows.keys.toList()) if (live.none { it.id == id }) rows.remove(id)?.let { row ->
             // Its 6 seconds are up: it fades. Pushed out by a newer line (or gone from the room's list): it goes at once.
             val at = chatSeen[id]
@@ -606,7 +609,7 @@ internal class RoomPlayLayer(
         if (next != null) postDelayed(chatTick, (next - now).coerceAtLeast(0L))
     }
 
-    /** One line: the sender's small face, their name in their colour, and what they said (two lines at most), on the picture. */
+    /** One line: the sender's small face, their name in white, and what they said (two lines at most), on the picture. */
     private fun chatRow(line: ChatLine) = LinearLayout(screen).apply {
         addView(face(line.who), LinearLayout.LayoutParams(screen.dp(18), screen.dp(18)))
         addView(LinearLayout(screen).apply {
@@ -1354,14 +1357,15 @@ internal class EmoTile(screen: Screen, emoji: String, word: String) : LinearLayo
     }
 }
 
-/** The chat shade as drawn: BASE at 55% along the bottom, 45% at 55% of the way up, nothing at the top; full to 60% of the
- *  width, then out to nothing at the right. Its shader is made when its size is set, never while drawing. */
-private class ChatShade : android.graphics.drawable.Drawable() {
+/** The chat shade as drawn: BASE at 55% along the bottom, 45% at 55% of the way up its [fade] px, nothing at the top; full
+ *  to 60% of the width, then out to nothing at the right. Taller than [fade] (the chat raised over subtitles), it stays at
+ *  55% below the fade. Its shader is made when its size is set, never while drawing. */
+private class ChatShade(private val fade: Int) : android.graphics.drawable.Drawable() {
     private val paint = android.graphics.Paint()
 
     override fun onBoundsChange(b: android.graphics.Rect) {
         val base = Screen.BASE and 0xFFFFFF
-        val up = android.graphics.LinearGradient(0f, b.bottom.toFloat(), 0f, b.top.toFloat(),
+        val up = android.graphics.LinearGradient(0f, (b.top + fade).toFloat(), 0f, b.top.toFloat(),
             intArrayOf(0x8C000000.toInt() or base, 0x73000000 or base, base), floatArrayOf(0f, 0.55f, 1f), android.graphics.Shader.TileMode.CLAMP)
         paint.shader = if (android.os.Build.VERSION.SDK_INT < 28) up else android.graphics.ComposeShader(up, // two gradients compose on the GPU from 28
             android.graphics.LinearGradient(b.left.toFloat(), 0f, b.right.toFloat(), 0f, intArrayOf(-0x1000000, -0x1000000, 0), floatArrayOf(0f, 0.6f, 1f),

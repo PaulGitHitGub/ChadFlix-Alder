@@ -1035,6 +1035,28 @@ public class RoomPlayScenesTest {
         done();
     }
 
+    /** With subtitles on the chat rises; the shade stays on the screen's bottom, taller by as much, with no edge over the
+     *  picture. The controls (or a menu) coming up hide it at once with the chat. */
+    @Test public void chatShadeRisesWithTheChatAndHidesWithIt() throws Exception {
+        List<ChatLine> lines = List.of(new ChatLine(1, JORDAN_S, "that score though"), new ChatLine(2, SAM_S, "here we go 🍿"),
+            new ChatLine(3, PRIYA_S, "lights off!"), new ChatLine(4, MAYA_HOST, "did you see that??"));
+        open(plain(false), false);
+        captions(); // they reach 832 px: the chat sits 1080 - 832 + 12 px up
+        View shade = getField(layer(), "chatShade"), chat = getField(layer(), "chatBox");
+        RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null, lines, List.of(), false, false));
+        idle(500);
+        int lift = (1080 - 832 + 12) - 96;
+        assertEquals(1080 - 832 + 12, ((FrameLayout.LayoutParams) chat.getLayoutParams()).bottomMargin);
+        assertEquals(View.VISIBLE, shade.getVisibility());
+        assertEquals("still flush with the bottom", 1080, shade.getBottom());
+        assertEquals("taller by the lift", 560 + lift, shade.getHeight());
+        shot("L4-over-picture-subs");
+        controls(button("playPause"));
+        assertEquals(View.INVISIBLE, chat.getVisibility());
+        assertEquals("gone at once with the chat", View.INVISIBLE, shade.getVisibility());
+        done();
+    }
+
     @Test public void chatMenu() throws Exception {
         for (boolean paired : new boolean[]{false, true}) {
             open(play(people(false, Presence.WATCHING), null, null, null, List.of(), List.of(), false, paired), false);
