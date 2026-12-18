@@ -1418,7 +1418,10 @@ public class CalendarTvTest {
         assertSame(action,focus());
     }
 
-    /** The mode stays while the app runs (TV check, 2026-12-18): a tab change makes the page again on TV, then on Movies. */
+    /**
+     * The mode stays per profile while the app runs (TV check, 2026-12-18): a tab change or a Home tile makes the page again
+     * on TV, another profile on its own (Movies), then back on Movies once flipped.
+     */
     @Test public void aTabChangeKeepsTheMode() throws Exception {
         upcoming();
         movies(new JSONArray());
@@ -1431,10 +1434,26 @@ public class CalendarTvTest {
         assertEquals(View.VISIBLE,((View)getField(activity,"blur")).getVisibility());
         assertEquals("Shows I'm Watching",((TextView)getField(activity,"filter")).getText().toString());
         assertNotNull(text(activity.getWindow().getDecorView(),"No Upcoming Episodes"));
+        // From a Home tile: TV too, its empty week's pill given the remote as on TV's first read.
+        controller.pause().stop().destroy();
+        launch(true);
+        assertTrue((boolean)getField(activity,"tv"));
+        assertSame(getField(activity,"action"),focus());
+        // Another profile: its own mode, Movies; back to the first: TV again.
+        String first = Profiles.INSTANCE.active(app).getId();
+        controller.pause().stop().destroy();
+        Profiles.INSTANCE.setActive(app,Profiles.INSTANCE.add(app,"Other","fixture",Profiles.INSTANCE.getCOLORS()[0]).getId());
+        launch(true);
+        assertFalse((boolean)getField(activity,"tv"));
+        controller.pause().stop().destroy();
+        Profiles.INSTANCE.setActive(app,first);
+        launch(true);
+        assertTrue((boolean)getField(activity,"tv"));
         ((View)getField(activity,"switch")).requestFocus();
         key(KeyEvent.KEYCODE_DPAD_LEFT); // back to Movies, and so it stays
         controller.pause().stop().destroy();
         launchTab(true);
+        await(() -> !(boolean)getField(activity,"loading"));
         assertFalse((boolean)getField(activity,"tv"));
         assertEquals(View.GONE,((View)getField(activity,"blur")).getVisibility());
     }
