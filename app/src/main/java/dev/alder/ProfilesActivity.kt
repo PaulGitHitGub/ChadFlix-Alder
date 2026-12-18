@@ -37,6 +37,12 @@ class ProfilesActivity : Screen() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // ChadFlix: the app's icon while this TV holds a seat in a Watch Party (Home or sleep, then the icon). Android puts
+        // this screen on top of the room's, and opening Home from here clears them: the player closes and the seat is given
+        // up. Stepping aside leaves the room's screen in front, as when the app is brought forward, and it takes its seat back.
+        if (!isTaskRoot && RoomUi.state?.noMatch == false && intent.extras?.let {
+                it.containsKey("signIn") || it.containsKey(UNLOCK) || it.containsKey("pick") } != true && !hasValidTitleId(intent))
+            return finish()
         val profiles = Profiles.all(this)
         // Home found this profile signed out: straight to its sign-in, the profile and its settings kept.
         // The activity is exported, so the extra is untrusted: enter() still asks for the PIN, and a profile that

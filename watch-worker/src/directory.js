@@ -11,8 +11,11 @@ export async function directory(env, op, fields = {}) {
 
 // At most ten entries. Only completed time for the current UTC day is accumulated.
 // Clipping the remaining active spans at midnight also handles delayed alarms.
+// Every code a room answers to: its newest, and the earlier ones a change of host left good.
+const codes = room => [room.hash, ...room.kept ?? []].filter(Boolean);
+const unlist = (d, room, now) => { for (const hash of codes(room)) d.retired.push({ hash, until: now + 60 * MINUTE }); };
 function retire(d, room, now) {
-  if (room.hash) d.retired.push({ hash: room.hash, until: now + 60 * MINUTE });
+  unlist(d, room, now);
   if (room.version) d.used += Math.max(0, Math.min(now, room.until) - Math.max(room.start, d.day));
   d.rooms.splice(d.rooms.indexOf(room), 1);
 }
@@ -34,7 +37,7 @@ async function join(d, env, { ip, hash }, now) {
   a.recent.push(now);
   // Apply the gate before lookup, including for correct guesses. RESUME never uses this budget.
   const code = await lookup(env, "invite", hash);
-  const found = d.rooms.find(r => r.version && r.hash === code);
+  const found = d.rooms.find(r => r.version && codes(r).includes(code));
   if (found) {
     // Knowing one invitation must not replenish the address's miss budget.
     if (!a.misses) a.until = now + MINUTE;
@@ -66,8 +69,12 @@ async function apply(d, env, m, now) {
       if (n >= 60000) continue; // Exactly six equally likely draws for each four-digit code.
       const code = String(n % 10000).padStart(4, "0");
       const hash = await lookup(env, "invite", await digest(code));
-      if (d.rooms.some(r => r.hash === hash) || d.retired.some(r => r.hash === hash)) continue;
-      if (room.hash) d.retired.push({ hash: room.hash, until: now + 60 * MINUTE });
+      if (d.rooms.some(r => codes(r).includes(hash)) || d.retired.some(r => r.hash === hash)) continue;
+      if (m.keep) room.kept = codes(room);
+      else {
+        unlist(d, room, now);
+        delete room.kept;
+      }
       room.hash = hash;
       room.until = room.start + LIFE;
       return { code, version: ++room.version, until: room.until };

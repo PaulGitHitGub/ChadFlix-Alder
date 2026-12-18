@@ -152,8 +152,10 @@ export class Room {
     for (const m of [...r.members]) {
       if (m.lost ? now >= m.lost : !this.seats.has(m.number) || now >= m.ping + SILENT) {
         outside &&= !m.included;
-        if (m.lost) this.forget(m, m.number !== r.host);
-        else this.disconnect(m, now);
+        // A guest's link that only went silent was last there at its last heartbeat: its 30 s count from that, so
+        // they are over by the time two missed heartbeats show it. A host keeps 30 s from here for its handover.
+        if (!m.lost) this.disconnect(m, this.seats.has(m.number) && m.number !== r.host ? m.ping : now);
+        if (now >= m.lost) this.forget(m, m.number !== r.host);
         changed = true;
       }
     }
@@ -290,14 +292,16 @@ export class Room {
     return frame("OPEN", { route, slot, proof, until });
   }
 
-  async replace() {
+  // A new code. For a host that has none (keep: a guest made host) the earlier ones stay good while the room lives,
+  // since guests still hold them; a removal voids them all.
+  async replace(keep) {
     const e = this.entry;
     if (e.version >= 31) return error("busy");
     if (Date.now() < e.rotateAt) return error("throttled", undefined, e.rotateAt - Date.now());
     // If the isolate is lost between the two objects' commits, never recover a
     // removed seat or an obsolete grant from a pre-rotation snapshot.
     if (e.version) await this.ctx.storage.put("entry", { ...e, rotating: true });
-    const result = await directory(this.env, "replace", { route: e.route, version: e.version });
+    const result = await directory(this.env, "replace", { route: e.route, version: e.version, keep });
     if (result.reason === "busy") {
       this.dirty = true; // Clear the rotation fence. No mapping or grant has changed.
       return result;
@@ -642,7 +646,7 @@ export class Room {
         }
         const removed = r.members.find(s => s.number === m.member);
         if (m.type === "REMOVE" && (!removed || removed === seat)) return send(ws, error("forbidden", m.id));
-        const invite = await this.replace();
+        const invite = await this.replace(m.type === "INVITE");
         if (invite.type === "ERROR") return send(ws, { ...invite, id: m.id });
         r.version = this.entry.version;
         if (r.idle) r.idle = Date.now() + IDLE;

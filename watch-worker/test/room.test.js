@@ -28,7 +28,7 @@ test("four ASCII digits, no membership before ATTACH, exactly one last seat", as
   assert.deepEqual(guest.last("TITLE"), frame("TITLE", { g: 1, ...title() }));
 });
 
-test("bound single-use grants, replacement invalidates old codes and unspent opens", async t => {
+test("bound single-use grants, a new code voids unspent opens and leaves the earlier code good", async t => {
   const w = world(t), h = await w.host(), old = h.code;
   const grant = await w.join(old);
   const other = await w.host("other");
@@ -45,7 +45,7 @@ test("bound single-use grants, replacement invalidates old codes and unspent ope
   assert.notEqual(replacement, old);
   await h.ws.sendFrame("INVITE", rotate);
   assert.equal(h.code, replacement);
-  assert.equal((await w.join(old)).reason, "expired");
+  assert.equal((await w.join(old)).type, "OPEN");
   assert.equal((await w.socket(pending)).reason, "expired");
   assert.equal((await w.join(h.code)).type, "OPEN");
   assert.equal(guest.last("INVITATION"), undefined);
