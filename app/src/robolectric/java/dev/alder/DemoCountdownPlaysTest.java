@@ -39,6 +39,30 @@ public class DemoCountdownPlaysTest {
             PlayerActivityKt.startPosition(false, true, started.getLongExtra("resumeAt", -1L), -1L));
     }
 
+    /** The demo's player keeps no progress, as a room's does not: backing out and picking another source (Always Show the Stream
+     *  List drops startOver after the first launch) still starts at the beginning, not at a place the demo saved. */
+    @Test public void theDemoPlayerKeepsNoProgress() throws Exception {
+        PlayerActivity player = org.robolectric.Robolectric.buildActivity(PlayerActivity.class, new Intent()
+            .putExtra("type", "movie").putExtra("id", "tt0816692").putExtra("videoId", "tt0816692")).get();
+        org.robolectric.util.ReflectionHelpers.setField(player, "player", java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
+            new Class[]{androidx.media3.exoplayer.ExoPlayer.class}, (proxy, m, args) -> {
+                switch (m.getName()) {
+                    case "getDuration": return 169 * 60_000L;
+                    case "getCurrentPosition": return 600_000L;
+                    case "hashCode": return 1;
+                    case "equals": return proxy == args[0];
+                    default:
+                        Class<?> r = m.getReturnType();
+                        return r == boolean.class ? false : r == int.class ? 0 : r == long.class ? 0L : r == float.class ? 0f : null;
+                }
+            }));
+        org.robolectric.util.ReflectionHelpers.setField(player, "started", true);
+        org.robolectric.util.ReflectionHelpers.setField(player, "item", new org.json.JSONObject().put("_id", "tt0816692").put("state", new org.json.JSONObject()));
+        assertNotNull("alone, the player keeps its place", callInstanceMethod(player, "record"));
+        RoomDemo.INSTANCE.enable(RuntimeEnvironment.getApplication());
+        assertNull("the demo's keeps none", callInstanceMethod(player, "record"));
+    }
+
     /** Play on a title page still resumes: the second it asks for, or (none asked) the saved place from the library. */
     @Test public void normalPlaybackStillResumes() {
         assertEquals(Long.valueOf(618_000L), PlayerActivityKt.startPosition(false, false, 618_000L, -1L));

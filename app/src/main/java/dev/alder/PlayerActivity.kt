@@ -2012,7 +2012,8 @@ class PlayerActivity : Screen() {
     }
 
     private fun record(): JSONObject? {
-        if (roomExit != null) return null
+        // A room keeps no progress, nor does the look-only demo's (RoomDemo): its rooms start at the beginning, every pick.
+        if (roomExit != null || RoomUi.actions is RoomDemo) return null
         // Nothing is saved until a picture shows: a source that never starts would otherwise reset the resume point.
         // Live TV has no progress to keep, nor does a channel or event whose stream doesn't say it's live.
         if (isTrailer || !started || player.isCurrentMediaItemLive || isLiveType(type)) return null
@@ -2954,6 +2955,7 @@ class PlayerActivity : Screen() {
      *  Beside the open React tray (owner 2026-12-17): 16 px left of it and centred on it, where Left from the first reaction
      *  reaches it. [slide]: there over [SKIP_SLIDE_MS] from wherever it is (at once with animations off); nothing if already. */
     private fun placeSkip(slide: Boolean = false) {
+        room?.cornerMoved() // at Bottom Right the chat rises over it
         val beside = skip.visibility == View.VISIBLE && skip.width > 0 && room?.trayAt(trayBox) == true
         val toX = if (beside) (trayBox.left - dp(8) - skip.right).toFloat() else 0f
         val toY = if (beside) (trayBox.centerY() - (skip.top + skip.bottom) / 2).toFloat() else if (shown) -dp(SKIP_RAISE).toFloat() else 0f
@@ -2997,6 +2999,7 @@ class PlayerActivity : Screen() {
         if (passOn) segment?.let { skipped += it }
         if (instant) skip.visibility = View.GONE
         else sinkOut(skip) // gone at once for keys and checks; the pill fades out
+        room?.cornerMoved()
         if (shown) updateProgress() // the chapter label back at once
     }
 
@@ -4817,6 +4820,7 @@ class PlayerActivity : Screen() {
             besideWaits = true
             return
         }
+        if (subsBeside == 0) besideWaits = false // a wait left armed (the subtitles moved before their first layout) never blocks the next
         var left = 0
         var right = 0
         if (subsBeside != 0) {

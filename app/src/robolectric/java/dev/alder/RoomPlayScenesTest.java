@@ -2288,14 +2288,18 @@ public class RoomPlayScenesTest {
     private void noneCut(String scene) {
         idle(400);
         NoneCut.check(scene, root, cut);
-        Dialog d = card();
+        noneCut(scene + " (card)", card());
+    }
+
+    /** As [noneCut], for [d] (if up) at its own width as its window lays it out. */
+    private void noneCut(String scene, Dialog d) {
         if (d == null || !d.isShowing()) return;
         View card = ((ViewGroup) d.getWindow().getDecorView().findViewById(android.R.id.content)).getChildAt(0);
         int fixed = d.getWindow().getAttributes().width;
         card.measure(fixed > 0 ? View.MeasureSpec.makeMeasureSpec(fixed, View.MeasureSpec.EXACTLY) : View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.AT_MOST),
             View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.AT_MOST));
         card.layout(0, 0, card.getMeasuredWidth(), card.getMeasuredHeight());
-        NoneCut.check(scene + " (card)", card, cut);
+        NoneCut.check(scene, card, cut);
     }
 
     /** A TV draws Inter 4 to 7% wider than the rig: with every word 8% wider, nothing in the top pill, its choices, the dock, the
@@ -2397,12 +2401,33 @@ public class RoomPlayScenesTest {
         RoomPlayUi.INSTANCE.show(with(people(false, W), null, false, java.util.Set.of(), new Pairing(PairStep.CHECK, "", "4827"), null, null, false));
         noneCut("pair check");
         done();
-        // Chat at the 70-character limit, its letters 10% wider: still two lines, none cut.
+        // Chat Position: its list of the four corners; with the chat on the right, the faces and "Watching Together · 4" at the top left.
+        open(plain(false), false);
+        controls(roomButton(1));
+        roomButton(1).performClick();
+        idle(300);
+        pressFocused(KeyEvent.KEYCODE_DPAD_DOWN);
+        pressFocused(KeyEvent.KEYCODE_DPAD_DOWN);
+        root.findFocus().performClick();
+        idle(300);
+        Dialog corners = org.robolectric.shadows.ShadowDialog.getLatestDialog();
+        assertNotNull(find(corners.getWindow().getDecorView(), "Bottom Right"));
+        noneCut("chat position list", corners);
+        corners.dismiss();
+        done();
+        open(plain(false), false);
+        layer().pickCorner(ChatCorner.BOTTOM_RIGHT);
+        controls(button("playPause"));
+        assertNotNull(find(root, "Watching Together · 4"));
+        noneCut("faces at the top left");
+        done();
+        // Chat at the 70-character limit, its letters 10% wider, in each corner: still two lines, none cut.
         Screen.textWiden = 1.10f;
-        for (int i = 0; i < SAID.length; i++) {
+        for (ChatCorner c : ChatCorner.values()) for (int i = 0; i < SAID.length; i++) {
             open(plain(false), false);
+            layer().pickCorner(c);
             RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null, List.of(new ChatLine(1, SAM_S, SAID[i].substring(0, 70).trim())), List.of(), false, false));
-            noneCut("chat " + i);
+            noneCut("chat " + c + " " + i);
             done();
         }
         assertEquals("nothing cut", "", String.join("\n", cut));
@@ -2602,6 +2627,182 @@ public class RoomPlayScenesTest {
         open(plain(false), false);
         assertEquals("a new player opens with it", ChatCorner.TOP_RIGHT, layer().getCorner());
         done();
+    }
+
+    /** A second profile on this TV still gets Bottom Left; the first keeps its own pick. */
+    @Test public void chatPositionIsPerProfile() throws Exception {
+        Application app = RuntimeEnvironment.getApplication();
+        Profile maya = Profiles.INSTANCE.add(app, "Maya", "key-m", Profiles.INSTANCE.getCOLORS()[0]);
+        Profile sam = Profiles.INSTANCE.add(app, "Sam", "key-s", Profiles.INSTANCE.getCOLORS()[2]);
+        Profiles.INSTANCE.setActive(app, maya.getId());
+        open(plain(false), false);
+        layer().pickCorner(ChatCorner.TOP_RIGHT);
+        done();
+        Profiles.INSTANCE.setActive(app, sam.getId());
+        open(plain(false), false);
+        assertEquals("another profile: Bottom Left", ChatCorner.BOTTOM_LEFT, layer().getCorner());
+        done();
+        Profiles.INSTANCE.setActive(app, maya.getId());
+        open(plain(false), false);
+        assertEquals("the first keeps its own", ChatCorner.TOP_RIGHT, layer().getCorner());
+        done();
+    }
+
+    /** At the top, subtitles placed high on the picture (a sign, up into the chat's window) hide it; back down, it shows again. */
+    @Test public void aHighSubtitleHidesATopChat() throws Exception {
+        animations(false);
+        List<ChatLine> two = talk(2);
+        for (ChatCorner c : new ChatCorner[]{ChatCorner.TOP_LEFT, ChatCorner.TOP_RIGHT}) {
+            open(play(people(false, W), null, null, null, List.of(), List.of(), false, false), false);
+            layer().pickCorner(c);
+            captionTop(832);
+            RoomPlayUi.INSTANCE.show(play(people(false, W), null, null, null, two, List.of(), false, false));
+            idle(50);
+            assertTrue(c + ": a low cue, the chat shows", chatBox().isShown());
+            captionTop(300); // over the window (156 to 430 px)
+            layer().subtitlesMoved();
+            idle(50);
+            assertFalse(c + ": a cue up in its window hides it", chatBox().isShown());
+            captionTop(832);
+            layer().subtitlesMoved();
+            idle(50);
+            assertTrue(c + ": back when it goes", chatBox().isShown());
+            done();
+        }
+    }
+
+    /** The chat's shade, subtitles off, in each corner: it starts at that corner's two edges, behind the words; frames for the
+     *  designer. */
+    @Test public void theChatShadeInEachCorner() throws Exception {
+        animations(false);
+        String[] names = {"bottom-left", "bottom-right", "top-left", "top-right"};
+        for (ChatCorner c : ChatCorner.values()) {
+            open(play(people(false, W), null, null, null, List.of(), List.of(), false, false), false);
+            layer().pickCorner(c);
+            RoomPlayUi.INSTANCE.show(play(people(false, W), null, null, null, talk(3), List.of(), false, false));
+            idle(600);
+            View shade = getField(layer(), "chatShade");
+            assertEquals(c + ": shown", View.VISIBLE, shade.getVisibility());
+            // Its layout box (at() would follow the mirroring, which keeps the same box).
+            android.graphics.Rect r = new android.graphics.Rect(shade.getLeft(), shade.getTop(), shade.getRight(), shade.getBottom());
+            android.graphics.Rect w = boxOf(getField(layer(), "chatWindow"));
+            assertEquals(c + ": from its side", c.getRight() ? 1920 : 0, c.getRight() ? r.right : r.left);
+            assertEquals(c + ": from its edge", c.getTop() ? 0 : 1080, c.getTop() ? r.top : r.bottom);
+            assertTrue(c + ": behind the words " + r + " " + w, r.contains(w.centerX(), w.centerY()));
+            shot("chatpos-" + names[c.ordinal()] + "-shade");
+            done();
+        }
+    }
+
+    /** Subtitles beside the chat in a pillarboxed picture (a 4:3 film, its frame 1440 px wide from x 240): the box still runs from
+     *  770 px off the screen's left to 56 px off its right, here to the frame's own right edge. */
+    @Test public void subtitlesBesideTheChatInAPillarbox() throws Exception {
+        open(plain(false), false);
+        androidx.media3.ui.SubtitleView sv = subs("Cooper, this is no time for caution.");
+        androidx.media3.ui.AspectRatioFrameLayout frame = ((View) getField(player, "view")).findViewById(androidx.media3.ui.R.id.exo_content_frame);
+        frame.setAspectRatio(4f / 3);
+        idle(100);
+        callInstanceMethod(player, "placeCaptions"); // what the frame's resize sets off in the player (its listener is onCreate's)
+        idle(50);
+        assertEquals("the frame, pillarboxed", 240, at(frame)[0]);
+        assertEquals(1440, frame.getWidth());
+        assertArrayEquals("beside the chat, in the frame", new int[]{770, 240 + 1440}, subsBox(sv));
+        frame.setAspectRatio(16f / 9);
+        idle(100);
+        callInstanceMethod(player, "placeCaptions");
+        idle(50);
+        assertArrayEquals("full width again: as before", new int[]{770, 1920 - 56}, subsBox(sv));
+        done();
+    }
+
+    /** At Bottom Right the chat window rises over what is in that corner (lead, 2026-12-18): Skip Intro while it shows (raised with
+     *  the controls), and the open React tray, with the controls up or down; the two never move for it, and it never overlaps
+     *  either. Back down when they go. At Bottom Left nothing rises. One float, slid as the subtitles' lift is, without layout. */
+    @Test public void bottomRightChatRisesOverSkipIntroAndTheTray() throws Exception {
+        animations(false);
+        List<ChatLine> said = List.of(new ChatLine(1, SAM_S, SAID[0].substring(0, 70).trim()), new ChatLine(2, PRIYA_S, "lights off!"));
+        List<Reaction> love = List.of(new Reaction(1, PRIYA_S, 1));
+        java.util.function.BiConsumer<String, View[]> clear = (what, over) -> {
+            View window = getField(layer(), "chatWindow");
+            assertTrue(what + ": the chat shows", chatBox().isShown());
+            for (View v : over) if (v != null && v.isShown())
+                assertFalse(what + ": the chat " + boxOf(window) + " clear of " + boxOf(v), android.graphics.Rect.intersects(boxOf(window), boxOf(v)));
+        };
+        // Skip Intro, the controls down: the chat's floor 28 px over its top.
+        open(play(people(true, W), null, null, null, List.of(), List.of(), false, false), false);
+        layer().pickCorner(ChatCorner.BOTTOM_RIGHT);
+        View skip = showSkip();
+        int[] skipAt = box(skip);
+        RoomPlayUi.INSTANCE.show(play(people(true, W), null, null, null, said, List.of(), false, false));
+        idle(50);
+        clear.accept("skip", new View[]{skip});
+        assertEquals("28 px over Skip Intro", skipAt[1] - 28, at(chatBox())[1] + chatBox().getHeight());
+        assertArrayEquals("Skip Intro did not move", skipAt, box(skip));
+        shot("chatpos-bottom-right-skip");
+        // The controls up: Skip Intro rises over the bar, and the reaction line over it.
+        RoomPlayUi.INSTANCE.show(play(people(true, W), null, null, null, said, love, false, false));
+        controls(button("playPause"));
+        clear.accept("skip, controls", new View[]{skip});
+        shot("chatpos-bottom-right-skip-controls");
+        // The tray over the dock (Skip Intro beside it): over both.
+        layer().openTray(false);
+        idle(50);
+        RoomPlayUi.INSTANCE.show(play(people(true, W), null, null, null, said, List.of(love.get(0), new Reaction(2, SAM_S, 2)), false, false));
+        idle(50);
+        clear.accept("tray, controls", new View[]{tray(), skip});
+        shot("chatpos-bottom-right-tray-controls");
+        // Skip Intro gone, the tray closed: back down to its corner.
+        layer().back();
+        callInstanceMethod(player, "closeSkip", ClassParameter.from(boolean.class, true), ClassParameter.from(boolean.class, false),
+            ClassParameter.from(boolean.class, true));
+        callInstanceMethod(player, "hideControls", ClassParameter.from(boolean.class, true));
+        idle(400);
+        View window = getField(layer(), "chatWindow");
+        assertEquals("down again", 0f, window.getTranslationY(), 0f);
+        // The tray alone, the controls down: over it.
+        layer().openTray(true);
+        idle(50);
+        RoomPlayUi.INSTANCE.show(play(people(true, W), null, null, null, said, love, false, false));
+        idle(50);
+        clear.accept("tray alone", new View[]{tray()});
+        assertEquals("the tray did not move", 1080 - 40, box(tray())[3]);
+        shot("chatpos-bottom-right-tray");
+        // The slide: one animator on the window's translation, no layout while it runs.
+        animations(true);
+        callInstanceMethod(layer(), "closeAlone"); // the tray alone goes (no idle: the rig's looper would run the slide through)
+        android.animation.ValueAnimator lift = getField(layer(), "lift");
+        assertTrue("sliding down", lift.isRunning());
+        assertFalse("no layout while it slides", window.isLayoutRequested());
+        idle(400);
+        assertEquals(0f, window.getTranslationY(), 0f);
+        done();
+        // Bottom Left, Skip Intro and the tray up: nothing to rise over there.
+        animations(false);
+        open(play(people(true, W), null, null, null, List.of(), List.of(), false, false), false);
+        layer().pickCorner(ChatCorner.BOTTOM_LEFT);
+        showSkip();
+        layer().openTray(true);
+        RoomPlayUi.INSTANCE.show(play(people(true, W), null, null, null, said, List.of(), false, false));
+        idle(50);
+        assertEquals("Bottom Left: no rise", 0f, ((View) getField(layer(), "chatWindow")).getTranslationY(), 0f);
+        done();
+    }
+
+    /** Chat at Bottom Right beside one- and two-line subtitles (chat-subs.md's frames). */
+    @Test public void bottomRightBesideSubtitleFrames() throws Exception {
+        animations(false);
+        String[][] cues = {{"Cooper, this is no time for caution."}, {"Cooper, this is no time for caution.", "We have to leave now."}};
+        for (int n = 0; n < 2; n++) {
+            open(play(people(false, W), null, null, null, List.of(), List.of(), false, false), false);
+            layer().pickCorner(ChatCorner.BOTTOM_RIGHT);
+            captionTop(832);
+            androidx.media3.ui.SubtitleView sv = subs(cues[n]);
+            RoomPlayUi.INSTANCE.show(play(people(false, W), null, null, null, talk(3), List.of(), false, false));
+            idle(50);
+            assertArrayEquals(new int[]{56, 1920 - 770}, subsBox(sv));
+            shot("chatpos-bottom-right-" + (n + 1) + "line");
+            done();
+        }
     }
 
     // ---------------------------------------------------------------- Skip Intro beside the React tray (owner 2026-12-17)

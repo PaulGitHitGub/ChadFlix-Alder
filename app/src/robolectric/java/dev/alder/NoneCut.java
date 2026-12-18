@@ -75,7 +75,9 @@ final class NoneCut {
     private static Rect box(View v) {
         int[] at = new int[2];
         v.getLocationInWindow(at);
-        return new Rect(at[0], at[1], at[0] + v.getWidth(), at[1] + v.getHeight());
+        // A mirrored view (the chat's shade at the right or the top, scale -1) reports its far corner: its box is the same.
+        int x = v.getScaleX() < 0 ? at[0] - v.getWidth() : at[0], y = v.getScaleY() < 0 ? at[1] - v.getHeight() : at[1];
+        return new Rect(x, y, x + v.getWidth(), y + v.getHeight());
     }
 
     private static String name(View v) {

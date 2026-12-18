@@ -329,7 +329,13 @@ internal class RoomPlayLayer @JvmOverloads constructor(
             bottomMargin = 0 // [showChat] sets the floor at the bottom
             chatWindow.layoutParams = this
         }
-        (chatShade.layoutParams as LayoutParams).apply { gravity = side or if (corner.top) Gravity.TOP else Gravity.BOTTOM; chatShade.layoutParams = this }
+        (chatShade.layoutParams as LayoutParams).apply {
+            gravity = side or if (corner.top) Gravity.TOP else Gravity.BOTTOM
+            // At the top the window starts CHAT_TOP down, not CHAT_FLOOR up: the shade is longer by the difference, so the words
+            // sit as deep in it as at the bottom.
+            height = screen.dp(SHADE_H + if (corner.top) CHAT_TOP - CHAT_FLOOR else 0)
+            chatShade.layoutParams = this
+        }
         chatShade.scaleX = if (corner.right) -1f else 1f // drawn from the bottom left: mirrored into its corner
         chatShade.scaleY = if (corner.top) -1f else 1f
         (stackBox.layoutParams as LayoutParams).apply {
@@ -348,8 +354,8 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         Settings.setChatPosition(screen, to.key)
         placeCorner()
         val s = drawn ?: return
+        changed(s) // the subtitles' padding first, so they are measured where they now are
         measureSubtitles(); showChat(); safeAreas()
-        changed(s)
     }
 
     // ------------------------------------------------------------------ the corner
@@ -384,7 +390,8 @@ internal class RoomPlayLayer @JvmOverloads constructor(
             faces.removeAllViews()
             return
         }
-        stackBox.visibility = if (panel == RoomButton.PEOPLE) INVISIBLE else VISIBLE // People shows the faces itself: none ghosting under it
+        // People shows the faces itself: none ghosting under it (on the right, where it opens; on the left they stay).
+        stackBox.visibility = if (panel == RoomButton.PEOPLE && !corner.right) INVISIBLE else VISIBLE
         while (faces.childCount > s.viewers.size) faces.removeViewAt(faces.childCount - 1)
         while (faces.childCount < s.viewers.size) faces.addView(cornerFace(), LinearLayout.LayoutParams(screen.dp(26), screen.dp(26))
             .apply { if (faces.childCount > 0) marginStart = -screen.dp(6) })
@@ -896,8 +903,11 @@ internal class RoomPlayLayer @JvmOverloads constructor(
     }
 
     // A cue of two or more lines raises the chat by just enough, without layout; it comes back down
-    // LIFT_HOLD_MS after the last tall cue, so a run of them does not bob it up and down.
+    // LIFT_HOLD_MS after the last tall cue, so a run of them does not bob it up and down. At Bottom Right it also rises over what
+    // is in that corner (Skip Intro, the open React tray), at once both ways; the one float is the higher of the two.
     private var liftTo = 0
+    private var liftCue = 0 // the cue's part of [liftTo], held as above
+    private val cornerBox = android.graphics.Rect()
     private var liftHeld = 0L // when a tall cue was last up (the hold counts from when it ends)
     private var liftWant = 0
     private var liftFrom = 0f
@@ -911,7 +921,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         if (chatBottom() == null) { // hidden for subtitles high on the picture: no raise, and none left over for when it shows again
             removeCallbacks(liftBack)
             lift.cancel()
-            liftTo = 0; liftWant = 0; liftHeld = 0L
+            liftTo = 0; liftCue = 0; liftWant = 0; liftHeld = 0L
             chatWindow.translationY = 0f
             return
         }
@@ -922,13 +932,34 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         liftWant = want
         removeCallbacks(liftBack)
         val wait = liftHeld + LIFT_HOLD_MS - at
-        if (want < liftTo && rest != null && wait > 0) { postDelayed(liftBack, wait); return } // held up a little longer
-        if (want == liftTo) return
-        liftTo = want
+        if (want < liftCue && rest != null && wait > 0) postDelayed(liftBack, wait) // held up a little longer
+        else liftCue = want
+        val to = maxOf(liftCue, cornerRise())
+        if (to == liftTo) return
+        liftTo = to
         lift.cancel()
         if (animationsOn()) { liftFrom = chatWindow.translationY; lift.start() }
-        else chatWindow.translationY = (-want).toFloat()
+        else chatWindow.translationY = (-to).toFloat()
     }
+
+    /** At Bottom Right, how far the chat's floor must rise to end [CHAT_OVER_CORNER] over the top of what is in that corner: the
+     *  open React tray (its place, controls up or down) and Skip Intro while it shows (raised with the controls, or beside the
+     *  tray). 0 elsewhere, and with nothing there. */
+    private fun cornerRise(): Int {
+        if (corner != ChatCorner.BOTTOM_RIGHT || height == 0) return 0
+        var top = Int.MAX_VALUE
+        val tray = trayAt(cornerBox)
+        if (tray) top = cornerBox.top
+        beside?.takeIf { it.visibility == VISIBLE && it.height > 0 }?.let { skip ->
+            top = minOf(top, if (tray) cornerBox.centerY() - skip.height / 2 else skip.top - if (controlsShown()) screen.dp(SKIP_RAISE) else 0)
+        }
+        if (top == Int.MAX_VALUE) return 0
+        val floor = height - (chatWindow.layoutParams as LayoutParams).bottomMargin - screen.dp(CHAT_PAD) // the words' floor at rest
+        return maxOf(0, floor - (top - screen.dp(CHAT_OVER_CORNER)))
+    }
+
+    /** Skip Intro came or went, or moved (the player calls it): at Bottom Right the chat rises over it, or comes back down. */
+    fun cornerMoved() { if (drawn != null) liftChat() }
 
     /** The shade comes in with the first line and fades out with the last one ([CHAT_FADE_MS]); hidden at once with the chat. */
     private fun shade(to: Float, shown: Boolean) {
@@ -1191,7 +1222,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
 
     private fun show(which: RoomButton, v: View, params: LayoutParams) {
         panel = which
-        if (which == RoomButton.PEOPLE && stackBox.visibility == VISIBLE) stackBox.visibility = INVISIBLE
+        if (which == RoomButton.PEOPLE && !corner.right && stackBox.visibility == VISIBLE) stackBox.visibility = INVISIBLE
         panelBox.addView(v, params)
         v.alpha = 0f; v.translationY = screen.dp(if (which == RoomButton.PEOPLE) 0 else 9).toFloat()
         if (which == RoomButton.PEOPLE) v.translationX = screen.dp(20).toFloat()
@@ -1212,7 +1243,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         panel = null
         removeCallbacks(trayIdle)
         panelBox.removeAllViews()
-        if (was == RoomButton.REACT) changed(drawn) // the dock's React button lets go of its lit look
+        if (was == RoomButton.REACT) { changed(drawn); liftChat() } // the dock's React button lets go of its lit look; chat comes back down
         if (waitRow.visibility == INVISIBLE) waitRow.visibility = VISIBLE
         if (stackBox.visibility == INVISIBLE) stackBox.visibility = VISIBLE
     }
@@ -1704,6 +1735,8 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         const val CHAT_PAD = 6 // dp: the window past the words' right and bottom, for their shadows
         const val CHAT_SLIDE_MS = 200L
         const val CHAT_OVER_BAR = 102 // dp: with the controls up, reaction lines end 204 px from the bottom, above the timeline row
+        const val CHAT_OVER_CORNER = 14 // dp: at Bottom Right the chat ends 28 px over Skip Intro or the open tray, as over the timeline row
+        const val SKIP_RAISE = 10 // dp: Skip Intro's rise with the controls up, as PlayerActivity's SKIP_RAISE (the rise test fails if they part)
         const val RUN_W = 280 // dp: a run of ten emoji and its count
         const val RUN_H = 23
         const val TRAY_IDLE_MS = 4_000L
