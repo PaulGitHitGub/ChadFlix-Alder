@@ -35,11 +35,25 @@ class NotifyTest {
         assertNull(answer(link("4K").put("behaviorHints", JSONObject().put("isScreener", true))).hit)
     }
 
-    @Test fun transportStreamsMovieNamesAndSdStayEligible() {
-        for (name in listOf("Body.Cam.2020.1080p.WEB-DL.ts", "Cam (2018) BluRay.mkv", "Cameron.Camelot.DTS-HD.mkv",
-                "Inside.Out.2.2024.720p.WEBRip.x264", "Movie.480p.DVD", "Film.HDTV", "The.Screenshots.2026.BDRip",
-                "Movie.Remux", "Movie.ts", "Movie.4K")) assertNotNull(name, answer(link(name)).hit)
+    @Test fun transportStreamsAndMovieNamesStayEligible() {
+        for (name in listOf("Body.Cam.2020.1080p.WEB-DL.ts", "Cam (2018) BluRay.mkv", "Cameron.Camelot.2026.WEB-DL.DTS-HD.mkv",
+                "Inside.Out.2.2024.720p.WEBRip.x264", "The.Screenshots.2026.BDRip", "Movie.Remux", "Movie.2026.WEB.ts", "Movie.4K.BluRay"))
+            assertNotNull(name, answer(link(name)).hit)
         assertNull(answer(link("Movie.TS.1080p.ts")).hit)
+    }
+
+    // Owner 2026-12-18 (Focker-in-Law): a 2 GB untagged "(other)" 1080p file read as "non-cam". Only Web, Blu-ray or Remux counts;
+    // such a miss is a clean one (yesterday's match goes), unlike an opaque answer.
+    @Test fun onlyAWebOrBluRayCopyIsAHit() {
+        assertNotNull(answer(link("1080p WEB-DL")).hit)
+        for (name in listOf("Focker-in-Law (other) 1080p 2 GB .mkv", "Movie.2026.1080p.HDRip.x264", "Movie.2026.HDTS.1080p",
+                "Movie.2026.TC.720p", "Movie.480p.DVD", "Film.HDTV.1080p", "Movie.ts", "Movie.4K")) {
+            val result = answer(link(name))
+            assertNull(name, result.hit)
+        }
+        assertTrue(answer(link("Focker-in-Law (other) 1080p 2 GB .mkv")).complete)
+        assertEquals(listOf(false, true, false, false, false), listOf("(other) 1080p 2 GB .mkv", "1080p WEB-DL", "HDRip 1080p", "HDTS 1080p", "TC 1080p")
+            .map { Stream.from(JSONObject().put("name", it).put("url", "https://media.invalid/file"))!!.goodCopy })
     }
 
     @Test fun downloadInANameIsNotAnUncachedTag() {
@@ -59,7 +73,7 @@ class NotifyTest {
         for (bad in listOf(link("Torrentio"), link("2160p HEVC"), link("4K AV1"), link("Webster"), link("WEB").put("url", "garbage"),
                 JSONObject().put("externalUrl", "https://media.invalid/movie"), JSONObject().put("ytId", "4K"))) {
             assertFalse(answer(bad).complete)
-            assertNotNull(answer(bad, link("1080p")).hit)
+            assertNotNull(answer(bad, link("1080p WEB-DL")).hit)
         }
         for (bad in listOf(link("WEB").put("cached", false), link("[RD download] Torrentio 4K"), link("Uncached 720p"),
                 link("Mark Watched 4K").put("behaviorHints", JSONObject().put("videoSize", 27000)))) {
@@ -72,8 +86,8 @@ class NotifyTest {
         fun magnet(name: String) = JSONObject().put("name", name).put("infoHash", "a".repeat(40))
         for (zero in listOf("👤 0", "Seeders: 0", "0 peers")) assertNull(answer(magnet("1080p $zero")).hit)
         assertNull(answer(magnet("1080p").put("seeders", 0)).hit)
-        assertNotNull(answer(magnet("1080p 👤 10")).hit)
-        val raw = magnet("1080p")
+        assertNotNull(answer(magnet("1080p WEB-DL 👤 10")).hit)
+        val raw = magnet("1080p WEB-DL")
         assertNotNull(answer(raw).hit)
         assertNull(notifyAnswer(JSONObject().put("streams", JSONArray().put(raw)).toString(), tv, false).hit)
     }

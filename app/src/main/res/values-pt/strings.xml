@@ -360,6 +360,8 @@
     <string name="max_size">Arquivo maior</string>
     <string name="max_size_hint">Para conexões lentas: arquivos grandes demoram mais para começar.</string>
     <string name="in_cinemas">Só nos cinemas</string>
+    <string name="in_theaters_stream">Nos cinemas · Stream disponível</string>
+    <string name="stream_available">Stream disponível</string>
     <string name="streaming_from">Em streaming a partir de %s</string>
     <string name="streaming_today">Em streaming a partir de hoje</string>
     <string name="streaming_tomorrow">Em streaming a partir de amanhã</string>

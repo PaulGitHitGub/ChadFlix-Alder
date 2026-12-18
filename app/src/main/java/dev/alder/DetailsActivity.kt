@@ -346,13 +346,14 @@ class DetailsActivity : Screen() {
     /**
      * Notify Me takes Play's place while the film's release is still to come, by TMDB's dates alone ([CinemaOnly.Slate], owner
      * 2026-12-15): a date reached is out, and one still to come keeps Notify Me even when an add-on has a copy early (its Sources
-     * button stays). Worked out again as each answer arrives and each minute (midnight): a calendar film's first visit waits (at
-     * most REVEAL_WAIT_MS) for its dates. True when the buttons change.
+     * button stays), unless it's in theaters with a good copy ([CinemaOnly.early], owner 2026-12-18: Play). Worked out again as
+     * each answer arrives and each minute (midnight): a calendar film's first visit waits (at most REVEAL_WAIT_MS) for its
+     * dates. True when the buttons change.
      */
     private fun movieLayout(): Boolean {
         if (type != "movie") return false
         val today = localEpochDay()
-        val slate = CinemaOnly.slate(metaId)?.takeIf { it.on(today) }
+        val slate = awaited(today)
         shownVerdict = verdictKey(slate, today)
         val wait = slate != null
         val ahead = wait && (slate?.opens ?: Long.MAX_VALUE) > today
@@ -377,12 +378,14 @@ class DetailsActivity : Screen() {
     }
 
     private var shownVerdict: Any? = null // what the buttons and lines were last worked out from ([movieLayout])
-    private fun verdictKey(slate: CinemaOnly.Slate?, today: Long) = listOf(slate != null, slate?.next, slate?.opens, today)
+    private fun verdictKey(slate: CinemaOnly.Slate?, today: Long) = listOf(slate != null, slate?.next, slate?.opens, today, CinemaOnly.early(metaId))
+    /** The film's release still to come, so Notify Me leads ([movieLayout]); null once out or in theaters with a good copy. */
+    private fun awaited(today: Long) = CinemaOnly.slate(metaId)?.takeIf { it.on(today) && !CinemaOnly.early(metaId) }
 
     /** Any film's verdict changed: only one that changes this page's ([verdictKey]) touches the column. */
     override fun verdictsChanged() {
         val today = localEpochDay()
-        if (type != "movie" || verdictKey(CinemaOnly.slate(metaId)?.takeIf { it.on(today) }, today) == shownVerdict) return
+        if (type != "movie" || verdictKey(awaited(today), today) == shownVerdict) return
         updateMovieStatus()
     }
 

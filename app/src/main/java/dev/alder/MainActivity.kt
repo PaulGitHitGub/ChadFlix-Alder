@@ -1511,8 +1511,27 @@ class MainActivity : Screen() {
     private var factsZone = java.util.TimeZone.getDefault()
     private var clockPattern = "h:mm a"
 
+    /**
+     * ChadFlix: a film a verdict just hid leaves the discovery rows it's in ([Row.leave]); a row still moving is done once
+     * it stops. Also as Home comes back, for verdicts that came while it was behind.
+     */
+    override fun verdictsChanged() {
+        main.removeCallbacks(leaveRows)
+        var moving = false
+        for (r in rows) if (!r.leave()) moving = true
+        if (moving) main.postDelayed(leaveRows, FOCUS_MS)
+    }
+    private val leaveRows = Runnable { verdictsChanged() }
+
+    /**
+     * A row built from a list filtered before some verdicts came (staggered, deferred, or parked as its old row's
+     * pendingUpdate while the remote was there): the films hidden since leave it before it's shown.
+     */
+    private fun leaveBuilt(row: Row) { if (!row.leave()) { main.removeCallbacks(leaveRows); main.postDelayed(leaveRows, FOCUS_MS) } }
+
     override fun onResume() {
         super.onResume()
+        verdictsChanged()
         factsZone = java.util.TimeZone.getDefault()
         clockPattern = if (android.text.format.DateFormat.is24HourFormat(this)) "HH:mm" else "h:mm a"
         searching = false
@@ -1618,6 +1637,7 @@ class MainActivity : Screen() {
 
     override fun onPause() {
         pauses++
+        main.removeCallbacks(leaveRows) // onResume asks again
         main.removeCallbacks(refreshBadge)
         if (isFinishing) badgeJob?.cancel(true)
         main.removeCallbacks(preloadTask)
@@ -3433,8 +3453,8 @@ class MainActivity : Screen() {
                     services -> emptySet()
                     else -> HomeStyle.rowGenreNames(listOf(title))
                 }
-                // ChadFlix: unavailable or watched films are left out as the row is built ([leftOut]), never from a row on
-                // screen; lists the owner or friends keep on Letterboxd, and personal add-ons' own lists (Trakt History,
+                // ChadFlix: unavailable or watched films are left out as the row is built ([leftOut]); a film in theaters whose
+                // verdict comes later leaves a discovery row on screen ([Row.leave]); lists the owner or friends keep on Letterboxd, and personal add-ons' own lists (Trakt History,
                 // Collection; not their picks or trending: [ownList]), show everything (their cards are marked instead: makeCard).
                 val ownLists = letterboxd || (rowCatalogs.isNotEmpty() && rowCatalogs.all { ownList(it.addon.personal, it.addon.id, shelf(it)?.rank, it.id, it.name) })
                 val tmdbRow = picked?.startsWith(HomeStyle.TMDB) == true
@@ -3644,7 +3664,8 @@ class MainActivity : Screen() {
                         if (items.isEmpty()) { if (completed == rowCatalogs.size) main.post { loadMoreSections?.invoke() }; return }
                         val old = rows.firstOrNull { it.view.parent === slot }
                         if (old != null && showingChanged.remove("${p.label}:$title") != null) { // ChadFlix: the new list replaces the row, focus and all
-                            val made = row(title, items.take(initialRowCards(false)), more)
+                            val made = row(title, items.take(initialRowCards(false)), more).also { it.discovery = !ownLists }
+                            leaveBuilt(made)
                             slot.addView(made.view)
                             if (old.view.hasFocus()) made.cards.firstOrNull()?.requestFocus() // back on its tile
                             old.cards.forEach { card -> card.unload() }
@@ -3671,6 +3692,8 @@ class MainActivity : Screen() {
                                     it.setHeading(friendsHeading(R.string.lbx_friends, unseen.size))
                                 }
                         } else row(title, items.take(maxOf(initial, old?.items?.size ?: initial)), more, wide = (p == Page.LIVE))
+                            .also { it.discovery = !ownLists }
+                        leaveBuilt(made)
                         slot.addView(made.view)
                         if (friends) restoreLandingFocus()
                         restoreCatalogFocus?.invoke()
@@ -5228,6 +5251,9 @@ class MainActivity : Screen() {
         private var fetching = false
         var pendingUpdate: (() -> Unit)? = null
         val turned = CinemaOnly.turned // ChadFlix: a film hidden, or shown again, since this row was built rebuilds it
+        var discovery = false // ChadFlix: its films were left out as it was built ([leftOutOfRow]); one hidden since leaves it ([leave])
+        private var dropped = 0
+        private var leaving = false // [leave] moving the remote off a film that goes: the neighbour widens at once // films [leave] took out: [fetchMore] goes on from where the row's list stands
         var active = false
         var loaded = false
         private var posterBuffer = -1
@@ -5345,7 +5371,7 @@ class MainActivity : Screen() {
         private fun styleTile() = tileLook?.invoke(when { cards.firstOrNull()?.isFocused == true -> 2; active -> 1; else -> 0 })
 
         init {
-            items.forEachIndexed { i, item -> append(makeCard(item, i), item) }
+            items.forEach { item -> append(makeCard(item), item) }
             if (tileRow && cards.size > 1) rail.selectIndex(1)
         }
 
@@ -5361,7 +5387,8 @@ class MainActivity : Screen() {
             rail.appendCard(card, caption)
         }
 
-        private fun makeCard(item: Item, index: Int) = MediaCardView(
+        // ChadFlix: a card's focus finds its place in the row when it comes ([leave] can take cards out before it).
+        private fun makeCard(item: Item) = MediaCardView(
             screen = this@MainActivity,
             titleName = item.name,
             posterUrl = item.poster,
@@ -5393,7 +5420,7 @@ class MainActivity : Screen() {
                     releaseActions(this, item.release)
                 }
                 setOnFocusChanged { has ->
-                    if (has) { focus(index); fetchTitleSoon(null); showHero(item) }
+                    if (has) { focus(cards.indexOf(this)); fetchTitleSoon(null); showHero(item) }
                 }
                 return@apply
             }
@@ -5431,7 +5458,7 @@ class MainActivity : Screen() {
             if (cover != null) {
                 cover.card = this
                 showWatchlist(null, coverCount(cover), cover.pictures, cover.faceStatus)
-                setOnFocusChanged { has -> if (has) { focus(index); fetchTitleSoon(null); showHero(item) } }
+                setOnFocusChanged { has -> if (has) { focus(cards.indexOf(this)); fetchTitleSoon(null); showHero(item) } }
                 setOnClickListener { if ((cover.count ?: 0) > 0) openList(cover.catalog, item.name) }
                 return@apply
             }
@@ -5439,7 +5466,7 @@ class MainActivity : Screen() {
                 val list = item.watchlist
                 showWatchlist(list, plural(list?.countLabel ?: R.plurals.saved_titles, list?.items?.size ?: 0))
                 if (blurParts == true && list?.mixed == true) blurCover(libraryById, partTicks)
-                setOnFocusChanged { has -> if (has) { focus(index); clearLibraryHero() } }
+                setOnFocusChanged { has -> if (has) { focus(cards.indexOf(this)); clearLibraryHero() } }
                 setOnClickListener {
                     if (list == null) editWatchlistName { redrawLibrary("watchlist:$it") }
                     else startActivity(Intent(this@MainActivity, LetterboxdListActivity::class.java)
@@ -5451,7 +5478,7 @@ class MainActivity : Screen() {
             item.saved?.let { title ->
                 showPart(requireNotNull(title.part))
                 bindPart(this, title)
-                setOnFocusChanged { has -> if (has) { focus(index); clearLibraryHero() } }
+                setOnFocusChanged { has -> if (has) { focus(cards.indexOf(this)); clearLibraryHero() } }
                 setOnClickListener { leftForTitle = true; startActivity(guideIntent(title)) }
                 onCardHold { usedHoldOk(); partMenu(title) }
                 return@apply
@@ -5503,7 +5530,7 @@ class MainActivity : Screen() {
             }
             setOnFocusChanged { has ->
                 if (has) {
-                    focus(index)
+                    focus(cards.indexOf(this))
                     showHero(item)
                     if (homeRow && !held) fetchTitleSoon(item)
                     armTip()
@@ -5684,14 +5711,14 @@ class MainActivity : Screen() {
                 if (previous != index && grid) { cards[previous].dim(true); cards[index].dim(false) }
             } else light(true)
             if (homeRow) { // ChadFlix: the old card goes back to a poster, the new one widens; its neighbours' backdrops come ahead
-                if (previous != index) cards.getOrNull(previous)?.expand(false)
+                if (previous != index) cards.getOrNull(previous)?.expand(false, animate = !leaving)
                 if (held) {
                     hideBadge()
                     pin(index, snap = entering)
                     if (index >= items.size - AHEAD) fetchMore()
                     return
                 }
-                if (quietCard !== cards[index]) cards[index].expand(true, animate = !entering)
+                if (quietCard !== cards[index]) cards[index].expand(true, animate = !entering && !leaving)
                 if (items[index].cover == null) for (i in listOf(index - 1, index + 1)) {
                     items.getOrNull(i)?.art?.let { Images.prefetch(it, dp(HomeStyle.WIDE_W), look = cards[i].look.picture, wide = true) }
                 }
@@ -5715,7 +5742,7 @@ class MainActivity : Screen() {
                 moreHint.alpha = 0f
                 return
             }
-            val targetScroll = pin(index, snap = entering)
+            val targetScroll = pin(index, snap = entering || leaving)
             loadRest(this@Row)
             val beyond = rail.hasCardsBeyond(targetScroll, dp(PAD) / 2)
             moreHint.animate().alpha(if (beyond && mode == Mode.BROWSE && !page.isBrowse) 0.9f else 0f).setDuration(FOCUS_MS).start()
@@ -5782,6 +5809,37 @@ class MainActivity : Screen() {
         /** A week count a pause stopped, asked again now the page is back ([onResume]) or the remote nears the row's end. */
         fun retryCount() { uncounted?.let { countWeek(it, ReleasePage()) } }
 
+        /**
+         * ChadFlix: films a verdict hid after this discovery row was built ([CinemaOnly.hides]) leave it where it stands (owner
+         * 2026-12-17: a film in theaters is on no browse row): the cards after them close up, the row keeps its place, and the
+         * remote on one goes to its neighbour. False while the row or the page is moving: nothing is laid out mid-scroll, and
+         * the caller asks again.
+         */
+        fun leave(): Boolean {
+            if (!discovery || !homeRow) return true
+            // Moving first: a few field reads, so the poll while a row glides or the remote is held costs nothing.
+            if (rail.gliding || rail.held || verticalHeld || slideAnim != null || cards.any { it.resizing }) return false
+            val gone = items.indices.filter { items[it].type == "movie" && CinemaOnly.hides(items[it].id) }
+            if (gone.isEmpty()) return true
+            if (gone.size == items.count { !HomeStyle.isTile(it.id) }) return true // none left: the row goes at the page's next build
+            val at = cards.indexOfFirst { it.isFocused }
+            if (at in gone) ((at + 1 until cards.size).firstOrNull { it !in gone } ?: (at - 1 downTo 0).firstOrNull { it !in gone })
+                ?.let { // its own focus, with the hero and info; wide at once where the film was, so nothing bounces
+                    leaving = true
+                    try { cards[it].requestFocus() } finally { leaving = false }
+                }
+            for (i in gone.asReversed()) {
+                cards[i].unload()
+                items.removeAt(i)
+                rail.removeCard(i)
+            }
+            dropped += gone.size
+            // The card the row stood on stays put; posters that slid in from the right come in.
+            if (active) pin(selected, snap = true) else rail.scrollToCard(selected, 0, pinOf(selected), snap = true)
+            loadRest(this)
+            return true
+        }
+
         private fun fetchMore() {
             if (calendarCount != null) {
                 if (touched && !catalogsPending) calendarPreview() // retry a failed preview on a later visit
@@ -5791,22 +5849,24 @@ class MainActivity : Screen() {
             val more = more ?: return
             if (fetching) return
             fetching = true
-            val from = items.size
+            val from = items.size + dropped
             val g = generation
             val letterboxd = page == Page.LETTERBOXD
             background({ if (letterboxd && g != generation) emptyList() else more(from) }) { result ->
                 fetching = false
                 if (letterboxd && g != generation) return@background
                 val known = items.map { it.cardTag }.toSet()
-                val fresh = result.getOrElse { return@background }.filter { it.cardTag !in known } // a failed page can be asked again
-                if (fresh.isEmpty()) { this.more = null; return@background }
-                appendItems(fresh)
+                val new = result.getOrElse { return@background }.filter { it.cardTag !in known } // a failed page can be asked again
+                if (new.isEmpty()) { this.more = null; return@background }
+                // ChadFlix: a film hidden since the row's list was made stays out ([leave]); its place in the list still counts.
+                val fresh = if (discovery) new.filterNot { it.type == "movie" && CinemaOnly.hides(it.id) }.also { dropped += new.size - it.size } else new
+                if (fresh.isNotEmpty()) appendItems(fresh)
             }
         }
 
         private fun appendItems(fresh: List<Item>) {
             for (item in fresh) {
-                val card = makeCard(item, items.size)
+                val card = makeCard(item)
                 items += item
                 append(card, item)
                 card.show(homeRow) // shows once focus moves near, like the cards past the right margin (home rows don't cull)

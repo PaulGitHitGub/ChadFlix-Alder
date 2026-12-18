@@ -503,6 +503,8 @@ class Opened(
 
 private val DVD_WORDS = Regex("\\bdvd")
 private val DISC_WORDS = Regex("\\b(uhd|bdmv|bd(25|50|66|100)|iso)\\b")
+/** A web release by its tag: WEB-DL or WEBRip, or a bare "WEB" after the year, resolution or a service's tag, not a title's "Web". */
+private val WEB_COPY = Regex("web.?(dl|rip)|\\b((19|20)\\d\\d|\\d{3,4}p|amzn|nf|dsnp|hmax|atvp|max|pcok|hulu)\\W+web\\b")
 // Match each field separately. A bare Cam before the year can be the title ("Body Cam"), and a
 // dotted TS at the end of a line is a file extension. Explicit tags like HDTC and TSRip still count.
 internal val CAMERA_TAG = Regex(
@@ -582,6 +584,12 @@ class Stream(
             Locale.forLanguageTag(language).getDisplayLanguage(Locale.ENGLISH).lowercase().let { it.length > 2 && it in spoken }
     }
 
+    /**
+     * A copy that counts as released ([CinemaOnly.EARLY], Notify Me; owner 2026-12-18): Web (WEB-DL, WEBRip), Blu-ray or a
+     * Remux by their own tags, never a camera copy or screener. Untagged, HDRip, DVD and TV copies don't count, nor a
+     * title's own "Web" ("Madame.Web.2024.HDRip") or a bare "UHD" (Sources' label calls that Blu-ray; not proof here).
+     */
+    val goodCopy get() = !cam && (remux || bluray || WEB_COPY.containsMatchIn(words))
     val releaseType get() = when {
         remux -> R.string.streams_full_bluray
         bluray -> R.string.streams_bluray
