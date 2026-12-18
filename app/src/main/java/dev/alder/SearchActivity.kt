@@ -261,6 +261,7 @@ class SearchActivity : ExploreScreen() {
         val down = if (wide) heroButton.id else View.NO_ID
         avatar.nextFocusDownId = down
         gear.nextFocusDownId = down
+        bell?.view?.nextFocusDownId = down
         keyboardButton.nextFocusDownId = down
         aiButton.nextFocusDownId = down
         for (i in 1 until nav.childCount) nav.getChildAt(i).nextFocusDownId = down
@@ -1391,6 +1392,7 @@ class SearchActivity : ExploreScreen() {
             root.addView(headerBar, FrameLayout.LayoutParams(-1, dp(76)))
             setContentView(root)
             root.viewTreeObserver.addOnGlobalFocusChangeListener { _, now ->
+                if (center?.open == true) return@addOnGlobalFocusChangeListener // as Search's: the page stays put
                 listFocusMoved(now)
                 if ((mode == AiStage.RESULTS || mode == AiStage.EMPTY) && now != null) {
                     arrive(now)

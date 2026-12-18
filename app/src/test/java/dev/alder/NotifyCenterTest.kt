@@ -60,20 +60,39 @@ class NotifyCenterTest {
         assertEquals(2, NotifyLog.read(store).size)
     }
 
-    @Test fun readStateIsNotifyMesOwn() {
-        val e = EpisodeNotice(episode(1), now)
-        var list = NotifyList(films = listOf(found("tt1", now), NotifyFilm("tt2", "Waiting", now)), episodes = listOf(e))
-        assertTrue(list.unread(found("tt1", now)))
-        assertTrue(list.unread(e.card()))
-        assertEquals(2, list.unread)
-        list = list.readCards(listOf(e.card()))
-        assertFalse(list.unread(e.card()))
-        assertEquals(1, list.unread)
-        assertTrue(list.episodes.single().let { !it.removed }) // read, never taken out of Notify Me
-        list = list.readCards()
-        assertEquals(0, list.unread)
-        assertEquals(2, list.films.size) // Mark All Read leaves every film in Notify Me
-        assertTrue(list.find("tt1")!!.verified)
+    @Test fun readAndClearedAreTheCentersOwnAndTheBellCountsRows() {
+        val e = (1..3).map { EpisodeNotice(episode(it), now - it * 1_000) }
+        val list = NotifyList(films = listOf(found("tt1", now), NotifyFilm("tt2", "Waiting", now)), episodes = e)
+        assertTrue(store.write(list))
+        val log = NotifyLog.read(store) // migrated: the film and the three episodes, unread
+        assertEquals(4, log.size)
+        assertTrue(log.all { it.unread })
+        assertEquals(2, NotifyLog.unread(store)) // a film and one season drop: two rows (owner 2026-12-17)
+        NotifyLog.seen(store, setOf(e[0].episode.key))
+        assertEquals(2, NotifyLog.unread(store)) // the drop still has two unread
+        NotifyLog.seen(store, e.mapTo(HashSet()) { it.episode.key })
+        assertEquals(1, NotifyLog.unread(store))
+        NotifyLog.seen(store) // Mark All Read
+        assertEquals(0, NotifyLog.unread(store))
+        NotifyLog.clear(store, setOf("tt1"))
+        assertEquals(1, NotifyLog.rows(store).size)
+        assertEquals(list, store.list) // Notify Me, and so Home's Ready row, exactly as it was
+        assertEquals(4, store.list!!.unread)
+        // Cleared stays cleared: a read again doesn't migrate it back; an arrival comes in unread.
+        assertEquals(3, NotifyLog.read(store).size)
+        NotifyLog.add(store, listOf(found("tt3", now + 5)))
+        assertEquals(1, NotifyLog.unread(store))
+    }
+
+    @Test fun aFilmWhoseSourceWentClaimsNoRow() {
+        val film = found("tt1", now)
+        assertTrue(store.write(NotifyList(films = listOf(film))))
+        assertEquals(1, NotifyLog.unread(store))
+        assertTrue(store.write(NotifyList(films = listOf(film.checked(now + 1, false)))))
+        assertEquals(0, NotifyLog.rows(store).size)
+        assertEquals(0, NotifyLog.unread(store))
+        assertTrue(store.write(NotifyList())) // taken out of Notify Me: the history keeps it
+        assertEquals(1, NotifyLog.rows(store).size)
     }
 
     @Test fun aSeasonDropIsOneRowAndTheOldestUnreadEpisodeOpens() {

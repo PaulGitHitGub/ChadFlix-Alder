@@ -191,6 +191,7 @@ public class NotifyProbeTest {
         assertTrue(words(host).contains("Ready from Notify Me"));
         assertNull(host.findViewWithTag("notify:tt1"));
         assertTrue(store.write(store.getList().read("tt2")));
+        NotifyLog.INSTANCE.seen(store,null); // and in the center, whose read state is its own (owner 2026-12-17)
         callInstanceMethod(home,"readNotify");
         callInstanceMethod(home,"drawNotifyHome");
         assertNull(tab.getCompoundDrawablesRelative()[2]);
@@ -454,6 +455,35 @@ public class NotifyProbeTest {
             server.setSoTimeout(150);
             assertThrows(java.net.SocketTimeoutException.class,server::accept);
             NotifyMe.INSTANCE.leave(s);
+        }
+    }
+
+    /** Neon MUST 2 / Fable MUST 2: the first film found, the check cut short before the next: the center has it, as the bell says. */
+    @Test public void aCheckCutShortStillLogsWhatItFound() throws Exception {
+        try (var server = new java.net.ServerSocket(0,2,java.net.InetAddress.getByName("127.0.0.1"))) {
+            var s = sourceFixture(server);
+            var store = NotifyMe.INSTANCE.store(s,"showing:Releases:notify@1");
+            var first = store.getList().getFilms().get(0);
+            var second = new NotifyFilm("tt2","Movie Two",now + 1,"2026",null,null,20802L,0,0,0,false,false,null,null);
+            assertTrue(store.write(new NotifyList(List.of(first,second),0,0,0,Map.of())));
+            assertTrue(NotifyLog.INSTANCE.write(store,List.of())); // a history already there: nothing migrates to cover a miss
+            try (var client = request(s,server)) {
+                String body = "{\"streams\":[{\"url\":\"https://media.invalid/play\",\"name\":\"1080p WEB-DL\"}]}";
+                client.getOutputStream().write(("HTTP/1.1 200 OK\r\nContent-Length: "+body.length()+"\r\nConnection: close\r\n\r\n"+body).getBytes());
+            }
+            for (int i=0;i<200 && store.getList().getUnread()==0;i++) {
+                Thread.sleep(10);
+                shadowOf(Looper.getMainLooper()).idle();
+            }
+            assertEquals(1,store.getList().getUnread());
+            assertEquals(0,store.getList().find("tt2").getAttempt()); // waiting its turn
+            NotifyMe.INSTANCE.leave(s); // a title page opened: the check stops before the second film
+            assertNull(getField(NotifyChecks.INSTANCE,"active"));
+            var log = NotifyLog.INSTANCE.read(store);
+            assertEquals(1,log.size());
+            assertEquals("tt1",log.get(0).getId());
+            assertTrue(log.get(0).getUnread());
+            assertEquals(1,NotifyLog.INSTANCE.unread(store)); // the bell's 1 has its row
         }
     }
 

@@ -252,7 +252,7 @@ public class ReleasesTest {
         Bell homeBell = getField(home,"bell");
         for (int count : new int[]{3,0}) {
             if (count == 0) {
-                assertTrue(store.write(new NotifyList(java.util.List.of(),now,0,0,java.util.Map.of(),java.util.List.of())));
+                NotifyLog.INSTANCE.seen(store,null); // read in the center (owner 2026-12-17: its own state)
                 callInstanceMethod(home,"readNotify");
             }
             header.measure(View.MeasureSpec.makeMeasureSpec(1920,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(152,View.MeasureSpec.EXACTLY));
@@ -271,6 +271,7 @@ public class ReleasesTest {
             assertEquals(0,((android.widget.LinearLayout.LayoutParams)calendar.getLayoutParams()).getMarginEnd());
             if (count > 0) {
                 assertEquals(3,list.getUnread()); // two ready films and an episode notice
+                assertEquals(3,NotifyLog.INSTANCE.unread(store)); // three rows
                 assertEquals("3",badge.getText().toString());
                 assertEquals("Notifications, 3 New",homeBell.getView().getContentDescription());
                 View bell = homeBell.getView();
@@ -283,6 +284,9 @@ public class ReleasesTest {
             .put("poster_path","/arrival").put("original_language","en").put("popularity",10).put("release_date",today.toString())));
         var shared = NotifyMe.INSTANCE.store(home,Settings.INSTANCE.profileKey(app,NotifyListKt.NOTIFY_KEY)); // the active profile's, as the bar reads it
         assertTrue(shared.write(new NotifyList(films,now,0,0,java.util.Map.of(),java.util.List.of(episode))));
+        var cards = new java.util.ArrayList<NotifyFilm>(films);
+        cards.add(episode.card());
+        assertTrue(NotifyLog.INSTANCE.write(shared,cards)); // the center's history: three unread rows
         controller = Robolectric.buildActivity(ReleasesActivity.class,new android.content.Intent().putExtra("tab",true)).setup();
         activity = controller.get();
         await(() -> !(boolean)getField(activity,"loading"));
@@ -295,13 +299,30 @@ public class ReleasesTest {
         assertEquals("3",badge.getText().toString());
         assertEquals(1620,bell.getView().getLeft());
         assertEquals("Calendar",calendar.getContentDescription().toString());
-        // Calendar → Notify Me → the notices read → Back: the bar reads the store again.
-        assertTrue(shared.write(new NotifyList(films.subList(0,1),now,0,0,java.util.Map.of(),java.util.List.of())));
+        // The bell opens the center over Calendar: the bar stays, the page doesn't move (Fable review MUST 1).
+        View bar = getField(activity,"bar"), art = getField(activity,"art");
+        float lowered = art.getTranslationY();
+        bell.getView().requestFocus();
+        bell.getView().performClick();
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(400));
+        NotifyCenter center = getField(activity,"center");
+        assertTrue(center.getOpen());
+        assertEquals(View.VISIBLE,bar.getVisibility());
+        assertTrue(bell.getView().isShown());
+        assertEquals(lowered,art.getTranslationY(),0f);
+        activity.dispatchKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN,android.view.KeyEvent.KEYCODE_BACK));
+        activity.dispatchKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_UP,android.view.KeyEvent.KEYCODE_BACK));
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(400));
+        assertSame(bell.getView(),root.findFocus());
+        assertEquals(View.VISIBLE,bar.getVisibility());
+        calendar.requestFocus();
+        // Calendar → Notify Me → two rows read in the center elsewhere → Back: the bar reads the history again.
+        NotifyLog.INSTANCE.seen(shared,java.util.Set.of("tt2",episode.getEpisode().getKey()));
         controller.pause().stop().restart().start().resume();
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100));
         assertEquals("1",badge.getText().toString());
         assertNull(activity.getIntent().getStringExtra("notifyBadge")); // nothing passed on any more
-        assertTrue(shared.write(new NotifyList(java.util.List.of(),now,0,0,java.util.Map.of(),java.util.List.of())));
+        NotifyLog.INSTANCE.seen(shared,null);
         controller.pause().stop().restart().start().resume();
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100));
         assertEquals(View.INVISIBLE,badge.getVisibility());
@@ -314,7 +335,7 @@ public class ReleasesTest {
         assertTrue(pill.getLandsIn() > 0);
         int[] before = new int[2];
         other.getLocationInWindow(before);
-        assertTrue(shared.write(new NotifyList(films.subList(0,1),now,0,0,java.util.Map.of(),java.util.List.of())));
+        NotifyLog.INSTANCE.add(shared,films.subList(0,1));
         activity.notifyChanged$app();
         assertEquals(View.VISIBLE,badge.getVisibility());
         assertEquals("1",badge.getText().toString());

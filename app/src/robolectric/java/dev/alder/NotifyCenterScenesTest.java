@@ -204,8 +204,8 @@ public class NotifyCenterScenesTest {
         assertEquals(88, bellView.getWidth());
         TextView badge = getField(bell(), "badge");
         assertEquals(View.VISIBLE, badge.getVisibility());
-        assertEquals("5", badge.getText().toString()); // Notify Me's unread: a film and four episodes
-        assertEquals("Notifications, 5 New", bellView.getContentDescription().toString());
+        assertEquals("3", badge.getText().toString()); // rows (owner 2026-12-17): a film, The Bear's three as one, The Last of Us
+        assertEquals("Notifications, 3 New", bellView.getContentDescription().toString());
         Map<Object, TextView> nav = getField(home, "navItems");
         TextView calendar = nav.get(getStaticField(Class.forName("dev.alder.MainActivity$Page"), "CALENDAR"));
         assertEquals("Calendar", calendar.getContentDescription().toString());
@@ -218,9 +218,12 @@ public class NotifyCenterScenesTest {
         shot("01-home-entry");
         bellView.requestFocus();
         shot("02-bell-focused");
-        // Read elsewhere (Home's Ready row, a title page): the bell follows.
+        // Read on Home's Ready row: the center keeps its own state (owner 2026-12-17); read in the center: the bell goes.
         NotifyStore store = NotifyMe.INSTANCE.store(home, KEY);
-        assertTrue(store.write(NotifyCenterKt.readCards(store.getList(), null)));
+        assertTrue(store.write(store.getList().read("tt9000001")));
+        changed(home);
+        assertEquals("3", badge.getText().toString());
+        NotifyLog.INSTANCE.seen(store, null);
         changed(home);
         assertEquals(View.INVISIBLE, badge.getVisibility());
         assertEquals("Notifications", bellView.getContentDescription().toString());
@@ -245,7 +248,7 @@ public class NotifyCenterScenesTest {
         assertNotNull(text(root(), "Yesterday"));
         assertNotNull(text(root(), "Today"));
         assertNotNull(text(root(), "Earlier"));
-        assertNotNull(text(root(), "• 5 New"));
+        assertNotNull(text(root(), "• 3 New")); // as the bell and the dots: rows
         shot("03-center-open");
         key(KeyEvent.KEYCODE_DPAD_LEFT); // nothing to the left: the bar is out of reach
         assertSame(rowView(0), focus());
@@ -299,12 +302,15 @@ public class NotifyCenterScenesTest {
         assertFalse(center().getOpen());
         assertNull(root().getParent()); // cut away before the launch
         assertSame(bell().getView(), focus()); // Back from the title page lands here
-        NotifyList list = NotifyMe.INSTANCE.store(home, KEY).getList();
-        assertFalse(list.find("tt9000001").getUnread());
-        assertEquals(3, list.getFilms().size());
-        // The Bear's three: the show's page on the oldest unread one (the first is read already).
         NotifyStore store = NotifyMe.INSTANCE.store(home, KEY);
-        assertTrue(store.write(EpisodeNoticeKt.readEpisode(store.getList(), "episode:1001:5:1", false)));
+        NotifyList list = store.getList();
+        assertTrue(list.find("tt9000001").getUnread()); // Home's Ready row keeps it (owner 2026-12-17)
+        assertEquals(3, list.getFilms().size());
+        assertFalse(logged(store, "tt9000001").getUnread()); // read in the center
+        assertEquals("2", ((TextView) getField(bell(), "badge")).getText().toString());
+        // The Bear's three: the show's page on the oldest unread one (the first is read in the center already).
+        String first = list.getEpisodes().get(0).getEpisode().getKey();
+        NotifyLog.INSTANCE.seen(store, java.util.Set.of(first));
         key(KeyEvent.KEYCODE_DPAD_CENTER);
         key(KeyEvent.KEYCODE_DPAD_DOWN);
         assertEquals("The Bear", rowTitle(1));
@@ -315,7 +321,10 @@ public class NotifyCenterScenesTest {
         assertEquals(5, show.getIntExtra("savedSeason", -1));
         assertEquals(2, show.getIntExtra("savedEpisode", -1));
         list = NotifyMe.INSTANCE.store(home, KEY).getList();
-        for (EpisodeNotice e : list.getEpisodes()) if (e.getEpisode().getTmdb() == 1001) { assertFalse(e.getUnread()); assertFalse(e.getRemoved()); }
+        for (EpisodeNotice e : list.getEpisodes()) if (e.getEpisode().getTmdb() == 1001) {
+            assertTrue(e.getUnread()); assertFalse(e.getRemoved()); // Notify Me as it was
+            assertFalse(logged(store, e.getEpisode().getKey()).getUnread());
+        }
     }
 
     @Test public void clearAndMarkAllReadNeverTouchNotifyMe() throws Exception {
@@ -331,16 +340,16 @@ public class NotifyCenterScenesTest {
         assertEquals("The Bear", rowTitle(0));
         assertSame(rowView(0), focus());
         assertEquals("tt9000001", store.getList().find("tt9000001").getId());
-        assertFalse(store.getList().find("tt9000001").getUnread());
-        assertTrue(store.getList().find("tt9000001").getVerified());
+        assertTrue(store.getList().find("tt9000001").getNews()); // still on Home's Ready row (owner 2026-12-17)
         for (NotifyFilm c : NotifyLog.INSTANCE.read(store)) assertNotEquals("tt9000001", c.getId());
-        assertEquals("4", ((TextView) getField(bell(), "badge")).getText().toString());
+        assertEquals("2", ((TextView) getField(bell(), "badge")).getText().toString());
         // Mark All Read: the count goes, the pill hides, the remote on Clear All.
         key(KeyEvent.KEYCODE_DPAD_UP);
         assertEquals("Mark All Read", ((TextView) focus()).getText().toString());
         key(KeyEvent.KEYCODE_DPAD_CENTER);
         idle(400);
-        assertEquals(0, store.getList().getUnread());
+        assertEquals(5, store.getList().getUnread()); // Notify Me and Home's Ready row untouched
+        assertEquals(5, (int) getField(home, "notifyCount"));
         assertEquals("Clear All", ((TextView) focus()).getText().toString());
         assertNull(text(root(), "Mark All Read"));
         assertEquals(View.INVISIBLE, ((TextView) getField(bell(), "badge")).getVisibility());
@@ -354,6 +363,7 @@ public class NotifyCenterScenesTest {
         assertEquals(3, store.getList().getFilms().size());
         assertEquals(6, store.getList().getEpisodes().size());
         for (EpisodeNotice e : store.getList().getEpisodes()) assertFalse(e.getRemoved());
+        assertEquals(5, store.getList().getUnread());
         // Back, then again: still empty (cleared notices don't come back), the list in My Lists untouched.
         key(KeyEvent.KEYCODE_BACK);
         key(KeyEvent.KEYCODE_DPAD_CENTER);
@@ -368,8 +378,6 @@ public class NotifyCenterScenesTest {
     @Test public void emptyStateWithNothingYet() throws Exception {
         MainActivity home = home("home-plain.png", true);
         NotifyLog.INSTANCE.write(NotifyMe.INSTANCE.store(home, KEY), List.of());
-        NotifyStore store = NotifyMe.INSTANCE.store(home, KEY);
-        assertTrue(store.write(NotifyCenterKt.readCards(store.getList(), null)));
         changed(home);
         bell().getView().requestFocus();
         key(KeyEvent.KEYCODE_DPAD_CENTER);
@@ -389,12 +397,11 @@ public class NotifyCenterScenesTest {
         NotifyFilm ray = film("tt9000009", "Ray Gunn", "raygunn", now, true, "1080p");
         NotifyStore store = NotifyMe.INSTANCE.store(home, KEY);
         assertTrue(store.write(store.getList().copy(appendFilm(store.getList(), ray), 0, 0, 0, Map.of(), store.getList().getEpisodes(), List.of())));
-        changed(home);
-        NotifyKt_nowWatchable(home, List.of(ray));
+        arrive(home, store, List.of(ray));
         TextView link = text(home.findViewById(android.R.id.content), "Notifications ›");
         assertNotNull(link);
         assertEquals(Screen.TUNGSTEN, link.getCurrentTextColor());
-        assertEquals("6", ((TextView) getField(bell(), "badge")).getText().toString());
+        assertEquals("4", ((TextView) getField(bell(), "badge")).getText().toString()); // as the reference
         View was = focus();
         if (was != null) was.clearFocus(); // as the reference: the remote on the page below, not in the bar
         shot("12-banner-home");
@@ -417,7 +424,7 @@ public class NotifyCenterScenesTest {
         String on = rowTitle(1);
         EpisodeNotice next = episode("tt8000005", 1005, "Shōgun", "shogun", 2, 1, "Rising Tide", System.currentTimeMillis(), true);
         assertTrue(store.write(store.getList().copy(store.getList().getFilms(), 0, 0, 0, Map.of(), appendEpisode(store.getList(), next), List.of())));
-        NotifyKt_nowWatchable(home, List.of(next.card()));
+        arrive(home, store, List.of(next.card()));
         assertNull(getField(NotifyMe.INSTANCE, "notice"));
         assertEquals("Shōgun", rowTitle(0));
         assertEquals(on, ((TextView) getField(rows().get(2), "title")).getText().toString());
@@ -447,7 +454,7 @@ public class NotifyCenterScenesTest {
         EpisodeNotice shogun = episode("tt8000005", 1005, "Shōgun", "shogun", 2, 1, "Rising Tide", System.currentTimeMillis(), true);
         assertTrue(store.write(store.getList().copy(store.getList().getFilms(), 0, 0, 0, Map.of(), appendEpisode(store.getList(), shogun), List.of())));
         idle(300);
-        NotifyKt_nowWatchable(title, List.of(shogun.card()));
+        arrive(title, store, List.of(shogun.card()));
         assertNull(getField(title, "bell"));
         key(KeyEvent.KEYCODE_DPAD_UP);
         assertSame(getField(NotifyMe.INSTANCE, "notice"), focus());
@@ -458,6 +465,282 @@ public class NotifyCenterScenesTest {
         shot("16-center-over-title-page");
         key(KeyEvent.KEYCODE_BACK);
         assertSame(play, focus());
+    }
+
+    // ---------- fix pass (owner decisions 2, reviews, designer pre-check) ----------
+
+    /** Only [cards] in the center's history, as the check would have logged them. */
+    private void only(Screen s, NotifyFilm... cards) {
+        assertTrue(NotifyLog.INSTANCE.write(NotifyMe.INSTANCE.store(s, KEY), NotifyLog.INSTANCE.merged(List.of(), List.of(cards))));
+        try { changed(s); } catch (Exception e) { throw new AssertionError(e); }
+    }
+
+    private void down(int code) { screen.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, code)); }
+
+    @Test public void clearingTheLastRowGivesTheRemoteToOpenNotifyMe() throws Exception {
+        MainActivity home = home("home-plain.png", true);
+        only(home, godzilla);
+        bell().getView().requestFocus();
+        key(KeyEvent.KEYCODE_DPAD_CENTER);
+        key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertSame(rowClear(0), focus());
+        down(KeyEvent.KEYCODE_DPAD_CENTER); // × on the only row: the empty state takes the remote at once, not after the fade
+        assertEquals("Open Notify Me", ((TextView) focus()).getText().toString());
+        idle(400);
+        assertEquals("Open Notify Me", ((TextView) focus()).getText().toString());
+        assertNotNull(text(root(), "All Caught Up"));
+        key(KeyEvent.KEYCODE_BACK);
+        // Clear All on a one-row list: the whole-list path, the remote on Open Notify Me with no wait.
+        only(home, godzilla);
+        key(KeyEvent.KEYCODE_DPAD_CENTER);
+        key(KeyEvent.KEYCODE_DPAD_UP);
+        key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertEquals("Clear All", ((TextView) focus()).getText().toString());
+        down(KeyEvent.KEYCODE_DPAD_CENTER);
+        assertEquals(0, ((ViewGroup) getField(center(), "list")).getChildCount());
+        assertEquals("Open Notify Me", ((TextView) focus()).getText().toString());
+        assertTrue(NotifyMe.INSTANCE.store(home, KEY).getList().find("tt9000001").getNews()); // Notify Me untouched
+    }
+
+    @Test public void aLostSourceTakesItsRowAwayEvenWhileOpen() throws Exception {
+        MainActivity home = home("home-plain.png", true);
+        bell().getView().requestFocus();
+        key(KeyEvent.KEYCODE_DPAD_CENTER);
+        assertEquals("Godzilla Minus Zero", rowTitle(0));
+        assertSame(rowView(0), focus());
+        // A check finds Godzilla's source gone while the center is open: its row goes, the count with it.
+        NotifyStore store = NotifyMe.INSTANCE.store(home, KEY);
+        NotifyList list = store.getList();
+        NotifyFilm g = list.find("tt9000001");
+        assertTrue(store.write(list.replace(g, g.checked(System.currentTimeMillis(), false, null, null))));
+        NotifyCenterKt.notifyChecked(home);
+        idle(300);
+        assertEquals("The Bear", rowTitle(0));
+        assertSame(rowView(0), focus());
+        assertNotNull(text(root(), "• 2 New"));
+        assertEquals("2", ((TextView) getField(bell(), "badge")).getText().toString());
+        assertEquals(2, NotifyLog.INSTANCE.unread(store));
+    }
+
+    @Test public void theCirclePopsFromZeroToOne() throws Exception {
+        MainActivity home = home("home-plain.png", true);
+        only(home);
+        TextView badge = getField(bell(), "badge");
+        assertEquals(View.INVISIBLE, badge.getVisibility());
+        NotifyStore store = NotifyMe.INSTANCE.store(home, KEY);
+        NotifyLog.INSTANCE.add(store, List.of(godzilla));
+        bell().show(NotifyLog.INSTANCE.unread(store));
+        android.animation.ObjectAnimator pop = getField(bell(), "pop");
+        assertNotNull(pop);
+        assertTrue(pop.isStarted());
+        assertEquals(View.VISIBLE, badge.getVisibility());
+        assertEquals("1", badge.getText().toString());
+    }
+
+    @Test public void thePanelIsOpaqueAndTheEmptyStateCentred() throws Exception {
+        MainActivity home = home("home-plain.png", true);
+        only(home);
+        bell().getView().requestFocus();
+        key(KeyEvent.KEYCODE_DPAD_CENTER);
+        View panel = getField(center(), "panel");
+        android.graphics.drawable.GradientDrawable under =
+            (android.graphics.drawable.GradientDrawable) ((android.graphics.drawable.LayerDrawable) panel.getBackground()).getDrawable(0);
+        assertEquals(0xFF1E1A16, under.getColor().getDefaultColor()); // F3: nothing on the page shows through
+        TextView caught = text(root(), "All Caught Up");
+        int[] t = new int[2], p = new int[2];
+        caught.getLocationInWindow(t);
+        panel.getLocationInWindow(p);
+        float mid = t[0] + caught.getTotalPaddingLeft() + caught.getLayout().getLineLeft(0) + caught.getLayout().getLineWidth(0) / 2f;
+        assertEquals(p[0] + panel.getWidth() / 2f, mid, 3f); // F1: on the panel's centre, as the mock
+        ViewGroup empty = getField(center(), "empty");
+        ImageView bellArt = (ImageView) empty.getChildAt(0);
+        Object mode = getField(bellArt.getColorFilter(), "mMode");
+        assertEquals(android.graphics.PorterDuff.Mode.SRC_IN, mode); // F2: TEXT_3's grey, not white
+    }
+
+    @Test @Config(qualifiers = "de-rDE-w960dp-h540dp-land-xhdpi")
+    public void longGermanPillsWrapUnderTheTitle() throws Exception {
+        app.getSharedPreferences("settings", 0).edit().putString("appLanguage", "de").commit();
+        java.util.Locale.setDefault(java.util.Locale.GERMANY);
+        MainActivity home = home("home-plain.png", true);
+        bell().getView().requestFocus();
+        key(KeyEvent.KEYCODE_DPAD_CENTER);
+        View pills = getField(center(), "pills"), line = getField(center(), "titleLine"), count = getField(center(), "count");
+        View clearAll = getField(center(), "clearAll"), panel = getField(center(), "panel");
+        assertNotSame(line, pills.getParent()); // under the title
+        assertTrue(count.getWidth() > 0); // "• 3 Neu" not squeezed out
+        int[] c = new int[2], p = new int[2];
+        clearAll.getLocationInWindow(c);
+        panel.getLocationInWindow(p);
+        assertTrue(c[0] + clearAll.getWidth() <= p[0] + panel.getWidth());
+        assertTrue(((TextView) clearAll).getLayout().getEllipsisCount(0) == 0);
+        key(KeyEvent.KEYCODE_DPAD_UP);
+        assertSame(getField(center(), "readAll"), focus()); // the order is the same
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        assertSame(rowView(0), focus());
+    }
+
+    @Test public void inAMirroredLayoutTheArrowsAndTheSlideMirror() throws Exception {
+        // The app doesn't mirror today (no supportsRtl), so Arabic lays out as English; were it to, the center follows.
+        app.getApplicationInfo().flags |= android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL;
+        try { mirrored(); } finally { app.getApplicationInfo().flags &= ~android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL; }
+    }
+
+    private void mirrored() throws Exception {
+        MainActivity home = home("home-plain.png", true);
+        View content = home.findViewById(android.R.id.content);
+        content.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        content.requestLayout();
+        idle(100);
+        assertEquals(View.LAYOUT_DIRECTION_RTL, content.getLayoutDirection());
+        bell().getView().requestFocus();
+        bell().getView().performClick();
+        View panel = getField(center(), "panel");
+        assertTrue(panel.getTranslationX() < 0); // in from the left, where the panel hangs
+        idle(400);
+        assertSame(rowView(0), focus());
+        key(KeyEvent.KEYCODE_DPAD_RIGHT); // toward the page's start: nothing
+        assertSame(rowView(0), focus());
+        key(KeyEvent.KEYCODE_DPAD_LEFT); // the × is on the left
+        assertSame(rowClear(0), focus());
+        key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertSame(rowView(0), focus());
+        key(KeyEvent.KEYCODE_DPAD_UP);
+        key(KeyEvent.KEYCODE_DPAD_LEFT);
+        assertSame(getField(center(), "clearAll"), focus());
+        key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertSame(getField(center(), "readAll"), focus());
+    }
+
+    @Test @Config(qualifiers = "ar-w960dp-h540dp-land-xhdpi")
+    public void inArabicTheCircleStaysOnTheBellsCorner() throws Exception {
+        app.getSharedPreferences("settings", 0).edit().putString("appLanguage", "ar").commit();
+        home("home-plain.png", true);
+        View bellView = bell().getView();
+        TextView badge = getField(bell(), "badge");
+        assertEquals(View.LAYOUT_DIRECTION_LTR, bellView.getLayoutDirection()); // no supportsRtl: laid out as English
+        assertEquals(bellView.getLeft() + 46, (int) badge.getX()); // so the circle sits where it does in English
+    }
+
+    /** A screen that steers Up itself (Home's rows, a title page's sections): from [from] to [to], whatever is above. */
+    public static class SteerScreen extends Screen {
+        View from, to;
+        @Override public boolean dispatchKeyEvent(KeyEvent e) {
+            if (notifyKeys$app(e)) return true;
+            if (from != null && from.isFocused() && e.getKeyCode() == KeyEvent.KEYCODE_DPAD_UP && e.getAction() == KeyEvent.ACTION_DOWN) {
+                to.requestFocus();
+                return true;
+            }
+            return super.dispatchKeyEvent(e);
+        }
+    }
+
+    @Test public void theBannerTakesUpOnlyAfterTheScreenDeclines() throws Exception {
+        ActivityController<SteerScreen> c = Robolectric.buildActivity(SteerScreen.class).setup();
+        controller = c;
+        SteerScreen s = c.get();
+        screen = s;
+        FrameLayout content = s.findViewById(android.R.id.content);
+        View top = new View(s), lower = new View(s);
+        for (View v : new View[]{top, lower}) v.setFocusable(true);
+        FrameLayout.LayoutParams a = new FrameLayout.LayoutParams(100, 60), b = new FrameLayout.LayoutParams(100, 60);
+        a.topMargin = 400; b.topMargin = 700; b.leftMargin = 600;
+        content.addView(top, a);
+        content.addView(lower, b);
+        s.from = top; s.to = lower;
+        top.requestFocus();
+        NotifyStore store = seed(s, false);
+        idle(300);
+        arrive(s, store, List.of(godzilla));
+        View banner = getField(NotifyMe.INSTANCE, "notice");
+        assertNotNull(banner);
+        key(KeyEvent.KEYCODE_DPAD_UP); // the screen moves the remote: it stays where the screen put it
+        assertSame(lower, focus());
+        assertFalse(banner.isFocused());
+        assertFalse((boolean) getField(s, "asked")); // went through the center's keys once, then the screen's
+        s.from = null;
+        top.requestFocus();
+        key(KeyEvent.KEYCODE_DPAD_UP); // the screen declines: nothing above, the banner takes it
+        assertSame(banner, focus());
+    }
+
+    @Test public void aLiftThatNeverCameIsForgotten() throws Exception {
+        MainActivity home = home("home-plain.png", true);
+        bell().getView().requestFocus();
+        key(KeyEvent.KEYCODE_DPAD_CENTER);
+        down(KeyEvent.KEYCODE_DPAD_CENTER); // OK on a row: the title page starts; its lift goes to that page, not here
+        assertFalse(center().getOpen());
+        shadowOf(home).getNextStartedActivity();
+        // Back on Home: the next OK is a whole press, its lift not eaten.
+        assertFalse(home.notifyKeys$app(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)));
+        assertFalse(home.notifyKeys$app(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER)));
+    }
+
+    @Test public void aRecreateKeepsTheRemoteOnTheBell() throws Exception {
+        home("home-plain.png", true);
+        bell().getView().requestFocus();
+        controller.recreate();
+        screen = controller.get();
+        idle(500);
+        assertSame(bell().getView(), focus());
+    }
+
+    /**
+     * Fable SHOULD 5: the open with a full history (50 rows), timed here on the JVM (not a Shield: see build/report.md for the
+     * on-TV measure). Prints the open (fill + attach), the first frame (measure, layout, draw) and each of 8 Downs.
+     */
+    @Test public void openCostWithFiftyRows() throws Exception {
+        MainActivity home = home("home-plain.png", true);
+        View decor = home.getWindow().getDecorView();
+        for (int size : new int[]{8, 50}) {
+        List<NotifyFilm> fifty = new ArrayList<>();
+        for (int i = 0; i < size; i++) fifty.add(film(String.format("tt97%05d", i), "Film " + i, "x" + i, now - i * 3600_000L, i % 3 == 0, "4K · Web"));
+        only(home, fifty.toArray(new NotifyFilm[0]));
+        Bitmap frame = Bitmap.createBitmap(decor.getWidth(), decor.getHeight(), Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(frame);
+        bell().getView().requestFocus();
+        for (int warm = 0; warm < 2; warm++) { // the first open pays for class loading: time the second, as a TV would after one
+            long t0 = System.nanoTime();
+            bell().getView().performClick();
+            long t1 = System.nanoTime();
+            decor.measure(View.MeasureSpec.makeMeasureSpec(decor.getWidth(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(decor.getHeight(), View.MeasureSpec.EXACTLY));
+            decor.layout(0, 0, decor.getWidth(), decor.getHeight());
+            decor.draw(canvas);
+            long t2 = System.nanoTime();
+            decor.invalidate();
+            decor.draw(canvas);
+            long floor = System.nanoTime() - t2; // a frame with nothing new, for scale
+            System.out.printf("OPENCOST rows=%d pass=%d plainFrame=%.1fms%n", size, warm, floor / 1e6);
+            assertEquals(Math.min(size, 8), rows().size()); // a first screenful; the rest after the slide-in
+            assertEquals(size > 8 ? "• 17 New" : "• 3 New", ((TextView) getField(center(), "count")).getText().toString()); // all counted
+            long chunkWorst = 0;
+            while (rows().size() < size) { // what the frames after the slide-in run: six rows each
+                long r0 = System.nanoTime();
+                callInstanceMethod(center(), "build", ClassParameter.from(int.class, 6));
+                chunkWorst = Math.max(chunkWorst, System.nanoTime() - r0);
+            }
+            System.out.printf("OPENCOST rows=%d pass=%d restChunkWorst=%.1fms%n", size, warm, chunkWorst / 1e6);
+            assertEquals(size, rows().size());
+            idle(250);
+            long worst = 0, over = 0;
+            for (int i = 0; i < 8; i++) {
+                long d0 = System.nanoTime();
+                down(KeyEvent.KEYCODE_DPAD_DOWN);
+                screen.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_DOWN));
+                decor.measure(View.MeasureSpec.makeMeasureSpec(decor.getWidth(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(decor.getHeight(), View.MeasureSpec.EXACTLY));
+                decor.layout(0, 0, decor.getWidth(), decor.getHeight());
+                decor.draw(canvas);
+                long d = System.nanoTime() - d0;
+                worst = Math.max(worst, d);
+                if (d > 16_700_000L) over++;
+                idle(200);
+            }
+            assertSame(rowView(Math.min(8, size - 1)), focus());
+            System.out.printf("OPENCOST rows=%d pass=%d open=%.1fms firstFrame=%.1fms downWorst=%.1fms downsOver16.7=%d%n",
+                size, warm, (t1 - t0) / 1e6, (t2 - t1) / 1e6, worst / 1e6, over);
+            key(KeyEvent.KEYCODE_BACK);
+        }
+        }
     }
 
     // ---------- helpers for Kotlin data ----------
@@ -471,5 +754,17 @@ public class NotifyCenterScenesTest {
 
     private static List<NotifyFilm> appendFilm(NotifyList list, NotifyFilm f) { List<NotifyFilm> l = new ArrayList<>(list.getFilms()); l.add(f); return l; }
     private static List<EpisodeNotice> appendEpisode(NotifyList list, EpisodeNotice e) { List<EpisodeNotice> l = new ArrayList<>(list.getEpisodes()); l.add(e); return l; }
+    /** As a check delivers: the history first, then the bell and an open center, then the banner. */
+    private static void arrive(Screen s, NotifyStore store, List<NotifyFilm> arrivals) {
+        NotifyLog.INSTANCE.add(store, arrivals);
+        NotifyCenterKt.notifyChecked(s);
+        NotifyKt_nowWatchable(s, arrivals);
+    }
+
+    private static NotifyFilm logged(NotifyStore store, String id) {
+        for (NotifyFilm c : NotifyLog.INSTANCE.read(store)) if (c.getId().equals(id)) return c;
+        throw new AssertionError(id);
+    }
+
     private static void NotifyKt_nowWatchable(Screen s, List<NotifyFilm> arrivals) { NotifyMeKt.nowWatchable(s, arrivals); shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(300)); }
 }

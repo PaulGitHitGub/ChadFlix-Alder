@@ -289,14 +289,21 @@ abstract class Screen : Activity() {
      * themselves ask this first. [ate]: a key they handled lets go here too, never reaching the screen after the center shut.
      */
     private var ate = -1
+    private var asked = false // this key has been through [notifyKeys] already (a screen asked first, then called super)
     internal fun notifyKeys(e: KeyEvent): Boolean {
+        asked = true
         if (e.action == KeyEvent.ACTION_UP && e.keyCode == ate) { ate = -1; return true }
         val handled = center?.takeIf { it.open }?.key(e) ?: NotifyMe.key(this, e)
-        if (handled && e.action == KeyEvent.ACTION_DOWN) ate = e.keyCode
+        // A press it didn't take: an eaten key's lift that never came (OK that opened a title page) is forgotten.
+        if (e.action == KeyEvent.ACTION_DOWN) ate = if (handled) e.keyCode else -1
         return handled
     }
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean = notifyKeys(event) || super.dispatchKeyEvent(event)
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val again = asked
+        asked = false
+        return !again && notifyKeys(event).also { asked = false } || super.dispatchKeyEvent(event)
+    }
 
     override fun onPause() {
         NotifyMe.leave(this)
@@ -417,10 +424,10 @@ abstract class Screen : Activity() {
             tab.contentDescription = if (count > 0) "${tab.words()}, ${getString(R.string.lbx_new_count, count)}" else tab.words()
         }
 
-        /** The friend count from Home, and the bell's unread films and episode notices, as Home counts them. */
+        /** The friend count from Home, and the bell's unread rows, as Home counts them. */
         fun refresh() {
             friends() // a reused Calendar: Home's count may have changed meanwhile
-            bell?.show(NotifyMe.store(this@Screen).list?.unread ?: 0)
+            bell?.show(NotifyLog.unread(NotifyMe.store(this@Screen)))
         }
 
         /** The friend circle and its TalkBack count from the current intent. Letterboxd keeps its gap at zero: nothing moves. */

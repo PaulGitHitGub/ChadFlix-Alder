@@ -101,9 +101,10 @@ internal object NotifyChecks {
             val list = store.list ?: return@launch
             val next = list.withEpisodes(arrivals, now)
             if (next != list && store.write(next)) {
-                s.notifyChanged()
-                val fresh = next.episodes.filter { it.at == now }
-                if (fresh.isNotEmpty()) s.nowWatchable(fresh.map { it.card() })
+                val fresh = next.episodes.filter { it.at == now }.map { it.card() }
+                NotifyLog.add(store, fresh) // the center's history, with the save: the bell never counts what it can't show
+                s.notifyChecked()
+                if (fresh.isNotEmpty()) s.nowWatchable(fresh)
             }
         }
     }
@@ -197,7 +198,10 @@ internal object NotifyChecks {
                 val f = current ?: return
                 val result = f.checked(System.currentTimeMillis(), found, label, quality)
                 save(store.list!!.replace(f, result))
-                if (!f.alerted && result.unread) arrivals += result
+                if (!f.alerted && result.unread) {
+                    arrivals += result
+                    NotifyLog.add(store, listOf(result)) // now, not at the end: a check cut short keeps what it found
+                }
                 current = null
             }
             try {
@@ -254,7 +258,7 @@ internal object NotifyChecks {
             }
             if (startedFilm != null && startedFilm === current) record(null)
             if (valid()) {
-                s.notifyChanged()
+                s.notifyChecked()
                 if (arrivals.isNotEmpty()) s.nowWatchable(arrivals)
             }
         }

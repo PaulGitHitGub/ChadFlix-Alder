@@ -1107,6 +1107,7 @@ class MainActivity : Screen() {
         showPage(initialPage)
         if (savedInstanceState == null && intent.getStringExtra("returnPage") != null) avatarSlot.requestFocus()
         if (savedInstanceState?.getBoolean("onGear") == true) settingsGear.requestFocus()
+        if (savedInstanceState?.getBoolean("onBell") == true) bell?.view?.requestFocus() // as the gear: a recreate keeps the remote there
         main.postDelayed(::warmPages, WARM_AFTER)
         main.postDelayed({
             if (isDestroyed) return@postDelayed
@@ -1123,6 +1124,7 @@ class MainActivity : Screen() {
         super.onSaveInstanceState(outState)
         outState.putString("shownPage", page.label)
         outState.putBoolean("onGear", ::settingsGear.isInitialized && settingsGear.isFocused)
+        outState.putBoolean("onBell", bell?.view?.isFocused == true)
     }
 
     // Home above Calendar (its tab bar, Search): exiting Home must close the Calendar underneath too.
@@ -4304,8 +4306,8 @@ class MainActivity : Screen() {
     private fun readNotify(): NotifyList? {
         val key = "$NOTIFY_KEY@${profile.id}"
         notifyList = if (getSharedPreferences("settings", MODE_PRIVATE).contains(key)) NotifyMe.store(this, key).list else null
-        notifyCount = notifyList?.unread ?: 0
-        bell?.show(notifyCount)
+        notifyCount = notifyList?.unread ?: 0 // Home's Ready row
+        bell?.show(if (notifyList == null) 0 else NotifyLog.unread(NotifyMe.store(this, key)))
         return notifyList
     }
 

@@ -425,6 +425,7 @@ public class VoiceTest {
         var films = new ArrayList<NotifyFilm>();
         for (int i = 1; i <= 3; i++) films.add(new NotifyFilm("tt"+i,"Movie "+i,now,"2026",null,null,null,now,now,now,true,true,"4K","4K"));
         assertTrue(store.write(new NotifyList(films,now,0,0,Map.of())));
+        NotifyLog.INSTANCE.add(store,films); // as the check logs them
         controller.pause().resume(); // back from a title page or Notify Me
         advance(200);
         LinearLayout nav = getField(activity,"nav");
@@ -449,8 +450,8 @@ public class VoiceTest {
         badge.getLocationInWindow(at);
         int red = b.getPixel(at[0] + 3, at[1] + badge.getHeight() / 2); // the circle's left edge, over the bell's white pill
         assertTrue(Integer.toHexString(red), android.graphics.Color.red(red) > 180 && android.graphics.Color.green(red) < 120);
-        // The last notice read: no circle, the plain name; the bell stays.
-        assertTrue(store.write(new NotifyList(List.of(),now,0,0,Map.of())));
+        // The last notice read in the center: no circle, the plain name; the bell stays.
+        NotifyLog.INSTANCE.seen(store,null);
         controller.pause().resume();
         advance(200);
         assertEquals(View.INVISIBLE,badge.getVisibility());
@@ -727,6 +728,7 @@ public class VoiceTest {
             var ready = new NotifyFilm("tt2","Movie Two",now,"2026",null,null,null,now,now,now,true,true,"4K","4K");
             var store = NotifyMe.INSTANCE.store(home, Settings.INSTANCE.profileKey(home, NotifyListKt.NOTIFY_KEY));
             assertTrue(store.write(new NotifyList(List.of(ready),now,0,0,Map.of())));
+            NotifyLog.INSTANCE.add(store,List.of(ready)); // as the check logs it
             callInstanceMethod(home,"readNotify");
             callInstanceMethod(home,"showFriendCount",ClassParameter.from(int.class,12),
                 ClassParameter.from(int.class,(int)getField(home,"badgeRevision")));
@@ -877,6 +879,8 @@ public class VoiceTest {
                 press(KEYCODE_DPAD_LEFT);
                 assertSame(aiSegment, focus());
                 assertEquals(((View)getField(activity,"heroButton")).getId(), aiSegment.getNextFocusDownId());
+                // Down from the bell as from the gear: Filters (Neon review SHOULD 1).
+                assertEquals(((View)getField(activity,"heroButton")).getId(), ((Bell)getField(activity,"bell")).getView().getNextFocusDownId());
                 advance(550);
                 assertSame(aiSegment, getField(getField(activity,"topPill"),"on"));
                 assertEquals(1f, (Float)getField(getField(activity,"topPill"),"blackA"),0.01f);
@@ -1211,6 +1215,33 @@ public class VoiceTest {
         assertEquals(1f, ((View)getField(activity, "headerBar")).getAlpha(), 0f);
         press(KEYCODE_DPAD_DOWN);
         assertEquals(0f, ((View)getField(activity, "headerBar")).getAlpha(), 0f);
+    }
+
+    /** Neon MUST 3 / Fable SHOULD 3: the bell opens the center over Ask AI's results; the bar stays, the list doesn't follow. */
+    @Test public void askAiResultsKeepTheBarUnderTheCenter() throws Exception {
+        callStaticMethod(android.animation.ValueAnimator.class, "setDurationScale", ClassParameter.from(float.class, 0f));
+        try {
+            catalogs("movie");
+            auto();
+            submit("paging");
+            View header = getField(activity, "headerBar");
+            Bell bell = getField(activity, "bell");
+            bell.getView().requestFocus();
+            advance(300);
+            assertEquals(1f, header.getAlpha(), 0f);
+            float scrolled = ((View) getField(activity, "resultsScroll")).getTranslationY();
+            bell.getView().performClick();
+            advance(300);
+            assertTrue(((NotifyCenter) getField(activity, "center")).getOpen());
+            assertEquals(1f, header.getAlpha(), 0f); // the bell the panel hangs from is still there
+            assertTrue(bell.getView().isShown());
+            assertEquals(scrolled, ((View) getField(activity, "resultsScroll")).getTranslationY(), 0f);
+            press(KEYCODE_BACK);
+            assertSame(bell.getView(), focus());
+            assertEquals(1f, header.getAlpha(), 0f);
+        } finally {
+            callStaticMethod(android.animation.ValueAnimator.class, "setDurationScale", ClassParameter.from(float.class, 1f));
+        }
     }
 
     @Test public void moviesLinksLeftToSearchWithBingeCat() throws Exception {

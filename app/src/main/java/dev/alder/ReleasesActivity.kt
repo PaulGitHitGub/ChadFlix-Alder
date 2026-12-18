@@ -443,7 +443,7 @@ class ReleasesActivity : Screen() {
 
     private fun attachBar(root: FrameLayout) {
         root.addView(topBar(), FrameLayout.LayoutParams(-1, dp(76)))
-        root.viewTreeObserver.addOnGlobalFocusChangeListener { _, _ -> headers() }
+        root.viewTreeObserver.addOnGlobalFocusChangeListener { _, _ -> if (center?.open != true) headers() } // the bar stays under the center
     }
 
     /**

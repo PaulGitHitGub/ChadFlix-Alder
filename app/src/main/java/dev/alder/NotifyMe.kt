@@ -19,6 +19,18 @@ internal object NotifyMe {
     private var timer: Runnable? = null
     private var hideAt = 0L
     private var back: View? = null // where the remote was before Up took it to the banner
+    private var upFrom: View? = null
+    /** After the screen had Up: the remote still where it was, at the top, the banner takes it. */
+    private val takeUp = Runnable {
+        val f = upFrom
+        upFrom = null
+        val n = notice
+        if (n != null && f != null && f.isFocused && n.isAttachedToWindow && f.focusSearch(View.FOCUS_UP) == null) {
+            back = f
+            n.isFocusable = true
+            n.requestFocus()
+        }
+    }
 
     fun store(s: Screen, key: String = Settings.profileKey(s, NOTIFY_KEY)): NotifyStore {
         val existing = cached
@@ -102,12 +114,18 @@ internal object NotifyMe {
         notice = null
         timer?.let(n::removeCallbacks)
         timer = null
+        n.removeCallbacks(takeUp)
+        upFrom = null
         if (n.hasFocus()) back?.takeIf { it.isAttachedToWindow }?.requestFocus()
         back = null
         (n.parent as? FrameLayout)?.removeView(n)
     }
 
-    /** While the banner shows: Up from the screen's top-most stop reaches it; there OK opens the center, Down or Back lets go. */
+    /**
+     * While the banner shows: Up from the screen's top-most stop reaches it, once the screen has had the key and kept the
+     * remote where it was (Home's rows, a title page's sections and Search steer Up themselves); there OK opens the center,
+     * Down or Back lets go.
+     */
     fun key(s: Screen, e: KeyEvent): Boolean {
         val n = notice?.takeIf { it.context === s && it.isAttachedToWindow } ?: return false
         if (n.isFocused) {
@@ -129,10 +147,10 @@ internal object NotifyMe {
         if (e.keyCode != KeyEvent.KEYCODE_DPAD_UP || e.action != KeyEvent.ACTION_DOWN) return false
         val focus = s.window.decorView.findFocus() ?: return false
         if (focus.focusSearch(View.FOCUS_UP) != null) return false
-        back = focus
-        n.isFocusable = true
-        n.requestFocus()
-        return true
+        upFrom = focus
+        n.removeCallbacks(takeUp)
+        n.post(takeUp)
+        return false
     }
 }
 
@@ -259,8 +277,7 @@ internal fun Screen.notifyEpisodeMenu(card: NotifyFilm, open: () -> Unit) {
 }
 
 internal fun Screen.nowWatchable(arrivals: List<NotifyFilm>) {
-    NotifyLog.add(NotifyMe.store(this), arrivals)
-    center?.takeIf { it.open }?.let { it.refresh(); return } // the center shows it come in: no banner
+    if (center?.open == true) return // the center has shown it come in ([notifyChecked]): no banner
     // Not on the film's own title page, which has already turned to Play (design C notes, scene 5).
     val films = arrivals.filterNot { (this as? DetailsActivity)?.showsFilm(it) == true }
     val f = films.firstOrNull() ?: return

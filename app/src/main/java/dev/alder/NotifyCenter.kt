@@ -19,14 +19,15 @@ import org.json.JSONObject
 
 /**
  * The Notification Center's history (imp design): each arrival as the card the banner showed, newest first, at most [MAX] per
- * profile. Read or not is Notify Me's own state ([unread]), so the bell, Home's Ready row and the center always agree. Kept:
- * the film or episode, its poster path, tier and episode name. Never a URL, key, add-on or search.
+ * profile, written where the check saves the arrival. Read and cleared are the center's own ([NotifyFilm.unread] here is the
+ * center's dot), so nothing done in it touches Notify Me or Home's Ready row. Kept: the film or episode, its poster path,
+ * tier and episode name. Never a URL, key, add-on or search.
  */
 internal object NotifyLog {
     const val MAX = 50
     private fun key(store: NotifyStore) = store.key.replaceFirst(NOTIFY_KEY, "$NOTIFY_KEY:log") // forgotten with the profile
 
-    /** The history; the first read for a profile starts it from what's unread now. */
+    /** The history; the first read for a profile starts it from what's unread in Notify Me now. */
     fun read(store: NotifyStore): List<NotifyFilm> {
         runCatching { store.prefs.getString(key(store), null) }.getOrNull()?.let(::decode)?.let { return it }
         val list = store.list ?: return emptyList()
@@ -34,18 +35,38 @@ internal object NotifyLog {
             .also { write(store, it) }
     }
 
+    /** The center's rows: a film whose source a later check lost (Notify Me no longer has it ready) claims nothing. */
+    fun rows(store: NotifyStore): List<List<NotifyFilm>> {
+        val list = store.list
+        return notifyRows(read(store).filter { it.episode != null || list?.find(it.id)?.ready != false })
+    }
+
+    /** The bell's count: rows with anything unread (a season drop is one). */
+    fun unread(store: NotifyStore) = rows(store).count { r -> r.any { it.unread } }
+
     fun write(store: NotifyStore, cards: List<NotifyFilm>) =
         runCatching { store.prefs.edit().putString(key(store), encode(cards)).apply() }.isSuccess
 
-    fun add(store: NotifyStore, arrivals: List<NotifyFilm>) { write(store, merged(read(store), arrivals)) }
+    /** New arrivals, unread; one already here comes back to the top. */
+    fun add(store: NotifyStore, arrivals: List<NotifyFilm>) {
+        if (arrivals.isNotEmpty()) write(store, merged(read(store), arrivals.map { it.copy(unread = true) }))
+    }
+
+    /** [ids] read in the center, or everything when null (Mark All Read). */
+    fun seen(store: NotifyStore, ids: Set<String>? = null) =
+        write(store, read(store).map { if (it.unread && (ids == null || it.id in ids)) it.copy(unread = false) else it })
+
+    /** [ids] cleared: gone from the center for good (a check never alerts the same film or episode twice). */
+    fun clear(store: NotifyStore, ids: Set<String>) = write(store, read(store).filterNot { it.id in ids })
 
     /** One entry per film or episode (a newer arrival replaces it), newest first. */
     fun merged(old: List<NotifyFilm>, fresh: List<NotifyFilm>) =
         (fresh + old).distinctBy { it.id }.sortedByDescending { it.match }.take(MAX)
 
     fun encode(cards: List<NotifyFilm>): String = JSONArray(cards.map { c ->
-        c.episode?.let { EpisodeNotice(it, c.match).json() }
+        c.episode?.let { EpisodeNotice(it, c.match, unread = c.unread).json() }
             ?: JSONObject().put("id", c.id).put("name", c.name).putOpt("path", c.path).putOpt("tier", c.tier).put("at", c.match)
+                .put("unread", c.unread)
     }).toString()
 
     fun decode(raw: String): List<NotifyFilm>? = runCatching {
@@ -57,22 +78,17 @@ internal object NotifyLog {
         val at = j.getLong("at")
         val path = j.text("path")
         return NotifyFilm(j.getString("id"), j.getString("name"), at, path = path, attempt = at, checked = at, match = at,
-            alerted = true, tier = j.text("tier")?.takeIf { it.length <= 40 && "://" !in it }).also {
+            alerted = true, unread = j.optBoolean("unread"), tier = j.text("tier")?.takeIf { it.length <= 40 && "://" !in it }).also {
             require(NotifyFilm.validId(it.id) && it.name.isNotBlank() && "://" !in it.name)
             require(path == null || notifyPoster("https://image.tmdb.org/t/p/w342$path") != null)
         }
     }
 }
 
-/** Unread in Notify Me: a film still new and confirmed, an episode notice not read or removed. */
-internal fun NotifyList.unread(card: NotifyFilm) = if (card.episode != null)
-    episodes.any { it.episode.key == card.id && it.unread && !it.removed } else find(card.id)?.news == true
-
-/** [cards] read, or everything when null (Mark All Read). Nothing leaves Notify Me. */
-internal fun NotifyList.readCards(cards: List<NotifyFilm>? = null): NotifyList {
-    if (cards == null) return copy(films = films.map { if (it.unread) it.copy(unread = false) else it },
-        episodes = episodes.map { if (it.unread) it.copy(unread = false) else it })
-    return cards.fold(this) { list, c -> if (c.episode != null) list.readEpisode(c.id) else list.read(c.id) }
+/** A background check changed Notify Me: the bell's count, and the center's rows if it's open. */
+internal fun Screen.notifyChecked() {
+    notifyChanged()
+    center?.takeIf { it.open }?.refresh()
 }
 
 /**
@@ -152,7 +168,7 @@ internal class Bell(private val s: Screen, bar: FrameLayout, gear: View, onFocus
 
     /** The red circle's corner of the bell: 23 dp in from its start, 2 dp above it. */
     private fun place() {
-        val rtl = s.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
+        val rtl = view.layoutDirection == View.LAYOUT_DIRECTION_RTL // as laid out: this app doesn't mirror (no supportsRtl)
         badge.x = (if (rtl) view.right - s.dp(23) - badge.width else view.left + s.dp(23)).toFloat()
         badge.y = (view.top - s.dp(2)).toFloat()
     }
@@ -162,17 +178,17 @@ internal class Bell(private val s: Screen, bar: FrameLayout, gear: View, onFocus
         view.contentDescription = if (count > 0) "$name, ${s.getString(R.string.lbx_new_count, count)}" else name
     }
 
-    /** Unread films and episodes. A rise while it shows pops the circle once (1 → 1.18 → 1). */
+    /** Rows with anything unread. A rise while the bell shows pops the circle once (1 → 1.18 → 1), 0 → 1 too. */
     fun show(unread: Int) {
         if (unread == count) return
-        val rose = count in 0 until unread && view.isShown && badge.visibility == View.VISIBLE
+        val rose = count in 0 until unread && view.isShown
         count = unread
         describe()
         badge.text = if (unread > 0) FriendsBadge.label(unread) else ""
         badge.visibility = if (unread > 0) View.VISIBLE else View.INVISIBLE
         if (!rose || !animationsOn()) return
         pop?.cancel()
-        badge.pivotX = badge.width / 2f; badge.pivotY = badge.height / 2f
+        badge.pivotX = maxOf(badge.width, badge.minWidth) / 2f; badge.pivotY = maxOf(badge.height, badge.minHeight) / 2f
         pop = ObjectAnimator.ofPropertyValuesHolder(badge, PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 1.18f, 1f),
             PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 1.18f, 1f)).setDuration(220).apply { start() }
     }
@@ -194,12 +210,17 @@ internal class NotifyCenter(private val s: Screen) {
     private val scrim = View(s).apply { setBackgroundColor(0xA8000000.toInt()) } // black at 66%
     private val panel = LinearLayout(s).apply {
         orientation = LinearLayout.VERTICAL
-        background = s.pickerSurface()
+        // Opaque, unlike the pick list's 94% glass: nothing on the page may show through the rows (designer pre-check F3).
+        background = android.graphics.drawable.LayerDrawable(arrayOf(s.rounded(0xFF1E1A16.toInt(), 14), s.pickerSurface()))
         setPadding(s.dp(14), s.dp(14), 0, s.dp(10))
     }
     private val count = s.text("", 13f, bold = true, color = Screen.TEXT_3)
     private val readAll = pill(R.string.notif_mark_read)
     private val clearAll = pill(R.string.notif_clear_all)
+    private val title = s.text(R.string.notif_title, 16.5f, bold = true).apply { setSingleLine(); setPadding(s.dp(6), 0, 0, 0) }
+    private val pills = LinearLayout(s).apply { gravity = Gravity.CENTER_VERTICAL }
+    private val titleLine = LinearLayout(s).apply { gravity = Gravity.CENTER_VERTICAL }
+    private val heading = LinearLayout(s).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, s.dp(14), 0) }
     private val list = LinearLayout(s).apply { orientation = LinearLayout.VERTICAL }
     private val scroll = object : PillScrollView(s, insetDp = 5, endInsetDp = 2) {
         override fun getTopFadingEdgeStrength() = super.getTopFadingEdgeStrength() * 22f / 32f // 44 px over the top, 64 under
@@ -218,29 +239,36 @@ internal class NotifyCenter(private val s: Screen) {
     }
     private val openNotifyMe = pill(R.string.notif_open_notify, big = true)
 
+    private companion object { const val FIRST = 8; const val CHUNK = 6 } // the panel shows 5½ rows
+
     private class Row(val cards: List<NotifyFilm>, val view: LinearLayout, val dot: View, val poster: FrameLayout,
                       val title: TextView, val line: TextView, val clear: ImageView, var header: View?) {
         var unread = false
     }
     private val rows = mutableListOf<Row>()
+    /**
+     * Rows past the first screenful, built once the panel is in, [CHUNK] a frame ([more]): a full history (50) opens as fast as
+     * a short one, and no frame builds more than a few.
+     */
+    private val pending = ArrayList<List<NotifyFilm>>()
+    private var group = -1
+    private val more = Runnable { build(CHUNK) }
     private val read = (Screen.TUNGSTEN and 0xFFFFFF) or (Screen.TEXT_2 and 0xFF000000.toInt()) // tungsten at TEXT_2's 72%
 
     init {
-        val heading = LinearLayout(s).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 0, s.dp(14), 0)
-            addView(s.text(R.string.notif_title, 16.5f, bold = true).apply { setSingleLine(); setPadding(s.dp(6), 0, 0, 0) })
-            addView(count, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = s.dp(3) })
-            addView(readAll, LinearLayout.LayoutParams(-2, s.dp(30)).apply { marginEnd = s.dp(7) })
-            addView(clearAll, LinearLayout.LayoutParams(-2, s.dp(30)))
-        }
+        pills.addView(readAll, LinearLayout.LayoutParams(-2, s.dp(30)).apply { marginEnd = s.dp(7) })
+        pills.addView(clearAll, LinearLayout.LayoutParams(-2, s.dp(30)))
+        titleLine.addView(title)
+        titleLine.addView(count, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = s.dp(3) })
+        titleLine.addView(pills)
+        heading.addView(titleLine, LinearLayout.LayoutParams(-1, s.dp(32)))
         count.setSingleLine()
-        panel.addView(heading, LinearLayout.LayoutParams(-1, s.dp(32)))
+        panel.addView(heading, LinearLayout.LayoutParams(-1, -2))
         panel.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = s.dp(10) })
         empty.apply {
-            addView(ImageView(s).apply { setImageResource(R.drawable.ic_bell); setColorFilter(Screen.TEXT_3) },
+            addView(ImageView(s).apply { setImageResource(R.drawable.ic_bell); setColorFilter(Screen.TEXT_3, android.graphics.PorterDuff.Mode.SRC_IN) },
                 LinearLayout.LayoutParams(s.dp(52), s.dp(52)).apply { bottomMargin = s.dp(13) })
-            addView(s.text(R.string.notif_caught_up, 19f, bold = true).apply { includeFontPadding = false })
+            addView(s.text(R.string.notif_caught_up, 19f, bold = true).apply { includeFontPadding = false; gravity = Gravity.CENTER })
             addView(s.text(R.string.notif_empty, 13.5f, color = Screen.TEXT_2).apply {
                 gravity = Gravity.CENTER
                 setLineSpacing(s.dp(19) - paint.getFontMetricsInt(null).toFloat(), 1f)
@@ -249,7 +277,7 @@ internal class NotifyCenter(private val s: Screen) {
         }
         panel.addView(empty, LinearLayout.LayoutParams(-1, -2))
         readAll.setOnClickListener { markAllRead() }
-        clearAll.setOnClickListener { clear(rows.toList()) }
+        clearAll.setOnClickListener { clear(rows.toList(), all = true) }
         openNotifyMe.setOnClickListener {
             close(animate = false)
             s.startActivity(android.content.Intent(s, MainActivity::class.java)
@@ -277,6 +305,10 @@ internal class NotifyCenter(private val s: Screen) {
         setOnFocusChangeListener { _, has -> look(has) }
     }
 
+    /** The panel slides in from its own side: the right, or the left wherever the layout mirrors (not today: no supportsRtl). */
+    private fun side() = s.dp(28).toFloat() * if (rtl()) -1 else 1
+    private fun rtl() = s.findViewById<View>(android.R.id.content).layoutDirection == View.LAYOUT_DIRECTION_RTL
+
     fun open(from: View?) {
         val host = s.findViewById<FrameLayout>(android.R.id.content)
         this.from = from
@@ -293,7 +325,7 @@ internal class NotifyCenter(private val s: Screen) {
         val moving = animationsOn()
         scrim.animate().cancel(); panel.animate().cancel()
         if (moving) {
-            scrim.alpha = 0f; panel.alpha = 0f; panel.translationX = s.dp(28).toFloat()
+            scrim.alpha = 0f; panel.alpha = 0f; panel.translationX = side()
             scrim.animate().alpha(1f).setDuration(180).setInterpolator(null)
             panel.animate().alpha(1f).translationX(0f).setDuration(200).setInterpolator(android.view.animation.DecelerateInterpolator()).withLayer()
         } else { scrim.alpha = 1f; panel.alpha = 1f; panel.translationX = 0f }
@@ -309,12 +341,14 @@ internal class NotifyCenter(private val s: Screen) {
         scrim.animate().cancel(); panel.animate().cancel()
         if (animate && animationsOn()) {
             scrim.animate().alpha(0f).setDuration(140)
-            panel.animate().alpha(0f).translationX(s.dp(28).toFloat()).setDuration(140).withLayer()
+            panel.animate().alpha(0f).translationX(side()).setDuration(140).withLayer()
                 .withEndAction { if (!open) detach() }
         } else detach()
     }
 
     private fun detach() {
+        root.removeCallbacks(more)
+        pending.clear()
         (root.parent as? FrameLayout)?.removeView(root)
         list.removeAllViews() // the posters go with it
         rows.clear()
@@ -326,10 +360,11 @@ internal class NotifyCenter(private val s: Screen) {
         val onClear = focus?.clear?.isFocused == true
         val pillFocus = listOf(readAll, clearAll, openNotifyMe).firstOrNull { it.isFocused }
         fill()
-        val again = focus?.let { f -> rows.firstOrNull { it.cards.first().id == f.cards.first().id } }
+        fun same(f: Row) = rows.firstOrNull { it.cards.first().id == f.cards.first().id }
+        val again = focus?.let { f -> same(f) ?: run { flush(); same(f) } } // the remote was further down than a first screenful
         when {
             again != null -> (if (onClear) again.clear else again.view).requestFocus()
-            pillFocus != null && pillFocus.visibility == View.VISIBLE -> pillFocus.requestFocus()
+            pillFocus != null && pillFocus.isShown -> pillFocus.requestFocus()
             else -> (rows.firstOrNull()?.view ?: openNotifyMe).requestFocus()
         }
     }
@@ -337,18 +372,34 @@ internal class NotifyCenter(private val s: Screen) {
     private fun fill() {
         list.removeAllViews()
         rows.clear()
-        val store = NotifyMe.store(s)
-        val notify = store.list
-        val today = localEpochDay()
-        var group = -1
-        for (cards in notifyRows(NotifyLog.read(store))) {
-            val g = if (localEpochDay(cards.maxOf { it.match }) == today) 0 else 1
-            val header = if (g != group) groupHeader(if (g == 0) R.string.lbx_today else R.string.lbx_earlier) else null
-            group = g
-            rows += row(cards, header).also { it.unread = notify?.let { l -> cards.any(l::unread) } == true; styleRead(it) }
-        }
+        pending.clear()
+        root.removeCallbacks(more)
+        group = -1
+        val all = NotifyLog.rows(NotifyMe.store(s))
+        all.take(FIRST).forEach(::add)
+        pending += all.drop(FIRST)
+        if (pending.isNotEmpty()) root.postDelayed(more, 220) // after the 200 ms slide-in
         counts()
     }
+
+    private fun add(cards: List<NotifyFilm>) {
+        val g = if (localEpochDay(cards.maxOf { it.match }) == localEpochDay()) 0 else 1
+        val header = if (g != group) groupHeader(if (g == 0) R.string.lbx_today else R.string.lbx_earlier) else null
+        group = g
+        rows += row(cards, header).also { it.unread = cards.any { c -> c.unread }; styleRead(it) }
+    }
+
+    /** The next [n] waiting rows, the rest a frame later. */
+    private fun build(n: Int) {
+        root.removeCallbacks(more)
+        val next = pending.take(n)
+        pending.subList(0, next.size).clear()
+        next.forEach(::add)
+        if (pending.isNotEmpty()) root.postOnAnimation(more)
+    }
+
+    /** Every waiting row now: a × or a refresh needs the list whole. */
+    private fun flush() = build(pending.size)
 
     private fun groupHeader(words: Int) = s.text(words, 12.5f, bold = true, color = Screen.TEXT_2).apply {
         includeFontPadding = false
@@ -443,34 +494,43 @@ internal class NotifyCenter(private val s: Screen) {
         r.view.contentDescription = "${r.title.text}, ${r.line.text}"
     }
 
-    /** "• 3 New" after the title, Mark All Read while anything is unread, the empty state once nothing is left. */
+    /** "• 3 New" after the title (rows, as the bell counts), Mark All Read while any is unread, the empty state once none is left. */
     private fun counts() {
-        val n = NotifyMe.store(s).list?.unread ?: 0
+        val n = rows.count { it.unread } + pending.count { r -> r.any { it.unread } }
         count.text = if (n == 0) "" else SpannableStringBuilder("• ").apply {
             val start = length
             append(s.getString(R.string.lbx_new_count, n))
             setSpan(ForegroundColorSpan(HomeStyle.LIST_RED), start, length, 0)
         }
-        val none = rows.isEmpty()
-        readAll.visibility = if (n > 0 && !none) View.VISIBLE else View.GONE
+        val none = rows.isEmpty() && pending.isEmpty()
+        readAll.visibility = if (n > 0) View.VISIBLE else View.GONE
         clearAll.visibility = if (none) View.GONE else View.VISIBLE
         scroll.visibility = if (none) View.GONE else View.VISIBLE
         empty.visibility = if (none) View.VISIBLE else View.GONE
         panel.layoutParams?.let { it.height = if (none) -2 else s.dp(444); panel.layoutParams = it }
+        fit()
+        s.bell?.show(n)
     }
 
-    private fun write(change: (NotifyList) -> NotifyList) {
-        val store = NotifyMe.store(s)
-        val list = store.list ?: return
-        if (store.write(change(list))) s.notifyChanged()
+    /**
+     * The pills beside the title, or under it, end-aligned, when the title, the count and both don't fit on one line (a long
+     * Mark All Read in German): never clipped, the count never squeezed out.
+     */
+    private fun fit() {
+        title.measure(0, 0); count.measure(0, 0); pills.measure(0, 0)
+        val one = title.measuredWidth + s.dp(3) + count.measuredWidth + pills.measuredWidth <= s.dp(440 - 14 - 14)
+        if (one == (pills.parent === titleLine)) return
+        (pills.parent as LinearLayout).removeView(pills)
+        if (one) titleLine.addView(pills)
+        else heading.addView(pills, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.END; topMargin = s.dp(8) })
     }
 
-    /** OK on a row: read, then its title page (a group's show page on its oldest unread episode), with nothing animated. */
+    /** OK on a row: read here, then its title page (a group's show page on its oldest unread episode), with nothing animated. */
     private fun go(r: Row) {
-        val notify = NotifyMe.store(s).list
-        val target = r.cards.firstOrNull { notify?.unread(it) == true } ?: r.cards.first()
-        write { it.readCards(r.cards) }
+        val target = r.cards.firstOrNull { it.unread } ?: r.cards.first()
+        NotifyLog.seen(NotifyMe.store(s), r.cards.mapTo(HashSet()) { it.id })
         close(animate = false)
+        s.bell?.show(NotifyLog.unread(NotifyMe.store(s)))
         val e = target.episode
         val intent = if (e == null) s.homeDetailsIntent("movie", target.id, target.name, target.poster, null, null, null)
         else s.homeDetailsIntent("series", e.show, e.name, target.poster, null, null, null)
@@ -478,8 +538,10 @@ internal class NotifyCenter(private val s: Screen) {
         s.startActivity(intent)
     }
 
+    /** The dots go; Notify Me and Home's Ready row keep theirs (owner, 2026-12-17). */
     private fun markAllRead() {
-        write { it.readCards() }
+        NotifyLog.seen(NotifyMe.store(s))
+        pending.replaceAll { r -> r.map { it.copy(unread = false) } }
         val moving = animationsOn()
         for (r in rows) if (r.unread) {
             r.unread = false
@@ -490,23 +552,24 @@ internal class NotifyCenter(private val s: Screen) {
         counts()
     }
 
-    /** × or Clear All: the notices go (read too); Notify Me keeps every film and episode. */
-    private fun clear(gone: List<Row>) {
+    /** × or Clear All ([all]): the notices leave the center; Notify Me and Home's Ready row keep every film and episode. */
+    private fun clear(gone: List<Row>, all: Boolean = false) {
         if (gone.isEmpty()) return
-        val store = NotifyMe.store(s)
-        val ids = gone.flatMap { r -> r.cards.map { it.id } }.toSet()
-        NotifyLog.write(store, NotifyLog.read(store).filterNot { it.id in ids })
-        write { it.readCards(gone.flatMap { r -> r.cards }) }
-        if (gone.size > 1) {
-            list.removeAllViews(); rows.clear(); counts(); openNotifyMe.requestFocus()
+        NotifyLog.clear(NotifyMe.store(s), gone.flatMapTo(HashSet()) { r -> r.cards.map { it.id } })
+        if (all) {
+            list.removeAllViews(); rows.clear(); pending.clear(); counts(); openNotifyMe.requestFocus()
             return
         }
+        flush() // the row after it, if it was the last built
         val r = gone.single()
         val at = rows.indexOf(r)
+        if (at < 0) return
         val next = rows.getOrNull(at + 1) ?: rows.getOrNull(at - 1)
         rows.remove(r)
-        next?.view?.requestFocus()
+        if (next != null) next.view.requestFocus()
+        else { counts(); openNotifyMe.requestFocus() } // the empty state first: a hidden pill can't take the remote
         fun drop() {
+            if (r.view.parent !== list) return // the rows were built again meanwhile (an arrival)
             list.removeView(r.view)
             // A group's header goes with its last row, or moves to the row that now starts the group.
             if (r.header != null) {
@@ -514,10 +577,9 @@ internal class NotifyCenter(private val s: Screen) {
                 if (after != null && after.header == null && sameGroup(r, after)) after.header = r.header
                 else list.removeView(r.header)
             }
-            if (rows.isEmpty()) openNotifyMe.requestFocus()
             counts()
         }
-        if (animationsOn()) r.view.animate().alpha(0f).setDuration(120).withEndAction(::drop) else drop()
+        if (open && next != null && animationsOn()) r.view.animate().alpha(0f).setDuration(120).withEndAction(::drop) else drop()
     }
 
     private fun sameGroup(a: Row, b: Row) = (localEpochDay(a.cards.maxOf { it.match }) == localEpochDay()) ==
@@ -531,9 +593,15 @@ internal class NotifyCenter(private val s: Screen) {
         if (e.action != KeyEvent.ACTION_DOWN) return true
         val focus = s.window.decorView.findFocus()
         val at = rows.indexOfFirst { it.view === focus || it.clear === focus }
+        if (at >= rows.size - 2 && pending.isNotEmpty()) build(CHUNK) // Down soon reaches past what's built
         val onClear = at >= 0 && rows[at].clear === focus
         fun header() = (if (readAll.visibility == View.VISIBLE) readAll else clearAll).takeIf { rows.isNotEmpty() }
-        val next: View? = when (e.keyCode) {
+        val code = if (!rtl()) e.keyCode else when (e.keyCode) { // a mirrored layout: the × and Clear All on the left
+            KeyEvent.KEYCODE_DPAD_LEFT -> KeyEvent.KEYCODE_DPAD_RIGHT
+            KeyEvent.KEYCODE_DPAD_RIGHT -> KeyEvent.KEYCODE_DPAD_LEFT
+            else -> e.keyCode
+        }
+        val next: View? = when (code) {
             KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> { close(); return true }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
                 if (e.repeatCount == 0) focus?.takeIf { it.isAttachedToWindow }?.performClick()
