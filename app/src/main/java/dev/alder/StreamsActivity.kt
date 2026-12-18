@@ -597,6 +597,7 @@ class StreamsActivity : Screen() {
                 RoomUi.actions?.cancelCreate()
                 if (replacing && (RoomUi.actions as? RoomAdapter)?.picking == true) finish()
             })
+            RoomStep.BAD_FILE -> stepCard(step, first = { cancel() })
             RoomStep.UNAVAILABLE, RoomStep.BUSY -> stepCard(step, first = { cancel(); RoomUi.actions?.retryCreate() }, second = { cancel() })
             RoomStep.UPDATE -> stepCard(step, first = { close(); finish() })
             else -> null

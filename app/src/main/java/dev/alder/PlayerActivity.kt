@@ -551,6 +551,7 @@ class PlayerActivity : Screen() {
     private lateinit var player: ExoPlayer
     private var roomExit: RoomExit? = null
     private val roomPlayback get() = roomExit?.session?.playback
+    private val roomBridge get() = (RoomPlayUi.actions as? RoomPlayerBridge)?.takeIf { it.screen === this }
 
     /** Claim the foreground session before preparation. Stop and destruction also cover partial startup. */
     internal fun attachRoom(session: RoomSession): RoomExit? {
@@ -2620,7 +2621,9 @@ class PlayerActivity : Screen() {
             }
             if (isFinishing || paused || stopped) return true
             this.room?.key(event, shown)?.let { return it || super.dispatchKeyEvent(event) }
-            val overlay = room.state.layer != RoomExit.Layer.BASE
+            // A link lost under a paused film is not on screen yet (the bridge holds it back): until it is, Back is what it
+            // is with the room in reach (the controls, then Leave Room?), never out of the room at once.
+            val overlay = room.state.layer != RoomExit.Layer.BASE && roomBridge?.holding != true
             if (event.keyCode == KeyEvent.KEYCODE_BACK) {
                 if (first) when {
                     overlay -> room.back()
@@ -2648,7 +2651,16 @@ class PlayerActivity : Screen() {
                 when (event.keyCode) {
                     KeyEvent.KEYCODE_HEADSETHOOK, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE,
                     in KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE..KeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
-                    in KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD..KeyEvent.KEYCODE_MEDIA_STEP_BACKWARD -> return true
+                    in KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD..KeyEvent.KEYCODE_MEDIA_STEP_BACKWARD -> {
+                        if (first) roomBridge?.speak() // the room cannot take it: a lost link not yet said is said now
+                        return true
+                    }
+                    // OK where it is Play (no controls up, or on Play or the bar), with the lost link not yet said: the same.
+                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER ->
+                        if (roomBridge?.holding == true && (!shown || playPause.hasFocus() || bar.hasFocus())) {
+                            if (first) roomBridge?.speak()
+                            return true
+                        }
                 }
                 return super.dispatchKeyEvent(event)
             }

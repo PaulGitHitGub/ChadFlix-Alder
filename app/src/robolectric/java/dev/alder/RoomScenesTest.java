@@ -1476,6 +1476,25 @@ public class RoomScenesTest {
         idle(50);
         assertEquals("Back after Retry is Cancel: nothing is sent", List.of("retryCreate"), calls);
         assertNull(RoomUi.INSTANCE.getStep());
+        // A copy that failed its check: the source's fault, in the source's words. No Retry; its button and Back go back to the list.
+        for (boolean back : new boolean[]{false, true}) {
+            calls.clear();
+            RoomUi.INSTANCE.step(RoomStep.BAD_FILE);
+            idle(50);
+            Dialog card = ShadowDialog.getLatestDialog();
+            View words = card.getWindow().getDecorView();
+            assertNotNull(find(words, "Source Unavailable"));
+            assertNotNull(find(words, "Try another source."));
+            assertNull(find(words, "Retry"));
+            assertEquals("Choose Another Source", ((TextView) card.getCurrentFocus()).getText().toString());
+            if (!back) shot("H4-bad-file", root, card);
+            if (back) card.cancel(); else press(card, KeyEvent.KEYCODE_DPAD_CENTER);
+            idle(50);
+            assertFalse(card.isShowing());
+            assertEquals("nothing is asked of the room", List.of(), calls);
+            assertNull(RoomUi.INSTANCE.getStep());
+            assertFalse("the list stays", a.isFinishing());
+        }
         // The room is made: the lobby opens and the list goes.
         RoomUi.INSTANCE.step(RoomStep.CREATING);
         idle(50);

@@ -35,6 +35,9 @@ internal class RoomExit(
     val ignoreReconnectBack get() = state.layer == Layer.RECONNECT && session.loop.now() - reconnectAt < 1000
     val asking get() = state.layer == Layer.LEAVE
 
+    /** Connection Lost is only now on screen (held back under a paused film): its guard against a stray Back starts now. */
+    fun said() { if (state.layer == Layer.RECONNECT) reconnectAt = session.loop.now() }
+
     init {
         if (session.exit != null || session.closed) {
             left = true

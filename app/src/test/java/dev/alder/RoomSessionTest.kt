@@ -461,6 +461,148 @@ internal class RoomSessionTest : RoomFixture() {
         assertTrue(links.drop(1).all { it.request.getString("type") == "RESUME" })
     }
 
+    // No network: every try to resume fails as soon as it is made.
+    private fun offline(ms: Long) {
+        val end = time + ms
+        while (time < end && closes.isEmpty()) {
+            tick(500)
+            if (!link.stopped) link.lose()
+        }
+    }
+
+    /** Pass 11: a guest 60 s without Wi-Fi ended on Couldn't Reconnect with the room still open, and had to join by code. */
+    @Test fun aGuestKeepsTryingWhileTheRoomLivesAndTakesItsOwnSeatBack() {
+        join()
+        link.online()
+        roster("$guest,$otherHost", 5, host = 2)
+        link.lose()
+        assertEquals("socket/ONLINE", room.lostFor)
+        offline(60000)
+        assertTrue(closes.isEmpty())
+        assertTrue(room.reconnecting)
+        assertTrue("about every 8 s once the first tries are spent: ${links.size - 1}", links.size - 1 in 8..12)
+        assertTrue(links.drop(1).all { it.request.getString("type") == "RESUME" && it.request.getLong("member") == 1L })
+        while (link.stopped && closes.isEmpty()) tick(500) // the network is back: the next try gets through
+        link.online(2)
+        roster("""[1,"Jo","joined",false,true],$otherHost""", 8, host = 2, rev = 2, mode = "running", cause = "continue")
+        assertFalse(room.reconnecting)
+        assertTrue(lobby.you.included && lobby.inProgress)
+        // To the room's own end and no longer: the room said until 1000000 on its clock, one second ahead of this TV's.
+        link.lose()
+        offline(2000000)
+        assertTrue("$time", time in 999000L..999500L)
+        clean("timeout")
+    }
+
+    private fun refusedAfterAMinute(refusal: String) {
+        join()
+        link.online()
+        roster("$guest,$otherHost", 5, host = 2)
+        link.lose()
+        offline(60000)
+        while (link.stopped && closes.isEmpty()) tick(500)
+        link.receive("ERROR", """"reason":"$refusal","retryMs":0""")
+    }
+
+    @Test fun aRoomGoneWhenTheNetworkReturnsIsCouldntReconnectNotRoomClosed() {
+        refusedAfterAMinute("expired")
+        clean("unavailable")
+    }
+
+    /** Six TVs there when it returns: its seat is kept, so it goes on trying and gets in when a place is free. */
+    @Test fun aRoomWithNoPlaceLeftWhenTheNetworkReturnsIsTriedAgain() {
+        refusedAfterAMinute("full")
+        assertTrue(closes.isEmpty())
+        assertTrue(room.reconnecting)
+        val refused = links.size
+        tick(10000)
+        assertEquals(refused + 1, links.size)
+        link.online(2)
+        roster("""[1,"Jo","joined",false,false],$otherHost""", 8, host = 2)
+        assertFalse(room.reconnecting)
+        room.leave()
+    }
+
+    @Test fun aRoomThatRefusesTheFirstWayInStillSaysWhy() {
+        join()
+        link.receive("ERROR", """"reason":"full","retryMs":0""")
+        clean("full")
+    }
+
+    @Test fun aHostStillGetsThirtySeconds() {
+        join()
+        link.online()
+        assertTrue(room.snapshot!!.isHost)
+        link.lose()
+        offline(29000)
+        assertTrue(closes.isEmpty())
+        offline(2000)
+        clean("timeout")
+    }
+
+    /** Home or sleep: no tries while hidden. The room keeps a guest's seat, so it is asked for on the way back however
+     *  long that took (review: it was refused unasked after 30 s). A host's room has gone or passed on by then. */
+    @Test fun aGuestSentHomeAsksForItsSeatWhenItIsBack() {
+        join()
+        link.online()
+        roster("$guest,$otherHost", 5, host = 2)
+        room.background()
+        assertEquals("background/ONLINE", room.lostFor)
+        tick(45000)
+        assertEquals("hidden, it never tries", 1, links.size)
+        assertTrue(closes.isEmpty())
+        room.foreground()
+        assertEquals("RESUME", link.request.getString("type"))
+        link.online(2)
+        roster("""[1,"Jo","joined",false,false],$otherHost""", 8, host = 2)
+        assertFalse(room.reconnecting)
+        // Home in the middle of a long drop does not cut it short either, and a room that has gone says so on the way back.
+        link.lose()
+        offline(40000)
+        room.background()
+        tick(60000)
+        room.foreground()
+        assertTrue(closes.isEmpty())
+        link.receive("ERROR", """"reason":"expired","retryMs":0""")
+        clean("unavailable")
+    }
+
+    @Test fun aHostSentHomeStillGetsThirtySeconds() {
+        join()
+        link.online()
+        room.background()
+        tick(29000)
+        room.foreground()
+        assertEquals("RESUME", link.request.getString("type"))
+        link.lose()
+        room.background()
+        tick(1500)
+        room.foreground()
+        clean("timeout")
+    }
+
+    /** One line a loss, with what took the link down: the tries that fail after it do not write over it. */
+    @Test fun eachLossSaysWhatItWasOnce() {
+        val said = mutableListOf<String>()
+        room.trace = said::add
+        join()
+        link.online()
+        tick(21000) // two heartbeats unanswered
+        assertEquals("probe/ONLINE", room.lostFor)
+        tick(1300)
+        link.online(2)
+        room.command("PLAY", "g" to 1L, "rev" to 1L)
+        tick(6000) // no ACK, then no snapshot
+        assertEquals("snapshot/ONLINE", room.lostFor)
+        tick(1300)
+        tick(10000) // the resume got no answer, and the next one loses its socket
+        tick(2500)
+        link.lose()
+        assertEquals("snapshot/ONLINE", room.lostFor)
+        assertEquals(listOf("probe/ONLINE", "snapshot/ONLINE"), said)
+        room.leave()
+    }
+
     @Test fun oneMissingHeartbeatRetriesOnceAndReturnsToNormalCadence() {
         join()
         link.online()

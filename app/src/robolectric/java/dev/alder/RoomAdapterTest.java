@@ -447,6 +447,38 @@ public class RoomAdapterTest extends RoomActivityFixture {
         return row;
     }
 
+    /** Pass 11: a copy that failed its check said "Watch Party Is Unavailable · Try again later." with a Retry that could not help. */
+    @Test public void aCopyThatFailsItsCheckIsTheSourcesFaultNotTheRooms() {
+        ui.setMovie(film);
+        // A row that is no film at all (an add-on's 27 KB "Mark Watched") is the source's fault the same way.
+        adapter.useFile(new Stream("Mark Watched", "", "", Map.of(), 27000, null, null, null));
+        assertEquals(RoomStep.BAD_FILE, ui.getStep());
+        ui.step(null);
+        adapter.useFile(source("Bad copy").getStream());
+        complete.invoke(null);
+        assertEquals(RoomStep.BAD_FILE, ui.getStep());
+        assertTrue("the room service was never asked", getLinks().isEmpty());
+        ui.step(null); // Choose Another Source
+        adapter.useFile(source("First").getStream());
+        assertEquals(RoomStep.CHECKING, ui.getStep());
+        complete.invoke(prepared());
+        assertEquals(RoomStep.CREATING, ui.getStep());
+        handshake(true);
+        // Another source for the room that fails its check: the same card, and the room keeps the copy it had.
+        button("change").performClick();
+        shadowOf(lobby.get()).getNextStartedActivity();
+        adapter.useFile(source("Bad copy").getStream());
+        complete.invoke(null);
+        assertEquals(RoomStep.BAD_FILE, ui.getStep());
+        assertTrue(sent("SET_TITLE").isEmpty());
+        assertEquals(0, released);
+        assertTrue(adapter.getPicking());
+        ui.step(null);
+        adapter.useFile(source("Chosen row").getStream());
+        complete.invoke(prepared());
+        assertEquals(1, sent("SET_TITLE").size());
+    }
+
     @Test public void refusalAfterBackingOutRestoresStartAndChange() throws Exception {
         sentReplacement();
         long id = sent("SET_TITLE").get(0).getLong("id");
@@ -688,6 +720,44 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertNull(getField(abandoned.get(),"player"));
         abandoned.destroy();
         assertTrue(getLinks().isEmpty());
+    }
+
+    /** A guest in its room with no network for [ms]: every try to resume fails; then the next one is on its way. */
+    private void guestOffline(long ms) throws Exception {
+        adapter.join("0042");
+        handshake(false);
+        complete.invoke(prepared());
+        roster(false,"fileReady",false,5);
+        getLink().lose();
+        for (long left = ms; left > 0; left -= 500) { tick(500); if (!getLink().getStopped()) getLink().lose(); }
+        assertNotNull("still its room", ui.getState());
+        assertEquals(SeatStatus.RECONNECTING, ui.getState().getYou().getStatus());
+        assertNull(ui.getStep());
+        for (int i = 0; i < 40 && getLink().getStopped(); i++) tick(500);
+        assertEquals("RESUME", getLink().getRequest().getString("type"));
+    }
+
+    /** Pass 11: a guest a minute without Wi-Fi got Couldn't Reconnect and had to join by code, with the room still open. */
+    @Test public void aGuestAMinuteWithoutNetworkIsBackInItsRoomByItself() throws Exception {
+        guestOffline(60000);
+        getLink().grant();
+        getLink().welcome(5);
+        getLink().view(1,1);
+        roster(false,"joined",false,7);
+        for (int i=0;i<5;i++) { if (i>0) tick(150); getLink().pong(1); }
+        assertSame(session.getLobby(), ui.getState().getRef());
+        assertNull(ui.getStep());
+        assertFalse(session.getClosed());
+        complete.invoke(prepared()); // its copy is checked again, as after a short drop
+        assertEquals("fileReady", phases().get(phases().size() - 1));
+    }
+
+    @Test public void aGuestBackAfterItsRoomWentIsToldSo() throws Exception {
+        guestOffline(60000);
+        getLink().receive("ERROR","\"reason\":\"expired\",\"retryMs\":0");
+        assertTrue(session.getClosed());
+        assertNull(ui.getState());
+        assertEquals(RoomStep.CLOSED, ui.getStep());
     }
 
     @Test public void disconnectWhileCheckingInvalidatesOldCallbackAndRequiresNewConsent() {
@@ -1364,6 +1434,156 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertTrue(playUI.getState().getAlone());
         assertTrue(playing);
         assertFalse(screen.isFinishing());
+    }
+
+    /** Pass 11: a host alone under a paused film was shown Connection Lost for a link that was back by itself, with no key. */
+    @Test public void aLinkThatDropsUnderAPausedFilmIsOnlySaidAfterFourSeconds() {
+        playFilm();
+        android.os.Looper main = android.os.Looper.getMainLooper();
+        timeline(6,"paused","pause",0,1,1,1,now()+1000,"watching",true);
+        RoomPlay paused = playUI.getState();
+        assertNotNull(paused.getPausedBy());
+        getLink().lose();
+        shadowOf(main).idleFor(java.time.Duration.ofMillis(2500));
+        assertSame("nothing on screen changed, so nothing is said yet", paused, playUI.getState());
+        // Back by itself, as it was in two seconds on the TV: the paused film as it stood, and no "Back in the Room".
+        tick(1300);
+        getLink().grant();
+        getLink().welcome(9);
+        getLink().view(1,1);
+        getLink().receive("HOST","\"member\":1,\"term\":2,\"previous\":1,\"until\":0");
+        getLink().receive("PEOPLE","\"g\":1,\"seq\":9,\"members\":[[1,\"Jo\",\"watching\",true,true],[2,\"Jo\",\"watching\",true,true]]");
+        getLink().receive("STATE","\"g\":1,\"rev\":6,\"mode\":\"paused\",\"at\":0,\"media\":0,\"until\":80000,\"actor\":1,\"cause\":\"pause\"");
+        for (int i=0;i<5;i++) { if (i>0) tick(150); getLink().pong(6); }
+        shadowOf(main).idleFor(java.time.Duration.ofMillis(5000));
+        assertNull(playUI.getState().getLink());
+        // Still out after four seconds: said, as before. Given up on meanwhile: said at once.
+        getLink().lose();
+        shadowOf(main).idleFor(java.time.Duration.ofMillis(3900));
+        assertNull(playUI.getState().getLink());
+        shadowOf(main).idleFor(java.time.Duration.ofMillis(200));
+        assertEquals(Link.LOST,playUI.getState().getLink());
+        tick(31000);
+        assertEquals(Link.FAILED,playUI.getState().getLink());
+    }
+
+    private static View find(View v, String words) {
+        if (v instanceof android.widget.TextView && v.isShown() && words.contentEquals(((android.widget.TextView)v).getText())) return v;
+        if (v instanceof android.view.ViewGroup) for (int i=0;i<((android.view.ViewGroup)v).getChildCount();i++) {
+            View f = find(((android.view.ViewGroup)v).getChildAt(i),words);
+            if (f != null) return f;
+        }
+        return null;
+    }
+
+    /** A paused film whose link has been out [ms], with nothing yet said of it. */
+    private RoomPlayLayer quietlyLost(boolean host, long ms) {
+        playFilm();
+        RoomPlayLayer layer = mountLayer();
+        if (!host) timeline(6,"running","play",0,2,2,2,now()+1000,"watching",true);
+        timeline(7,"paused","pause",0,host?1:2,host?1:2,host?1:2,now()+1000,"watching",true);
+        assertNotNull(playUI.getState().getPausedBy());
+        getLink().lose();
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ms));
+        assertNull(playUI.getState().getLink());
+        assertEquals(RoomExit.Layer.RECONNECT,session.getExit().getState().getLayer());
+        return layer;
+    }
+
+    /** Review of fix 20: Back in those four seconds left the room at once, with nothing on screen to say why. */
+    @Test public void backWhileAHostsLostLinkIsNotYetSaidAsksLeaveRoom() {
+        RoomPlayLayer layer = quietlyLost(true,1500);
+        RoomPlayerBridge actions = (RoomPlayerBridge)playUI.getActions();
+        press(KeyEvent.KEYCODE_BACK,false);
+        assertFalse(session.getClosed());
+        assertFalse(screen.isFinishing());
+        assertTrue(layer.getOpen());
+        for (String words : List.of("Leave Room?","After 30 seconds, the longest-joined guest still here will host.",
+            "Stay","Exit","Continue Alone","End for Everyone")) assertNotNull(words,find(layer,words));
+        assertNull("still nothing said of the link",playUI.getState().getLink());
+        // End for Everyone cannot reach the room: Connection Lost says why, and the host is still in it.
+        find(layer,"End for Everyone").performClick();
+        assertEquals(Link.LOST,playUI.getState().getLink());
+        assertTrue(sent("END").isEmpty());
+        assertFalse(session.getClosed());
+        assertFalse(screen.isFinishing());
+        assertTrue("the card is new: a Back meant for the question is not its answer",actions.getGuardBack());
+    }
+
+    @Test public void backWhileAGuestsLostLinkIsNotYetSaidAsksLeaveRoom() {
+        RoomPlayLayer layer = quietlyLost(false,1500);
+        press(KeyEvent.KEYCODE_BACK,false);
+        assertFalse(session.getClosed());
+        assertFalse(screen.isFinishing());
+        for (String words : List.of("Leave Room?","Everyone else can keep watching.","Stay","Exit","Continue Alone"))
+            assertNotNull(words,find(layer,words));
+        assertNull(find(layer,"End for Everyone"));
+        // Back again is Stay: still in the room, and the lost link is said when its four seconds are up.
+        press(KeyEvent.KEYCODE_BACK,false);
+        assertFalse(layer.getOpen());
+        assertFalse(session.getClosed());
+        assertNull(playUI.getState().getLink());
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(2600));
+        assertEquals(Link.LOST,playUI.getState().getLink());
+        assertFalse(screen.isFinishing());
+    }
+
+    @Test public void exitOnThatLeaveRoomLeaves() {
+        RoomPlayLayer layer = quietlyLost(false,1500);
+        press(KeyEvent.KEYCODE_BACK,false);
+        find(layer,"Exit").performClick();
+        assertTrue(session.getClosed());
+        assertTrue(screen.isFinishing());
+    }
+
+    /** The link came back while Leave Room? was up: End for Everyone ends the room, as it says. */
+    @Test public void endForEveryoneAskedWhileTheLinkWasOutEndsTheRoomOnceItIsBack() {
+        RoomPlayLayer layer = quietlyLost(true,1500);
+        press(KeyEvent.KEYCODE_BACK,false);
+        tick(1300);
+        getLink().grant();
+        getLink().welcome(9);
+        getLink().view(1,1);
+        getLink().receive("HOST","\"member\":1,\"term\":2,\"previous\":1,\"until\":0");
+        getLink().receive("PEOPLE","\"g\":1,\"seq\":9,\"members\":[[1,\"Jo\",\"watching\",true,true],[2,\"Jo\",\"watching\",true,true]]");
+        getLink().receive("STATE","\"g\":1,\"rev\":7,\"mode\":\"paused\",\"at\":0,\"media\":0,\"until\":80000,\"actor\":1,\"cause\":\"pause\"");
+        for (int i=0;i<5;i++) { if (i>0) tick(150); getLink().pong(7); }
+        assertEquals(RoomExit.Layer.BASE,session.getExit().getState().getLayer());
+        assertNotNull("the question is still up",find(layer,"End for Everyone"));
+        find(layer,"End for Everyone").performClick();
+        assertEquals(1,sent("END").size());
+    }
+
+    /** Play in those four seconds did nothing, with nothing shown: the press is answered by saying the link is out. */
+    @Test public void playWhileALostLinkIsNotYetSaidSaysItAtOnce() { saidAtOnce(false); }
+    @Test public void okOverThePictureWhileALostLinkIsNotYetSaidSaysItAtOnce() { saidAtOnce(true); }
+
+    private void saidAtOnce(boolean ok) {
+        quietlyLost(true,1500);
+        RoomPlayerBridge actions = (RoomPlayerBridge)playUI.getActions();
+        // OK over the picture is Play too. Its release finds the card up (this bare screen has no window to give it to).
+        if (ok) assertTrue(screen.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_CENTER)));
+        else press(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,false);
+        assertEquals(Link.LOST,playUI.getState().getLink());
+        assertTrue(actions.getGuardBack());
+        press(KeyEvent.KEYCODE_BACK,false);
+        assertFalse("a Back right behind it is not an answer to the card",session.getClosed());
+        // Said once: the hold's own clock does not say it again or change the card.
+        RoomPlay said = playUI.getState();
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(3000));
+        assertSame(said,playUI.getState());
+    }
+
+    /** The card that comes up when the four seconds are over is as new as one shown at once: Back is guarded for its first second. */
+    @Test public void connectionLostShownAfterTheQuietSecondsGuardsBack() {
+        quietlyLost(false,3900);
+        RoomPlayerBridge actions = (RoomPlayerBridge)playUI.getActions();
+        tick(1500);
+        assertFalse("the guard that began with the loss is long over",actions.getGuardBack());
+        assertNull(playUI.getState().getLink());
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(200));
+        assertEquals(Link.LOST,playUI.getState().getLink());
+        assertTrue(actions.getGuardBack());
     }
 
     @Test public void endedRoomLeavesRecoveryOnScreenUntilExit() {
