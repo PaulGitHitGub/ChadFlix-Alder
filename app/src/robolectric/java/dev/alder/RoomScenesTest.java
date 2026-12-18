@@ -744,8 +744,13 @@ public class RoomScenesTest {
             View gear = getField(home,"settingsGear");
             int i = nav.getChildCount() - 1;
             while (nav.getChildAt(i).getVisibility() != View.VISIBLE) i--;
-            assertEquals(gear.getId(),nav.getChildAt(i).getNextFocusRightId());
-            assertEquals(nav.getChildAt(i).getId(),gear.getNextFocusLeftId());
+            // The Notification Center bell sits between the last tab and the gear: tab → bell → gear.
+            View bell = ((Bell) getField(home,"bell")).getView();
+            assertEquals(View.VISIBLE,bell.getVisibility());
+            assertEquals(bell.getId(),nav.getChildAt(i).getNextFocusRightId());
+            assertEquals(nav.getChildAt(i).getId(),bell.getNextFocusLeftId());
+            assertEquals(gear.getId(),bell.getNextFocusRightId());
+            assertEquals(bell.getId(),gear.getNextFocusLeftId());
         }
     }
 
