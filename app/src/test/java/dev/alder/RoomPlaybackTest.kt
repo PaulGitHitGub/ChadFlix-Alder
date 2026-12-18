@@ -918,9 +918,69 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         tick(1500)
         assertEquals(0, player.recovers)
         tick(50) // the range it asked for at the wait's frame has had its ten seconds too
-        assertEquals(1, player.recovers)
+        assertEquals("the wait is over, and the room has not said what follows", 0, player.recovers)
+        tick(950)
+        assertEquals("it asks", 1, sent("SNAPSHOT").size)
+        tick(999)
+        assertEquals(0, player.recovers)
+        tick(1)
+        assertEquals("no word in two seconds", 1, player.recovers)
         assertNull(room.playback)
         assertFalse("loading" in phases())
+    }
+
+    // Pass 11, row 19: the host, alone, stalled for 20 s. The room turns a wait nobody came back from
+    // into a landing wait for the TVs still in the film, and that frame was 70 ms behind the wait's end
+    // or more: 20 ms earlier the TV had reopened its copy, into the same stall, and was out 31.1 s on
+    // two reopens. (Row 20, 35 s, had the frame 55 ms sooner and reopened at 26.5 s, as meant.)
+    @Test fun aTvAloneInItsOwnWaitHearsWhatFollowsItBeforeItReopens() {
+        bind()
+        player.recovers = 0
+        timeline(2, "running", "start")
+        tick(2500)
+        runDry()
+        tick(1500)
+        ack()
+        val frame = player.position + 1500
+        timeline(3, "hold", "buffer", frame, actor = 1)
+        tick(10080)
+        assertEquals(0, player.recovers)
+        timeline(4, "hold", "continue", frame, actor = 1)
+        ack()
+        tick(1500)
+        link.pong()
+        tick(7000) // 20 s after the bytes stopped they are back
+        assertEquals("nothing reopened while the room stood still for it", 0, player.recovers)
+        player.ahead = 2000
+        player.buffering = false
+        playback.mediaChanged()
+        tick(100)
+        assertEquals("buffered", phases().last())
+        ack()
+        timeline(5, "running", "continue", frame, at = time + 1500)
+        tick(500)
+        assertTrue("playing 21 s after the bytes stopped, on the frame it stopped on, no key", player.play)
+        assertEquals(frame, player.position)
+        assertEquals(0, player.recovers)
+        assertEquals(listOf(frame), player.seeks)
+    }
+
+    // The room's word that the film goes on without this TV ends its wait at once: no second more.
+    @Test fun theRoomGoingOnWithoutAnEmptyDecoderIsItsReopenAtOnce() {
+        bind()
+        player.recovers = 0
+        timeline(2, "running", "start")
+        tick(5000)
+        runDry()
+        tick(1500)
+        ack()
+        val frame = player.position + 1500
+        timeline(3, "hold", "buffer", frame, actor = 1)
+        tick(9500)
+        timeline(4, "running", "continue", frame, at = time + 1500) // the others, one lead before the ten seconds
+        assertEquals(0, player.recovers)
+        tick(600)
+        assertEquals(1, player.recovers)
     }
 
     /** The film stops on this TV at [position]: an empty decoder with play intent. */
@@ -996,10 +1056,13 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         runDry()
         tick(1500)
         ack()
-        timeline(3, "hold", "buffer", player.position + 1600, actor = 1)
+        val frame = player.position + 1600
+        timeline(3, "hold", "buffer", frame, actor = 1)
         tick(5000)
         player.ahead = 600 // bytes, then nothing
-        tick(5050)
+        tick(4500)
+        timeline(4, "running", "continue", frame, at = time + 1500) // the others go in half a second
+        tick(550)
         assertEquals(0, player.recovers)
         tick(999)
         assertEquals(0, player.recovers)
@@ -1017,12 +1080,16 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         runDry()
         tick(1500)
         ack()
-        timeline(3, "hold", "buffer", player.position + 1600, actor = 1)
-        repeat(10) {
+        val frame = player.position + 1600
+        timeline(3, "hold", "buffer", frame, actor = 1)
+        repeat(9) {
             player.ahead += 100
             tick(1000)
         }
-        tick(50)
+        player.ahead += 100
+        tick(500)
+        timeline(4, "running", "continue", frame, at = time + 1500) // the others go in half a second
+        tick(550)
         assertEquals("a second of film since it ran dry: one look more", 0, player.recovers)
         player.ahead += 100
         tick(1000)
@@ -1094,10 +1161,10 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         player.recovers = 0
         player.seekMs = 30000
         timeline(2, "hold", "seek", 24000)
-        tick(14999)
+        tick(15000)
         assertEquals(0, player.recovers)
         assertTrue(phases().isEmpty())
-        tick(1)
+        timeline(3, "running", "continue", 24000, at = time + 1500) // the room goes on without it
         assertEquals(1, player.recovers)
         assertEquals(listOf(24000L), player.seeks)
     }
@@ -1131,6 +1198,7 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         player.seekMs = 30000
         timeline(2, "hold", "seek", 24000)
         tick(15000)
+        timeline(3, "running", "continue", 24000, at = time + 1500)
         assertTrue(playback.controls!!.retry)
         assertEquals("loading", phases().last())
     }

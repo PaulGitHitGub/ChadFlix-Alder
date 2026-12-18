@@ -82,6 +82,8 @@ internal class RoomPlayback(
         const val LATE = 900L
         // A reopen that comes later than this lands once more, from its buffer, on the room's frame.
         const val BEHIND = 150L
+        // How long a wait that has run out still stands for this TV, with no word from the room.
+        const val HEARD = 2000L
     }
 
     private val generation = view.g
@@ -395,7 +397,11 @@ internal class RoomPlayback(
             // Each revision may wait for this seat. Tell it again that this TV is out.
             if (retry) status(v, "loading")
         } else if (now < seekAfter) wake(seekAfter - now)
-        else apply(v, now, running, hold, at - server, explicitSeek && checkingUntil == 0L, if (hold) left else 0)
+        // A wait stands until the room says what follows it. That word is on its way when the wait
+        // runs out: 20 ms as a rule, two seconds to a link that carried nothing through a stall,
+        // and this TV asks for it after one (above). Judged at the instant instead, a TV alone in
+        // its own wait reopened 50 ms before the room's next wait for it arrived.
+        else apply(v, now, running, hold, at - server, explicitSeek && checkingUntil == 0L, if (hold) left + HEARD else 0)
         if (current() == null) return
         schedule(delay)
         val actor = lobby.seats.firstOrNull { it.member == state.getLong("actor") }
@@ -411,7 +417,7 @@ internal class RoomPlayback(
         if (resumeSeek && controls === next) play()
     }
 
-    /** [held]: what is left of the wait the room is holding, if it is. */
+    /** [held]: what is left of the wait the room is holding, if it is, and of the time its next word may take. */
     private fun apply(v: RoomSession.Snapshot, now: Long, running: Boolean, hold: Boolean, lead: Long, force: Boolean, held: Long) {
         val target = session.positionMs()
         val position = deck.position
