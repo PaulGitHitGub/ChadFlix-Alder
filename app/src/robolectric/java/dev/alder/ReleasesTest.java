@@ -753,8 +753,8 @@ public class ReleasesTest {
         TextView week = getField(activity,"week");
         assertEquals("Upcoming",week.getText().toString());
         week.requestFocus();
-        key(KeyEvent.KEYCODE_DPAD_RIGHT); // Right: Filters, never a week on
-        assertSame(filter,root.findFocus());
+        key(KeyEvent.KEYCODE_DPAD_RIGHT); // Right: the poster selected, never a week on
+        assertTrue(root.findFocus() instanceof MediaCardView);
         week.requestFocus();
         key(KeyEvent.KEYCODE_DPAD_CENTER);
         View menu = ShadowDialog.getLatestDialog().getWindow().getDecorView();
@@ -837,8 +837,7 @@ public class ReleasesTest {
             (next.isClickable() ? next : (View)next.getParent()).performClick();
             await(() -> !(boolean)getField(activity,"loading") && ((ReleaseWindow)getField(activity,"dates")).getStart().isAfter(today));
             assertSame(week,root.findFocus());
-            key(KeyEvent.KEYCODE_DPAD_RIGHT); // Filters, then Right to the week's first poster
-            key(KeyEvent.KEYCODE_DPAD_RIGHT);
+            key(KeyEvent.KEYCODE_DPAD_RIGHT); // Right: the week's first poster
             assertTrue(root.findFocus() instanceof MediaCardView);
         }
         await(() -> !(boolean)getField(activity,"loading"));

@@ -338,7 +338,7 @@ public class CalendarScenesTest {
         key(KeyEvent.KEYCODE_DPAD_LEFT); // the line's first, Thursday starts here: Filters
         assertSame(getField(activity,"filter"),focus());
         // Filters stays on Down; Left to the switch (Down there stays); Up to Upcoming (no tab bar: Up stays), Down back;
-        // Up from Filters: Upcoming (Movies: no Blur Spoilers), Right back to Filters; OK on the switch: the poster.
+        // Up from Filters: Upcoming (Movies: no Blur Spoilers), Right on to the poster; OK on the switch: the poster.
         key(KeyEvent.KEYCODE_DPAD_DOWN);
         assertSame(getField(activity,"filter"),focus());
         View sw = getField(activity,"switch");
@@ -355,8 +355,10 @@ public class CalendarScenesTest {
         ((View)getField(activity,"filter")).requestFocus();
         key(KeyEvent.KEYCODE_DPAD_UP);
         assertSame(getField(activity,"week"),focus());
-        key(KeyEvent.KEYCODE_DPAD_RIGHT);
-        assertSame(getField(activity,"filter"),focus());
+        key(KeyEvent.KEYCODE_DPAD_LEFT); // stays
+        assertSame(getField(activity,"week"),focus());
+        key(KeyEvent.KEYCODE_DPAD_RIGHT); // the line's last pill on Movies: Right to the poster selected, as Filters'
+        assertEquals("oppenheimer",focused());
         for (String v : new String[]{"switch","week","filter"}) assertFalse(v,((View)getField(activity,v)).getDefaultFocusHighlightEnabled());
         sw.requestFocus();
         key(KeyEvent.KEYCODE_DPAD_CENTER);

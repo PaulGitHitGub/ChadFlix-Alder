@@ -362,6 +362,8 @@ class ReleasesActivity : Screen() {
         }
         controls.addView(switch, LinearLayout.LayoutParams(px(128), px(28)))
         filter = control(controls, ::filtersMenu, ::filtersMenu)
+        // To 8 short of the agenda: a long Filters ("Filters  Theatrical", other languages) ends in "…" instead.
+        filter.maxWidth = px(344) - px(8) - px(128)
         // Blur Spoilers, 8 after the Dates menu (TV only; hidden, never gone, on Movies): as wide as its words, Settings' switch at its end.
         blur = line(13f, color = TEXT_2).apply {
             setText(R.string.cal_blur_spoilers)
@@ -1060,7 +1062,7 @@ class ReleasesActivity : Screen() {
     /** The empty week's pill: Later Results while more is unread, else All Upcoming TV for the same week. */
     private fun offered() = if (later) more() else applyTv(tvFilters.copy(watching = false))
 
-    /** The two pills: the focused one white with black words and icons; This Week Tungsten while it steps weeks. */
+    /** The Dates and Filters pills: the focused one white with black words and icons; Blur Spoilers' room after the Dates. */
     private fun pills() {
         fun tone(v: TextView, rest: Int) = if (v.isFocused) HomeStyle.BLACK else rest
         // Each pill its own fill (one shared drawable took the last pill's bounds), recoloured in place.
@@ -1086,9 +1088,7 @@ class ReleasesActivity : Screen() {
             filter.cut(500)
         }
         ends(filter, soft)
-        // The row ends short of the agenda: a long Filters ("Filters  Theatrical", other languages) ends in "…" instead.
-        filter.maxWidth = px(344) - px(8) - px(128)
-        blur.maxWidth = px(344) - px(8) - wide(week) // a long word ends in "…"
+        blur.maxWidth = px(344) - px(8) - wide(week) // to 8 short of the agenda: a long word ends in "…"
     }
 
     /** Design B as a browser draws it: Inter's optical size follows the type's size (to 32), at B's [weight]. */
@@ -1781,34 +1781,34 @@ class ReleasesActivity : Screen() {
                 }
             }
             // Movies | TV, Filters' left: Movies or TV at once, once a press (never again for its repeats), the remote kept on
-            // it; Right on TV goes on to Filters. Up: the empty week's pill, else the Dates menu; Down stays.
+            // it; Right on TV goes on to Filters. Up: the Dates menu (the empty week's pill: Right from Filters); Down stays.
             switch.isFocused -> when {
                 dx != 0 -> if (event.repeatCount == 0) { if (dx > 0 && tv) filter.requestFocus() else mode(dx > 0) }
-                up -> (if (actionShown) action else week).requestFocus()
+                up -> week.requestFocus()
             }
             // Blur Spoilers, over Filters: Left to the Dates menu, Right to the poster selected (else the empty week's pill),
-            // Up the top bar (from a tile: stays), Down to the empty week's pill, else Filters.
+            // Up the top bar (from a tile: stays), Down to Filters.
             blur.isFocused -> when {
                 dx < 0 -> week.requestFocus()
                 dx > 0 -> if (currentCard() != null || actionShown) down()
                 up -> if (tab) toBar()
-                else -> (if (actionShown) action else filter).requestFocus()
+                else -> filter.requestFocus()
             }
             actionFocused -> if (up) { if (tab) toBar() } else if (dx == 0) filter.requestFocus()
-            // The Dates menu, over Movies | TV: Right to Blur Spoilers on TV, else Filters; Up the top bar (from a tile: stays);
-            // Down to Movies | TV.
+            // The Dates menu, over Movies | TV: Right to Blur Spoilers on TV, else the poster selected (else the empty week's
+            // pill, else Filters); Left stays; Up the top bar (from a tile: stays); Down to Movies | TV.
             week.isFocused -> when {
-                dx > 0 -> (if (tv) blur else filter).requestFocus()
+                dx > 0 -> if (tv) blur.requestFocus() else down()
                 dx < 0 -> {}
                 up -> if (tab) toBar()
                 else -> switch.requestFocus()
             }
-            // Filters, the page's lowest: Left to Movies | TV, Right to the poster selected, else TV's empty-week pill; Up to that
-            // pill, else Blur Spoilers on TV, else the Dates menu; Down stays.
+            // Filters, the page's lowest: Left to Movies | TV, Right to the poster selected, else TV's empty-week pill; Up to
+            // Blur Spoilers on TV, else the Dates menu; Down stays.
             filter.isFocused -> when {
                 dx < 0 -> switch.requestFocus()
                 dx > 0 -> if (currentCard() != null || actionShown) down()
-                up -> (if (actionShown) action else if (tv) blur else week).requestFocus()
+                up -> (if (tv) blur else week).requestFocus()
             }
         }
         return true

@@ -436,8 +436,8 @@ public class CalendarTvTest {
     private ViewGroup faces() { return getField(activity,"cast"); }
 
     /**
-     * Scenes s3, s8 and top-2…top-4: Shows I'm Watching, three shows (large, text beside); the controls on top and Blur Spoilers
-     * (calr2 addendum 3) with its focus order; cast A for a show; no Notify Me pill; Filters' TV rows.
+     * Scenes s3, s8 and top-2…top-4: Shows I'm Watching, three shows (large, text beside); the pills on two lines with Blur Spoilers
+     * (owner, 2026-12-17) with its focus order; cast A for a show; no Notify Me pill; Filters' TV rows.
      */
     @Test public void watchingWeek() throws Exception {
         imdbNext = "tt11280740";
@@ -460,6 +460,17 @@ public class CalendarTvTest {
         assertArrayEquals(new int[]{96 + week.getWidth() + 16,880},at(blur));
         assertArrayEquals(new int[]{96,952},at(sw));
         assertArrayEquals(new int[]{96 + 256 + 16,952},at(filter));
+        // Each line ends 8 short of the agenda (784 px) however long its last words: "…" instead.
+        assertEquals(688 - 16 - week.getWidth(),blur.getMaxWidth());
+        assertEquals(688 - 16 - 256,filter.getMaxWidth());
+        blur.setText("Blur Spoilers Blur Spoilers Blur Spoilers");
+        filter.setText("Shows I'm Watching Shows I'm Watching");
+        shadowOf(Looper.getMainLooper()).idle();
+        assertTrue(at(blur)[0] + blur.getWidth() <= 784);
+        assertTrue(at(filter)[0] + filter.getWidth() <= 784);
+        blur.setText("Blur Spoilers");
+        filter.setText("Shows I'm Watching");
+        shadowOf(Looper.getMainLooper()).idle();
         // The switch: Down stays, Up to Upcoming (no empty-week pill), Down back; Right on TV to Filters, Left back, the mode kept;
         // Upcoming: Right to Blur Spoilers, Left back.
         key(KeyEvent.KEYCODE_DPAD_DOWN);
@@ -922,18 +933,31 @@ public class CalendarTvTest {
         TextView action = getField(activity,"action");
         assertSame(action,focus());
         assertArrayEquals(new int[]{818,566},at(action));
-        key(KeyEvent.KEYCODE_DPAD_UP); // Up: no tab bar, stays; Up from Movies | TV comes to it
-        assertSame(action,focus());
-        ((View)getField(activity,"switch")).requestFocus();
-        key(KeyEvent.KEYCODE_DPAD_UP);
+        key(KeyEvent.KEYCODE_DPAD_UP); // Up: no tab bar, stays
         assertSame(action,focus());
         key(KeyEvent.KEYCODE_DPAD_RIGHT); // stays
         assertSame(action,focus());
         key(KeyEvent.KEYCODE_DPAD_DOWN); // the pill: down to Filters
-        assertSame(getField(activity,"filter"),focus());
-        key(KeyEvent.KEYCODE_DPAD_UP); // and Up from Filters back to it
-        assertSame(action,focus());
+        View filter = getField(activity,"filter"), week = getField(activity,"week"), blur = getField(activity,"blur");
+        assertSame(filter,focus());
+        // With the pill shown, every pill is still reached: Filters' Up to Blur Spoilers, its Left to Upcoming (Left there
+        // stays), Down to Movies | TV, Up back to Upcoming; Blur Spoilers' Down to Filters, and Right from it to the pill.
+        key(KeyEvent.KEYCODE_DPAD_UP);
+        assertSame(blur,focus());
+        key(KeyEvent.KEYCODE_DPAD_LEFT);
+        assertSame(week,focus());
+        key(KeyEvent.KEYCODE_DPAD_LEFT);
+        assertSame(week,focus());
         key(KeyEvent.KEYCODE_DPAD_DOWN);
+        assertSame(getField(activity,"switch"),focus());
+        key(KeyEvent.KEYCODE_DPAD_UP);
+        assertSame(week,focus());
+        key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertSame(blur,focus());
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        assertSame(filter,focus());
+        key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertSame(action,focus());
         action.requestFocus();
         action.performClick();
         await(() -> !(boolean)getField(activity,"loading") && focus() instanceof MediaCardView);
@@ -1359,6 +1383,22 @@ public class CalendarTvTest {
         controller = Robolectric.buildActivity(ReleasesActivity.class,new android.content.Intent().putExtra("tab",true)).setup();
         activity = controller.get();
         await(() -> !(boolean)getField(activity,"loading"));
+    }
+
+    /** The Calendar tab on TV's empty week: Down from the bar to its pill, Up from the pill back to the bar. */
+    @Test public void emptyWeekPillUpToTheBar() throws Exception {
+        upcoming();
+        movies(new JSONArray());
+        launchTab(true);
+        toTv();
+        View calendar = getField(activity,"calendarName");
+        TextView action = getField(activity,"action");
+        ok();
+        assertSame(action,focus());
+        key(KeyEvent.KEYCODE_DPAD_UP);
+        assertSame(calendar,focus());
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        assertSame(action,focus());
     }
 
     /** Fix 2: Up to the tab's bar stops reading on (nothing chained after it); Down goes on. */
