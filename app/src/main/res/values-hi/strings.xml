@@ -931,7 +931,7 @@
     <string name="rp_surprised">हैरान</string>
     <string name="rp_sad">उदास</string>
     <string name="rp_applause">तालियाँ</string>
-    <string name="rp_watching_n">साथ देख रहे हैं · %1$d</string>
+    <string name="rp_watching_n">वॉच पार्टी · %1$d</string>
     <string name="rp_name_buffering">%1$s बफ़र कर रहे हैं</string>
     <string name="rp_name_catching_up">%1$s बराबर आ रहे हैं</string>
     <string name="rp_name_reconnecting">%1$s फिर से जुड़ रहे हैं</string>

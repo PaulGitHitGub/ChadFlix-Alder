@@ -939,7 +939,7 @@
     <string name="rp_surprised">Surpresa</string>
     <string name="rp_sad">Triste</string>
     <string name="rp_applause">Aplausos</string>
-    <string name="rp_watching_n">Assistindo juntos · %1$d</string>
+    <string name="rp_watching_n">Sessão em Grupo · %1$d</string>
     <string name="rp_name_buffering">%1$s carregando</string>
     <string name="rp_name_catching_up">%1$s alcançando</string>
     <string name="rp_name_reconnecting">%1$s reconectando</string>

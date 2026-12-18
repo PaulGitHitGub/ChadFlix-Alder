@@ -931,7 +931,7 @@
     <string name="rp_surprised">Überrascht</string>
     <string name="rp_sad">Traurig</string>
     <string name="rp_applause">Applaus</string>
-    <string name="rp_watching_n">Gemeinsam · %1$d</string>
+    <string name="rp_watching_n">Watchparty · %1$d</string>
     <string name="rp_name_buffering">%1$s lädt</string>
     <string name="rp_name_catching_up">%1$s holt auf</string>
     <string name="rp_name_reconnecting">%1$s verbindet neu</string>

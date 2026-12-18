@@ -283,11 +283,15 @@ internal object RoomDemo : RoomActions {
     }
 
     /** The intent Play on the title page starts (DetailsActivity.openSources), for the room's [movie], from the beginning as a new
-     *  room plays ("Playback starts at the beginning."), never the viewer's own saved place. */
-    private fun playIntent(context: Context, movie: RoomMovie): Intent =
-        Intent(context, newPlayerScreen(Settings.alwaysList(context)))
+     *  room plays ("Playback starts at the beginning."), never the viewer's own saved place. The host's picked file plays, as the
+     *  file list's pick does (the TV played its own Best Match, 2026-12-18); a guest's TV, or a movie chosen later, finds its own. */
+    private fun playIntent(context: Context, movie: RoomMovie): Intent {
+        val file = lastStream?.takeIf { host }
+        return Intent(context, if (file != null) PlayerActivity::class.java else newPlayerScreen(Settings.alwaysList(context)))
             .putExtra("type", "movie").putExtra("id", movie.id).putExtra("videoId", movie.id).putExtra("name", movie.title)
             .putExtra("background", movie.art).putExtra("logo", movie.logo).putExtra("startOver", true)
+            .apply { if (file != null) putExtra("sources", org.json.JSONArray(listOf(file.toJson())).toString()) }
+    }
 
     private fun movieOver() {
         finished = RoomFinished(9, reactions = listOf(2 to 14, 1 to 9, 5 to 6, 3 to 4)) // Laugh, Love, Applause, Surprised
@@ -359,7 +363,7 @@ internal object RoomDemo : RoomActions {
     /** The room takes the new movie: everyone back in the lobby, the host Ready, the others checking their copy. */
     private fun newMovie(m: Meta) {
         title = RoomMovie(m.id, m.name, m.certification, listOfNotNull(m.year?.take(4), m.genres.firstOrNull(), m.runtime), m.logo, m.background)
-        finished = null; change = RoomLobby.Change.MOVIE
+        finished = null; change = RoomLobby.Change.MOVIE; lastStream = null // the file picked was for the last movie
         seats = seats.map { it.copy(status = if (it.you) SeatStatus.READY else SeatStatus.CHECKING) }.toMutableList()
         publish()
         pick(null)

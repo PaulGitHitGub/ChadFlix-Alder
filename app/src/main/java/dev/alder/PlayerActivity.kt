@@ -996,7 +996,7 @@ class PlayerActivity : Screen() {
 
         player.addListener(object : Player.Listener {
             override fun onCues(cueGroup: CueGroup) { // after PlayerView's own listener, which gave the subtitles these cues as they are
-                if (captionsInBar) view.subtitleView?.setCues(barCues(cueGroup.cues))
+                if (captionsInBar || cuesClear > 0) showCues(cueGroup.cues)
                 room?.subtitlesMoved() // a taller or file-placed cue: what is up moves or goes, nothing else is rebuilt
             }
 
@@ -3507,8 +3507,14 @@ class PlayerActivity : Screen() {
     /** The room moved on: its buttons, who may seek, the host's chip and People's count follow it; once it is gone the player is its
      *  own again (Change Source back, the room's buttons gone). */
     private fun roomChanged(s: RoomPlay?) {
-        // Once as the party starts, then as Hide Chat (or leaving) changes it: the subtitles never jump sideways in between.
-        subsBesideChat(s, room?.corner ?: ChatCorner.BOTTOM_LEFT).let { if (it != subsBeside) { subsBeside = it; placeBeside(); room?.subtitlesMoved() } }
+        // Once as the party starts, then as Hide Chat (or leaving) changes it: the subtitles never jump sideways in between. The
+        // React tray opening or closing narrows or widens them ([placeBeside]); a pill at the top moves a top-placed cue ([lowered]).
+        val beside = subsBesideChat(s, room?.corner ?: ChatCorner.BOTTOM_LEFT)
+        val sideways = beside != subsBeside
+        subsBeside = beside
+        if (placeBeside() || sideways) room?.subtitlesMoved()
+        val clear = if (s == null) 0 else room?.topClear() ?: 0
+        if (clear != cuesClear) { cuesClear = clear; showCues(player.currentCues.cues) }
         val inRoom = s != null && !s.alone
         val seek = s?.guest != true // a guest's timeline is read-only: no dot, and the remote never lands on it
         roomButtons.firstOrNull()?.held = room?.trayUp == true
@@ -4806,8 +4812,7 @@ class PlayerActivity : Screen() {
         subs.setPadding(subs.paddingLeft, 0, subs.paddingRight, if (place.inBar) margin else 0)
         placeBeside()
         applySubtitleSize()
-        if (place.inBar) subs.setCues(barCues(player.currentCues.cues))
-        else if (wasInBar) subs.setCues(player.currentCues.cues)
+        if (place.inBar || wasInBar || cuesClear > 0) showCues(player.currentCues.cues)
         room?.subtitlesMoved() // chat and reactions keep clear of where the subtitles now are
     }
 
@@ -4817,12 +4822,13 @@ class PlayerActivity : Screen() {
 
     /**
      * The subtitles laid out beside the chat ([subsBesideChat]): from [SUBS_BESIDE_NEAR] off the chat's side of the screen to
-     * [SUBS_BESIDE_FAR] off the other, centred there, on their own bottom line; or full width again. Only the side padding of their
-     * view, on the room's events that change it and when their frame moves; never per frame.
+     * [SUBS_BESIDE_FAR] off the other, centred there, on their own bottom line; or full width again. While the React tray is open
+     * they end 16 px left of it, as Skip Intro does ([placeSkip]). Only the side padding of their view, on the room's events that
+     * change it and when their frame moves; never per frame. True when it changed.
      */
-    private fun placeBeside() {
-        val subs = view.subtitleView ?: return
-        val home = subs.parent as? View ?: return
+    private fun placeBeside(): Boolean {
+        val subs = view.subtitleView ?: return false
+        val home = subs.parent as? View ?: return false
         if (subsBeside != 0 && home.width == 0) { // the party began before the player was laid out: once it is
             if (!besideWaits) home.addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
                 override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
@@ -4830,19 +4836,70 @@ class PlayerActivity : Screen() {
                 }
             })
             besideWaits = true
-            return
+            return false
         }
         if (subsBeside == 0) besideWaits = false // a wait left armed (the subtitles moved before their first layout) never blocks the next
         var left = 0
         var right = 0
-        if (subsBeside != 0) {
-            val x = IntArray(2).also(home::getLocationInWindow)[0] - IntArray(2).also(view::getLocationInWindow)[0]
-            val (fromLeft, fromRight) = if (subsBeside < 0) dp(SUBS_BESIDE_NEAR) to dp(SUBS_BESIDE_FAR) else dp(SUBS_BESIDE_FAR) to dp(SUBS_BESIDE_NEAR)
+        var fromLeft = if (subsBeside == 0) 0 else dp(if (subsBeside < 0) SUBS_BESIDE_NEAR else SUBS_BESIDE_FAR)
+        var fromRight = if (subsBeside == 0) 0 else dp(if (subsBeside < 0) SUBS_BESIDE_FAR else SUBS_BESIDE_NEAR)
+        if (room?.trayAt(trayBox) == true) fromRight = maxOf(fromRight, view.width - trayBox.left + dp(8))
+        if (fromLeft != 0 || fromRight != 0) {
+            home.getLocationInWindow(spot); view.getLocationInWindow(spotFrom)
+            val x = spot[0] - spotFrom[0]
             left = (fromLeft - x).coerceIn(0, home.width)
             right = (fromRight - (view.width - x - home.width)).coerceIn(0, home.width - left)
         }
-        if (subs.paddingLeft != left || subs.paddingRight != right) subs.setPadding(left, subs.paddingTop, right, subs.paddingBottom)
+        if (subs.paddingLeft == left && subs.paddingRight == right) return false
+        subs.setPadding(left, subs.paddingTop, right, subs.paddingBottom)
+        return true
     }
+    private val spot = IntArray(2)
+    private val spotFrom = IntArray(2)
+
+    /** Watch Party: the lowest point of the room's pill row and the chip under its faces ([RoomPlayLayer.topClear]), 0 with neither. */
+    private var cuesClear = 0
+
+    /** [cues] into the subtitles as Subtitle Position ([barCues]) and the room's top ([lowered]) have them. Once per cue. */
+    private fun showCues(cues: List<Cue>) { view.subtitleView?.setCues(lowered(if (captionsInBar) barCues(cues) else cues)) }
+
+    /**
+     * Watch Party: a cue the file places at the top (a line from the top, or a fraction above the middle) moves down to start 16 px
+     * under [cuesClear], keeping its anchor; ordinary and bottom-placed cues stay. Nothing moves with nothing at the top. Once per cue.
+     */
+    private fun lowered(cues: List<Cue>): List<Cue> {
+        val subs = view.subtitleView
+        if (cuesClear <= 0 || cues.isEmpty() || subs == null) return cues
+        val box = subs.height - subs.paddingTop - subs.paddingBottom
+        if (box <= 0) return cues
+        subs.getLocationInWindow(spot); view.getLocationInWindow(spotFrom)
+        val clear = (cuesClear + dp(8) - (spot[1] - spotFrom[1]) - subs.paddingTop) / box.toFloat()
+        if (clear <= 0f) return cues
+        captionPaint.getFontMetricsInt(cueMetrics) // placeFor sized it
+        val firstLine = cueMetrics.bottom - cueMetrics.top
+        val step = cueMetrics.descent - cueMetrics.ascent
+        var out: MutableList<Cue>? = null
+        for (i in cues.indices) {
+            val cue = cues[i]
+            if (cue.line == Cue.DIMEN_UNSET || cue.verticalType != Cue.TYPE_UNSET) continue
+            val fraction = cue.lineType == Cue.LINE_TYPE_FRACTION
+            if (if (fraction) cue.line >= 0.5f else cue.line < 0f) continue // placed at the foot
+            val top = if (!fraction) cue.line * step / box else {
+                val tall = when {
+                    cue.lineAnchor == Cue.ANCHOR_TYPE_START -> 0f
+                    cue.bitmap != null -> maxOf(cue.bitmapHeight, 0f)
+                    else -> (firstLine + (shownLinesAt(cue, 0.9f * (subs.width - subs.paddingLeft - subs.paddingRight)) - 1) * step) / box.toFloat()
+                }
+                cue.line - if (cue.lineAnchor == Cue.ANCHOR_TYPE_MIDDLE) tall / 2 else tall
+            }
+            if (top >= clear) continue
+            (out ?: cues.toMutableList().also { out = it })[i] =
+                if (fraction) cue.buildUpon().setLine(cue.line + clear - top, Cue.LINE_TYPE_FRACTION).build()
+                else cue.buildUpon().setLine(clear, Cue.LINE_TYPE_FRACTION).setLineAnchor(Cue.ANCHOR_TYPE_START).build()
+        }
+        return out ?: cues
+    }
+    private val cueMetrics = Paint.FontMetricsInt()
 
     /**
      * [captionPlace] for [position] on this video at the current size; in the bar it also sets what [barCues] needs. With [controlsUp] false
