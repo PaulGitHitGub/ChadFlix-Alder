@@ -64,6 +64,7 @@ class CinemaRowsTest {
         api = Stremio.API
         Stremio.API = "http://127.0.0.1:9/api/" // nothing answers
         Http.keep(CinemaOnly.file(CinemaOnly.owner("p1", "cr-fixture")), null, "{}") // no verdicts yet
+        CinemaOnly.load("cr-other", "cr-fixture") // another test's verdicts go: load() keeps the same profile's
         CinemaOnly.load("p1", "cr-fixture")
     }
 
@@ -168,6 +169,61 @@ class CinemaRowsTest {
         val left: LinearLayout? = if (getField<Lazy<*>>(early, "leftMade").isInitialized()) callInstanceMethod(early, "getLeftView") else null
         assertTrue(left == null || left.visibility != View.VISIBLE) // never the one-line label as well
         assertFalse(CinemaOnly.slated("tt0000105")) // Play on its title page, not Notify Me
+    }
+
+    /**
+     * review-fable.md: S2, a row that's moving waits without looking at its films; S5, the remote's neighbour is wide at
+     * once (no widen animation while the strip closes up); S1, a row built after the verdict, from a list made before it.
+     */
+    @Test fun aMovingRowWaitsTheNeighbourIsWideAtOnceAndALateRowLeavesTheFilmToo() {
+        val c = Robolectric.buildActivity(MainActivity::class.java).setup()
+        controller = c
+        val home = c.get()
+        idle(600)
+        fun art(n: Int, name: String) = Meta(JSONObject().put("id", "tt%07d".format(n)).put("type", "movie").put("name", name)
+            .put("poster", "https://art.example.org/$n.jpg").put("background", "https://art.example.org/b$n.jpg").put("releaseInfo", "$year"))
+        val films = listOf(art(101, "First"), art(102, "Second"), art(103, "Focker In-Law"), art(104, "Fourth"),
+            art(105, "Fifth"), art(106, "Sixth"))
+        val row = genreRow(home, "Comedy", films)
+        idle()
+        cards(row)[2].requestFocus()
+        idle()
+        // The verdict lands; the screen isn't told, so the row is driven by hand.
+        CinemaOnly.onChange = null
+        CinemaOnly::class.java.getDeclaredField("sources").apply { isAccessible = true }.set(CinemaOnly, { _: String, _: Boolean -> 0 })
+        CinemaOnly.askDates = { JSONObject(running.toString()) }
+        CinemaOnly.lookup(app, "cr-fixture", "p1", "tt0000103", year)
+        assertTrue(CinemaOnly.hides("tt0000103"))
+        setField(home, "verticalHeld", true) // Down held: the row waits
+        assertFalse(callInstanceMethod<Boolean>(row, "leave"))
+        assertEquals(6, cards(row).size)
+        setField(home, "verticalHeld", false)
+        assertTrue(callInstanceMethod<Boolean>(row, "leave"))
+        val neighbour = cards(row)[2]
+        assertEquals("Fourth", neighbour.titleName)
+        assertTrue(neighbour.isFocused)
+        assertFalse(neighbour.resizing) // already wide, no animation running
+        assertTrue(neighbour.layoutParams.width > neighbour.widthPx)
+        // An ordinary move does animate, so the check above means something.
+        callInstanceMethod<HorizontalCardRail>(row, "getRail").scroller.dispatchKeyEvent(
+            android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_DPAD_RIGHT))
+        assertTrue(cards(row)[3].resizing)
+        idle()
+
+        // A refresh whose list was filtered before the verdict, built now (staggered, or parked while the remote was in the row).
+        val items = films.map { m ->
+            callInstanceMethod<Any>(home, "metaItem", ClassParameter.from(Meta::class.java, m),
+                ClassParameter.from(Set::class.java, emptySet<String>()), ClassParameter.from(Boolean::class.javaPrimitiveType, false))
+        }
+        val late: Any = callInstanceMethod(home, "row", ClassParameter.from(String::class.java, "Romance"),
+            ClassParameter.from(List::class.java, items), ClassParameter.from(Function1::class.java, null),
+            ClassParameter.from(Boolean::class.javaPrimitiveType, false), ClassParameter.from(Boolean::class.javaPrimitiveType, false),
+            ClassParameter.from(Boolean::class.javaPrimitiveType, false), ClassParameter.from(String::class.java, null),
+            ClassParameter.from(String::class.java, null), ClassParameter.from(String::class.java, null))
+        setField(late, "discovery", true)
+        callInstanceMethod<Any>(home, "leaveBuilt", ClassParameter.from(Class.forName("dev.alder.MainActivity\$Row"), late))
+        assertEquals(listOf("First", "Second", "Fourth", "Fifth", "Sixth"), names(late))
+        assertEquals(1, getField<Int>(late, "dropped")) // paging goes on from the right place in the list
     }
 
     @Test fun aGenrePageLetsAFilmGoAndThePostersCloseUp() {
