@@ -200,6 +200,9 @@ object Settings {
         return positionForSize(saved, blackBarFits(subtitleSize(c)))
     }
     fun setSubtitlePosition(c: Context, position: String) = prefs(c).edit().putString("subPosition", position).apply()
+    /** Watch Party: the chat's corner on this TV, per profile ([ChatCorner]'s key); Bottom Left unless picked (owner 2026-12-17). */
+    fun chatPosition(c: Context): String = prefs(c).getString(profileKey(c, "chatPosition"), null).orEmpty()
+    fun setChatPosition(c: Context, key: String) = prefs(c).edit().putString(profileKey(c, "chatPosition"), key).apply()
 
     fun recentSubtitles(c: Context): List<String> = runCatching {
         val raw = prefs(c).getString(profileKey(c, "recentSubLangs"), null) ?: return emptyList()

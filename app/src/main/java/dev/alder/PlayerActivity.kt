@@ -3622,7 +3622,7 @@ class PlayerActivity : Screen() {
      *  own again (Change Source back, the room's buttons gone). */
     private fun roomChanged(s: RoomPlay?) {
         // Once as the party starts, then as Hide Chat (or leaving) changes it: the subtitles never jump sideways in between.
-        subsBesideChat(s).let { if (it != subsBeside) { subsBeside = it; placeBeside(); room?.subtitlesMoved() } }
+        subsBesideChat(s, room?.corner ?: ChatCorner.BOTTOM_LEFT).let { if (it != subsBeside) { subsBeside = it; placeBeside(); room?.subtitlesMoved() } }
         val inRoom = s != null && !s.alone
         val seek = s?.guest != true // a guest's timeline is read-only: no dot, and the remote never lands on it
         roomButtons.firstOrNull()?.held = room?.trayUp == true

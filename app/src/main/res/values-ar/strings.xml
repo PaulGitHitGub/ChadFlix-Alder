@@ -1042,6 +1042,11 @@
     <string name="rp_disconnect_phone">فصل الهاتف</string>
     <string name="rp_hide_chat">إخفاء الدردشة</string>
     <string name="rp_show_chat">إظهار الدردشة</string>
+    <string name="rp_chat_position">موضع الدردشة</string>
+    <string name="rp_chat_bottom_left">أسفل اليسار</string>
+    <string name="rp_chat_bottom_right">أسفل اليمين</string>
+    <string name="rp_chat_top_left">أعلى اليسار</string>
+    <string name="rp_chat_top_right">أعلى اليمين</string>
     <string name="rp_people_n">الأشخاص (%1$d)</string>
     <string name="rp_hide_reactions">إخفاء التفاعلات</string>
     <string name="rp_show_reactions">إظهار التفاعلات</string>

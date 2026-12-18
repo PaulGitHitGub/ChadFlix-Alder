@@ -314,7 +314,10 @@ public class RoomPlayScenesTest {
     }
 
     /** As [shot], with the card over the dimmed picture as its window draws it (60% dim, centred, a menu at its own width). */
-    private void shotCard(String name) throws Exception {
+    private void shotCard(String name) throws Exception { shotOver(name, card()); }
+
+    /** The screen, and [dialog] (if up) centred over it as its window puts it. */
+    private void shotOver(String name, Dialog dialog) throws Exception {
         idle(700);
         String dir = System.getProperty("voiceFrames");
         if (dir == null) return;
@@ -322,7 +325,6 @@ public class RoomPlayScenesTest {
         Canvas c = new Canvas(b);
         c.drawColor(0xFF000000);
         root.draw(c);
-        Dialog dialog = card();
         if (dialog != null && dialog.isShowing()) {
             root.dispatchWindowFocusChanged(false); // as on the TV: the card's window has the remote
             root.draw(c);
@@ -2385,6 +2387,113 @@ public class RoomPlayScenesTest {
         RoomPlayUi.INSTANCE.show(null);
         idle(50);
         assertArrayEquals("the party over: full width", new int[]{0, 1920}, subsBox(sv));
+        done();
+    }
+
+    // ---------------------------------------------------------------- Chat Position (owner 2026-12-17)
+
+    private android.graphics.Rect boxOf(View v) { int[] a = at(v); return new android.graphics.Rect(a[0], a[1], a[0] + v.getWidth(), a[1] + v.getHeight()); }
+
+    /** Each corner: the chat window 56 px in from its two edges (at the top, 24 px under the pill row, so a wait pill never covers
+     *  it); the faces on the far side, mirrored to the top left under "Ends at" for the right corners, with the controls up and
+     *  down; the subtitles beside a bottom chat (mirrored for Bottom Right) and full width for a top one. Frames for each: a full
+     *  window with subtitles on, the same with a wait pill up, and the controls up. */
+    @Test public void chatPositions() throws Exception {
+        animations(false);
+        List<ChatLine> talk = new ArrayList<>(talk(8));
+        int i = 0;
+        for (ChatCorner c : ChatCorner.values()) {
+            String name = new String[]{"bottom-left", "bottom-right", "top-left", "top-right"}[i++];
+            // A full window, subtitles on.
+            open(play(people(false, W), null, null, null, List.of(), List.of(), false, false), false);
+            layer().pickCorner(c);
+            captionTop(832);
+            androidx.media3.ui.SubtitleView sv = subs("Cooper, this is no time for caution.");
+            List<ChatLine> said = new ArrayList<>();
+            for (ChatLine l : talk) { said.add(l); RoomPlayUi.INSTANCE.show(play(people(false, W), null, null, null, new ArrayList<>(said), List.of(), false, false)); idle(20); }
+            idle(50);
+            View window = getField(layer(), "chatWindow");
+            android.graphics.Rect w = boxOf(window);
+            assertEquals(c + ": the window's size", 2 * (330 + 6), w.width());
+            if (c.getRight()) assertEquals(c + ": the words 56 px from the right", 1920 - 56, w.right - 12);
+            else assertEquals(c + ": 53 px from the left (its discs 56)", 53, w.left);
+            if (c.getTop()) assertEquals(c + ": 24 px under the pill row", 52 + 80 + 24, w.top);
+            else assertEquals(c + ": its floor 56 px up", 1080 - 56, w.bottom - 12);
+            assertEquals(View.VISIBLE, chatBox().getVisibility());
+            View faces = getField(layer(), "stackBox");
+            android.graphics.Rect f = boxOf(faces);
+            if (c.getRight()) { assertEquals(c + ": faces at the left", 52, f.left); assertEquals(c + ": under Ends at", 112, f.top); }
+            else { assertEquals(c + ": faces at the right", 1920 - 52, f.right); assertEquals(52, f.top); }
+            assertFalse(c + ": chat clear of the faces", android.graphics.Rect.intersects(w, f));
+            int[] box = subsBox(sv);
+            if (c.getTop()) assertArrayEquals(c + ": subtitles full width", new int[]{0, 1920}, box);
+            else if (c.getRight()) assertArrayEquals(c + ": subtitles beside it, mirrored", new int[]{56, 1920 - 770}, box);
+            else assertArrayEquals(c + ": subtitles beside it", new int[]{770, 1920 - 56}, box);
+            shot("chatpos-" + name);
+            done();
+            // A wait pill up: never over the chat.
+            open(waitFor(true, List.of(W_PRIYA, W_SAM, W_JORDAN, W_ANA), List.of(W_ANA, W_LEO), false, null, null), false);
+            layer().pickCorner(c);
+            captionTop(832);
+            subs("Cooper, this is no time for caution.");
+            said.clear();
+            for (ChatLine l : talk) { said.add(l); RoomPlay p = waitFor(true, List.of(W_PRIYA, W_SAM, W_JORDAN, W_ANA), List.of(W_ANA, W_LEO), false, null, null);
+                RoomPlayUi.INSTANCE.show(new RoomPlay(p.getViewers(), null, null, p.getHold(), new ArrayList<>(said), List.of(), false, false, false, java.util.Set.of(), null, null, null, false)); idle(20); }
+            idle(50);
+            View row = getField(layer(), "waitRow");
+            window = getField(layer(), "chatWindow");
+            assertTrue(c + ": the chat up with the wait", chatBox().isShown());
+            assertEquals(View.VISIBLE, row.getVisibility());
+            assertTrue(c + ": under the pill row", boxOf(row).bottom + 24 <= boxOf(window).top || !c.getTop());
+            for (int k = 0; k < ((ViewGroup) row).getChildCount(); k++) {
+                View pill = ((ViewGroup) row).getChildAt(k);
+                if (pill.getVisibility() == View.VISIBLE)
+                    assertFalse(c + ": no pill over the chat " + boxOf(pill) + " " + boxOf(window), android.graphics.Rect.intersects(boxOf(pill), boxOf(window)));
+            }
+            shot("chatpos-" + name + "-wait");
+            done();
+            // The controls up: the faces stay where they were; Ends at clear of them.
+            open(play(people(false, W), null, null, null, List.of(), List.of(), false, false), false);
+            layer().pickCorner(c);
+            idle(50);
+            android.graphics.Rect before = boxOf(getField(layer(), "stackBox"));
+            RoomPlayUi.INSTANCE.show(play(people(false, W), null, null, null, List.of(), List.of(new Reaction(1, PRIYA_S, 1)), false, false));
+            controls(button("playPause"));
+            View ends = getField(player, "endsAt");
+            View disc = ((ViewGroup) getField(layer(), "faces")).getChildAt(0);
+            assertEquals(c + ": the faces did not move", before.top, boxOf(getField(layer(), "stackBox")).top);
+            assertFalse(c + ": Ends at clear of the faces", android.graphics.Rect.intersects(boxOf(ends), boxOf(disc)));
+            shot("chatpos-" + name + "-controls");
+            done();
+        }
+    }
+
+    /** The Chat menu's third row, Chat Position: the four corners in the app's list with the current one ticked; a pick is kept for
+     *  this TV's profile and a new player opens with it. */
+    @Test public void chatPositionIsPickedInTheChatMenuAndKept() throws Exception {
+        open(plain(false), false);
+        controls(roomButton(1));
+        roomButton(1).performClick();
+        idle(300);
+        pressFocused(KeyEvent.KEYCODE_DPAD_DOWN);
+        pressFocused(KeyEvent.KEYCODE_DPAD_DOWN);
+        TextView row = (TextView) root.findFocus();
+        assertEquals("Chat Position", row.getText().toString());
+        shot("chatpos-menu");
+        row.performClick();
+        idle(300);
+        Dialog list = org.robolectric.shadows.ShadowDialog.getLatestDialog();
+        assertTrue(list.isShowing());
+        for (String w : new String[]{"Chat Position", "Bottom Left", "Bottom Right", "Top Left", "Top Right"})
+            assertNotNull(w, find(list.getWindow().getDecorView(), w));
+        shotOver("chatpos-menu-list", list);
+        ((View) find(list.getWindow().getDecorView(), "Top Right")).performClick();
+        idle(300);
+        assertEquals(ChatCorner.TOP_RIGHT, layer().getCorner());
+        assertEquals("kept", "topRight", Settings.INSTANCE.chatPosition(player));
+        done();
+        open(plain(false), false);
+        assertEquals("a new player opens with it", ChatCorner.TOP_RIGHT, layer().getCorner());
         done();
     }
 

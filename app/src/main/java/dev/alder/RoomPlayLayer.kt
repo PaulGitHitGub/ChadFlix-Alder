@@ -28,12 +28,23 @@ internal fun movieClock(ms: Long): String {
     return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
 }
 
+/** Chat Position (owner 2026-12-17): the chat window's corner, kept on this TV per profile under [key]. */
+internal enum class ChatCorner(val key: String, val label: Int, val right: Boolean, val top: Boolean) {
+    BOTTOM_LEFT("bottomLeft", R.string.rp_chat_bottom_left, false, false),
+    BOTTOM_RIGHT("bottomRight", R.string.rp_chat_bottom_right, true, false),
+    TOP_LEFT("topLeft", R.string.rp_chat_top_left, false, true),
+    TOP_RIGHT("topRight", R.string.rp_chat_top_right, true, true);
+
+    companion object { fun of(key: String) = entries.firstOrNull { it.key == key } ?: BOTTOM_LEFT }
+}
+
 /**
  * Subtitles beside the chat (owner 2026-12-17): -1 when the chat keeps the bottom left and the subtitles take the space to its
- * right; 0 full width (no room, on your own, Hide Chat). The whole party, whether or not a message shows, so they never jump.
- * Hook for Chat Position: Bottom Right gives 1 (mirrored), Top Left and Top Right 0.
+ * right, 1 mirrored for Bottom Right; 0 full width (no room, on your own, Hide Chat, or the chat at the top). The whole party,
+ * whether or not a message shows, so they never jump.
  */
-internal fun subsBesideChat(s: RoomPlay?): Int = if (s == null || s.alone || s.hideChat) 0 else -1
+internal fun subsBesideChat(s: RoomPlay?, corner: ChatCorner): Int =
+    if (s == null || s.alone || s.hideChat || corner.top) 0 else if (corner.right) 1 else -1
 /** dp: the subtitles' box beside the chat starts 770 px from the chat's side (its 56 px inset, its 660 px, 54 px clear)... */
 internal const val SUBS_BESIDE_NEAR = 385
 /** ...and ends 56 px from the other side, the room's inset. */
@@ -117,11 +128,14 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         gravity = Gravity.CENTER_VERTICAL; clipChildren = false; clipToPadding = false; visibility = GONE; setPadding(screen.dp(1), 0, screen.dp(1), 0)
     }
 
+    /** Where the chat sits, this TV's and this profile's pick ([Settings.chatPosition]). */
+    var corner = ChatCorner.of(Settings.chatPosition(screen))
+        private set
+
     init {
         for (box in listOf(chatShade, chatWindow, waitRow, stackBox, markBox, panelBox, askBox)) addView(box, LayoutParams(-1, -1))
         // A little wider and lower than the words, so their shadows are not cut at the window's right and bottom edges.
-        chatWindow.layoutParams = LayoutParams(screen.dp(CHAT_W + CHAT_PAD), screen.dp(CHAT_WINDOW + CHAT_PAD), Gravity.BOTTOM or Gravity.START)
-            .apply { marginStart = half(CHAT_START) }
+        chatWindow.layoutParams = LayoutParams(screen.dp(CHAT_W + CHAT_PAD), screen.dp(CHAT_WINDOW + CHAT_PAD))
         chatBox.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             // Up by the rows that joined (each with its gap), whatever else left the stack in the same pass.
             var dy = 0
@@ -130,8 +144,9 @@ internal class RoomPlayLayer @JvmOverloads constructor(
             if (dy > 0) slideBy(dy.toFloat())
             if (!slide.isRunning) { removeCallbacks(pruneTask); post(pruneTask) }
         }
-        chatShade.layoutParams = LayoutParams(screen.dp(SHADE_W), screen.dp(SHADE_H), Gravity.BOTTOM or Gravity.START)
-        stackBox.layoutParams = LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { topMargin = screen.dp(26); marginEnd = screen.dp(26) } // the faces' discs 56 px from the top and the right
+        chatShade.layoutParams = LayoutParams(screen.dp(SHADE_W), screen.dp(SHADE_H))
+        stackBox.layoutParams = LayoutParams(-2, -2)
+        placeCorner()
         waitRow.layoutParams = LayoutParams(-2, screen.dp(40), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = screen.dp(26) }
     }
 
@@ -294,6 +309,47 @@ internal class RoomPlayLayer @JvmOverloads constructor(
             return true
         }
         return null
+    }
+
+    // ------------------------------------------------------------------ Chat Position (owner 2026-12-17)
+
+    /**
+     * The chat window (and its shade) in [corner], 56 px in from its two edges; at the top, under the top centre's pill row and 24
+     * px clear of it. With the chat on the right the corner faces mirror to the top left, just under the player's "Ends at" line
+     * (always, so they never move when the controls come). Laid out once per pick, never animated.
+     */
+    private fun placeCorner() {
+        val side = if (corner.right) Gravity.RIGHT else Gravity.LEFT
+        (chatWindow.layoutParams as LayoutParams).apply {
+            gravity = side or if (corner.top) Gravity.TOP else Gravity.BOTTOM
+            // The window reaches CHAT_PAD past the words' far side and floor (their shadows): on the right that pad is outside.
+            leftMargin = if (corner.right) 0 else half(CHAT_START)
+            rightMargin = if (corner.right) half(CHAT_START + 3) - screen.dp(CHAT_PAD) else 0 // the words 56 px from the right
+            topMargin = if (corner.top) screen.dp(CHAT_TOP) else 0
+            bottomMargin = 0 // [showChat] sets the floor at the bottom
+            chatWindow.layoutParams = this
+        }
+        (chatShade.layoutParams as LayoutParams).apply { gravity = side or if (corner.top) Gravity.TOP else Gravity.BOTTOM; chatShade.layoutParams = this }
+        chatShade.scaleX = if (corner.right) -1f else 1f // drawn from the bottom left: mirrored into its corner
+        chatShade.scaleY = if (corner.top) -1f else 1f
+        (stackBox.layoutParams as LayoutParams).apply {
+            gravity = Gravity.TOP or if (corner.right) Gravity.LEFT else Gravity.RIGHT
+            leftMargin = if (corner.right) screen.dp(26) else 0; rightMargin = if (corner.right) 0 else screen.dp(26)
+            topMargin = screen.dp(if (corner.right) FACES_UNDER_ENDS else 26) // the faces' discs 56 px from the top and the side
+            stackBox.layoutParams = this
+        }
+        stackBox.gravity = if (corner.right) Gravity.LEFT else Gravity.RIGHT
+    }
+
+    /** A pick in Chat Position: kept, laid out at once, and the subtitles told (beside the chat, or full width at the top). */
+    fun pickCorner(to: ChatCorner) {
+        if (to == corner) return
+        corner = to
+        Settings.setChatPosition(screen, to.key)
+        placeCorner()
+        val s = drawn ?: return
+        measureSubtitles(); showChat(); safeAreas()
+        changed(s)
     }
 
     // ------------------------------------------------------------------ the corner
@@ -691,7 +747,9 @@ internal class RoomPlayLayer @JvmOverloads constructor(
 
     /** The chat stack's distance from the bottom: its usual place, or above the subtitles; null when they leave no room for it. */
     private fun chatBottom(): Int? {
-        if (subsBesideChat(drawn) != 0) return screen.dp(CHAT_FLOOR) // the subtitles are beside it: it keeps its corner
+        // At the top: shown unless the subtitles (a sign placed by the file) reach up into its window.
+        if (corner.top) return if ((subTop ?: height) < screen.dp(CHAT_TOP + CHAT_WINDOW + CHAT_PAD)) null else screen.dp(CHAT_FLOOR)
+        if (subsBesideChat(drawn, corner) != 0) return screen.dp(CHAT_FLOOR) // the subtitles are beside it: it keeps its corner
         val top = subTop ?: return screen.dp(CHAT_FLOOR)
         if (top < height / 2) return null // subtitles high on the picture, or placed by the file: Q22, hidden rather than over them
         return maxOf(screen.dp(CHAT_FLOOR), height - (restTop ?: top) + screen.dp(CHAT_ABOVE))
@@ -724,7 +782,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         // With them on there is no shade (it could only end in a band right under the newest line): the words take the
         // subtitles' own look instead, a tight dark shadow drawn twice ([chatLook]). With the controls up only reaction lines
         // show, above the timeline row.
-        chatBottom()?.let { under ->
+        if (!corner.top) chatBottom()?.let { under ->
             // Over the timeline row only for a reaction line: no layout pass on each show and hide of the controls otherwise.
             val bottom = if (controlsShown() && (rx.isNotEmpty() || rxFading.isNotEmpty())) maxOf(under, screen.dp(CHAT_OVER_BAR)) else under
             val margin = bottom - screen.dp(CHAT_PAD) // the window reaches a little under the words' floor, for their shadows
@@ -857,7 +915,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
             chatWindow.translationY = 0f
             return
         }
-        val rest = restTop.takeIf { subsBesideChat(drawn) == 0 }; val now = nowTop // beside the subtitles: nothing to rise over
+        val rest = restTop.takeIf { !corner.top && subsBesideChat(drawn, corner) == 0 }; val now = nowTop // beside them, or at the top: nothing to rise over
         val want = if (rest != null && now != null) maxOf(0, rest - now) else 0
         val at = SystemClock.uptimeMillis()
         if (want > 0 || liftWant > 0) liftHeld = at // a tall cue is up, or has just gone
@@ -1066,9 +1124,19 @@ internal class RoomPlayLayer @JvmOverloads constructor(
             .apply { setOnClickListener { if (paired) askDisconnect() else if (!pairSent) { pairSent = true; actions?.pairPhone() } } }
         val hide = RoomPill(screen, screen.getString(if (s.hideChat) R.string.rp_show_chat else R.string.rp_hide_chat), Screen.BUTTON_H, Screen.SMALL * 1.1f, 16)
             .apply { setOnClickListener { back(); actions?.hideChat(!s.hideChat) } }
-        pair.id = View.generateViewId(); hide.id = View.generateViewId()
-        pair.nextFocusUpId = pair.id; pair.nextFocusDownId = hide.id; hide.nextFocusUpId = pair.id; hide.nextFocusDownId = hide.id
-        for (p in listOf(pair, hide)) { p.nextFocusLeftId = p.id; p.nextFocusRightId = p.id }
+        // Chat Position: the four corners in the app's list, the current one ticked; a pick applies at once.
+        val position = RoomPill(screen, screen.getString(R.string.rp_chat_position), Screen.BUTTON_H, Screen.SMALL * 1.1f, 16).apply {
+            setOnClickListener {
+                val corners = ChatCorner.entries
+                screen.choose(screen.getString(R.string.rp_chat_position), corners.map { screen.getString(it.label) }, checked = corner.ordinal) { i ->
+                    pickCorner(corners[i])
+                }
+            }
+        }
+        pair.id = View.generateViewId(); hide.id = View.generateViewId(); position.id = View.generateViewId()
+        pair.nextFocusUpId = pair.id; pair.nextFocusDownId = hide.id; hide.nextFocusUpId = pair.id; hide.nextFocusDownId = position.id
+        position.nextFocusUpId = hide.id; position.nextFocusDownId = position.id
+        for (p in listOf(pair, hide, position)) { p.nextFocusLeftId = p.id; p.nextFocusRightId = p.id }
         val card = LinearLayout(screen).apply {
             orientation = LinearLayout.VERTICAL
             background = screen.pickerSurface()
@@ -1077,6 +1145,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
                 LinearLayout.LayoutParams(-2, -2).apply { marginStart = screen.dp(4); marginEnd = screen.dp(4); topMargin = screen.dp(2); bottomMargin = screen.dp(4) })
             addView(pair, LinearLayout.LayoutParams(-1, -2).apply { topMargin = screen.dp(5) })
             addView(hide, LinearLayout.LayoutParams(-1, -2).apply { topMargin = screen.dp(5) })
+            addView(position, LinearLayout.LayoutParams(-1, -2).apply { topMargin = screen.dp(5) })
         }
         // 460 px wide, wider for a longer hint; centred over the Chat button, whose centre is chatX px from the left (the middle
         // until the player says). Measured once here, before it rises.
@@ -1617,6 +1686,8 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         // The chat mirrors the corner faces (owner 2026-12-17): its discs' ink 56 px from the left (53 px and the disc's own
         // 3 px inset; in half dp, for [half]) and its lowest ink 56 px over the bottom (the row's box ends on it).
         const val CHAT_START = 53
+        const val CHAT_TOP = 78 // dp: at the top, the window starts 156 px down, 24 px under the top centre's pill row (52 + 80 px)
+        const val FACES_UNDER_ENDS = 56 // dp: with the chat on the right, the faces' discs 116 px down, under "Ends at" (to y 100)
         const val CHAT_FLOOR = 28
         const val CHAT_FADE_MS = 400L
         const val SHADE_W = 490 // dp: the chat shade, 980 x 560 px from the bottom-left corner

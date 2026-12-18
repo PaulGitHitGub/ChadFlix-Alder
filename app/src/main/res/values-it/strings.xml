@@ -966,6 +966,11 @@
     <string name="rp_disconnect_phone">Disconnetti telefono</string>
     <string name="rp_hide_chat">Nascondi chat</string>
     <string name="rp_show_chat">Mostra chat</string>
+    <string name="rp_chat_position">Posizione della chat</string>
+    <string name="rp_chat_bottom_left">In basso a sinistra</string>
+    <string name="rp_chat_bottom_right">In basso a destra</string>
+    <string name="rp_chat_top_left">In alto a sinistra</string>
+    <string name="rp_chat_top_right">In alto a destra</string>
     <string name="rp_people_n">Persone (%1$d)</string>
     <string name="rp_hide_reactions">Nascondi reazioni</string>
     <string name="rp_show_reactions">Mostra reazioni</string>
