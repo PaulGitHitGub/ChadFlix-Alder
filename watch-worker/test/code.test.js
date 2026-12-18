@@ -70,7 +70,7 @@ test("a code given out before the host changed joins for as long as the room liv
   await back.sendFrame("REMOVE", { id: 2, term: 3, member: late.last("WELCOME").member });
   assert.equal(late.last("CLOSED").reason, "removed");
   assert.equal(back.last("INVITATION").code, "0005");
-  for (const code of [first, second]) assert.equal((await w.join(code, code)).reason, "expired", code);
+  for (const code of [first, second, "0004"]) assert.equal((await w.join(code, code)).reason, "expired", code);
   assert.equal((await w.join("0005")).type, "OPEN");
   // Ended, none of its codes is given to another room within the hour.
   await back.sendFrame("END", { id: 3, g: 1, term: 3 });

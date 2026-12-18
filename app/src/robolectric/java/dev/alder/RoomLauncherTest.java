@@ -52,6 +52,14 @@ public class RoomLauncherTest {
 
     @Test public void theIconWhileThisTvHoldsItsSeatReturnsToTheRoom() {
         RoomUi.INSTANCE.show(room(false));
+        returnsToTheRoom();
+        // Two profiles, one behind a PIN: no Who's Watching and no PIN on the way back, as when the app is brought forward.
+        Profile nova = Profiles.INSTANCE.add(app, "Nova", "key-n", Profiles.INSTANCE.getCOLORS()[1]);
+        Profiles.INSTANCE.update(app, nova.getId(), null, "1234", false, null);
+        returnsToTheRoom();
+    }
+
+    private void returnsToTheRoom() {
         for (Intent launch : List.of(icon, new Intent())) { // the icon, and the same entry started bare (adb)
             ProfilesActivity a = open(launch, true);
             assertTrue(a.isFinishing());
@@ -76,7 +84,8 @@ public class RoomLauncherTest {
         java.util.Set<String> started = new java.util.HashSet<>();
         for (Intent next; (next = shadowOf(title).getNextStartedActivity()) != null;) started.add(next.getComponent().getClassName());
         assertEquals(java.util.Set.of(MainActivity.class.getName(), DetailsActivity.class.getName()), started);
-        // Switch Profile and Clear Storage's PIN question stay on screen.
+        // Home's sign-in again, Switch Profile and Clear Storage's PIN question are the app's own, and stay.
+        opensHome("signIn", open(new Intent().putExtra("signIn", "nobody"), true));
         assertFalse(open(new Intent().putExtra("pick", true), true).isFinishing());
         ProfilesActivity unlock = open(new Intent().putExtra(ProfilesActivity.UNLOCK, true), true);
         assertTrue("no PIN set: answered at once", unlock.isFinishing());

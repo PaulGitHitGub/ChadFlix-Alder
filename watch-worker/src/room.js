@@ -3,7 +3,7 @@ import { directory } from "./directory.js";
 import { Pairs } from "./pair.js";
 import { canStart, COUNTDOWN, lobby, reduce, scheduleStart } from "./reduce.js";
 
-const IDLE = 600000, SILENT = 35000, GRACE = 30000, LATE_WITHDRAW = 3000; // a withdrawal sent just before the start still pauses
+const IDLE = 600000, SILENT = 35000, GRACE = 30000, SHOWN = 10000, LATE_WITHDRAW = 3000; // a withdrawal sent just before the start still pauses
 const transport = new Set(["PAUSE", "PLAY", "SEEK", "SKIP", "CONTINUE"]);
 function send(ws, message) {
   try {
@@ -152,10 +152,10 @@ export class Room {
     for (const m of [...r.members]) {
       if (m.lost ? now >= m.lost : !this.seats.has(m.number) || now >= m.ping + SILENT) {
         outside &&= !m.included;
-        // A guest's link that only went silent was last there at its last heartbeat: its 30 s count from that, so
-        // they are over by the time two missed heartbeats show it. A host keeps 30 s from here for its handover.
-        if (!m.lost) this.disconnect(m, this.seats.has(m.number) && m.number !== r.host ? m.ping : now);
-        if (now >= m.lost) this.forget(m, m.number !== r.host);
+        // A guest's link that only went silent has been gone since its last heartbeat, 35 s by now: its place is
+        // held 10 s more, enough for the others to see it reconnecting, not 30. A host keeps 30 s for its handover.
+        if (m.lost) this.forget(m, m.number !== r.host);
+        else this.disconnect(m, this.seats.has(m.number) && m.number !== r.host ? now - GRACE + SHOWN : now);
         changed = true;
       }
     }
