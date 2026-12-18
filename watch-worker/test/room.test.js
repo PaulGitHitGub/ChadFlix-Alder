@@ -5,6 +5,7 @@ import worker from "../src/index.js";
 import { digest, frame, nonce, parse } from "../src/wire.js";
 import { directory } from "../src/directory.js";
 import { title, world } from "../test-support/world.js";
+import { COUNTDOWN } from "../src/reduce.js";
 
 test("four ASCII digits, no membership before ATTACH, exactly one last seat", async t => {
   const w = world(t), h = await w.host();
@@ -419,7 +420,7 @@ test("six long names and probe data fit recovery attachments, no database write 
     await ws.sendFrame("READY", { id: 4, g: 1, rev: 1, value: true });
   }
   await host.sendFrame("START", { id: 3, term: 1, g: 1, rev: 1, seq: host.last("PEOPLE").seq, exclude: [] });
-  w.tick(3000);
+  w.tick(COUNTDOWN);
   await host.sendFrame("SEEK", { id: 5, term: 1, g: 1, rev: 2, media: 1234567 });
   for (const ws of seats) {
     for (let id = 6; id <= 9; id++)

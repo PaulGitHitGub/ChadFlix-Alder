@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { serialize } from "node:v8";
 import test from "node:test";
+import { COUNTDOWN } from "../src/reduce.js";
 import { world, title } from "../test-support/world.js";
 import { frame, nonce, parse } from "../src/wire.js";
 
@@ -190,7 +191,7 @@ test("phone survives object sleep and a title change, never receives TV state or
   await guest.sendFrame("STATUS", { id: 1, g: 1, rev: 1, phase: "fileReady", rtt: 40 });
   await guest.sendFrame("READY", { id: 2, g: 1, rev: 1, value: true });
   await tv.sendFrame("START", { id: 3, g: 1, rev: 1, term: 1, seq: tv.last("PEOPLE").seq, exclude: [] });
-  w.tick(15000);
+  w.tick(COUNTDOWN + 12000);
   tv.object.restart();
   await tv.sendFrame("SET_TITLE", { id: 4, term: 1, g: 1, rev: 3, ...title() });
   assert.equal(tv.last("TITLE").g, 2);

@@ -64,6 +64,15 @@ public class HostCardTest {
         return null;
     }
 
+    /** A room card is as wide as its widest line plus its own padding: no minimum width. */
+    static int hugs(Dialog d) {
+        ViewGroup card = (ViewGroup) ((ViewGroup) d.getWindow().getDecorView().findViewById(android.R.id.content)).getChildAt(0);
+        int widest = 0;
+        for (int i = 0; i < card.getChildCount(); i++) widest = Math.max(widest, card.getChildAt(i).getMeasuredWidth());
+        assertEquals("hugs its widest line", widest + card.getPaddingLeft() + card.getPaddingRight(), card.getMeasuredWidth());
+        return card.getMeasuredWidth();
+    }
+
     private static View focusable(Dialog d, String words) {
         View v = find(d.getWindow().getDecorView(), words);
         assertNotNull(words, v);
@@ -87,8 +96,10 @@ public class HostCardTest {
         LinearLayout chip = (LinearLayout) words.getParent();
         assertEquals("no chevron", 2, chip.getChildCount());
         assertFalse("nothing to pick", chip.isFocusable());
-        assertTrue("Choose a File starts focused", focusable(card, "Choose a File").isFocused());
-        press(card, "Choose a File");
+        assertTrue("Choose a Source starts focused", focusable(card, "Choose a Source").isFocused());
+        assertEquals("540 px as drawn, plus \"Choose a Source\" over \"Choose a File\"", 588, hugs(card), 20);
+        shot("H-host-card", card, null);
+        press(card, "Choose a Source");
         assertEquals(1, chosen);
         assertEquals("Justin", RoomUi.INSTANCE.getHost().getName());
     }
@@ -102,9 +113,11 @@ public class HostCardTest {
         LinearLayout chip = (LinearLayout) find(root, "Hosting as Justin").getParent();
         assertEquals("a chevron after the name", 3, chip.getChildCount());
         assertTrue(chip.isFocusable());
-        View choose = focusable(card, "Choose a File");
-        assertTrue("Choose a File still starts focused", choose.isFocused());
-        assertEquals("down from the chip is Choose a File", choose.getId(), chip.getNextFocusDownId());
+        View choose = focusable(card, "Choose a Source");
+        assertTrue("Choose a Source still starts focused", choose.isFocused());
+        int wide = hugs(card);
+        assertEquals(588, wide, 20);
+        assertEquals("down from the chip is Choose a Source", choose.getId(), chip.getNextFocusDownId());
         assertEquals("the chip stops Left and Right", chip.getId(), chip.getNextFocusRightId());
         chip.requestFocus();
         chip.performClick();
@@ -124,12 +137,14 @@ public class HostCardTest {
         shadowOf(Looper.getMainLooper()).idle();
         assertTrue(mine.isFocused());
         assertEquals(HomeStyle.BLACK, mine.getCurrentTextColor());
+        View drop = ((ViewGroup) list.getWindow().getDecorView().findViewById(android.R.id.content)).getChildAt(0);
+        assertTrue("the drop-down fits inside the narrower card", drop.getWidth() < wide);
         shot("H-host-card-dropdown", card, list);
         press(list, "Katie");
         assertFalse(list.isShowing());
         assertTrue(card.isShowing());
         assertNotNull(find(root, "Hosting as Katie"));
-        press(card, "Choose a File");
+        press(card, "Choose a Source");
         assertEquals(1, chosen);
         assertEquals("Katie", RoomUi.INSTANCE.getHost().getName());
         assertEquals("the app's own profile stays", justin.getId(), Profiles.INSTANCE.active(app).getId());
@@ -153,9 +168,34 @@ public class HostCardTest {
         assertEquals("drawn at its full width", Math.round(11 * dp), chevron.getWidth());
         assertTrue("inside the pill", chevron.getRight() <= chip.getWidth() - chip.getPaddingRight());
         assertTrue("after the words", chevron.getLeft() >= words.getRight());
+        assertEquals("the chip is the widest line", chip.getMeasuredWidth(), hugs(card) - 2 * Math.round(32 * dp));
         chip.requestFocus();
         shadowOf(Looper.getMainLooper()).idle();
         shot("H-host-card-long-name", card, null);
+    }
+
+    @Test public void pickingALongerNameWidensTheCardAndKeepsTheChevron() {
+        Profile justin = Profiles.INSTANCE.add(app, "Justin", "key-j", Profiles.INSTANCE.getCOLORS()[0]);
+        String longName = "Bartholomew-Maximilian Featherstonehaugh";
+        Profiles.INSTANCE.add(app, longName, "key-l", Profiles.INSTANCE.getCOLORS()[2]);
+        Dialog card = open(justin);
+        int before = hugs(card);
+        LinearLayout chip = (LinearLayout) find(card.getWindow().getDecorView(), "Hosting as Justin").getParent();
+        chip.requestFocus();
+        chip.performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        press(ShadowDialog.getLatestDialog(), longName);
+        float dp = app.getResources().getDisplayMetrics().density;
+        TextView words = findChipWords(card.getWindow().getDecorView());
+        assertTrue("ends in …", words.getLayout().getEllipsisCount(0) > 0);
+        View chevron = chip.getChildAt(2);
+        assertEquals("the chevron at its full width", Math.round(11 * dp), chevron.getWidth());
+        assertTrue("inside the pill", chevron.getRight() <= chip.getWidth() - chip.getPaddingRight());
+        assertTrue("after the words", chevron.getLeft() >= words.getRight());
+        int after = hugs(card);
+        assertTrue("the card widened", after > before);
+        assertEquals("its window too", after, card.getWindow().getAttributes().width);
+        shot("H-host-card-picked-long", card, null);
     }
 
     private static TextView findChipWords(View root) {

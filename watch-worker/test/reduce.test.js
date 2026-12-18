@@ -1,11 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { position, reduce, scheduleStart } from "../src/reduce.js";
+import { COUNTDOWN, position, reduce, scheduleStart } from "../src/reduce.js";
 
 function fixture(rtt = 50) {
   const members = [1, 2, 3].map(member => ({ member, active: member !== 3, rtt: member === 2 ? rtt : 10 }));
   const roster = { host: 1, term: 4, members };
-  let timeline = scheduleStart({ state: { mode: "lobby", g: 7, rev: 1 }, duration: 120000 }, 0, 1);
+  let timeline = scheduleStart({ state: { mode: "lobby", g: 7, rev: 1 }, duration: 120000 }, 3000 - COUNTDOWN, 1); // the film starts at 3000
   let id = 0;
   return {
     roster, members, now: 5000,
@@ -25,7 +25,7 @@ function fixture(rtt = 50) {
   };
 }
 
-test("three-second start, future projection and countdown pause", () => {
+test("start, future projection and countdown pause", () => {
   const f = fixture();
   f.now = 2999;
   assert.equal(f.target, 0);

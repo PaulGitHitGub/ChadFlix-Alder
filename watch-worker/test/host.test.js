@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { screening, world } from "../test-support/world.js";
+import { COUNTDOWN } from "../src/reduce.js";
 
 test("loss reserves the seat and one deadline, restoration at 29,999 ms fences the old term", async t => {
   const w = world(t), h = await w.host();
@@ -108,7 +109,7 @@ test("a lone host can resume before 30 s, voluntary last exit is terminal", asyn
 
 test("shared drop holds the running room, guest may return first without restarting grace", async t => {
   const { w, h, guest } = await screening(t);
-  w.tick(4000);
+  w.tick(COUNTDOWN + 1000);
   const anchor = guest.last("STATE"), deadline = Date.now() + 30000;
   await h.ws.lose();
   await guest.lose();
@@ -153,7 +154,7 @@ test("unloaded hold expires at the deadline without a connected successor", asyn
 
 test("loss during countdown cancels, after cutoff election preserves the running anchor", async t => {
   const { w, h, guest } = await screening(t);
-  w.tick(2999);
+  w.tick(COUNTDOWN - 1);
   await h.ws.lose();
   assert.equal(guest.last("STATE").cause, "cancelStart");
   assert.equal(guest.last("STATE").at, 0);
@@ -164,8 +165,8 @@ test("loss during countdown cancels, after cutoff election preserves the running
   await back.sendFrame("START", { id: 3, g: 1, rev: 3, term: 2, seq: back.last("PEOPLE").seq, exclude: [] });
   const running = guest.last("STATE");
   assert.equal(running.mode, "running");
+  w.tick(COUNTDOWN);
   await guest.sendFrame("PING", { a: 1, rev: 4 });
-  w.tick(3000);
   await back.lose();
   w.tick(30000);
   guest.object.restart();
@@ -176,7 +177,8 @@ test("loss during countdown cancels, after cutoff election preserves the running
 
 test("participant can pause and resume in grace, paused election rejects old-term seeks", async t => {
   const { w, h, guest } = await screening(t);
-  w.tick(4000);
+  w.tick(COUNTDOWN + 1000);
+  await guest.sendFrame("PING", { a: 1, rev: 2 }); // a heartbeat after the countdown keeps the guest heard
   await h.ws.sendFrame("LEAVE", { id: 2 });
   await guest.sendFrame("PAUSE", { id: 3, g: 1, rev: 2 });
   assert.equal(guest.last("STATE").media, 1000);
@@ -201,7 +203,7 @@ test("participant can pause and resume in grace, paused election rejects old-ter
 
 test("vacancy keeps a seek deadline and schedules even if the remaining TV is late", async t => {
   const { w, h, guest } = await screening(t);
-  w.tick(4000);
+  w.tick(COUNTDOWN + 1000);
   await h.ws.sendFrame("SEEK", { id: 2, g: 1, rev: 2, term: 1, media: 9000 });
   const hold = guest.last("STATE");
   assert.equal(hold.mode, "hold");
@@ -219,7 +221,8 @@ test("vacancy keeps a seek deadline and schedules even if the remaining TV is la
 
 test("waiting successor cannot take transport authority from an active participant", async t => {
   const { w, h, guest } = await screening(t);
-  w.tick(3000);
+  w.tick(COUNTDOWN);
+  await guest.sendFrame("PING", { a: 1, rev: 2 }); // a heartbeat after the countdown keeps the guest heard
   const active = await w.attach(await w.join(h.code), { name: "Late" });
   await active.sendFrame("STATUS", { id: 1, g: 1, rev: 2, phase: "fileReady", rtt: 10 });
   await active.sendFrame("READY", { id: 2, g: 1, rev: 2, value: true });
@@ -235,7 +238,8 @@ test("waiting successor cannot take transport authority from an active participa
 
 test("election during a stall retains the deadline and only the new term can Continue", async t => {
   const { w, h, guest } = await screening(t);
-  w.tick(3000);
+  w.tick(COUNTDOWN);
+  await guest.sendFrame("PING", { a: 1, rev: 2 }); // a heartbeat after the countdown keeps the guest heard
   const late = await w.attach(await w.join(h.code), { name: "Late" });
   await late.sendFrame("STATUS", { id: 1, g: 1, rev: 2, phase: "fileReady", rtt: 40 });
   await late.sendFrame("READY", { id: 2, g: 1, rev: 2, value: true });
@@ -258,7 +262,7 @@ test("election during a stall retains the deadline and only the new term can Con
 
 test("host live replacement changes term without moving anchor and requires recheck before pause", async t => {
   const { w, h, guest } = await screening(t);
-  w.tick(4000);
+  w.tick(COUNTDOWN + 1000);
   const back = await w.attach(await w.resume(h, h.ws));
   assert.equal(h.ws.last("CLOSED").reason, "replaced");
   assert.equal(back.last("HOST").term, 2);
@@ -276,7 +280,7 @@ test("host live replacement changes term without moving anchor and requires rech
 
 test("late withdrawal cannot pause a movie, and voluntary exit wins even with a reused id", async t => {
   const { w, h, guest } = await screening(t);
-  w.tick(6000);
+  w.tick(COUNTDOWN + 3000);
   await guest.sendFrame("READY", { id: 3, g: 1, rev: 2, value: false });
   assert.equal(guest.last("ERROR").reason, "stale");
   assert.equal(h.ws.last("STATE").mode, "running");

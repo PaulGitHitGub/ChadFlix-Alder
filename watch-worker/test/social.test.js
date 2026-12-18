@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { serialize } from "node:v8";
 import { chatText, frame, parse } from "../src/wire.js";
 import { screening, world } from "../test-support/world.js";
+import { COUNTDOWN } from "../src/reduce.js";
 
 // Stand-in for the separate pairing handler, after authentication and phone id checks.
 function paired(h) {
@@ -58,7 +59,7 @@ test("echo once to participants, across sockets, without changing transport, ros
   const pair = paired(h), hostPhone = pair(1), phone = pair(2);
   await guest.sendFrame("REACT", { id: 3, emoji: 0 });
   assert.equal(guest.last("ERROR").reason, "forbidden");
-  w.tick(3000);
+  w.tick(COUNTDOWN);
   const waiting = await w.attach(await w.join(h.code), { name: "Jo" });
   const state = guest.last("STATE"), people = guest.last("PEOPLE");
   await waiting.sendFrame("REACT", { id: 1, emoji: 1 });
@@ -83,7 +84,7 @@ test("echo once to participants, across sockets, without changing transport, ros
 
 test("shared reaction window survives sleep and resume, old TV and unverified seat cannot relay", async t => {
   const { w, h, guest } = await screening(t);
-  w.tick(3000);
+  w.tick(COUNTDOWN);
   const phone = paired(h)(2);
   await phone.input("REACT", { emoji: 0 });
   h.ws.object.restart();
@@ -105,7 +106,7 @@ test("shared reaction window survives sleep and resume, old TV and unverified se
 
 test("five chats per ten seconds, six events per second per room, pause and leave stay independent", async t => {
   const { w, h, guest } = await screening(t);
-  w.tick(3000);
+  w.tick(COUNTDOWN);
   const pair = paired(h), a = pair(1), b = pair(2);
   for (let i = 0; i < 5; i++) await a.input("CHAT", { text: "Ok" });
   await b.input("CHAT", { text: "Fine" });
@@ -127,7 +128,7 @@ test("five chats per ten seconds, six events per second per room, pause and leav
 
 test("refused drafts use the chat window without unpairing, abusive frame floods only drop the phone", async t => {
   const { w, h, guest } = await screening(t);
-  w.tick(3000);
+  w.tick(COUNTDOWN);
   const pair = paired(h), stale = pair(2), phone = pair(2);
   await stale.input("CHAT", { text: "No" });
   assert.equal(stale.last("ERROR").reason, "forbidden");
@@ -152,7 +153,7 @@ test("refused drafts use the chat window without unpairing, abusive frame floods
 for (const path of ["duplicate", "lobby", "room full"]) {
   test("per-connection limit stops reaction flood even for " + path, async t => {
     const { w, h, guest } = await screening(t);
-    w.tick(3000);
+    w.tick(COUNTDOWN);
     const tv = path === "lobby" ? await w.attach(await w.join(h.code), { name: "Sam" }) : guest;
     if (path === "room full") {
       const pair = paired(h), a = pair(1), b = pair(2);
@@ -173,7 +174,7 @@ for (const path of ["duplicate", "lobby", "room full"]) {
 
 test("four bunched remote presses and repeated phone-first races never detach a TV", async t => {
   const { w, h, guest } = await screening(t);
-  w.tick(3000);
+  w.tick(COUNTDOWN);
   const phone = paired(h)(1);
   for (let id = 2; id <= 5; id++) await h.ws.sendFrame("REACT", { id, emoji: 0 });
   assert.equal(guest.last("REACTION").seq, 1);
@@ -191,7 +192,7 @@ test("four bunched remote presses and repeated phone-first races never detach a 
 
 test("relay while buffering and stop both kinds at projected finish", async t => {
   const { w, h, guest } = await screening(t, 5000);
-  w.tick(3000);
+  w.tick(COUNTDOWN);
   const phone = paired(h)(1);
   await guest.sendFrame("STATUS", { id: 3, g: 1, rev: 2, phase: "buffering", rtt: 40 });
   assert.equal(h.ws.last("STATE").mode, "hold");
@@ -222,7 +223,7 @@ test("four reactions leave two chat slots, six seats retain no content through t
     seats.push(tv);
   }
   await h.ws.sendFrame("START", { id: 1, g: 1, rev: 1, term: 1, seq: h.ws.last("PEOPLE").seq, exclude: [] });
-  w.tick(3000);
+  w.tick(COUNTDOWN);
   const pair = paired(h), phones = seats.map((_, i) => pair(i + 1));
   const text = "😂".repeat(128);
   for (const tv of seats) await tv.sendFrame("REACT", { id: 3, emoji: 2 });

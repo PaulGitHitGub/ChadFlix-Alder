@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { screening, world } from "../test-support/world.js";
+import { COUNTDOWN } from "../src/reduce.js";
 
 const rows = ws => ws.last("PEOPLE").members;
 const add = async (w, h) => w.attach(await w.join(h.code), { name: "Jo" });
@@ -56,8 +57,8 @@ test("only the confirmed exact waiting set can start, including a held seat", as
   }
   await start(host, ++id, [4, 3]);
   assert.deepEqual(rows(host).map(m => m[4]), [true, true, false, false]);
-  assert.equal(host.last("STATE").at, Date.now() + 3000);
-  w.tick(3000);
+  assert.equal(host.last("STATE").at, Date.now() + COUNTDOWN);
+  w.tick(COUNTDOWN);
   host.object.restart();
   const back = await w.attach(await w.resume(h, third));
   await status(back, 1, "fileReady");
@@ -74,7 +75,7 @@ test("sole waiting guest can prepare without disrupting start, then join without
   await status(guest, 1, "loading");
   await status(guest, 2, "fileReady");
   assert.deepEqual(rows(guest)[1].slice(2), ["fileReady", false, false]);
-  w.tick(8000);
+  w.tick(COUNTDOWN + 5000);
   await guest.sendFrame("PAUSE", { id: 3, g: 1, rev: 2 });
   assert.equal(guest.frames.at(-1).reason, "forbidden");
   await status(guest, 4, "watching");
@@ -90,7 +91,7 @@ test("sole waiting guest can prepare without disrupting start, then join without
 
 for (const during of [false, true]) test("guest file failure " + (during ? "during" : "before") + " a jump releases the host", async t => {
   const { w, h, guest } = await screening(t);
-  w.tick(3000);
+  w.tick(COUNTDOWN);
   if (!during) await status(guest, 3, "loading");
   await h.ws.sendFrame("SEEK", { id: 2, g: 1, rev: 2, term: 1, media: 5000 });
   await status(h.ws, 3, "buffered");
@@ -105,7 +106,7 @@ for (const during of [false, true]) test("guest file failure " + (during ? "duri
 
 test("a source check mid-film stops nobody, during a host jump it is waited for with both landings", async t => {
   const { w, h, guest } = await screening(t);
-  w.tick(20343);
+  w.tick(COUNTDOWN + 10343);
   const running = guest.last("STATE");
   await status(h.ws, 2, "checking");
   assert.deepEqual(guest.last("STATE"), running);
@@ -113,7 +114,7 @@ test("a source check mid-film stops nobody, during a host jump it is waited for 
   await status(h.ws, 3, "fileReady");
   assert.deepEqual(guest.last("STATE"), running);
   assert.deepEqual(rows(guest)[0].slice(2), ["catching", true, true]);
-  await h.ws.sendFrame("SEEK", { id: 4, g: 1, rev: 2, term: 1, media: 17343 });
+  await h.ws.sendFrame("SEEK", { id: 4, g: 1, rev: 2, term: 1, media: 10343 });
   const anchor = guest.last("STATE");
   assert.equal(anchor.mode, "hold");
   assert.equal(anchor.until, Date.now() + 15000);
@@ -130,14 +131,14 @@ test("a source check mid-film stops nobody, during a host jump it is waited for 
   await status(guest, 4, "buffered");
   await status(h.ws, 8, "buffered");
   assert.equal(guest.last("STATE").mode, "running");
-  assert.equal(guest.last("STATE").media, 17343);
+  assert.equal(guest.last("STATE").media, 10343);
   assert.equal(h.ws.last("STATE").at, Date.now() + 500);
   assert.deepEqual(guest.last("STATE"), h.ws.last("STATE"));
 });
 
 test("Pause, a coalesced host seek and immediate Play fit the same second", async t => {
   const { w, h, guest } = await screening(t);
-  w.tick(3000);
+  w.tick(COUNTDOWN);
   await h.ws.sendFrame("PAUSE", { id: 2, g: 1, rev: 2 });
   await h.ws.sendFrame("SEEK", { id: 3, g: 1, rev: 3, term: 1, media: 12345 });
   await h.ws.sendFrame("PLAY", { id: 4, g: 1, rev: 4 });
@@ -152,7 +153,7 @@ test("Pause, a coalesced host seek and immediate Play fit the same second", asyn
 
 test("an included catching guest gets the same bounded landing window", async t => {
   const { w, h, guest } = await screening(t);
-  w.tick(3000);
+  w.tick(COUNTDOWN);
   await status(guest, 3, "catching");
   assert.deepEqual(rows(h.ws)[1].slice(2), ["catching", true, true]);
   await h.ws.sendFrame("SEEK", { id: 2, g: 1, rev: 2, term: 1, media: 5000 });
@@ -169,7 +170,7 @@ test("an included catching guest gets the same bounded landing window", async t 
 
 test("late arrival at cutoff needs a current Ready and catches up at the paused position", async t => {
   const { w, h } = await screening(t);
-  w.tick(3000);
+  w.tick(COUNTDOWN);
   const late = await add(w, h);
   await status(late, 1, "fileReady");
   w.tick(4567);
@@ -183,12 +184,11 @@ test("late arrival at cutoff needs a current Ready and catches up at the paused 
   assert.equal(late.last("STATE").media, 4567);
 });
 
-for (const change of ["arrival", "disconnect", "leave", "remove", "file loss", "Not Ready", "host cancel"]) {
+for (const change of ["disconnect", "leave", "remove", "file loss", "Not Ready", "host cancel"]) {
   test("one millisecond before start cancels on " + change + " and clears inclusion", async t => {
     const { w, h, guest } = await screening(t);
-    w.tick(2999);
+    w.tick(COUNTDOWN - 1);
     switch (change) {
-      case "arrival": await add(w, h); break;
       case "disconnect": await guest.lose(); break;
       case "leave": await guest.sendFrame("LEAVE", { id: 3 }); break;
       case "remove": await h.ws.sendFrame("REMOVE", { id: 2, term: 1, member: 2 }); break;
@@ -220,6 +220,26 @@ for (const change of ["arrival", "disconnect", "leave", "remove", "file loss", "
   });
 }
 
+test("a TV arriving during the countdown leaves the start alone and joins the film late", async t => {
+  const { w, h, guest } = await screening(t);
+  const start = h.ws.last("STATE");
+  w.tick(5000);
+  const late = await add(w, h);
+  assert.deepEqual(h.ws.last("STATE"), start, "the countdown goes on");
+  assert.deepEqual(late.last("STATE"), start);
+  assert.deepEqual(rows(h.ws).map(m => m[4]), [true, true, false]);
+  await status(late, 1, "checking", 1);
+  await status(late, 2, "fileReady", 1);
+  assert.deepEqual(h.ws.last("STATE"), start, "nor does its file check stop it");
+  assert.deepEqual(rows(h.ws)[2].slice(2), ["fileReady", false, false]);
+  w.tick(COUNTDOWN - 5000 + 2000);
+  await ready(late, 3);
+  assert.deepEqual(rows(h.ws)[2].slice(2), ["catching", true, true]);
+  assert.deepEqual(h.ws.last("STATE"), start, "and it catches up without stopping anyone");
+  await status(late, 4, "watching");
+  assert.equal(rows(guest)[2][2], "watching");
+});
+
 test("excluded guest pressing Ready during countdown cancels and requires a fresh host decision", async t => {
   const w = world(t), h = await w.host(), guest = await add(w, h);
   await status(guest, 1, "fileReady");
@@ -232,7 +252,7 @@ test("excluded guest pressing Ready during countdown cancels and requires a fres
   assert.equal(h.ws.frames.at(-1).reason, "stale");
   await start(h.ws, 3);
   assert.ok(rows(guest).every(m => m[4]));
-  assert.equal(guest.last("STATE").at, Date.now() + 3000);
+  assert.equal(guest.last("STATE").at, Date.now() + COUNTDOWN);
 });
 
 test("waiting fileReady in flight across Start permits late Ready without another report", async t => {
@@ -241,7 +261,7 @@ test("waiting fileReady in flight across Start permits late Ready without anothe
   await start(h.ws, 1, [2]);
   await status(guest, 2, "fileReady", 1);
   assert.deepEqual(rows(h.ws)[1].slice(2), ["fileReady", false, false]);
-  w.tick(3100);
+  w.tick(COUNTDOWN + 100);
   await ready(guest, 3);
   assert.deepEqual(rows(h.ws)[1].slice(2), ["catching", true, true]);
   assert.equal(h.ws.last("STATE").rev, 2);
@@ -249,7 +269,7 @@ test("waiting fileReady in flight across Start permits late Ready without anothe
 
 test("Cancel at the exact anchor is stale and cannot pause playback", async t => {
   const { w, h } = await screening(t);
-  w.tick(3000);
+  w.tick(COUNTDOWN);
   await h.ws.sendFrame("CANCEL_START", { id: 2, g: 1, rev: 2, term: 1 });
   assert.equal(h.ws.frames.at(-1).reason, "stale");
   assert.equal(h.ws.last("STATE").mode, "running");
@@ -274,7 +294,7 @@ test("excluded guest rechecking during countdown does not cancel or gain inclusi
 
 test("only the missing seat becomes Catching Up on the alarm, even after object sleep", async t => {
   const { w, h, guest } = await screening(t);
-  w.tick(4000);
+  w.tick(COUNTDOWN + 1000);
   await h.ws.sendFrame("SEEK", { id: 2, g: 1, rev: 2, term: 1, media: 8500 });
   await status(guest, 3, "buffered");
   h.ws.object.restart();
@@ -290,7 +310,7 @@ test("only the missing seat becomes Catching Up on the alarm, even after object 
 
 for (const loss of ["disconnect", "leave"]) test(loss + " during recheck releases the other landed TV", async t => {
   const { w, h, guest } = await screening(t);
-  w.tick(4000);
+  w.tick(COUNTDOWN + 1000);
   await h.ws.sendFrame("SEEK", { id: 2, g: 1, rev: 2, term: 1, media: 8500 });
   await status(guest, 3, "checking");
   await status(h.ws, 3, "buffered");
@@ -303,7 +323,7 @@ for (const loss of ["disconnect", "leave"]) test(loss + " during recheck release
 
 test("a paused guest rebind waits for Play and a fresh landing", async t => {
   const { w, h, guest } = await screening(t);
-  w.tick(4000);
+  w.tick(COUNTDOWN + 1000);
   await h.ws.sendFrame("PAUSE", { id: 2, g: 1, rev: 2 });
   const back = await w.attach(await w.resume(h, guest));
   assert.equal(back.last("STATE").mode, "paused");
@@ -318,7 +338,7 @@ test("a paused guest rebind waits for Play and a fresh landing", async t => {
 
 test("two settled targets in the same second cannot throttle the host's Play", async t => {
   const { w, h, guest } = await screening(t);
-  w.tick(4000);
+  w.tick(COUNTDOWN + 1000);
   await h.ws.sendFrame("PAUSE", { id: 2, g: 1, rev: 2 });
   await h.ws.sendFrame("SEEK", { id: 3, g: 1, rev: 3, term: 1, media: 15000 });
   w.tick(600);

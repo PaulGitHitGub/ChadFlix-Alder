@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { screening, world, pair } from "../test-support/world.js";
+import { COUNTDOWN } from "../src/reduce.js";
 
 test("ten minutes of two-TV playback write only existing liveness alarms", async t => {
   const { w, h, guest } = await screening(t);
-  w.tick(4000);
+  w.tick(COUNTDOWN + 1000);
   const room = h.ws.object, storage = room.ctx.storage;
   for (const [ws, id] of [[h.ws, 2], [guest, 3]])
     await ws.sendFrame("STATUS", { id, g: 1, rev: 2, phase: "watching", rtt: 40 });
@@ -57,7 +58,7 @@ test("socketless lobby restart recovers order and title, never renews a lost sea
 
 test("mid-play reset keeps the latest anchor, host term, admission, chat window and sequence", async t => {
   const { w, h, guest } = await screening(t);
-  w.tick(4000);
+  w.tick(COUNTDOWN + 1000);
   await guest.sendFrame("PAUSE", { id: 3, g: 1, rev: 2 });
   await h.ws.sendFrame("PLAY", { id: 2, g: 1, rev: 3 });
   for (const [ws, n] of [[guest, 4], [h.ws, 3]])
@@ -89,7 +90,7 @@ test("mid-play reset keeps the latest anchor, host term, admission, chat window 
 
 test("closing creates with abrupt socket loss preserves the running room until End", async t => {
   const { w, h, guest } = await screening(t);
-  w.tick(5000);
+  w.tick(COUNTDOWN + 2000);
   w.env.ALLOW_CREATES = "false";
   restart(w, h);
   assert.equal((await w.create()).reason, "busy");
@@ -123,7 +124,7 @@ test("closing creates with abrupt socket loss preserves the running room until E
 
 test("a missing peer cannot extend or reopen the deployment barrier after its cap", async t => {
   const { w, h, guest } = await screening(t);
-  w.tick(4000);
+  w.tick(COUNTDOWN + 1000);
   restart(w, h);
   const host = await w.attach(await w.resume(h, h.ws));
   const hold = host.last("STATE");
@@ -145,7 +146,7 @@ test("a missing peer cannot extend or reopen the deployment barrier after its ca
 test("a reset between PHONE_RESUME and ATTACH needs the simulated TV back before chat", async t => {
   const { rebindScreens } = await import("../fixtures/phone-reconnect.js");
   const { w, h, guest } = await screening(t);
-  w.tick(4000);
+  w.tick(COUNTDOWN + 1000);
   w.env.PAIR = { limit: () => ({ success: true }) };
   let id = 3;
   const phone = await pair(w, h.route, h.ws, (ws, type, fields) =>
@@ -186,7 +187,7 @@ test("a reset between PHONE_RESUME and ATTACH needs the simulated TV back before
 
 test("losing every socket mid-jump keeps start intent and invalidates prior landings", async t => {
   const { w, h, guest } = await screening(t);
-  w.tick(4000);
+  w.tick(COUNTDOWN + 1000);
   await h.ws.sendFrame("SEEK", { id: 2, g: 1, rev: 2, term: 1, media: 12000 });
   const hold = guest.last("STATE");
   await h.ws.sendFrame("STATUS", { id: 3, g: 1, rev: 3, phase: "buffered", rtt: 10 });

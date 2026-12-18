@@ -3,7 +3,7 @@ import { directory } from "./directory.js";
 import { Pairs } from "./pair.js";
 import { canStart, COUNTDOWN, lobby, reduce, scheduleStart } from "./reduce.js";
 
-const IDLE = 600000, SILENT = 35000, GRACE = 30000;
+const IDLE = 600000, SILENT = 35000, GRACE = 30000, LATE_WITHDRAW = 3000; // a withdrawal sent just before the start still pauses
 const transport = new Set(["PAUSE", "PLAY", "SEEK", "SKIP", "CONTINUE"]);
 function send(ws, message) {
   try {
@@ -346,7 +346,7 @@ export class Room {
     this.heartbeat(ws, seat);
     send(ws, frame("WELCOME", { member: seat.number, until: e.until, resume, nextId: seat.last + 1,
       ...(seat.pair?.active && { paired: true }) }));
-    this.rosterChanged(now, ws, seat.included && !seat.late && seat.number);
+    this.rosterChanged(now, ws, seat.included && !seat.late && seat.number, !seat.included);
     delete seat.late;
     if (invite) send(ws, invite);
   }
@@ -366,8 +366,10 @@ export class Room {
     send(ws, frame("STATE", { ...timeline.state, until: idle || timeline.state.until }));
   }
 
-  rosterChanged(now, newcomer, rebind) {
-    const { mode } = this.live.timeline.state;
+  rosterChanged(now, newcomer, rebind, outside) {
+    const { mode, cause, at } = this.live.timeline.state;
+    // A TV outside the start arriving during the countdown changes nobody's start: it joins the film late.
+    if (outside && cause === "start" && now < at) return this.publish(newcomer);
     if (mode === "hold" || mode === "running" || rebind) this.advance(now, null, null, true, rebind);
     this.publish(newcomer);
   }
@@ -457,7 +459,7 @@ export class Room {
       if ((host && (s.mode === "lobby" || seat.included)) || (m.value && seat.phase !== "fileReady")) return "forbidden";
       if (seat.ready === m.value) return;
       if (!m.value && seat.included) {
-        if (s.cause !== "start" || now >= s.at + COUNTDOWN) return "stale";
+        if (s.cause !== "start" || now >= s.at + LATE_WITHDRAW) return "stale";
         if (now >= s.at) this.advance(now, seat, { ...m, type: "PAUSE" });
       }
       seat.ready = m.value;

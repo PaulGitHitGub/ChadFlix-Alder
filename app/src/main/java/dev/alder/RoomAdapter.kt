@@ -215,7 +215,7 @@ internal class RoomAdapter(
             tries < 11 -> 15000L
             else -> 60000L
         }
-        // File Unavailable only once the quick tries are spent. The tries go on behind the card.
+        // Source Unavailable only once the quick tries are spent. The tries go on behind the card.
         val card = tries >= 3
         failed = card
         roomPhase { "sourceRetry try=${tries + 1} waitMs=$wait" }

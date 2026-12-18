@@ -478,6 +478,8 @@ public class RoomPlayScenesTest {
         layer().openPeople();
         idle(50);
         View panel = ((ViewGroup)getField(layer(),"panelBox")).getChildAt(0);
+        assertEquals("flush with the faces' corner: top", 52, panel.getTop());
+        assertEquals("and right", 1868, panel.getRight());
         assertEquals(832,panel.getBottom());
         captionTop(760);
         layer().subtitlesMoved();
@@ -596,20 +598,103 @@ public class RoomPlayScenesTest {
         done();
     }
 
-    @Test public void theWaitCardHoldsOnlyTheKeysItNeeds() throws Exception {
-        open(play(people(true, Presence.BUFFERING), null, null, new Hold(SAM_S, 7, 10, false), List.of(), List.of(), false, false), false);
-        RoomPlayLayer layer = layer();
-        assertNull("volume as ever", layer.key(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_VOLUME_UP), false));
-        assertEquals(Boolean.TRUE, layer.key(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT), false));
-        assertTrue("it covers the picture like a panel: no controls or Skip Intro over it", (Boolean) callInstanceMethod(player, "panelUp"));
-        controls(button("playPause")); // the remote wandered off the card
-        assertTrue("(the rig moved it)", button("playPause").isFocused());
-        assertEquals(Boolean.TRUE, layer.key(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER), false));
-        layer.key(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER), false);
-        assertTrue("OK first puts it back on Continue Without", root.findFocus() != null && "continue".equals(root.findFocus().getTag()));
-        assertFalse("and the host's OK does not pause", calls.contains("pause"));
+    /** The room's pause for a buffering friend is not a viewer's: no shade and no controls, so the host's OK is Continue Without.
+     *  (A real room pauses before the layer hears of the hold: RoomKeysTest checks the player reads that from the room's state.) */
+    @Test public void theHoldsOwnPauseLeavesThePictureAndTheRemoteToTheAlert() throws Exception {
+        for (String style : new String[]{"card", "bar"}) {
+            build("1.4-chadflix.26-wtdemo", style);
+            calls.clear();
+            open(play(people(true, W), null, null, null, List.of(), List.of(), false, false), false);
+            RoomPlayUi.INSTANCE.show(waiting(true, false, 10, false)); // the wait, then the pause it brings (as the demo does)
+            playing[0] = false;
+            callInstanceMethod(player, "playIntent", ClassParameter.from(boolean.class, false), ClassParameter.from(int.class, 1));
+            idle(400);
+            assertFalse(style + ": no controls over the picture", (Boolean) getField(player, "shown"));
+            assertEquals(style + ": no paused shade", View.GONE, ((View) getField(player, "pausedShade")).getVisibility());
+            View pill = getField(layer(), "waitPill");
+            assertTrue(style + ": Continue Without has the remote", pill.isFocused());
+            pressFocused(KeyEvent.KEYCODE_DPAD_CENTER);
+            assertEquals("OK is Continue Without", List.of("continueWithout"), calls);
+            // A viewer's own pause, with no wait, still brings the shade and the controls.
+            RoomPlayUi.INSTANCE.show(plain(true));
+            idle(400);
+            callInstanceMethod(player, "playIntent", ClassParameter.from(boolean.class, true), ClassParameter.from(int.class, 1));
+            callInstanceMethod(player, "playIntent", ClassParameter.from(boolean.class, false), ClassParameter.from(int.class, 1));
+            idle(50);
+            assertTrue((Boolean) getField(player, "shown"));
+            assertEquals(View.VISIBLE, ((View) getField(player, "pausedShade")).getVisibility());
+            done();
+        }
+    }
+
+    /** Fill and remote across a wait's changes: a rebuild mid-second, a second OK after the press, an early end, a handover. */
+    @Test public void theWaitAlertKeepsItsFillAndRemoteThroughChanges() throws Exception {
+        build("1.4-chadflix.26-wtdemo", "bar");
+        open(waiting(true, false, 6, false), false);
+        idle(400);
+        setField(layer(), "waitAt", android.os.SystemClock.uptimeMillis());
+        idle(800);
+        float before = waitGone();
+        RoomPlayUi.INSTANCE.show(waiting(true, true, 6, false)); // Sam starts buffering 0.8 s into the second
+        idle(16);
+        assertTrue("a rebuild mid-second does not step the fill back", waitGone() >= before);
+        DrainButton pill = getField(layer(), "waitPill");
         pressFocused(KeyEvent.KEYCODE_DPAD_CENTER);
         assertEquals(List.of("continueWithout"), calls);
+        RoomPlayUi.INSTANCE.show(waiting(true, true, 5, false)); // the room has not answered yet: the next count
+        idle(50);
+        assertTrue("pressed, it keeps the remote", pill.isFocused());
+        long t = android.os.SystemClock.uptimeMillis();
+        assertEquals(Boolean.FALSE, layer().key(new KeyEvent(t, t, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 0), false));
+        pressFocused(KeyEvent.KEYCODE_DPAD_CENTER);
+        assertEquals("a second OK does nothing: no pause, no second Continue Without", List.of("continueWithout"), calls);
+        // The wait ends early: the fill holds where it was while the alert fades, not full.
+        RoomPlayUi.INSTANCE.show(play(List.of(new Viewer(W_MAYA_YOU, W), new Viewer(W_SAM, W), new Viewer(W_JORDAN, W),
+            new Viewer(W_PRIYA, Presence.CATCHING_UP)), null, null, null, List.of(), List.of(), false, false));
+        assertFalse("the fill stops", pill.getRunning());
+        assertTrue("and stays short of full", waitGone() <= 0.6f);
+        done();
+        // The host hands over mid-wait on the Top Bar: as a guest now, the card.
+        open(waiting(true, false, 6, false), false);
+        idle(400);
+        assertEquals(View.VISIBLE, ((View) getField(layer(), "waitBar")).getVisibility());
+        RoomPlayUi.INSTANCE.show(waiting(false, false, 5, false));
+        idle(400);
+        assertEquals(View.GONE, ((View) getField(layer(), "waitBar")).getVisibility());
+        assertEquals(View.VISIBLE, ((View) getField(layer(), "waitCard")).getVisibility());
+        assertEquals("the faces back in place", 0f, ((View) getField(layer(), "stackBox")).getTranslationY(), 0f);
+        assertNull("no button for a guest", getField(layer(), "waitPill"));
+        done();
+    }
+
+    @Test public void theWaitAlertLeavesThePlayerItsKeys() throws Exception {
+        open(play(people(true, Presence.BUFFERING), null, null, new Hold(SAM_S, 7, 10, false), List.of(), List.of(), false, false), false);
+        RoomPlayLayer layer = layer();
+        View pill = getField(layer, "waitPill");
+        assertTrue("the host's Continue Without has the remote", pill.isFocused());
+        assertFalse("nothing is over the picture", layer.getOpen());
+        assertFalse("the controls and Skip Intro can come", (Boolean) callInstanceMethod(player, "panelUp"));
+        assertNull("volume as ever", layer.key(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_VOLUME_UP), false));
+        assertNull("Left is the player's", layer.key(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT), false));
+        assertNull("Back is the player's (Leave Room?)", layer.key(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK), false));
+        long at = getField(layer, "waitFocusAt");
+        assertEquals("an OK that went down before the button came does not press it", Boolean.TRUE,
+            layer.key(new KeyEvent(at - 1, at - 1, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 0), false));
+        assertEquals(Boolean.TRUE, layer.key(new KeyEvent(at - 1, at, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER, 0), false));
+        assertEquals("a new OK goes to it", Boolean.FALSE,
+            layer.key(new KeyEvent(at + 1, at + 1, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 0), false));
+        controls(button("playPause"));
+        assertTrue("the controls come over it", button("playPause").isFocused());
+        assertTrue("it stays drawn", pill.isShown());
+        assertFalse("but the remote can't land on it", pill.isFocusable());
+        callInstanceMethod(player, "hideControls", ClassParameter.from(boolean.class, true));
+        idle(400);
+        assertTrue("the controls gone, it has the remote again", pill.isFocused());
+        assertFalse("and the host's OK did not pause", calls.contains("pause"));
+        pressFocused(KeyEvent.KEYCODE_DPAD_CENTER);
+        assertEquals(List.of("continueWithout"), calls);
+        pressFocused(KeyEvent.KEYCODE_DPAD_CENTER);
+        assertEquals("pressed once", List.of("continueWithout"), calls);
         done();
     }
 
@@ -669,13 +754,13 @@ public class RoomPlayScenesTest {
         clickInCard("Keep Current");
         assertNull(card());
         idle(11_000);
-        assertNotNull("the wait card counts down", find(root, "Continuing in 10 seconds."));
+        assertNotNull("the wait alert is up", find(root, "Waiting for Priya…"));
         idle(2_000);
-        assertNotNull(find(root, "Continuing in 8 seconds."));
+        assertTrue("its Continue Without has the remote", ((View) getField(layer(), "waitPill")).isFocused());
         pressFocused(KeyEvent.KEYCODE_DPAD_CENTER);
         assertNull("Continue Without ends it", RoomPlayUi.INSTANCE.getState().getHold());
         idle(1_000);
-        assertNull(find(root, "Continuing in 7 seconds."));
+        assertNull(find(root, "Waiting for Priya…"));
         press(KeyEvent.KEYCODE_BACK);
         assertNotNull("Back asks first", find(root, "Leave Room?"));
         pressFocused(KeyEvent.KEYCODE_DPAD_RIGHT);
@@ -690,36 +775,164 @@ public class RoomPlayScenesTest {
 
     // ---------------------------------------------------------------- P2: the wait
 
-    @Test public void theWaitCard() throws Exception {
-        Hold hold = new Hold(SAM_S, 7, 10, false);
-        open(play(people(true, Presence.BUFFERING), null, null, hold, List.of(), List.of(), false, false), false);
-        assertNotNull(find(root, "Continuing in 7 seconds."));
-        shot("P2-hold-host");
-        // The count runs on the same card.
-        RoomPlayUi.INSTANCE.show(play(people(true, Presence.BUFFERING), null, null, new Hold(SAM_S, 6, 10, false), List.of(), List.of(), false, false));
-        idle(50);
-        assertNotNull(find(root, "Continuing in 6 seconds."));
-        press(KeyEvent.KEYCODE_DPAD_LEFT); // nothing else moves under it
-        pressFocused(KeyEvent.KEYCODE_DPAD_CENTER);
-        assertEquals(List.of("continueWithout"), calls);
-        press(KeyEvent.KEYCODE_BACK);
-        assertNotNull("Back asks first", find(root, "Leave Room?"));
-        press(KeyEvent.KEYCODE_BACK);
-        assertNull(find(root, "Leave Room?"));
-        assertEquals(List.of("continueWithout"), calls);
-        RoomPlayUi.INSTANCE.show(play(people(true, Presence.BUFFERING), null, null, new Hold(SAM_S, 6, 10, true), List.of(), List.of(), false, false));
-        shot("P2-hold-paused");
-        done();
-        calls.clear();
-        open(play(people(false, Presence.BUFFERING), null, null, hold, List.of(), List.of(), false, false), false);
-        assertNotNull(find(root, "Maya can continue without Sam."));
-        assertNull("no button for a guest", find(root, "Continue Without Sam"));
-        shot("P2-hold-guest");
-        press(KeyEvent.KEYCODE_DPAD_CENTER);
-        assertEquals("a guest's OK pauses, as Play/Pause does", List.of("pause"), calls);
-        RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null, List.of(), List.of(), false, false));
+    // The design's room (waitcard frames3): Maya hosts with Sam, Jordan and Priya; Priya buffers, Sam too for "two".
+    private static final Seat W_MAYA_YOU = new Seat("maya", "Maya", MAYA, SeatStatus.READY, true, true, null),
+        W_MAYA = new Seat("maya", "Maya", MAYA, SeatStatus.READY, true, false, null),
+        W_SAM = new Seat("sam", "Sam", PRIYA, SeatStatus.READY, false, false, null),
+        W_JORDAN = new Seat("jordan", "Jordan", JORDAN, SeatStatus.READY, false, false, null),
+        W_JORDAN_YOU = new Seat("jordan", "Jordan", JORDAN, SeatStatus.READY, false, true, null),
+        W_PRIYA = new Seat("priya", "Priya", SAM, SeatStatus.READY, false, false, null);
+
+    private static RoomPlay waiting(boolean hostView, boolean samToo, int seconds, boolean paused) {
+        return play(List.of(new Viewer(hostView ? W_MAYA_YOU : W_MAYA, W), new Viewer(W_SAM, samToo ? Presence.BUFFERING : W),
+            new Viewer(hostView ? W_JORDAN : W_JORDAN_YOU, W), new Viewer(W_PRIYA, Presence.BUFFERING)),
+            null, null, new Hold(W_PRIYA, seconds, 10, paused), List.of(), List.of(), false, false);
+    }
+
+    /** A trial build (its versionName has "demo"), with Wait Alert set to [style]; or a release build. */
+    static void build(String version, String style) throws Exception {
+        Application app = RuntimeEnvironment.getApplication();
+        android.content.pm.PackageInfo info = app.getPackageManager().getPackageInfo(app.getPackageName(), 0);
+        info.versionName = version;
+        shadowOf(app.getPackageManager()).installPackage(info);
+        app.getSharedPreferences("settings", 0).edit().putString("waitAlert", style).commit();
+    }
+
+    private float waitGone() { return (Float) callInstanceMethod(layer(), "waitGone"); }
+
+    /** The scene with the pill 40% filled (6 of 10 seconds left), as the design's frames draw it. */
+    private void waitShot(String name) throws Exception {
         idle(400);
-        assertNull("the card goes with the wait", find(root, "Waiting for Sam…"));
+        setField(layer(), "waitAt", android.os.SystemClock.uptimeMillis());
+        shotNow(name);
+    }
+
+    @Test public void theWaitAlert() throws Exception {
+        for (String style : new String[]{"card", "bar"}) {
+            build("1.4-chadflix.26-wtdemo", style);
+            boolean bar = style.equals("bar");
+            String pre = bar ? "B-" : "A-";
+            if (!bar) { // the room playing, for the faces' corner
+                open(play(List.of(new Viewer(W_MAYA_YOU, W), new Viewer(W_SAM, W), new Viewer(W_JORDAN, W), new Viewer(W_PRIYA, W)),
+                    null, null, null, List.of(), List.of(), false, false), false);
+                waitShot("0-play");
+                done();
+            }
+            calls.clear();
+            open(waiting(true, false, 6, false), false);
+            View box = getField(layer(), bar ? "waitBar" : "waitCard");
+            View other = getField(layer(), bar ? "waitCard" : "waitBar");
+            assertEquals(style + " shows", View.VISIBLE, box.getVisibility());
+            assertEquals(View.GONE, other.getVisibility());
+            assertNotNull(find(root, "Waiting for Priya…"));
+            DrainButton pill = getField(layer(), "waitPill");
+            assertEquals("Continue Without Priya", pill.getContentDescription());
+            assertTrue("the host's button has the remote", pill.isFocused());
+            assertEquals("the corner note goes while it shows", View.GONE, ((View) getField(layer(), "offNote")).getVisibility());
+            assertNull("no picture-wide scrim", find(root, "Priya Buffering"));
+            if (bar) {
+                idle(400);
+                assertEquals("the faces stay put, on the bar's centre line", 0f, ((View) getField(layer(), "stackBox")).getTranslationY(), 0f);
+                assertEquals("the line at the top moves under it", 96f, ((View) getField(layer(), "pillBox")).getTranslationY(), 0.5f);
+                assertEquals(0, box.getTop());
+                assertEquals(136, box.getHeight());
+                View avatar = (View) find(box, "Waiting for Priya…").getParent().getParent();
+                avatar = ((ViewGroup) avatar).getChildAt(0);
+                int[] at = new int[2];
+                avatar.getLocationInWindow(at);
+                assertEquals("its avatar's disc 56 px from the left, as the faces' from the right", 56f, at[0] + avatar.getWidth() * 0.075f, 1f);
+                assertEquals("centred on the faces' line", 78, at[1] + avatar.getHeight() / 2);
+                pill.getLocationInWindow(at);
+                assertEquals("the pill too", 78, at[1] + pill.getHeight() / 2);
+            } else {
+                idle(400);
+                int[] at = new int[2];
+                box.getLocationInWindow(at);
+                assertEquals("right edge at x 1868", 1868, at[0] + box.getWidth());
+                View faces = getField(layer(), "faces");
+                faces.getLocationInWindow(at);
+                assertEquals("the faces' discs 56 px from the right", 1868, at[0] + faces.getWidth());
+                assertEquals("and from the top", 52, at[1]);
+                box.getLocationInWindow(at);
+                assertEquals("5 dp under the faces", 114, at[1]);
+                assertEquals("host card 188 tall", 188, box.getHeight());
+                assertEquals("the pill as wide as the card inside", box.getWidth() - 40, pill.getWidth());
+            }
+            assertEquals(68, pill.getHeight());
+            waitShot(pre + "1-host-one");
+            // The fill: 4 of 10 seconds gone, then smooth on, never past the next second's mark while the room is late.
+            setField(layer(), "waitAt", android.os.SystemClock.uptimeMillis());
+            assertEquals(0.4f, waitGone(), 0.001f);
+            idle(500);
+            assertEquals(0.45f, waitGone(), 0.01f);
+            idle(2_000);
+            assertEquals("a late count holds at 50%", 0.5f, waitGone(), 0.001f);
+            RoomPlayUi.INSTANCE.show(waiting(true, false, 5, false));
+            idle(16);
+            assertTrue("the next count goes on from there", waitGone() >= 0.5f && waitGone() < 0.52f);
+            assertSame("the same button, counting", pill, getField(layer(), "waitPill"));
+            // Two waiting: both names, "+1" on the face. A rebuild while it is still fading in lets the fade finish.
+            done();
+            open(waiting(true, false, 6, false), false);
+            box = getField(layer(), bar ? "waitBar" : "waitCard");
+            RoomPlayUi.INSTANCE.show(waiting(true, true, 6, false));
+            idle(400);
+            assertEquals("fully in", 1f, box.getAlpha(), 0f);
+            assertEquals(0f, box.getTranslationY(), 0f);
+            assertNotNull(find(root, "Waiting for Priya and Sam…"));
+            assertNotNull(find(root, "+1"));
+            pill = getField(layer(), "waitPill");
+            assertEquals("Continue Without Priya and Sam", pill.getContentDescription());
+            assertTrue(pill.isFocused());
+            waitShot(pre + "2-host-two");
+            if (!bar) assertEquals("hugs the longer title", 522, box.getWidth(), 20); // Android draws Inter's bold "…" a little wider
+            // Continue Without still works.
+            pressFocused(KeyEvent.KEYCODE_DPAD_CENTER);
+            assertEquals(List.of("continueWithout"), calls);
+            assertFalse("its fill stops", pill.getRunning());
+            // Paused: no button, "Press Play to continue."
+            RoomPlayUi.INSTANCE.show(waiting(true, false, 6, true));
+            idle(400);
+            assertNotNull(find(root, "Paused"));
+            assertNotNull(find(root, "Press Play to continue."));
+            assertNull("no button while paused", getField(layer(), "waitPill"));
+            shotNow(pre + "7-paused");
+            if (!bar) assertEquals("paused card", 110, box.getHeight(), 6);
+            // The wait ends: it goes, the corner as it was.
+            RoomPlayUi.INSTANCE.show(play(List.of(new Viewer(W_MAYA_YOU, W), new Viewer(W_SAM, W), new Viewer(W_JORDAN, W),
+                new Viewer(W_PRIYA, Presence.CATCHING_UP)), null, null, null, List.of(), List.of(), false, false));
+            idle(400);
+            assertEquals(View.GONE, box.getVisibility());
+            assertEquals(0f, ((View) getField(layer(), "stackBox")).getTranslationY(), 0f);
+            assertEquals(0f, ((View) getField(layer(), "pillBox")).getTranslationY(), 0f);
+            assertNotNull("the corner note is back", find(root, "Priya Catching Up"));
+            done();
+            // A guest: always the card (the Top Bar is the host's), no button and no countdown; OK is the player's.
+            calls.clear();
+            open(waiting(false, false, 6, false), false);
+            assertNotNull(find(root, "Waiting for Priya…"));
+            assertNull("no button for a guest", getField(layer(), "waitPill"));
+            assertNull("the remote stays the player's", root.findFocus());
+            box = getField(layer(), "waitCard");
+            assertEquals("a guest gets the card, whatever the setting", View.VISIBLE, box.getVisibility());
+            assertEquals(View.GONE, ((View) getField(layer(), "waitBar")).getVisibility());
+            idle(400);
+            assertEquals("guest card 104 tall", 104, box.getHeight());
+            assertEquals("the faces stay put", 0f, ((View) getField(layer(), "stackBox")).getTranslationY(), 0f);
+            waitShot(pre + "3-guest");
+            press(KeyEvent.KEYCODE_DPAD_CENTER);
+            assertEquals("a guest's OK pauses, as Play/Pause does", List.of("pause"), calls);
+            done();
+            // A wait that comes in late starts the pill at its real share.
+            open(waiting(true, false, 3, false), false);
+            assertTrue("7 of 10 seconds gone, then on to the 8th's mark", waitGone() >= 0.7f && waitGone() <= 0.8f);
+            done();
+        }
+        // A release build always shows the card, whatever was saved.
+        build("1.4-chadflix.26", "bar");
+        open(waiting(true, false, 6, false), false);
+        assertEquals(View.VISIBLE, ((View) getField(layer(), "waitCard")).getVisibility());
+        assertEquals(View.GONE, ((View) getField(layer(), "waitBar")).getVisibility());
         done();
     }
 
@@ -1283,7 +1496,7 @@ public class RoomPlayScenesTest {
         done();
     }
 
-    @Test public void theWaitCardNeverTakesTheRemoteFromAQuestion() throws Exception {
+    @Test public void theWaitNeverTakesTheRemoteFromAQuestion() throws Exception {
         animations(false);
         open(plain(true), false);
         press(KeyEvent.KEYCODE_BACK);
@@ -1294,11 +1507,14 @@ public class RoomPlayScenesTest {
         RoomPlayUi.INSTANCE.show(play(people(true, Presence.BUFFERING), null, null, new Hold(SAM_S, 8, 10, true), List.of(), List.of(), false, false));
         idle(50);
         assertTrue(find(root, "Stay").isFocused());
+        RoomPlayUi.INSTANCE.show(play(people(true, Presence.BUFFERING), null, null, new Hold(SAM_S, 7, 10, false), List.of(), List.of(), false, false));
+        idle(50);
+        assertTrue("a new count under it: Stay still has it", find(root, "Stay").isFocused());
         pressFocused(KeyEvent.KEYCODE_DPAD_CENTER);
         assertTrue("OK was Stay, not Continue Without", calls.isEmpty());
         assertNull(find(root, "Leave Room?"));
-        assertNotNull("the wait card has the remote after", root.findFocus());
-        assertEquals("continue", root.findFocus().getTag());
+        assertNotNull("Continue Without has the remote after", root.findFocus());
+        assertSame(getField(layer(), "waitPill"), root.findFocus());
         done();
     }
 
@@ -1433,35 +1649,36 @@ public class RoomPlayScenesTest {
         done();
     }
 
-    @Test public void theWaitCardGoesUnderConnectionLostAndComesBack() throws Exception {
+    @Test public void theWaitStaysUnderConnectionLostAndTakesTheRemoteBack() throws Exception {
         animations(false);
         List<Viewer> v = people(true, Presence.BUFFERING);
         Hold hold = new Hold(SAM_S, 7, 10, false);
         open(play(v, null, null, hold, List.of(), List.of(), false, false), false);
-        View box = getField(layer(), "holdBox");
+        View box = getField(layer(), "waitCard");
+        View pill = getField(layer(), "waitPill");
         assertEquals(View.VISIBLE, box.getVisibility());
         RoomPlayUi.INSTANCE.show(new RoomPlay(v, null, null, hold, List.of(), List.of(), false, false, false, java.util.Set.of(), null, null, Link.LOST, false));
         idle(50);
         assertEquals("one card", 1, showing());
-        assertNotEquals("the wait card is not under it", View.VISIBLE, box.getVisibility());
+        assertEquals("the wait stays under it", View.VISIBLE, box.getVisibility());
+        assertFalse("its button out of the remote's reach", pill.isFocusable());
         RoomPlayUi.INSTANCE.show(play(v, null, null, new Hold(SAM_S, 5, 10, false), List.of(), List.of(), false, false));
         idle(50);
         assertEquals(0, showing());
-        assertEquals("still due: back", View.VISIBLE, box.getVisibility());
-        assertNotNull(find(root, "Continuing in 5 seconds."));
-        assertEquals("continue", root.findFocus().getTag());
+        assertEquals(View.VISIBLE, box.getVisibility());
+        assertSame("the card gone, Continue Without has the remote", pill, root.findFocus());
         done();
         // Leave Room? over Connection Lost: Stay brings the card back with the wait still under it. Continue Alone, the room
         // slow to answer: nothing of the room's comes back (wait, line at the top, chat, reactions, corner, panels).
         RoomPlay lost = new RoomPlay(v, null, null, hold, List.of(), List.of(), false, false, false, java.util.Set.of(), null, null, Link.LOST, false);
         open(lost, false);
-        box = getField(layer(), "holdBox");
+        box = getField(layer(), "waitCard");
         card().cancel(); // Back
         idle(50);
         assertTrue(find(root, "Stay").isFocused());
         pressFocused(KeyEvent.KEYCODE_DPAD_CENTER);
         assertEquals("Stay: the card again", 1, showing());
-        assertNotEquals("the wait still under it", View.VISIBLE, box.getVisibility());
+        assertEquals("the wait still under it", View.VISIBLE, box.getVisibility());
         card().cancel();
         idle(50);
         find(root, "Continue Alone").requestFocus();
@@ -1470,9 +1687,9 @@ public class RoomPlayScenesTest {
             List.of(new ChatLine(60, SAM_S, "Still there?")), List.of(new Reaction(61, PRIYA_S, 1)), false, false, false, java.util.Set.of(), null, null, Link.LOST, false));
         idle(50);
         assertEquals(0, showing());
-        assertNotEquals("leaving: no wait card", View.VISIBLE, box.getVisibility());
+        assertNotEquals("leaving: no wait alert", View.VISIBLE, box.getVisibility());
         View f = root.findFocus();
-        assertTrue("and not the remote on Continue Without", f == null || !"continue".equals(f.getTag()));
+        assertTrue("and not the remote on Continue Without", !(f instanceof DrainButton));
         assertNull(find(root, "Still there?"));
         assertNull(find(root, "Playing"));
         assertEquals(View.GONE, ((View) getField(layer(), "stackBox")).getVisibility());
@@ -1486,7 +1703,7 @@ public class RoomPlayScenesTest {
             calls.clear();
             RoomPlay down = new RoomPlay(v, null, null, hold, List.of(), List.of(), false, false, false, java.util.Set.of(), null, null, link, false);
             open(down, false);
-            box = getField(layer(), "holdBox");
+            box = getField(layer(), "waitCard");
             Dialog d = card();
             assertTrue(link + ": the remote on Continue Alone", inCard("Continue Alone").isFocused());
             d.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER));
@@ -1496,9 +1713,9 @@ public class RoomPlayScenesTest {
                 List.of(new ChatLine(71, SAM_S, "Still there?")), List.of(), false, false, false, java.util.Set.of(), null, null, link, false));
             idle(50);
             assertEquals(link + ": no card", 0, showing());
-            assertNotEquals(link + ": no wait card", View.VISIBLE, box.getVisibility());
+            assertNotEquals(link + ": no wait alert", View.VISIBLE, box.getVisibility());
             View g = root.findFocus();
-            assertTrue(link + ": not the remote on Continue Without", g == null || !"continue".equals(g.getTag()));
+            assertTrue(link + ": not the remote on Continue Without", !(g instanceof DrainButton));
             assertNull(find(root, "Still there?"));
             pressFocused(KeyEvent.KEYCODE_DPAD_CENTER);
             assertEquals(link + ": one choice, and OK can't continue without Sam", List.of("continueAlone"), calls);

@@ -850,6 +850,10 @@
     <string name="background_wash">Fondo difuminado</string>
     <string name="background_wash_hint">Un difuminado suave y oscurecido del título seleccionado detrás de las filas. Desactivado: negro liso.</string>
     <string name="show_fps_hint">Un contador de fotogramas por segundo en la esquina superior izquierda de las páginas de inicio.</string>
+    <string name="wait_alert">Aviso de espera</string>
+    <string name="wait_alert_card">Tarjeta</string>
+    <string name="wait_alert_bar">Barra superior</string>
+    <string name="wait_alert_hint">Cómo se muestra una espera cuando alguien está cargando. Tarjeta aparece bajo las caras arriba a la derecha; Barra superior cruza la parte de arriba de la imagen.</string>
     <string name="customize_home">Personalizar inicio</string>
     <string name="customize_general">General</string>
     <string name="always_first">Siempre primero</string>
@@ -962,7 +966,11 @@
     <string name="rp_press_play">Pulsa Reproducir para continuar.</string>
     <string name="rp_waiting_for">Esperando a %1$s…</string>
     <string name="rp_continue_without">Continuar sin %1$s</string>
-    <string name="rp_host_can_continue">%1$s puede continuar sin %2$s.</string>
+    <string name="rp_two_names">%1$s y %2$s</string>
+    <plurals name="rp_n_people">
+        <item quantity="one">%1$d persona</item>
+        <item quantity="other">%1$d personas</item>
+    </plurals>
     <string name="rp_pair_hint">Vincula tu teléfono para escribir mensajes.</string>
     <string name="rp_type_on_phone">Escribe en tu teléfono.</string>
     <string name="rp_pair_phone">Vincular teléfono</string>
@@ -972,10 +980,6 @@
     <string name="rp_people_n">Personas (%1$d)</string>
     <string name="rp_hide_reactions">Ocultar reacciones</string>
     <string name="rp_show_reactions">Mostrar reacciones</string>
-    <plurals name="rp_continuing_in">
-        <item quantity="one">Continúa en %1$d segundo.</item>
-        <item quantity="other">Continúa en %1$d segundos.</item>
-    </plurals>
     <string name="rp_leave_guest_body">Los demás pueden seguir viendo.</string>
     <string name="rp_continue_alone">Seguir solo</string>
     <string name="rp_scan_to_pair">Escanea para vincular</string>
@@ -1012,16 +1016,16 @@
     <string name="room_watch_together">Noche de Cine</string>
     <string name="room_host_movie">¡Organiza una Noche de Cine!</string>
     <string name="room_hosting_as">Organizas como</string>
-    <string name="room_choose_file">Elegir un Archivo</string>
+    <string name="room_choose_file">Elegir una Fuente</string>
     <string name="room_open_seat">Lugar Libre</string>
     <string name="room_ready_count">%1$d de %2$d Listos</string>
     <string name="room_waiting_join">Esperando a que alguien se una.</string>
     <string name="room_everyone_ready">Todos están listos.</string>
-    <string name="room_checking_file">Comprobando archivo…</string>
+    <string name="room_checking_file">Comprobando fuente…</string>
     <string name="room_wait_host">Esperando a que el anfitrión empiece.</string>
     <string name="room_press_ready">Pulsa Listo cuando estés preparado.</string>
     <string name="room_start_all">Empezar para Todos</string>
-    <string name="room_choose_another">Elegir Otro Archivo</string>
+    <string name="room_choose_another">Elegir Otra Fuente</string>
     <string name="room_leave">Salir de la Sala</string>
     <string name="room_leave_keep_going">Salir, Que Siga</string>
     <string name="room_end_everyone">Cerrar para Todos</string>
@@ -1029,8 +1033,8 @@
     <string name="room_not_ready">No Listo</string>
     <string name="room_host">Anfitrión</string>
     <string name="room_joined">Se unió</string>
-    <string name="room_file_ready">Archivo Listo</string>
-    <string name="room_file_unavailable">Archivo No Disponible</string>
+    <string name="room_file_ready">Fuente Lista</string>
+    <string name="room_file_unavailable">Fuente No Disponible</string>
     <string name="room_reconnecting">Reconectando</string>
     <string name="room_reconnecting_in">Reconectando %1$s</string>
     <string name="room_starting">Empezando Juntos…</string>
@@ -1040,7 +1044,7 @@
         <item quantity="one">Esperando a %1$d Persona</item>
         <item quantity="other">Esperando a %1$d Personas</item>
     </plurals>
-    <!-- Watch Together: the person menu, confirmations, file list and join/create errors -->
+    <!-- Watch Together: the person menu, confirmations, source list and join/create errors -->
     <string name="room_retry">Reintentar</string>
     <string name="room_creating">Creando sala…</string>
     <string name="room_unavailable">Noche de Cine No Está Disponible</string>
@@ -1072,10 +1076,10 @@
     <string name="room_remove_sub">El código de la sala cambiará</string>
     <string name="room_line_not_pressed">%1$s no ha pulsado Listo.</string>
     <string name="room_joining">Uniéndose a la sala…</string>
-    <string name="room_use_file_q">¿Usar Este Archivo?</string>
+    <string name="room_use_file_q">¿Usar Esta Fuente?</string>
     <string name="room_playback_start">La reproducción empieza desde el principio.</string>
     <string name="room_p2p_note">Esta fuente puede compartir tu dirección de red.</string>
-    <string name="room_use_file">Usar Archivo</string>
+    <string name="room_use_file">Usar Fuente</string>
     <!-- Watch Together: invite, Movie Finished, Choose Another Movie, late arrival -->
     <string name="room_movie_finished">Película Terminada</string>
     <string name="room_watched_together">La vieron juntos.</string>
@@ -1095,7 +1099,7 @@
     <string name="room_stays">La sala sigue como estaba.</string>
     <string name="room_back_to_movies">Volver a las Películas</string>
     <string name="room_new_movie">Nueva Película</string>
-    <string name="room_file_changed">Archivo Cambiado</string>
+    <string name="room_file_changed">Fuente Cambiada</string>
     <string name="room_presses_ready">Todos pulsan Listo otra vez.</string>
     <string name="room_in_progress">Película en Curso</string>
     <string name="room_join_at">Entras en %1$s</string>

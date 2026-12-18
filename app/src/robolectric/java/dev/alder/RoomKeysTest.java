@@ -122,6 +122,21 @@ public class RoomKeysTest extends RoomActivityFixture {
         assertTrue(seeks.isEmpty());
     }
 
+    /** A real room pauses the decoder as a buffer hold arrives, before the wait alert is drawn: the player must already know
+     *  that pause is the room's (no shade, no controls), and only a buffer hold's. */
+    @Test public void aBufferHoldIsTheRoomsPauseNotTheViewers() {
+        bind(1);
+        assertFalse(callInstanceMethod(screen, "roomWaits"));
+        timeline(3, "hold", "buffer", 0L, 1, 1, 2, now(), "watching", true);
+        assertFalse("the room paused it", playing);
+        assertNull("before the layer hears of the wait", RoomPlayUi.INSTANCE.getState());
+        assertTrue(callInstanceMethod(screen, "roomWaits"));
+        timeline(4, "hold", "continue", 0L, 1, 1, 2, now() + 1000, "watching", true);
+        assertFalse("a landing hold is not a wait", callInstanceMethod(screen, "roomWaits"));
+        state(5, "paused", 1, 1);
+        assertFalse("a viewer's pause is a pause", callInstanceMethod(screen, "roomWaits"));
+    }
+
     @Test public void guestCannotSeekAndCanPauseAndResumeOncePerPress() {
         bind(2);
         for (int code : List.of(KEYCODE_DPAD_LEFT, KEYCODE_DPAD_RIGHT, KEYCODE_MEDIA_FAST_FORWARD,

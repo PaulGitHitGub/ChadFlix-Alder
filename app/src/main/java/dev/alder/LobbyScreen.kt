@@ -290,7 +290,7 @@ class LobbyActivity : Screen() {
     }
 
     /** First focus, as drawn: Start when it can go; else the first person still short of Ready, else the first button that
-     *  can be pressed (Choose Another File while alone; never a greyed one); a guest, Ready. */
+     *  can be pressed (Choose Another Source while alone; never a greyed one); a guest, Ready. */
     private fun startFocus(s: RoomState) {
         if (s.matching) return
         if (!s.isHost) { pills.getChildAt(0).requestFocus(); return }
@@ -301,7 +301,7 @@ class LobbyActivity : Screen() {
         (target ?: open ?: pills.getChildAt(0)).requestFocus()
     }
 
-    /** The 3, 2, 1 card over the lobby while a start is under way. A guest can still step back with Not Ready; the host, Cancel. */
+    /** The 10 … 1 card over the lobby while a start is under way. A guest can still step back with Not Ready; the host, Cancel. */
     private fun countdown(s: RoomState) {
         val card = counting
         if (s.seconds <= 0 || !s.isHost && s.you?.status != SeatStatus.READY) {
@@ -320,7 +320,7 @@ class LobbyActivity : Screen() {
         val digit = text(s.seconds.toString(), CODE, bold = true).apply { includeFontPadding = false }
         val stop = RoomPill(this, getString(if (s.isHost) R.string.action_cancel else R.string.room_not_ready), BUTTON_H, SMALL * 1.1f, 16)
             .apply { setOnClickListener { if (!off) { off = true; stopStart() } } } // once: the room answers by moving on
-        dialog.setContentView(LinearLayout(this).apply {
+        val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             background = pickerSurface()
@@ -328,12 +328,13 @@ class LobbyActivity : Screen() {
             addView(text(R.string.room_starting, SERIF_TITLE, bold = true), LinearLayout.LayoutParams(-2, -2))
             addView(digit, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(13) / 2 })
             addView(stop, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(20) })
-        })
+        }
+        dialog.setContentView(panel)
         dialog.window?.apply {
             setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0))
-            setLayout(dp(380), -2)
             setDimAmount(0.6f)
         }
+        fitCard(dialog, panel) // as wide as its words, like the room's other cards
         // Back is the button's own press: the card stays (its button off) until the room answers, never closing and coming
         // back with the next second's state. Then Leave Room? is asked, as the sheet has it.
         dialog.setCancelable(false)

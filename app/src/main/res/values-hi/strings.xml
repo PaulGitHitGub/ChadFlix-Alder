@@ -842,6 +842,10 @@
     <string name="background_wash">धुंधली पृष्ठभूमि</string>
     <string name="background_wash_hint">पंक्तियों के पीछे चुने गए शीर्षक का हल्का, धुंधला और गहरा रूप। बंद: सादा काला।</string>
     <string name="show_fps_hint">होम पेजों के ऊपर बाएँ कोने में फ़्रेम-प्रति-सेकंड गिनती।</string>
+    <string name="wait_alert">प्रतीक्षा सूचना</string>
+    <string name="wait_alert_card">कार्ड</string>
+    <string name="wait_alert_bar">ऊपरी पट्टी</string>
+    <string name="wait_alert_hint">जब कोई बफ़र हो रहा हो, तो प्रतीक्षा कैसे दिखे। कार्ड ऊपर दाईं ओर चेहरों के नीचे रहता है; ऊपरी पट्टी तस्वीर के ऊपर पूरी चौड़ाई में चलती है।</string>
     <string name="customize_home">होम बदलें</string>
     <string name="customize_general">सामान्य</string>
     <string name="always_first">हमेशा पहले</string>
@@ -954,7 +958,11 @@
     <string name="rp_press_play">जारी रखने के लिए चलाएँ दबाएँ।</string>
     <string name="rp_waiting_for">%1$s का इंतज़ार…</string>
     <string name="rp_continue_without">%1$s के बिना जारी रखें</string>
-    <string name="rp_host_can_continue">%1$s, %2$s के बिना जारी रख सकते हैं।</string>
+    <string name="rp_two_names">%1$s और %2$s</string>
+    <plurals name="rp_n_people">
+        <item quantity="one">%1$d व्यक्ति</item>
+        <item quantity="other">%1$d लोग</item>
+    </plurals>
     <string name="rp_pair_hint">संदेश लिखने के लिए अपना फ़ोन जोड़ें।</string>
     <string name="rp_type_on_phone">अपने फ़ोन पर लिखें।</string>
     <string name="rp_pair_phone">फ़ोन जोड़ें</string>
@@ -964,10 +972,6 @@
     <string name="rp_people_n">लोग (%1$d)</string>
     <string name="rp_hide_reactions">प्रतिक्रियाएँ छिपाएँ</string>
     <string name="rp_show_reactions">प्रतिक्रियाएँ दिखाएँ</string>
-    <plurals name="rp_continuing_in">
-        <item quantity="one">%1$d सेकंड में जारी।</item>
-        <item quantity="other">%1$d सेकंड में जारी।</item>
-    </plurals>
     <string name="rp_leave_guest_body">बाकी सब देखते रह सकते हैं।</string>
     <string name="rp_continue_alone">अकेले जारी रखें</string>
     <string name="rp_scan_to_pair">जोड़ने के लिए स्कैन करें</string>
@@ -1004,16 +1008,16 @@
     <string name="room_watch_together">वॉच पार्टी</string>
     <string name="room_host_movie">वॉच पार्टी होस्ट करें!</string>
     <string name="room_hosting_as">इस रूप में होस्ट कर रहे हैं</string>
-    <string name="room_choose_file">फ़ाइल चुनें</string>
+    <string name="room_choose_file">स्रोत चुनें</string>
     <string name="room_open_seat">खाली सीट</string>
     <string name="room_ready_count">%1$d में से %2$d तैयार</string>
     <string name="room_waiting_join">किसी के जुड़ने का इंतज़ार है।</string>
     <string name="room_everyone_ready">सब तैयार हैं।</string>
-    <string name="room_checking_file">फ़ाइल जाँची जा रही है…</string>
+    <string name="room_checking_file">स्रोत जाँचा जा रहा है…</string>
     <string name="room_wait_host">होस्ट के शुरू करने का इंतज़ार है।</string>
     <string name="room_press_ready">तैयार होने पर तैयार दबाएं।</string>
     <string name="room_start_all">सबके लिए शुरू करें</string>
-    <string name="room_choose_another">दूसरी फ़ाइल चुनें</string>
+    <string name="room_choose_another">दूसरा स्रोत चुनें</string>
     <string name="room_leave">रूम छोड़ें</string>
     <string name="room_leave_keep_going">छोड़ें, चलने दें</string>
     <string name="room_end_everyone">सभी के लिए बंद करें</string>
@@ -1021,8 +1025,8 @@
     <string name="room_not_ready">तैयार नहीं</string>
     <string name="room_host">होस्ट</string>
     <string name="room_joined">जुड़ गए</string>
-    <string name="room_file_ready">फ़ाइल तैयार</string>
-    <string name="room_file_unavailable">फ़ाइल उपलब्ध नहीं</string>
+    <string name="room_file_ready">स्रोत तैयार</string>
+    <string name="room_file_unavailable">स्रोत उपलब्ध नहीं</string>
     <string name="room_reconnecting">फिर से जुड़ रहे हैं</string>
     <string name="room_reconnecting_in">फिर से जुड़ रहे हैं %1$s</string>
     <string name="room_starting">साथ शुरू हो रहा है…</string>
@@ -1032,7 +1036,7 @@
         <item quantity="one">%1$d व्यक्ति का इंतज़ार</item>
         <item quantity="other">%1$d लोगों का इंतज़ार</item>
     </plurals>
-    <!-- Watch Together: the person menu, confirmations, file list and join/create errors -->
+    <!-- Watch Together: the person menu, confirmations, source list and join/create errors -->
     <string name="room_retry">फिर कोशिश करें</string>
     <string name="room_creating">रूम बनाया जा रहा है…</string>
     <string name="room_unavailable">वॉच पार्टी उपलब्ध नहीं है</string>
@@ -1064,10 +1068,10 @@
     <string name="room_remove_sub">रूम कोड बदल जाएगा</string>
     <string name="room_line_not_pressed">%1$s ने तैयार नहीं दबाया है।</string>
     <string name="room_joining">रूम से जुड़ रहे हैं…</string>
-    <string name="room_use_file_q">यह फ़ाइल इस्तेमाल करें?</string>
+    <string name="room_use_file_q">यह स्रोत इस्तेमाल करें?</string>
     <string name="room_playback_start">प्लेबैक शुरुआत से होगा।</string>
     <string name="room_p2p_note">यह सोर्स आपका नेटवर्क पता साझा कर सकता है।</string>
-    <string name="room_use_file">फ़ाइल इस्तेमाल करें</string>
+    <string name="room_use_file">स्रोत इस्तेमाल करें</string>
     <!-- Watch Together: invite, Movie Finished, Choose Another Movie, late arrival -->
     <string name="room_movie_finished">फ़िल्म ख़त्म</string>
     <string name="room_watched_together">आपने इसे साथ देखा।</string>
@@ -1087,7 +1091,7 @@
     <string name="room_stays">रूम जैसा था वैसा ही रहेगा।</string>
     <string name="room_back_to_movies">फ़िल्मों पर वापस</string>
     <string name="room_new_movie">नई फ़िल्म</string>
-    <string name="room_file_changed">फ़ाइल बदली</string>
+    <string name="room_file_changed">स्रोत बदला</string>
     <string name="room_presses_ready">सब फिर से तैयार दबाते हैं।</string>
     <string name="room_in_progress">फ़िल्म चल रही है</string>
     <string name="room_join_at">%1$s पर जुड़ें</string>

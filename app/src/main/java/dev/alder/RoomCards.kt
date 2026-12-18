@@ -39,12 +39,12 @@ internal fun Screen.restBehind(card: Dialog) {
 }
 
 /**
- * The room's cards: a centred question or message with one to three buttons (Leave Room?, Use This File?, the join and
+ * The room's cards: a centred question or message with one to three buttons (Leave Room?, Use This Source?, the join and
  * create errors), and a person's menu. Each is a dialog on the app's own dialog surface; the first button starts focused,
  * and Back runs [back] (or only closes it). A button closes the card, then runs. The page behind a card is at rest ([restBehind]).
  */
 internal fun Screen.roomCard(title: String, message: String? = null, note: String? = null, spinner: Boolean = false,
-                             wide: Boolean = false, back: (() -> Unit)? = null, under: View? = null,
+                             back: (() -> Unit)? = null, under: View? = null,
                              vararg buttons: Pair<String, () -> Unit>): Dialog {
     lateinit var dialog: Dialog
     val pills = buttons.map { (label, go) ->
@@ -55,7 +55,6 @@ internal fun Screen.roomCard(title: String, message: String? = null, note: Strin
         gravity = Gravity.CENTER_HORIZONTAL
         background = pickerSurface()
         setPadding(dp(32), dp(if (spinner) 28 else 25), dp(32), dp(24)) // less over a title: its font's own room above the letters makes up the sheet's gap
-        minimumWidth = dp(if (wide) 424 else 380) // as wide as its words when they are wider (Update Required)
         if (spinner) addView(roomFace().apply { ringOnly = true; ring = Ring.CHECKING },
             LinearLayout.LayoutParams(dp(40), dp(40)).apply { bottomMargin = dp(12) })
         addView(text(title, Screen.SERIF_TITLE, bold = true).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-2, -2))
@@ -69,15 +68,11 @@ internal fun Screen.roomCard(title: String, message: String? = null, note: Strin
         }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(17) })
     }
     dialog = Dialog(this).apply { requestWindowFeature(Window.FEATURE_NO_TITLE); setContentView(card) }
-    // As wide as its words on one line each (every pill's full label), within the screen's margins. A wrap-width dialog
-    // is first measured at the TV's preferred dialog width, and a pill's words broke there ("End for" without "Everyone").
-    card.measure(View.MeasureSpec.makeMeasureSpec(resources.displayMetrics.widthPixels - 2 * dp(48), View.MeasureSpec.AT_MOST),
-        View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
     dialog.window?.apply {
         setBackgroundDrawable(ColorDrawable(0))
-        setLayout(card.measuredWidth, -2)
         setDimAmount(0.6f)
     }
+    fitCard(dialog, card)
     if (back != null) dialog.setOnCancelListener { back() }
     dialog.show()
     if (this !is PlayerActivity) restBehind(dialog)
@@ -86,6 +81,17 @@ internal fun Screen.roomCard(title: String, message: String? = null, note: Strin
         first.requestFocus()
     }
     return dialog
+}
+
+/**
+ * A card's window as wide as its words on one line each (every pill's full label), within the screen's margins. A wrap-width
+ * dialog is first measured at the TV's preferred dialog width, and a pill's words broke there ("End for" without "Everyone").
+ * Again after its words change (another host picked on Host a Watch Party!).
+ */
+internal fun Screen.fitCard(dialog: Dialog, card: View) {
+    card.measure(View.MeasureSpec.makeMeasureSpec(resources.displayMetrics.widthPixels - 2 * dp(48), View.MeasureSpec.AT_MOST),
+        View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+    dialog.window?.setLayout(card.measuredWidth, -2)
 }
 
 /** What each step of creating or joining a room says, and what its buttons are (the first is the safe one and starts focused). */

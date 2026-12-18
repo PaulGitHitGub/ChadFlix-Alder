@@ -23,7 +23,11 @@ public class DemoCountdownPlaysTest {
         Application app = RuntimeEnvironment.getApplication();
         RoomDemo.INSTANCE.enable(app);
         callInstanceMethod(RoomDemo.INSTANCE, "countdown");
-        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(8_100));
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(9_900));
+        assertEquals("still counting at 1", 1, RoomUi.INSTANCE.getState().getSeconds());
+        assertNull("not yet", shadowOf(app).getNextStartedActivity());
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(200));
+        assertEquals("10 down to 0", 0, RoomUi.INSTANCE.getState().getSeconds());
         Intent started = shadowOf(app).getNextStartedActivity();
         assertNotNull("the countdown ends by opening the movie", started);
         assertEquals(PlayerActivity.class.getName(), started.getComponent().getClassName());

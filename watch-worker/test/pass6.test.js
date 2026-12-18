@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { position, reduce, scheduleStart } from "../src/reduce.js";
+import { COUNTDOWN, position, reduce, scheduleStart } from "../src/reduce.js";
 
 // Replays of the sixth two-TV pass. Times are ms after the host's key as the TVs logged
 // them. One way to the room is taken as 30 ms, so a report lands 30 ms after its callback.
@@ -9,7 +9,7 @@ function room(media, host = 1) {
   const members = [1, 2].map(member => ({ member, active: true, rtt: 50 }));
   const roster = { host, term: 1, members };
   // Running since long ago, so the room stands at `media` when the key is pressed.
-  let timeline = scheduleStart({ state: { mode: "lobby", g: 1, rev: 1 }, duration: 7200000 }, T0 - media - 3000, host);
+  let timeline = scheduleStart({ state: { mode: "lobby", g: 1, rev: 1 }, duration: 7200000 }, T0 - media - COUNTDOWN, host);
   const id = { 1: 0, 2: 0 }, seen = [];
   return {
     roster,

@@ -946,7 +946,7 @@ class PlayerActivity : Screen() {
         upNextPanel = FrameLayout(this).apply { visibility = View.GONE }
         stillPanel = FrameLayout(this).apply { visibility = View.GONE }
         quiet = intent.getIntExtra("quiet", 0)
-        if (!isTrailer && RoomUi.actions is RoomDemo) RoomPlayDemo.start(this) // look-only demo builds only (RoomDemo.install)
+        if (!isTrailer && RoomUi.actions is RoomDemo) RoomPlayDemo.start(this, player) // look-only demo builds only (RoomDemo.install)
         controls = buildControls()
         loading = buildLoading()
         stallPanel = FrameLayout(this).apply { visibility = View.GONE }
@@ -1138,21 +1138,7 @@ class PlayerActivity : Screen() {
                 if (state == Player.STATE_BUFFERING && started && player.playWhenReady && System.currentTimeMillis() - seekedAt > 2_000) stalled()
             }
 
-            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-                if (roomExit != null && roomPlayback?.controls == null) return
-                traceExit("playIntent $playWhenReady reason=$reason")
-                bufferNeed = START_BUFFER_MS // a play or pause clears ExoPlayer's rebuffer, with no new state to decide again
-                // Leaving (Next Episode, Lower Quality, Back): onPause's pause must not flip the button to Play, or put up the shade
-                // and controls, on the last frame while the next screen comes in.
-                if (isFinishing) return
-                showPlayIntent(playWhenReady)
-                // Before the picture the wait (LoadingType) stays alone: no shade, controls or scrub bar over it.
-                pausedShade.visibility = if (playWhenReady || !started || exitPanel != null) View.GONE else View.VISIBLE
-                (skip.getChildAt(0) as? DrainButton)?.running = playWhenReady
-                if (playWhenReady) { if (shown) showControls(null) }
-                else if (started && !panelUp() && upNextPanel.visibility != View.VISIBLE &&
-                    stallPanel.visibility != View.VISIBLE && stillPanel.visibility != View.VISIBLE) showControls(playPause)
-            }
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = playIntent(playWhenReady, reason)
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (roomExit != null) { roomPlayback?.mediaChanged(); return }
@@ -2561,6 +2547,34 @@ class PlayerActivity : Screen() {
         return true
     }
 
+    /** The player's play intent changed (the remote, a room, a stall): the Play/Pause button, the shade and the controls follow. */
+    private fun playIntent(playWhenReady: Boolean, reason: Int) {
+        if (roomExit != null && roomPlayback?.controls == null) return
+        traceExit("playIntent $playWhenReady reason=$reason")
+        bufferNeed = START_BUFFER_MS // a play or pause clears ExoPlayer's rebuffer, with no new state to decide again
+        // Leaving (Next Episode, Lower Quality, Back): onPause's pause must not flip the button to Play, or put up the shade
+        // and controls, on the last frame while the next screen comes in.
+        if (isFinishing) return
+        showPlayIntent(playWhenReady)
+        // A room holding for a buffering friend paused it, not the viewer: the wait alert says so over the whole picture, and the
+        // host's Continue Without keeps the remote (no shade, no controls).
+        val wait = !playWhenReady && roomWaits()
+        // Before the picture the wait (LoadingType) stays alone: no shade, controls or scrub bar over it.
+        pausedShade.visibility = if (playWhenReady || !started || exitPanel != null || wait) View.GONE else View.VISIBLE
+        (skip.getChildAt(0) as? DrainButton)?.running = playWhenReady
+        if (playWhenReady) { if (shown) showControls(null) }
+        else if (started && !wait && !panelUp() && upNextPanel.visibility != View.VISIBLE &&
+            stallPanel.visibility != View.VISIBLE && stillPanel.visibility != View.VISIBLE) showControls(playPause)
+    }
+
+    /** The room is holding for a buffering viewer. A real room pauses the decoder as the hold arrives, before the layer hears of
+     *  it, so its own state says so first; the look-only demo publishes the wait before it pauses. */
+    private fun roomWaits(): Boolean {
+        val session = roomExit?.session
+        if (session != null) return session.lobby?.mode == "hold" && session.snapshot?.state?.optString("cause") == "buffer"
+        return RoomPlayUi.state?.hold?.paused == false
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         roomExit?.let { room ->
             val first = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && !event.isCanceled
@@ -2632,7 +2646,7 @@ class PlayerActivity : Screen() {
             }
             return super.dispatchKeyEvent(event)
         }
-        // Watch Together: a room panel or the wait card takes the keys; a guest's seek keys only say why nothing moves.
+        // Watch Together: a room panel or the wait's Continue Without takes the keys; a guest's seek keys only say why nothing moves.
         if (roomExit == null) room?.key(event, shown)?.let { return it || super.dispatchKeyEvent(event) }
         // ChadFlix (owner 2026-12-12): Back at the credits leaves at once, with no prompt, ahead of Next Episode and controls.
         // Use the checkpoint's position and recheck on an armed release in case a credits mark arrived late.
@@ -3398,7 +3412,6 @@ class PlayerActivity : Screen() {
             },
             toButton = { b -> showControls((roomCells[b.ordinal] as ViewGroup).getChildAt(0)) },
             hideControls = { hideControls(force = true) },
-            playPause = { if (roomExit != null) roomPlayback?.toggle() else if (player.playWhenReady) player.pause() else player.play() },
             changed = ::roomChanged,
             exitPlayer = { player.pause(); roomExit?.exit() ?: actOnExit(ExitAction.LEAVE) }, // silent at once, not when the player has gone
             openAudio = { showControls(audioButton); enterMenu() },

@@ -812,7 +812,7 @@ public class RoomAdapterTest extends RoomActivityFixture {
 
     private RoomPlayLayer mountLayer() {
         RoomPlayLayer layer = new RoomPlayLayer(screen, () -> false, () -> false, () -> null, ms -> null,
-            which -> Unit.INSTANCE, () -> Unit.INSTANCE, () -> Unit.INSTANCE, state -> Unit.INSTANCE,
+            which -> Unit.INSTANCE, () -> Unit.INSTANCE, state -> Unit.INSTANCE,
             () -> Unit.INSTANCE, () -> Unit.INSTANCE, (words, size) -> null);
         org.robolectric.util.ReflectionHelpers.setField(screen, "room", layer);
         mounted = Robolectric.buildActivity(RoomPlayScenesTest.Host.class).setup();
@@ -1036,7 +1036,7 @@ public class RoomAdapterTest extends RoomActivityFixture {
         for (int i = 0; i < waits.length; i++) {
             Function1<? super RoomFile, Unit> open = complete;
             complete.invoke(null);
-            assertEquals("File Unavailable only after the three quick tries", i >= 2, playUI.getState().getRetry());
+            assertEquals("Source Unavailable only after the three quick tries", i >= 2, playUI.getState().getRetry());
             pass(waits[i] - 1);
             assertSame(open, complete);
             pass(1);
