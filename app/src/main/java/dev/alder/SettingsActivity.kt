@@ -172,6 +172,17 @@ object Settings {
     fun audioLanguage(c: Context): String = prefs(c).getString(profileKey(c, "audioLang"), prefs(c).getString("audioLang", ""))
         .orEmpty().ifEmpty { Languages.code(Locale.getDefault().toLanguageTag()) ?: "en" }
     fun preferredAudio(c: Context, metaId: String?): String = metaId?.let { titleChoice(c, it)?.audio } ?: audioLanguage(c)
+    /**
+     * The audio and subtitle language ("" is off) [metaId] starts in on this TV, as the player works them out: picked in its
+     * menu for the title before, else Settings. Foreign Only with the audio in the subtitles' language shows next to nothing, so
+     * it counts as off. A Watch Party's host sends these with Start.
+     */
+    fun startLanguages(c: Context, metaId: String): Pair<String, String> {
+        val audio = preferredAudio(c, metaId)
+        val subs = titleChoice(c, metaId)?.subtitles
+            ?: subtitleLanguage(c).takeUnless { subPref(c).let { p -> p == "off" || p == "foreign" && Languages.same(audio, it) } }.orEmpty()
+        return (Languages.code(audio) ?: audio) to (Languages.code(subs) ?: subs)
+    }
     fun fallbackAudio(c: Context): String = prefs(c).getString(profileKey(c, "audioFallback"), "en").orEmpty()
     /** Two-letter code of the subtitles to start with: the TV's language unless one is picked. */
     fun subtitleLanguage(c: Context): String = prefs(c).getString(profileKey(c, "subLang"), "")

@@ -170,7 +170,8 @@ internal class RoomPlayerBridge(
         if (active) session.social.safeAreas(chat, reactions)
     }
 
-    fun checkTracks(tracks: Tracks) {
+    /** [host]: the languages a guest's film started in ([RoomAdapter.hostLanguages]). One this copy has is what plays, so nothing is missing. */
+    fun checkTracks(tracks: Tracks, host: Pair<String, String>?) {
         fun missing(type: Int, wanted: String): Boolean {
             val groups = tracks.groups.filter { it.type == type }
             return groups.isNotEmpty() && groups.none { group -> (0 until group.length).any { i ->
@@ -178,8 +179,10 @@ internal class RoomPlayerBridge(
                 language == null || language == "und" || Languages.base(language) == Languages.base(wanted)
             } }
         }
-        if (missing(C.TRACK_TYPE_AUDIO, Settings.preferredAudio(screen, screen.intent.getStringExtra("id"))) ||
-            Settings.subtitles(screen) && missing(C.TRACK_TYPE_TEXT, Settings.subtitleLanguage(screen))) say(NoticeKind.TRACK_MISSING)
+        if (missing(C.TRACK_TYPE_AUDIO, Settings.preferredAudio(screen, screen.intent.getStringExtra("id"))) &&
+                (host == null || missing(C.TRACK_TYPE_AUDIO, host.first)) ||
+            Settings.subtitles(screen) && missing(C.TRACK_TYPE_TEXT, Settings.subtitleLanguage(screen)) &&
+                (host == null || host.second.isNotEmpty() && missing(C.TRACK_TYPE_TEXT, host.second))) say(NoticeKind.TRACK_MISSING)
     }
 
     val guardBack get() = exit.ignoreReconnectBack

@@ -84,7 +84,6 @@ public class RoomScenesTest {
         public void start(RoomState shown) { calls.add("start"); }
         public void cancelStart(RoomState shown) { calls.add("cancelStart"); }
         public void chooseAnotherFile() { calls.add("chooseAnotherFile"); }
-        public void audioAndSubtitles() { calls.add("audioAndSubtitles"); }
         public void leaveRoom() { calls.add("leaveRoom"); }
         public void endRoom() { calls.add("endRoom"); }
         public void chooseAnotherMovie() { calls.add("chooseAnotherMovie"); }
@@ -574,13 +573,25 @@ public class RoomScenesTest {
     }
 
     @Test public void theRemoteIsNotLostWhenItsButtonGoesAndTheRowsEndsStop() throws Exception {
-        // A guest on Audio & Subtitles becomes the host (the old host left): the buttons are the host's, and the remote lands on one.
+        // A guest's row is Ready (Not Ready once pressed) and Leave Room, nothing between: the languages are the host's, and the
+        // player's own Audio & Subtitles changes them (owner 2026-12-18).
         LobbyActivity a = lobby(guest(0, false, "READY", "sam:READY"), null);
         View root = a.getWindow().getDecorView();
-        tagged(root, "audio").requestFocus();
+        LinearLayout row = getField(a, "pills");
+        assertEquals(2, row.getChildCount());
+        assertEquals(List.of("ready", "leave"), List.of(row.getChildAt(0).getTag(), row.getChildAt(1).getTag()));
+        assertNull(tagged(root, "audio"));
+        assertNull(find(root, "Audio & Subtitles"));
+        View ready = tagged(root, "ready"), leave = tagged(root, "leave");
+        assertSame(leave, ready.focusSearch(View.FOCUS_RIGHT));
+        assertSame("Right stops on the last", leave, leave.focusSearch(View.FOCUS_RIGHT));
+        assertSame(ready, leave.focusSearch(View.FOCUS_LEFT));
+        assertSame("Left stops on the first", ready, ready.focusSearch(View.FOCUS_LEFT));
+        ready.requestFocus();
+        // A guest on Not Ready becomes the host (the old host left): the buttons are the host's, and the remote lands on one.
         RoomUi.INSTANCE.show(host(0, false, "sam:READY", "jordan:READY"));
         idle(50);
-        assertNull(tagged(root, "audio"));
+        assertNull(tagged(root, "ready"));
         assertNotNull("the remote stays on the row", root.findFocus());
         assertTrue(root.findFocus() instanceof RoomPill);
         // Right from the last button stops: it never drops to the sixth seat below it.

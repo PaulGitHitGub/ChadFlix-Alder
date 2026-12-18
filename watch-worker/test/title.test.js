@@ -242,3 +242,76 @@ test("host lost during selection, successor and between-film joiner start and fi
   assert.equal(third.last("STATE").mode, "finished");
   assert.equal(third.last("STATE").until, Date.now() + 599900);
 });
+
+// The lobby's own Audio & Subtitles is gone: a guest's film starts in the host's languages.
+async function lobbyOf(t, levels) {
+  const w = world(t), open = await w.create();
+  const host = await w.attach(open, { name: "Alex", ...title(), ...(levels[0] && { level: levels[0] }) });
+  const guests = [];
+  for (const [i, level] of levels.slice(1).entries()) {
+    const guest = await w.attach(await w.join(host.last("INVITATION").code), { name: "Jo" + i, ...(level && { level }) });
+    await guest.sendFrame("STATUS", { id: 1, g: 1, rev: 1, phase: "fileReady", rtt: 40 });
+    await guest.sendFrame("READY", { id: 2, g: 1, rev: 1, value: true });
+    guests.push(guest);
+  }
+  const start = (id, fields = {}) => host.sendFrame("START", { id, g: 1, rev: host.last("STATE").rev, term: 1,
+    seq: host.last("PEOPLE").seq, exclude: [], ...fields });
+  return { w, open, host, guests, start };
+}
+const languages = ws => (({ audio, subs }) => ({ audio, subs }))(ws.last("STATE"));
+const none = { audio: undefined, subs: undefined };
+
+test("the host's languages at Start reach each TV that takes them, and no older TV", async t => {
+  const { host, guests: [fresh, old], start } = await lobbyOf(t, [3, 3, 0]);
+  assert.deepEqual(languages(fresh), none);
+  await start(1, { audio: "ja", subs: "" });
+  assert.equal(host.last("ACK").id, 1);
+  for (const ws of [host, fresh]) assert.deepEqual(languages(ws), { audio: "ja", subs: "" });
+  assert.equal(fresh.last("STATE").cause, "start");
+  assert.deepEqual(Object.keys(old.last("STATE")).sort(), ["actor", "at", "cause", "g", "media", "mode", "rev", "type", "until", "v"]);
+});
+
+test("a late joiner, a pause and a reconnect all hear the languages the film started in", async t => {
+  const { w, open, host, guests: [guest], start } = await lobbyOf(t, [3, 3]);
+  await start(1, { audio: "pt-BR", subs: "en" });
+  w.tick(COUNTDOWN + 1000);
+  await guest.sendFrame("PAUSE", { id: 3, g: 1, rev: 2 });
+  assert.equal(guest.last("STATE").mode, "paused");
+  assert.deepEqual(languages(guest), { audio: "pt-BR", subs: "en" });
+  const late = await w.attach(await w.join(host.last("INVITATION").code), { name: "Sam", level: 3 });
+  assert.deepEqual(languages(late), { audio: "pt-BR", subs: "en" });
+  const older = await w.attach(await w.join(host.last("INVITATION").code), { name: "Kim" });
+  assert.deepEqual(languages(older), none);
+  // The same seat back on a TV that says nothing of its level (it cannot be older, but it is not assumed newer).
+  const back = await w.attach(await w.resume(open, guest));
+  assert.deepEqual(languages(back), none);
+  const again = await w.attach(await w.resume(open, back), { level: 3 });
+  assert.deepEqual(languages(again), { audio: "pt-BR", subs: "en" });
+});
+
+test("a host that sends no languages, a cancelled start and a new film carry none", async t => {
+  const { w, host, guests: [guest], start } = await lobbyOf(t, [3, 3]);
+  await start(1, { audio: "fr", subs: "fr" });
+  assert.deepEqual(languages(guest), { audio: "fr", subs: "fr" });
+  await host.sendFrame("CANCEL_START", { id: 2, g: 1, rev: 2, term: 1 });
+  assert.equal(guest.last("STATE").mode, "lobby");
+  assert.deepEqual(languages(guest), none);
+  w.tick(1000);
+  await start(3); // a host TV from before the fields
+  assert.equal(guest.last("STATE").cause, "start");
+  assert.deepEqual(languages(guest), none);
+});
+
+test("the film's languages go when it ends", async t => {
+  const w = world(t), open = await w.create();
+  const host = await w.attach(open, { name: "Alex", ...title(5000), level: 3 });
+  const guest = await w.attach(await w.join(host.last("INVITATION").code), { name: "Jo", level: 3 });
+  await guest.sendFrame("STATUS", { id: 1, g: 1, rev: 1, phase: "fileReady", rtt: 40 });
+  await guest.sendFrame("READY", { id: 2, g: 1, rev: 1, value: true });
+  await host.sendFrame("START", { id: 1, g: 1, rev: 1, term: 1, seq: host.last("PEOPLE").seq, exclude: [], audio: "de", subs: "" });
+  assert.deepEqual(languages(guest), { audio: "de", subs: "" });
+  w.tick(COUNTDOWN + 5001);
+  await host.object.instance.alarm();
+  assert.equal(guest.last("STATE").mode, "finished");
+  assert.deepEqual(languages(guest), none);
+});

@@ -32,6 +32,8 @@ internal class RoomSession(
     companion object {
         /** How long the room holds the place of a TV whose link is down. */
         const val GRACE = 30000L
+        /** What this TV takes and sends: the host's languages, on START and STATE. It says so on ATTACH to a service of that level. */
+        const val LEVEL = 3
 
         fun create(context: Context, origin: String, listener: Listener): RoomSession {
             val http = RoomSocket.client(context.applicationContext)
@@ -54,6 +56,8 @@ internal class RoomSession(
         val term = host.getLong("term")
         val seq = people.getLong("seq")
         val isHost = member == host.getLong("member")
+        /** The audio and subtitle language ("" is off) the host's film started in. Null from an older host TV or service. */
+        val languages = if (state.has("audio")) state.getString("audio") to state.getString("subs") else null
         val seats = people.getJSONArray("members").let { rows ->
             List(rows.length()) { i ->
                 val row = rows.getJSONArray(i)
@@ -175,7 +179,8 @@ internal class RoomSession(
             override fun upgraded() = dispatch {
                 if (step != Step.UPGRADE) return@dispatch finish("invalid")
                 step = Step.WELCOME
-                val frame = RoomWire.encode("ATTACH", "proof" to proof, *attach)
+                val level = if (wireLevel >= LEVEL) arrayOf<Pair<String, Any>>("level" to LEVEL) else emptyArray()
+                val frame = RoomWire.encode("ATTACH", "proof" to proof, *attach, *level)
                 proof = ""
                 attach = emptyArray()
                 if (!write(frame)) return@dispatch
@@ -413,12 +418,15 @@ internal class RoomSession(
         return command("READY", "g" to shown.g, "rev" to shown.rev, "value" to value)?.also { updating(it, value) }
     }
 
-    fun start(shown: RoomLobby, without: Boolean = false): Long? {
+    /** [languages]: the audio and subtitle language ("" is off) this host's film starts in, for the guests' players to start in. */
+    fun start(shown: RoomLobby, without: Boolean = false, languages: Pair<String, String>? = null): Long? {
         if (shown !== lobby || !(if (without) shown.canStartWithout else shown.canStartEveryone)) return null
         val exclude = JSONArray()
         if (without) for (seat in shown.notReady) exclude.put(seat.member)
+        val tracks = languages?.takeIf { wireLevel >= LEVEL && RoomWire.validLanguages(it.first, it.second) }
+            ?.let { arrayOf<Pair<String, Any>>("audio" to it.first, "subs" to it.second) } ?: emptyArray()
         return command("START", "g" to shown.g, "rev" to shown.rev, "term" to shown.term,
-            "seq" to shown.seq, "exclude" to exclude)
+            "seq" to shown.seq, "exclude" to exclude, *tracks)
     }
 
     fun cancelStart(shown: RoomLobby): Long? {

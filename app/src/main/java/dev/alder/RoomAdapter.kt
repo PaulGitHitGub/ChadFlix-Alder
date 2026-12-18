@@ -77,8 +77,6 @@ internal class RoomAdapter(
     private var notice: RoomLobby.Change? = null
     private var lateTick = false
 
-    // The player views subscribe here. Keep private grants out of the lobby and intents.
-    var tracks: (() -> Unit)? = null
     private var bridge: RoomPlayerBridge? = null
 
     /** The name on the room: [RoomUi.host] when [hosting] (picked on Host a Watch Party!), else the app's own profile. */
@@ -475,8 +473,11 @@ internal class RoomAdapter(
             recovering = null
             steadyAt = room.loop.now() + 60000
         }
-        bridge?.checkTracks(prepared.decoder.currentTracks)
+        bridge?.checkTracks(prepared.decoder.currentTracks, hostLanguages())
     }
+
+    /** The languages the host's film started in, which a guest's player starts in too. Null on the host's own TV, or when none came. */
+    fun hostLanguages() = session?.snapshot?.takeIf { !it.isHost }?.languages
 
     private fun current(shown: RoomState) = session?.lobby?.takeIf { it === shown.ref }
 
@@ -488,8 +489,10 @@ internal class RoomAdapter(
 
     override fun start(shown: RoomState) {
         val lobby = current(shown) ?: return
-        if (picking || startCommand != null || file == null || shown.startBlock != null) return
-        startCommand = session?.start(lobby, without = shown.notReady.isNotEmpty())
+        val prepared = file
+        if (picking || startCommand != null || prepared == null || shown.startBlock != null) return
+        startCommand = session?.start(lobby, without = shown.notReady.isNotEmpty(),
+            languages = Settings.startLanguages(app, prepared.movie.id))
         if (startCommand != null) session?.let(::changed)
     }
 
@@ -517,12 +520,6 @@ internal class RoomAdapter(
         room.later(CODE_RETRY_MS) { if (session === room) changed(room) }
     }
 
-    override fun audioAndSubtitles() {
-        val prepared = file
-        val screen = lobbyScreen
-        if (prepared == null || screen == null) tracks?.invoke()
-        else screen.chooseRoomTracks(prepared.decoder) { file === prepared && lobbyScreen === screen }
-    }
     override fun chooseAnotherFile() {
         val from = lobbyScreen ?: return
         val title = movie ?: return

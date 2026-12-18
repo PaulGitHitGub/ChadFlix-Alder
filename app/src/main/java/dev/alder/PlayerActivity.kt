@@ -900,10 +900,6 @@ class PlayerActivity : Screen() {
         player = if (entry == null) moviePlayer(this, dialogueProcessor,
             { decodeAudio || retryWithPcm || speed != 1f }, { textRenderer = it })
         else {
-            val choices = entry.decoder.trackSelectionParameters
-            audioPicked = choices.overrides.values.any { it.type == C.TRACK_TYPE_AUDIO }
-            subsPicked = C.TRACK_TYPE_TEXT in choices.disabledTrackTypes ||
-                choices.overrides.values.any { it.type == C.TRACK_TYPE_TEXT }
             roomAudio = entry.audio
             retryWithPcm = entry.audio.pcm && !decodeAudio
             dialogueProcessor = entry.processor
@@ -932,9 +928,21 @@ class PlayerActivity : Screen() {
         wantSub = remembered?.subtitles?.ifEmpty { null } ?: Settings.subtitleLanguage(this)
         pickedSub = remembered?.takeIf { it.subtitleVideo == videoId }?.subtitle
         if (pickedSub != null) { subsOn = true; viewerAddonSub = pickedSub!!.startsWith("addon:") }
+        // A Watch Party guest starts in the host's languages where this TV's copy has them, and in its own (above) where it
+        // has not. Only the start: the menu's picks after it are this TV's alone.
+        adapter?.hostLanguages()?.let { (audio, subs) ->
+            fun has(type: Int, language: String) = player.currentTracks.groups.any {
+                it.type == type && it.isTrackSupported(0) && Languages.match(it.getTrackFormat(0).language, language) > 0
+            }
+            if (has(C.TRACK_TYPE_AUDIO, audio)) wantAudio = audio
+            if (subs.isEmpty()) subsOn = false
+            else if (has(C.TRACK_TYPE_TEXT, subs)) { subsOn = true; wantSub = subs; rememberedSubtitles = subs }
+        }
         // Release files carry many dubs; start in the chosen language (the TV's unless Settings says) instead of the first.
+        // A room's copy is open already: with subtitles off, one it has up by default would stay with no track change to drop it.
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
-            .setPreferredAudioLanguage(wantAudio).setPreferredTextLanguage(wantSub).build()
+            .setPreferredAudioLanguage(wantAudio).setPreferredTextLanguage(wantSub)
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, entry != null && !subsOn).build()
         view = PlayerView(this).apply {
             player = this@PlayerActivity.player
             keepScreenOn = true

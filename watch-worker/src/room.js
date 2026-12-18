@@ -195,6 +195,7 @@ export class Room {
   // The film ended, went back to the lobby or changed: nobody is in it, a kept seat included.
   outside() {
     for (const m of [...this.live.members, ...this.live.away]) { m.included = false; delete m.late; }
+    delete this.live.tracks;
   }
 
   revoke(matches) {
@@ -369,7 +370,7 @@ export class Room {
       r.members.push(seat);
     }
     Object.assign(seat, { resume: resumeHash, ping: now, sampleAt: now, samples: 0, extra: false,
-      lost: 0, ready: !!invite, phase: invite ? "fileReady" : "joined" });
+      lost: 0, ready: !!invite, phase: invite ? "fileReady" : "joined", level: m.level });
     this.seats.set(seat.number, ws);
     this.heartbeat(ws, seat);
     send(ws, frame("WELCOME", { member: seat.number, until: e.until, resume, nextId: seat.last + 1,
@@ -389,9 +390,12 @@ export class Room {
     this.state(ws);
   }
 
+  // The languages the host's film started in go only to a TV that said it takes them: an
+  // older one drops its seat for a field it does not know.
   state(ws) {
-    const { timeline, idle } = this.live;
-    send(ws, frame("STATE", { ...timeline.state, until: idle || timeline.state.until }));
+    const { timeline, idle, tracks, members } = this.live;
+    const takes = tracks && members.find(m => this.seats.get(m.number) === ws)?.level >= 3;
+    send(ws, frame("STATE", { ...timeline.state, until: idle || timeline.state.until, ...(takes && tracks) }));
   }
 
   rosterChanged(now, newcomer, rebind, outside) {
@@ -422,6 +426,7 @@ export class Room {
     r.timeline = scheduleStart(r.timeline, now, r.host);
     r.idle = 0;
     this.outside();
+    if ("audio" in m) r.tracks = { audio: m.audio, subs: m.subs };
     for (const p of r.members) p.included = !m.exclude.includes(p.number);
     this.publish();
   }

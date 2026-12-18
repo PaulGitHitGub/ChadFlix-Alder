@@ -186,6 +186,47 @@ internal class RoomSessionTest : RoomFixture() {
         assertTrue(lobby.canReady)
     }
 
+    /** The host's languages ride on its START, and come back to every TV on STATE, only with a service that says it takes them. */
+    @Test fun theHostsLanguagesGoWithStartAndComeBackOnTheStateForAServiceThatTakesThem() {
+        join()
+        link.level = 3
+        link.grant()
+        assertEquals(3, link.sent.single().getInt("level"))
+        link.welcome()
+        link.view()
+        repeat(5) { if (it > 0) tick(150); link.pong() }
+        roster("$prepared,$otherHost", 4)
+        assertNull(room.snapshot!!.languages)
+        assertNotNull(room.start(lobby, languages = "ja" to ""))
+        assertEquals("ja", link.sent.last().getString("audio"))
+        assertEquals("", link.sent.last().getString("subs"))
+        val included = """[1,"Jo","fileReady",true,true],[2,"Jo","fileReady",true,true]"""
+        link.receive("HOST", """"member":1,"term":1,"previous":1,"until":0""")
+        link.receive("PEOPLE", """"g":1,"seq":5,"members":[$included]""")
+        link.receive("STATE", """"g":1,"rev":2,"mode":"running","at":${time + 4000},"media":0,"until":90000,"actor":1,"cause":"start","audio":"ja","subs":""""")
+        assertEquals("ja" to "", room.snapshot!!.languages)
+        assertEquals(3, lobby.seconds)
+        assertTrue(closes.isEmpty())
+    }
+
+    @Test fun anOlderServiceIsSentNoLevelAndNoLanguagesAndAStrangeCodeNeverCostsTheStart() {
+        join()
+        link.online() // the fixture's service is level 2
+        assertFalse(link.sent.first().has("level"))
+        roster("$prepared,$otherHost", 4)
+        assertNotNull(room.start(lobby, languages = "ja" to "en"))
+        assertEquals("START", link.sent.last().getString("type"))
+        assertFalse(link.sent.last().has("audio") || link.sent.last().has("subs"))
+        assertNull(room.snapshot!!.languages)
+        // A code the wire would refuse (a saved choice from an odd track): Start goes, without languages.
+        link.level = 3
+        link.receive("ERROR", """"id":1,"reason":"stale","retryMs":0""")
+        roster("$prepared,$otherHost", 5)
+        assertNotNull(room.start(lobby, languages = "English" to ""))
+        assertEquals(5L, link.sent.last().getLong("seq"))
+        assertFalse(link.sent.last().has("audio"))
+    }
+
     @Test fun projectedCountdownStopsOnCancellationAndDiscardedCallbacksStaySilent() {
         join()
         link.online()
