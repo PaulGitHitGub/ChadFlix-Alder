@@ -728,7 +728,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
 
     /** One line: the sender's small face, their name in white, and what they said (two lines at most), on the picture. */
     private fun chatRow(line: ChatLine) = lineRow(line.who, screen.text(line.text, Screen.BODY, color = HomeStyle.WHITE, view = ChatText(screen))
-        .apply { includeFontPadding = false; maxLines = 3; ellipsize = TextUtils.TruncateAt.END }) // 120 characters fit in 3; the ellipsis a safety net
+        .apply { includeFontPadding = false; maxLines = 2; ellipsize = TextUtils.TruncateAt.END }) // CHAT_CHARS fit in 2; the ellipsis a safety net
 
     /** A chat line's frame: the face, then the name over [body] (the words, or a reaction line's run of emoji). */
     private fun lineRow(who: Seat?, body: View) = LinearLayout(screen).apply {

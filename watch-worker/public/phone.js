@@ -112,11 +112,11 @@
     pick(false);
     if (!$("react").disabled) send("REACT", { id: ++id, emoji });
   };
-  // From 100 characters on, how many are left (the field stops at 120).
+  // From 50 characters on, how many are left (the field stops at 70, two lines on the TV).
   draft.oninput = () => {
     const n = [...draft.value].length;
-    $("left").hidden = n < 100;
-    $("left").textContent = `${Math.max(0, 120 - n)} left`;
+    $("left").hidden = n < 50;
+    $("left").textContent = `${Math.max(0, 70 - n)} left`;
   };
   draft.onkeydown = e => {
     if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); draft.blur(); }
@@ -125,7 +125,7 @@
     if ($("send").disabled) return;
     const text = draft.value.trim();
     const message = !text ? "Enter a message." :
-      [...text].length > 120 || encoder.encode(text).length > 384 ? "Keep it under 120 characters and 384 bytes." :
+      [...text].length > 70 || encoder.encode(text).length > 224 ? "Keep it under 70 characters and 224 bytes." :
       /[\p{Cc}\p{Cs}\p{Cf}\p{Zl}\p{Zp}]|:\/\/|www\.|[\p{L}\d-]+\.[a-z]{2,}\b|(?:token|password|secret)\s*[:=]/iu.test(text.normalize("NFKC"))
         ? "Remove links and private information." : "";
     $("error").textContent = message;

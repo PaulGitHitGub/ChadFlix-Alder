@@ -1629,31 +1629,46 @@ public class RoomPlayScenesTest {
         return out;
     }
 
-    /** Chat at 120 characters (owner, round 8): a message shows on 3 lines at most. About 40 characters fit on a line of the
-     *  column (572 px of 29 px words), so a full 120 can lose its last few to the ellipsis (in the report). Three of them, with
-     *  subtitles on, for the report's height. */
-    @Test public void chatAt120Characters() throws Exception {
+    /** Chat at 70 characters, 2 lines (owner, 2026-12-17): realistic sentences cut to the limit all fit in the column's two
+     *  lines (572 px of 29 px words) with no ellipsis; at 80 most did not (the measure, in the report). Three at the limit,
+     *  with subtitles on, for the report's height. */
+    @Test public void chatAtTheLimit() throws Exception {
         animations(false);
-        String full = "The ship turns away from the planet, and I swear I heard Cooper say something about the docking ring. Did anyone catch that?";
-        full = full.substring(0, 120);
-        assertEquals(120, full.length());
-        open(plain(false), false);
-        RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null, List.of(new ChatLine(1, SAM_S, full)), List.of(), false, false));
-        idle(50);
-        TextView said = (TextView) find(root, full);
-        assertNotNull(said);
-        assertEquals("three lines at most", 3, said.getLineCount());
-        shot("P4-chat-120");
-        done();
+        String[] said = {
+            "Wait, did anyone else notice the clock on the wall behind him? It was stopped at the exact same time as before, I swear.",
+            "Okay I need to pause for a second and grab some snacks, does anybody want me to wait or should I just catch up later on?",
+            "This soundtrack is honestly incredible, the organ in this scene gives me chills every single time I watch it with friends.",
+            "I still don't understand how the time dilation works on that planet, can someone explain it to me after the movie ends?",
+            "Matthew McConaughey crying while watching the messages from his kids is the saddest scene in the whole film, no question.",
+            "Remember when we saw this in the theater and the bass was so loud that the seats were shaking during the launch sequence?",
+            "My favorite character is definitely TARS, the robot with the adjustable humor setting, he steals every scene he's in here.",
+            "Who thought it was a good idea to send them through a wormhole with only a few months of supplies and a robot for company?",
+            "Hold on, my internet just dropped for a moment, did I miss anything important while the screen was frozen on my end here?",
+            "The docking scene is coming up soon and it's my favorite part of the movie, get ready everyone, it's absolutely incredible.",
+            "Honestly the visual effects still hold up today, which is wild considering how many years ago this movie came out in 2014.",
+            "Brand's speech about love being the one thing that transcends time and space always divides people, what do you all think?"};
+        for (String full : said) {
+            String t = full.substring(0, 70).trim();
+            open(plain(false), false);
+            RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null, List.of(new ChatLine(1, SAM_S, t)), List.of(), false, false));
+            idle(50);
+            TextView v = (TextView) find(root, t);
+            assertTrue(t + ": two lines at most", v.getLineCount() <= 2);
+            assertEquals(t + ": not cut", 0, v.getLayout().getEllipsisCount(v.getLineCount() - 1));
+            if (full == said[0]) shot("P4-chat-limit");
+            done();
+        }
         for (String subs : new String[]{"", "-subs"}) {
             open(plain(false), false);
             if (!subs.isEmpty()) captions();
-            List<ChatLine> three = List.of(new ChatLine(1, SAM_S, full), new ChatLine(2, PRIYA_S, full), new ChatLine(3, MAYA_HOST, full));
+            List<ChatLine> three = List.of(new ChatLine(1, SAM_S, said[0].substring(0, 70).trim()),
+                new ChatLine(2, PRIYA_S, said[1].substring(0, 70).trim()), new ChatLine(3, MAYA_HOST, said[2].substring(0, 70).trim()));
             RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null, three, List.of(), false, false));
             idle(50);
             View box = chatBox();
-            assertEquals("three 3-line messages: 471 px", 471, box.getHeight());
-            shot("P4-chat-3x120" + subs);
+            assertEquals("three 2-line messages: 351 px", 351, box.getHeight());
+            assertEquals("ends on its floor (with subtitles, over the rig's cue)", subs.isEmpty() ? 1080 - 56 : 824, at(box)[1] + box.getHeight());
+            shot("P4-chat-3xlimit" + subs);
             done();
         }
     }
