@@ -71,6 +71,8 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
             seen += Triple(rev, pastAtMs, queuedMs)
         }
         var recovers = -1
+        val short = mutableListOf<Pair<Long, Long>>()
+        override fun reopenFellShort(shortMs: Long, leadMs: Long) { short += shortMs to leadMs }
         override fun recover(): Boolean {
             if (recovers < 0) return false
             recovers++
@@ -543,25 +545,66 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
     }
 
     // Pass 8: four reopens aimed 13 s ahead were ready after 6.2 to 10.7 s and stood still for the
-    // rest. A reopen aims a second past the fastest this TV has managed, and is never early by much.
-    @Test fun aReopenAimsASecondPastTheFastestOfItsRecentOpensAndColdPastSixSeconds() {
+    // rest. A reopen aims a second past the middle one of this TV's opens, and is never early by much.
+    @Test fun aReopenAimsASecondPastTheMiddleOfItsRecentOpensAndColdPastSixSeconds() {
         val history = RoomLandings()
         history.record(200) // seeks are their own history
         assertEquals(7000L, history.lead(open = true))
         // One slow open says little: the same TV took 11.3 s and then 6.2 s.
         history.record(11279, open = true)
         assertEquals(7000L, history.lead(open = true))
-        history.record(5236, open = true)
-        assertEquals(6236L, history.lead(open = true))
+        history.record(6236, open = true)
+        assertEquals(7236L, history.lead(open = true))
         assertEquals(1200L, history.lead())
-        // A TV whose opens are always slower is believed after three, and no lead outlasts a hold by much.
+        // A TV whose opens are always slower is believed at the second, and no lead outlasts a hold by much.
         val slow = RoomLandings()
-        repeat(2) { slow.record(10670, open = true) }
+        slow.record(10670, open = true)
         assertEquals(7000L, slow.lead(open = true))
         slow.record(9728, open = true)
         assertEquals(10728L, slow.lead(open = true))
+        // One lucky open does not bring its aim down for the next ten.
+        repeat(6) { slow.record(10670, open = true) }
+        slow.record(5236, open = true)
+        assertEquals(11670L, slow.lead(open = true))
         repeat(10) { slow.record(40000, open = true) }
         assertEquals(25000L, slow.lead(open = true))
+        // A reopen that cost a second landing is believed at once.
+        val missed = RoomLandings()
+        missed.record(10670, open = true)
+        missed.slowOpen()
+        assertEquals(11670L, missed.lead(open = true))
+    }
+
+    // After fix 15 a reopen aims about 7 s ahead instead of 13, so it often comes a little late. A TV
+    // that started 0.5 s behind stayed there: drift under a second is never sought away. It has the
+    // room in its buffer, lands there once more and starts on the room's frame.
+    @Test fun aReopenThatLandsHalfASecondLateLandsFromItsBufferOnTheRoomsFrame() {
+        online()
+        player.base = 20500
+        player.ahead = 12000
+        timeline(2, "running", "continue", 20000, at = time, phase = "catching")
+        playback = RoomPlayback(room, room.snapshot!!, player, notices::add)
+        playback.bind(2)
+        assertEquals(listOf(22000L), player.seeks)
+        assertFalse(player.play)
+        ack()
+        tick(1000)
+        assertTrue(player.play)
+        assertEquals(room.positionMs(), player.position)
+        assertEquals(1, player.seeks.size)
+        assertTrue(player.short.isEmpty())
+    }
+
+    // Without the room in its buffer a new range would cost seconds for half of one: it plays from the frame it holds.
+    @Test fun aReopenALittleLateWithoutTheRoomInItsBufferStartsFromTheFrameItHolds() {
+        online()
+        player.base = 20500
+        player.ahead = 2000
+        timeline(2, "running", "continue", 20000, at = time, phase = "catching")
+        playback = RoomPlayback(room, room.snapshot!!, player, notices::add)
+        playback.bind(2)
+        assertTrue(player.play)
+        assertTrue(player.seeks.isEmpty())
     }
 
     // A reopen that took 1.7 s longer than it aimed for has the room in its buffer: one landing
@@ -609,9 +652,13 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         assertEquals(1, player.seeks.size)
     }
 
-    // A buffer that is not getting there costs half a second, then the new range is asked for.
-    @Test fun aLateReopenWhoseBufferDoesNotReachTheRoomAsksForANewRange() {
+    // A buffer that is not getting there costs half a second, then the new range is asked for. That
+    // second landing is what a slow link pays for an aim taken from faster TVs: the next reopen aims
+    // by this TV's own open, and the log says how short the buffer was.
+    @Test fun aLateReopenWhoseBufferDoesNotReachTheRoomAsksForANewRangeAndAimsFartherNextTime() {
         online()
+        room.landings.record(11300, open = true) // the reopen that is landing here
+        assertEquals(7000L, room.landings.lead(open = true))
         player.base = 15700
         player.ahead = 5400
         timeline(2, "running", "continue", 20000, at = time, phase = "catching")
@@ -620,8 +667,44 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         ack()
         tick(500)
         assertTrue(player.seeks.isEmpty())
+        assertTrue(player.short.isEmpty())
         tick(100)
         assertEquals(listOf(room.positionMs() + 6000), player.seeks)
+        assertEquals(listOf(3500L to 6000L), player.short)
+        assertEquals(12300L, room.landings.lead(open = true))
+    }
+
+    // The wait for its buffer is counted per revision: a room that moved on gives the new target its own half second.
+    @Test fun aLateReopenWaitingForItsBufferStartsTheWaitAgainWhenTheRoomMovesOn() {
+        online()
+        player.base = 15700
+        player.ahead = 5400
+        timeline(2, "running", "continue", 20000, at = time, phase = "catching")
+        playback = RoomPlayback(room, room.snapshot!!, player, notices::add)
+        playback.bind(2)
+        ack()
+        tick(400)
+        timeline(3, "running", "continue", room.positionMs() - 1000, at = time, phase = "catching")
+        ack()
+        tick(500)
+        assertTrue(player.seeks.isEmpty())
+        tick(200)
+        assertEquals(1, player.seeks.size)
+    }
+
+    // The film's last seconds have no two seconds after them, so there is no buffer to wait for,
+    // and a reopen late there says nothing about this TV's link.
+    @Test fun aLateReopenInTheFilmsLastSecondsDoesNotWaitForABufferThatCannotCome() {
+        online()
+        room.landings.record(11300, open = true)
+        player.base = 75800
+        player.ahead = 4200 // all of the film's 80 s
+        timeline(2, "running", "continue", 76500, at = time, phase = "catching")
+        playback = RoomPlayback(room, room.snapshot!!, player, notices::add)
+        playback.bind(2)
+        assertEquals(listOf(79999L), player.seeks)
+        assertTrue(player.short.isEmpty())
+        assertEquals(7000L, room.landings.lead(open = true))
     }
 
     @Test fun lateReopenPrefersRecentSeeksToColdSetupAndTheLastFastSample() {

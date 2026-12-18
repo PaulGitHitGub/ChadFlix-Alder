@@ -720,6 +720,10 @@ class PlayerActivity : Screen() {
                 if (android.util.Log.isLoggable("RoomSeek", android.util.Log.DEBUG))
                     android.util.Log.d("RoomSeek", "rev=$rev pastAtMs=$pastAtMs queuedMs=$queuedMs")
             }
+            override fun reopenFellShort(shortMs: Long, leadMs: Long) {
+                if (android.util.Log.isLoggable("RoomSeek", android.util.Log.DEBUG))
+                    android.util.Log.d("RoomSeek", "reopen fellShort shortMs=$shortMs leadMs=$leadMs")
+            }
             override fun recover() =
                 (RoomUi.actions as? RoomAdapter)?.recover(this@PlayerActivity, boundRoomFile) == true
             override fun discardScrub() {

@@ -6,6 +6,7 @@ import kotlin.math.abs
 internal class RoomLandings {
     private val seeks = ArrayDeque<Long>()
     private val opens = ArrayDeque<Long>()
+    private var typical = true
 
     fun record(ms: Long, open: Boolean = false) {
         val recent = if (open) opens else seeks
@@ -13,17 +14,23 @@ internal class RoomLandings {
         recent.addLast(ms)
     }
 
+    /** A reopen came late and its buffer never reached the room, so it cost a second landing:
+     *  this TV's link is not the usual one, and its own opens are believed from the first. */
+    fun slowOpen() { typical = false }
+
     /** How far ahead of a moving room this TV aims, a second more than its landings take. For a
      *  seek that is their nearest-rank p90, and before the first the 5 s a new range cost in the
      *  three-TV pass.
      *
-     *  For a reopen it is the fastest of its recent opens, counting the fastest of the two-TV pass
-     *  (6 s) until it has three of its own: one TV's took 11.3 and then 6.2 s. Late, it finds the
-     *  room in what it buffered meanwhile and is a second from playing. Early, it can only wait:
-     *  aimed 13 s ahead, pass 8's reopens stood still for 2 to 7 s. */
+     *  For a reopen it is the middle one of its recent opens, counting the fastest of the two-TV
+     *  pass (6 s) until it has three of its own: one TV's took 11.3 and then 6.2 s. A little late,
+     *  it finds the room in what it buffered meanwhile and is a second from playing. Early, it can
+     *  only wait: aimed 13 s ahead, pass 8's reopens stood still for 2 to 7 s. Its fastest open
+     *  would be the wrong aim: on a slow link one lucky open would leave the next ten reopens late
+     *  with no buffer to land in. */
     fun lead(open: Boolean = false): Long {
         val usual = when {
-            open -> (if (opens.size < 3) opens + 6000L else opens).min()
+            open -> (if (opens.isEmpty() || typical && opens.size < 3) opens + 6000L else opens).sorted().let { it[(it.size - 1) / 2] }
             seeks.isEmpty() -> 5000L
             else -> seeks.sorted()[(seeks.size * 9 - 1) / 10]
         }
@@ -61,6 +68,8 @@ internal class RoomPlayback(
         fun driftSample(errorMs: Long, leadMs: Long, action: String) {}
         /** Numbers only: how far past its start instant a revision was first acted on, and its wait since the socket read. */
         fun stateSeen(rev: Long, pastAtMs: Long, queuedMs: Long) {}
+        /** Numbers only: a late reopen's buffer was this short of the room when it asked for a new range instead. */
+        fun reopenFellShort(shortMs: Long, leadMs: Long) {}
         /** Reopen this copy at the room's position, as often as it takes. False where that can't be tried. */
         fun recover() = false
         fun discardScrub()
@@ -71,6 +80,8 @@ internal class RoomPlayback(
         // its frame. Behind, it starts that much before the room does. Once the room runs, a TV
         // this far behind plays on: just inside what the drift rule leaves alone.
         const val LATE = 900L
+        // A reopen that comes later than this lands once more, from its buffer, on the room's frame.
+        const val BEHIND = 150L
     }
 
     private val generation = view.g
@@ -359,6 +370,7 @@ internal class RoomPlayback(
                 seekingAt = -1
             }
             aims = 0
+            fillBy = 0
             catching = silentRevision != 0L || lobby.you.phase == "catching"
             silentRevision = 0
             overdue = false
@@ -455,8 +467,13 @@ internal class RoomPlayback(
             // than a landing.
             val parked = aim >= 0 && aimRev == v.rev && abs(position - aim) <= 200 && error <= RoomLandings.FARTHEST
             if (running && lead <= 0 && error > LATE && (parked || error <= seekLead)) return wake(error)
+            // A reopen aims only a second past what this TV's opens take, so it often comes a little
+            // late. Started from the frame it holds it would stay that far behind: drift under a
+            // second is corrected by speed alone, and only on PCM. With the room in its buffer, one
+            // landing from there puts it on the room's frame instead.
+            val behind = running && lead <= 0 && error < -BEHIND && reopened() && buffered(target + 1000)
             // A start that reaches this TV late begins from the frame it already holds.
-            if (abs(error) > LATE || force && error != 0L) {
+            if (abs(error) > LATE || force && error != 0L || behind) {
                 pauseDeck()
                 // A late decoder still off target during the scheduled lead should make
                 // just the one moving seek once playback starts.
@@ -523,8 +540,17 @@ internal class RoomPlayback(
         if (ahead in 1..seekLead) return wake(ahead)
         // What is buffered lands in a fraction of a second. A new range takes this TV's recent time.
         val near = target + 1000
-        if (filling(near, now)) return wake(100)
-        val to = minOf(if (aims++ == 0 && buffered(near)) near else target + seekLead, v.title.getLong("duration") - 1)
+        val duration = v.title.getLong("duration")
+        // A late reopen without the room in its buffer. The film's last seconds have no two seconds
+        // after them to wait for.
+        if (reopened() && ahead <= 0 && !buffered(near) && duration - near > 3000) {
+            val short = near + 2000 - deck.buffered
+            if (filling(short, now)) return wake(100)
+            // Late in the revision it aimed in, the room did not move away: the reopen was slow.
+            if (aimRev == v.rev) session.landings.slowOpen()
+            deck.reopenFellShort(short, seekLead)
+        }
+        val to = minOf(if (aims++ == 0 && buffered(near)) near else target + seekLead, duration - 1)
         seek(to, now)
         aim = to
         aimRev = v.rev
@@ -532,11 +558,14 @@ internal class RoomPlayback(
 
     private fun buffered(target: Long) = target >= deck.position && deck.buffered - target >= 2000
 
-    // A reopen that took longer than it aimed for is still loading toward the room. While its
-    // buffer closes on the room about as fast as the room moves, that lands sooner than a new range.
-    private fun filling(near: Long, now: Long): Boolean {
-        val short = near + 2000 - deck.buffered
-        if (aims > 0 || aim < 0 || abs(deck.position - aim) > 200 || short !in 1..seekLead) return false
+    // Still on the frame its reopen aimed at, before any other landing.
+    private fun reopened() = aims == 0 && aim >= 0 && abs(deck.position - aim) <= 200
+
+    // A reopen that took longer than it aimed for is still loading toward the room, [short] of it.
+    // While its buffer closes on the room as fast as the room moves, which is loading at about
+    // twice real time, that lands sooner than a new range.
+    private fun filling(short: Long, now: Long): Boolean {
+        if (short > seekLead) return false
         if (fillBy == 0L) fillBy = now + short + 1000
         return now + short <= fillBy
     }
