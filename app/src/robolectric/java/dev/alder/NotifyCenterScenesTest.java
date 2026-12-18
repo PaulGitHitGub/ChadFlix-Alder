@@ -578,6 +578,14 @@ public class NotifyCenterScenesTest {
         assertSame(getField(center(), "readAll"), focus()); // the order is the same
         key(KeyEvent.KEYCODE_DPAD_DOWN);
         assertSame(rowView(0), focus());
+        // Mark All Read: the pills fit beside the title again and move there; the remote stays on Clear All (Fable re-check MUST).
+        key(KeyEvent.KEYCODE_DPAD_UP);
+        key(KeyEvent.KEYCODE_DPAD_CENTER);
+        assertSame(line, pills.getParent());
+        assertSame(clearAll, focus());
+        key(KeyEvent.KEYCODE_DPAD_CENTER); // OK acts in the center, never on the page under it
+        assertTrue(center().getOpen());
+        assertSame(getField(center(), "openNotifyMe"), focus()); // Clear All acted: the empty state
     }
 
     @Test public void inAMirroredLayoutTheArrowsAndTheSlideMirror() throws Exception {

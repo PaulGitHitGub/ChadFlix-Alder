@@ -520,9 +520,11 @@ internal class NotifyCenter(private val s: Screen) {
         title.measure(0, 0); count.measure(0, 0); pills.measure(0, 0)
         val one = title.measuredWidth + s.dp(3) + count.measuredWidth + pills.measuredWidth <= s.dp(440 - 14 - 14)
         if (one == (pills.parent === titleLine)) return
+        val held = pills.findFocus() // taking it out would hand the remote to the page under the scrim
         (pills.parent as LinearLayout).removeView(pills)
         if (one) titleLine.addView(pills)
         else heading.addView(pills, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.END; topMargin = s.dp(8) })
+        held?.requestFocus()
     }
 
     /** OK on a row: read here, then its title page (a group's show page on its oldest unread episode), with nothing animated. */
