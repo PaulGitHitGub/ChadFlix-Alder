@@ -29,6 +29,17 @@ internal fun movieClock(ms: Long): String {
 }
 
 /**
+ * Subtitles beside the chat (owner 2026-12-17): -1 when the chat keeps the bottom left and the subtitles take the space to its
+ * right; 0 full width (no room, on your own, Hide Chat). The whole party, whether or not a message shows, so they never jump.
+ * Hook for Chat Position: Bottom Right gives 1 (mirrored), Top Left and Top Right 0.
+ */
+internal fun subsBesideChat(s: RoomPlay?): Int = if (s == null || s.alone || s.hideChat) 0 else -1
+/** dp: the subtitles' box beside the chat starts 770 px from the chat's side (its 56 px inset, its 660 px, 54 px clear)... */
+internal const val SUBS_BESIDE_NEAR = 385
+/** ...and ends 56 px from the other side, the room's inset. */
+internal const val SUBS_BESIDE_FAR = 28
+
+/**
  * Everything Watch Together puts over the movie, drawn from [RoomPlayUi.state] (the player adds it only while a room is open and
  * it takes itself off when the room goes): the faces in the corner, the one-line notice, the wait alert, the chat lines, the
  * reactions, and the three panels the player's room buttons open (React, Chat, People). The player tells it what is on screen
@@ -680,6 +691,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
 
     /** The chat stack's distance from the bottom: its usual place, or above the subtitles; null when they leave no room for it. */
     private fun chatBottom(): Int? {
+        if (subsBesideChat(drawn) != 0) return screen.dp(CHAT_FLOOR) // the subtitles are beside it: it keeps its corner
         val top = subTop ?: return screen.dp(CHAT_FLOOR)
         if (top < height / 2) return null // subtitles high on the picture, or placed by the file: Q22, hidden rather than over them
         return maxOf(screen.dp(CHAT_FLOOR), height - (restTop ?: top) + screen.dp(CHAT_ABOVE))
@@ -845,7 +857,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
             chatWindow.translationY = 0f
             return
         }
-        val rest = restTop; val now = nowTop
+        val rest = restTop.takeIf { subsBesideChat(drawn) == 0 }; val now = nowTop // beside the subtitles: nothing to rise over
         val want = if (rest != null && now != null) maxOf(0, rest - now) else 0
         val at = SystemClock.uptimeMillis()
         if (want > 0 || liftWant > 0) liftHeld = at // a tall cue is up, or has just gone
@@ -1598,7 +1610,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
 
     private companion object {
         const val SHADE = 0xD10E0C0A.toInt() // BASE @ 82%: the small notes on the picture
-        const val CHAT_W = 330 // dp: 660 px, so 70 characters keep to two lines with letters 10% wider than the rig's (a TV's are 4 to 7%)
+        const val CHAT_W = 330 // dp: 660 px, so 70 characters keep to two lines with letters 10% wider than the rig's (a TV's are 4 to 7%); SUBS_BESIDE_NEAR follows it
         const val CHAT_GAP = 6
         const val SWAP_OUT_MS = 100L // the top pill's words fade out, then the new ones in
         const val SWAP_IN_MS = 150L

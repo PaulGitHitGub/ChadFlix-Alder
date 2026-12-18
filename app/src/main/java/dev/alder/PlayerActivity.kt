@@ -937,8 +937,9 @@ class PlayerActivity : Screen() {
         view.subtitleView?.useSubtitleAppearance()
         applyPictureFit()
         // A new video size moves the bars: Subtitle Position follows (posted, as it may re-parent the subtitles).
-        view.findViewById<View>(androidx.media3.ui.R.id.exo_content_frame)?.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
-            if (top != oldTop || bottom != oldBottom) view.post { placeCaptions(); refreshPreview() }
+        // Beside a Watch Party's chat, a new width moves their box too.
+        view.findViewById<View>(androidx.media3.ui.R.id.exo_content_frame)?.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+            if (top != oldTop || bottom != oldBottom || subsBeside != 0 && (left != oldLeft || right != oldRight)) view.post { placeCaptions(); refreshPreview() }
         }
         pausedShade = View(this).apply { setBackgroundColor(0x4D000000); visibility = View.GONE }
         upNextPanel = FrameLayout(this).apply { visibility = View.GONE }
@@ -3620,6 +3621,8 @@ class PlayerActivity : Screen() {
     /** The room moved on: its buttons, who may seek, the host's chip and People's count follow it; once it is gone the player is its
      *  own again (Change Source back, the room's buttons gone). */
     private fun roomChanged(s: RoomPlay?) {
+        // Once as the party starts, then as Hide Chat (or leaving) changes it: the subtitles never jump sideways in between.
+        subsBesideChat(s).let { if (it != subsBeside) { subsBeside = it; placeBeside(); room?.subtitlesMoved() } }
         val inRoom = s != null && !s.alone
         val seek = s?.guest != true // a guest's timeline is read-only: no dot, and the remote never lands on it
         roomButtons.firstOrNull()?.held = room?.trayUp == true
@@ -4908,11 +4911,44 @@ class PlayerActivity : Screen() {
             if (!menuOpen) subs.setBottomPaddingFraction(place.fraction) // an open menu puts them above itself (placeMenuCaptions)
         }
         applyPictureFit(place.inBar)
-        subs.setPadding(0, 0, 0, if (place.inBar) margin else 0)
+        subs.setPadding(subs.paddingLeft, 0, subs.paddingRight, if (place.inBar) margin else 0)
+        placeBeside()
         applySubtitleSize()
         if (place.inBar) subs.setCues(barCues(player.currentCues.cues))
         else if (wasInBar) subs.setCues(player.currentCues.cues)
         room?.subtitlesMoved() // chat and reactions keep clear of where the subtitles now are
+    }
+
+    /** Watch Party (owner 2026-12-17): the subtitles' box beside the chat, -1 a Bottom Left chat, 1 a Bottom Right one, 0 full width. */
+    private var subsBeside = 0
+    private var besideWaits = false
+
+    /**
+     * The subtitles laid out beside the chat ([subsBesideChat]): from [SUBS_BESIDE_NEAR] off the chat's side of the screen to
+     * [SUBS_BESIDE_FAR] off the other, centred there, on their own bottom line; or full width again. Only the side padding of their
+     * view, on the room's events that change it and when their frame moves; never per frame.
+     */
+    private fun placeBeside() {
+        val subs = view.subtitleView ?: return
+        val home = subs.parent as? View ?: return
+        if (subsBeside != 0 && home.width == 0) { // the party began before the player was laid out: once it is
+            if (!besideWaits) home.addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
+                override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
+                    v.removeOnLayoutChangeListener(this); besideWaits = false; v.post { placeBeside() }
+                }
+            })
+            besideWaits = true
+            return
+        }
+        var left = 0
+        var right = 0
+        if (subsBeside != 0) {
+            val x = IntArray(2).also(home::getLocationInWindow)[0] - IntArray(2).also(view::getLocationInWindow)[0]
+            val (fromLeft, fromRight) = if (subsBeside < 0) dp(SUBS_BESIDE_NEAR) to dp(SUBS_BESIDE_FAR) else dp(SUBS_BESIDE_FAR) to dp(SUBS_BESIDE_NEAR)
+            left = (fromLeft - x).coerceIn(0, home.width)
+            right = (fromRight - (view.width - x - home.width)).coerceIn(0, home.width - left)
+        }
+        if (subs.paddingLeft != left || subs.paddingRight != right) subs.setPadding(left, subs.paddingTop, right, subs.paddingBottom)
     }
 
     /**

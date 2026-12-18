@@ -468,17 +468,18 @@ public class RoomPlayScenesTest {
 
     // ---------------------------------------------------------------- fix 1
 
+    /** Hide Chat gives the subtitles the full width back; reaction lines still show (Hide Reactions is their own) and keep clear. */
     @Test public void chatAndReactionsKeepClearOfTheSubtitlesWhereverTheyAre() throws Exception {
         animations(false);
-        open(plain(false), false);
+        open(play(people(false, Presence.WATCHING), null, null, null, List.of(), List.of(), true, false), false);
         View chat = getField(layer(), "chatBox");
         captionTop(700); // High, or a larger size: the stack sits above them
         RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null,
-            List.of(new ChatLine(1, SAM_S, "Look at that.")), List.of(new Reaction(2, PRIYA_S, 1)), false, false));
+            List.of(new ChatLine(1, SAM_S, "Look at that.")), List.of(new Reaction(2, PRIYA_S, 1)), true, false));
         idle(50);
         assertEquals("24 px over where they reach", 1080 - 700 + 8, floorOf());
         assertEquals(View.VISIBLE, chat.getVisibility());
-        assertEquals("the reaction is a line of the chat, above them with it", 2, ((ViewGroup) chat).getChildCount());
+        assertEquals("the reaction line alone, above them", 1, ((ViewGroup) chat).getChildCount());
         assertNotNull(find(root, "Priya"));
         // A new cue placed high (or by the file), with no room event: what is up moves off it at once.
         captionTop(300);
@@ -487,7 +488,7 @@ public class RoomPlayScenesTest {
         assertEquals("chat hides rather than cover them (Q22)", View.INVISIBLE, chat.getVisibility());
         assertNull("and the reaction line goes", find(root, "Priya"));
         RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null,
-            List.of(new ChatLine(1, SAM_S, "Look at that."), new ChatLine(3, SAM_S, "Again!")), List.of(new Reaction(2, PRIYA_S, 1), new Reaction(4, PRIYA_S, 2)), false, false));
+            List.of(new ChatLine(1, SAM_S, "Look at that."), new ChatLine(3, SAM_S, "Again!")), List.of(new Reaction(2, PRIYA_S, 1), new Reaction(4, PRIYA_S, 2)), true, false));
         idle(50);
         assertEquals(View.INVISIBLE, chat.getVisibility());
         assertNull("no new reaction over them either", find(root, "Priya"));
@@ -1643,7 +1644,7 @@ public class RoomPlayScenesTest {
             int floor = 1080 - floorOf(), top = at(window())[1];
             assertEquals("the window ends 12 px under the floor, for the words' shadows", floor + 12, top + window().getHeight());
             assertEquals("262 px over its floor", floor - 262, top);
-            assertEquals("its floor as before", subs.isEmpty() ? 1080 - 56 : 824, floor);
+            assertEquals("its floor, its corner with the subtitles beside it", 1080 - 56, floor);
             System.out.println("chat window " + subs + ": top " + top + ", floor " + floor);
             shot("chat-window-one" + subs);
             done();
@@ -2298,6 +2299,95 @@ public class RoomPlayScenesTest {
         assertEquals("nothing cut", "", String.join("\n", cut));
     }
 
+    // ---------------------------------------------------------------- subtitles beside the chat (owner 2026-12-17)
+
+    /** The subtitles' own view: real cues, drawn by Media3 in the box the player gives them. */
+    private androidx.media3.ui.SubtitleView subs(String... lines) {
+        PlayerView v = getField(player, "view");
+        androidx.media3.ui.SubtitleView sv = v.getSubtitleView();
+        callInstanceMethod(player, "useSubtitleAppearance", ClassParameter.from(androidx.media3.ui.SubtitleView.class, sv)); // the app's look
+        sv.setCues(List.of(new Cue.Builder().setText(String.join("\n", lines)).build()));
+        View shutter = v.findViewById(androidx.media3.ui.R.id.exo_shutter);
+        if (shutter != null) shutter.setVisibility(View.GONE);
+        ViewGroup screen = getField(player, "screen");
+        if (screen.indexOfChild(v) == 0) { // over the still that stands in for the picture
+            screen.removeView(v);
+            screen.addView(v, 1, new FrameLayout.LayoutParams(-1, -1));
+            v.setBackgroundColor(0);
+        }
+        return sv;
+    }
+
+    /** The subtitles' box, in screen px: where Media3 lays out and centres their cues. */
+    private int[] subsBox(androidx.media3.ui.SubtitleView sv) {
+        int x = at(sv)[0];
+        return new int[]{x + sv.getPaddingLeft(), x + sv.getWidth() - sv.getPaddingRight()};
+    }
+
+    /** Chat at Bottom Left: for the whole party the subtitles lay out from 770 px to 56 px from the right, centred there, and the
+     *  chat keeps its corner (56 px in and up) instead of lifting over them; with the controls up it still sits over the timeline.
+     *  Hide Chat, on your own and leaving give them the full width back; the normal player's are full width as before. */
+    @Test public void subtitlesBesideTheChat() throws Exception {
+        animations(false);
+        List<ChatLine> two = List.of(new ChatLine(1, SAM_S, "did anyone else notice the clock on the wall behind him?"),
+            new ChatLine(2, PRIYA_S, "Okay I need to pause for a second and grab some snacks, does anybody want"));
+        // One line, two lines, and a 42-character line, which the narrower box wraps at the default size.
+        String[][] cues = {{"Cooper, this is no time for caution."}, {"Cooper, this is no time for caution.", "We have to leave now."},
+            {"We have to leave before the window closes."}};
+        for (int n = 0; n < 3; n++) {
+            open(play(people(false, W), null, null, null, two, List.of(), false, false), false);
+            captionTop(832);
+            androidx.media3.ui.SubtitleView sv = subs(cues[n]);
+            idle(50);
+            assertArrayEquals("beside the chat", new int[]{770, 1920 - 56}, subsBox(sv));
+            View output = sv.getChildAt(0);
+            assertEquals("Media3 lays them out in that box", 770, at(output)[0]);
+            assertEquals(1920 - 56, at(output)[0] + output.getWidth());
+            View window = getField(layer(), "chatWindow");
+            assertEquals("the chat keeps its corner", 1080 - 56, at(chatBox())[1] + chatBox().getHeight());
+            assertTrue("clear of the subtitles' box", at(window)[0] + window.getWidth() <= 770);
+            shot("subs-beside-left-" + (n == 2 ? "long" : (n + 1) + "line"));
+            if (n == 1) {
+                controls(button("playPause"));
+                assertArrayEquals("the same with the controls up", new int[]{770, 1920 - 56}, subsBox(sv));
+                shot("subs-beside-left-controls");
+            }
+            done();
+        }
+        // Hide Chat: full width, centred, the same frame; Show Chat puts them back beside it.
+        open(play(people(false, W), null, null, null, two, List.of(), true, false), false);
+        captionTop(832);
+        androidx.media3.ui.SubtitleView sv = subs(cues[0]);
+        idle(50);
+        assertArrayEquals("Hide Chat: full width", new int[]{0, 1920}, subsBox(sv));
+        shot("subs-beside-hidechat");
+        RoomPlayUi.INSTANCE.show(play(people(false, W), null, null, null, two, List.of(), false, false));
+        idle(50);
+        assertArrayEquals("Show Chat: beside it again", new int[]{770, 1920 - 56}, subsBox(sv));
+        // On your own ("Watching on Your Own"): full width.
+        RoomPlayUi.INSTANCE.show(new RoomPlay(List.of()));
+        idle(50);
+        assertArrayEquals("on your own: full width", new int[]{0, 1920}, subsBox(sv));
+        done();
+        // The normal player: full width, as it was.
+        open(null, false);
+        sv = subs(cues[0]);
+        idle(50);
+        assertArrayEquals("the normal player's", new int[]{0, 1920}, subsBox(sv));
+        host.finish();
+    }
+
+    @Test public void subtitlesGoBackToFullWidthWhenThePartyEnds() throws Exception {
+        open(plain(false), false);
+        androidx.media3.ui.SubtitleView sv = subs("We have to leave before the window closes.");
+        idle(50);
+        assertArrayEquals(new int[]{770, 1920 - 56}, subsBox(sv));
+        RoomPlayUi.INSTANCE.show(null);
+        idle(50);
+        assertArrayEquals("the party over: full width", new int[]{0, 1920}, subsBox(sv));
+        done();
+    }
+
     // ---------------------------------------------------------------- Skip Intro beside the React tray (owner 2026-12-17)
 
     /** Skip Intro up, in the player's own place (PAD, PAD + 40 dp from the bottom right): the host's, in the intro. */
@@ -2480,7 +2570,7 @@ public class RoomPlayScenesTest {
             idle(50);
             View box = chatBox();
             assertEquals("three 2-line messages: 351 px", 351, box.getHeight());
-            assertEquals("ends on its floor (with subtitles, over the rig's cue)", subs.isEmpty() ? 1080 - 56 : 824, at(box)[1] + box.getHeight());
+            assertEquals("ends on its floor, its corner (the subtitles are beside it)", 1080 - 56, at(box)[1] + box.getHeight());
             shot("P4-chat-3xlimit" + subs);
             done();
         }
@@ -2558,10 +2648,11 @@ public class RoomPlayScenesTest {
         return a;
     }
 
-    /** With subtitles on the chat ends 24 px over a one-line cue; a two-line cue raises it by just enough, held 2 s after the
-     *  last tall one. No shade while they are on: the words get a tight shadow drawn twice; with them off, the shade and the
-     *  usual shadow are back. The controls coming up hide it at once with the chat. */
-    @Test public void chatSitsJustOverTheSubtitlesAndRisesForATallCue() throws Exception {
+    /** With subtitles on, beside them (owner 2026-12-17), the chat keeps its corner and a two-line cue does not raise it. No
+     *  shade while they are on: the words get a tight shadow drawn twice; with them off, the shade and the usual shadow are
+     *  back. The controls coming up hide it at once with the chat. (Hide Chat's reaction lines still rise over a tall cue:
+     *  reactionLinesRiseOverATallCueUnderHideChat.) */
+    @Test public void chatSitsBesideTheSubtitlesAndNeverRises() throws Exception {
         List<ChatLine> lines = List.of(new ChatLine(1, JORDAN_S, "that score though"), new ChatLine(2, SAM_S, "here we go 🍿"),
             new ChatLine(3, PRIYA_S, "lights off!"), new ChatLine(4, MAYA_HOST, "did you see that??"));
         open(plain(false), false);
@@ -2572,7 +2663,7 @@ public class RoomPlayScenesTest {
         View shade = getField(layer(), "chatShade"), chat = getField(layer(), "chatWindow"), box = getField(layer(), "chatBox");
         RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null, lines, List.of(), false, false));
         idle(500);
-        assertEquals("24 px over a one-line cue", words - 24, chat.getBottom() - 12 + (int) chat.getTranslationY());
+        assertEquals("in its corner, 56 px up", 1080 - 56, chat.getBottom() - 12 + (int) chat.getTranslationY());
         assertEquals(View.VISIBLE, box.getVisibility());
         assertEquals("no shade with subtitles on", View.INVISIBLE, shade.getVisibility());
         for (TextView t : chatTexts(box)) {
@@ -2583,31 +2674,17 @@ public class RoomPlayScenesTest {
             assertEquals(0xFF000000, t.getShadowColor());
         }
         shot("L4-over-picture-subs");
-        // A two-line cue: the chat and its shade slide up by just the extra line, without a layout pass.
+        // A two-line cue: beside them, nothing to rise over.
         cue.setText("We have to leave before the window closes.\nIt won't open again for years.");
         idle(50);
         int two = topOf(cue) - 16;
         cueTop(rest, two);
         layer().subtitlesMoved();
         idle(300);
-        assertEquals("raised by the extra line", -(rest - two), chat.getTranslationY(), 1);
+        assertEquals("not raised", 0f, chat.getTranslationY(), 0);
         assertEquals("still no shade", View.INVISIBLE, shade.getVisibility());
-        assertEquals("its bottom margin did not move", words - 24, chat.getBottom() - 12);
+        assertEquals("its bottom margin did not move", 1080 - 56, chat.getBottom() - 12);
         shot("L4-over-picture-subs2");
-        // Back to one line: it holds for 2 s after the last tall cue, so a run of them does not bob it.
-        cue.setText("We have to leave before the window closes.");
-        cueTop(rest, rest);
-        layer().subtitlesMoved();
-        idle(1000);
-        assertEquals("still up 1 s later", -(rest - two), chat.getTranslationY(), 1);
-        cueTop(rest, two); // another tall cue inside the hold
-        layer().subtitlesMoved();
-        cueTop(rest, rest);
-        layer().subtitlesMoved();
-        idle(1500);
-        assertEquals("the hold starts again from the last tall cue", -(rest - two), chat.getTranslationY(), 1);
-        idle(1000);
-        assertEquals("then back down", 0f, chat.getTranslationY(), 0.5f);
         // Subtitles off: the shade is back as built (980 x 560, flush with the bottom), and the words' usual soft shadow.
         captionTop(null);
         cueTop(null, null);
@@ -2673,6 +2750,8 @@ public class RoomPlayScenesTest {
         }
     }
 
+    /** Beside the subtitles, a sign placed by the file high on the picture neither hides the chat nor raises it. Under Hide Chat a
+     *  reaction line hides for it (Q22) and takes no raise from it, as the chat did before. */
     @Test public void aHighSubtitleNeverLeavesTheChatRaised() throws Exception {
         List<ChatLine> lines = List.of(new ChatLine(1, JORDAN_S, "that score though"), new ChatLine(2, SAM_S, "here we go 🍿"));
         for (boolean animated : new boolean[]{true, false}) {
@@ -2682,33 +2761,55 @@ public class RoomPlayScenesTest {
             idle(50);
             int rest = topOf(cue) - 16;
             cueTop(rest, rest);
-            View chat = getField(layer(), "chatWindow"), box = getField(layer(), "chatBox"), shade = getField(layer(), "chatShade");
+            View chat = getField(layer(), "chatWindow"), box = getField(layer(), "chatBox");
             RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null, lines, List.of(), false, false));
             idle(300);
-            // A sign placed by the file near the top: the chat hides, as before, and takes no raise from it.
             captionTop(80);
             cueTop(rest, 80);
             layer().subtitlesMoved();
             idle(300);
-            assertEquals(View.INVISIBLE, box.getVisibility());
-            assertEquals("no raise while hidden", 0f, chat.getTranslationY(), 0);
-            captionTop(832);
-            cueTop(rest, rest);
+            assertEquals("beside them: still shown", View.VISIBLE, box.getVisibility());
+            assertEquals("and not raised", 0f, chat.getTranslationY(), 0);
+            cueTop(rest, rest - 56);
             layer().subtitlesMoved();
-            idle(50);
-            assertEquals("shown again", View.VISIBLE, box.getVisibility());
-            assertEquals("in its usual place, not at the top", 0f, chat.getTranslationY(), 0);
-            assertEquals(0f, shade.getTranslationY(), 0);
-            idle(2_500);
-            assertEquals("and no late slide", 0f, chat.getTranslationY(), 0);
-            // Animations off: a tall bottom cue raises it at once.
-            if (!animated) {
-                cueTop(rest, rest - 56);
-                layer().subtitlesMoved();
-                assertEquals(-56f, chat.getTranslationY(), 0);
-            }
+            idle(300);
+            assertEquals("a tall cue: not raised", 0f, chat.getTranslationY(), 0);
             done();
         }
+        animations(true);
+    }
+
+    /** Under Hide Chat the subtitles are full width again: a reaction line rises by a tall cue's extra line, holds 2 s after the last
+     *  one, then comes back down; a sign placed high hides it with no raise left over. */
+    @Test public void reactionLinesRiseOverATallCueUnderHideChat() throws Exception {
+        animations(false);
+        open(play(people(false, Presence.WATCHING), null, null, null, List.of(), List.of(), true, false), false);
+        TextView cue = captions();
+        idle(50);
+        int rest = topOf(cue) - 16;
+        cueTop(rest, rest);
+        View chat = getField(layer(), "chatWindow"), box = getField(layer(), "chatBox");
+        RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null, List.of(), List.of(new Reaction(1, PRIYA_S, 1)), true, false));
+        idle(50);
+        assertEquals(View.VISIBLE, box.getVisibility());
+        assertEquals("24 px over a one-line cue", topOf(cue) - 24, chat.getBottom() - 12);
+        cueTop(rest, rest - 56);
+        layer().subtitlesMoved();
+        idle(50);
+        assertEquals("raised by the extra line", -56f, chat.getTranslationY(), 0);
+        cueTop(rest, rest);
+        layer().subtitlesMoved();
+        idle(1000);
+        assertEquals("held 1 s later", -56f, chat.getTranslationY(), 0);
+        idle(1100);
+        assertEquals("then back down", 0f, chat.getTranslationY(), 0);
+        captionTop(80);
+        cueTop(rest, 80);
+        layer().subtitlesMoved();
+        idle(50);
+        assertEquals("a high sign: hidden", View.INVISIBLE, box.getVisibility());
+        assertEquals("no raise while hidden", 0f, chat.getTranslationY(), 0);
+        done();
         animations(true);
     }
 
