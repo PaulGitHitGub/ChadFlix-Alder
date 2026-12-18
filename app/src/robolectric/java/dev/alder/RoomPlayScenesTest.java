@@ -895,8 +895,11 @@ public class RoomPlayScenesTest {
     /** The scene with the pill [gone] filled, as the design's frames draw it. */
     private void waitShot(String name, float gone) throws Exception {
         idle(400);
-        setField(layer(), "waitSeconds", Math.round(10 * (1 - gone)));
-        setField(layer(), "waitAt", android.os.SystemClock.uptimeMillis());
+        // The whole seconds left, and how far into the current one: 4% is 10 s left, 0.4 s into it (a rounded 10 s would be 0%).
+        float left = 10 * (1 - gone);
+        int seconds = (int) Math.ceil(left - 1e-4);
+        setField(layer(), "waitSeconds", seconds);
+        setField(layer(), "waitAt", android.os.SystemClock.uptimeMillis() - Math.round((seconds - left) * 1000));
         shotNow(name);
     }
 
@@ -957,7 +960,7 @@ public class RoomPlayScenesTest {
         }
         // C5-C7: a guest, the words alone, centred; OK is the player's.
         Object[][] guest = {{"C5-guest-one", List.of(W_PRIYA), List.of()}, {"C6-guest-two", List.of(W_PRIYA, W_SAM), List.of()},
-            {"C7-guest-many", List.of(W_PRIYA, W_SAM, W_JORDAN_YOU, W_ANA), List.of(W_ANA, W_LEO)}};
+            {"C7-guest-many", List.of(W_PRIYA, W_SAM, W_ANA, W_LEO), List.of(W_ANA, W_LEO)}}; // four others: P, S and "+2"
         for (Object[] c : guest) {
             @SuppressWarnings("unchecked") List<Seat> w = (List<Seat>) c[1];
             @SuppressWarnings("unchecked") List<Seat> x = (List<Seat>) c[2];
@@ -1258,6 +1261,80 @@ public class RoomPlayScenesTest {
         idle(50);
         assertEquals("Hide Reactions: none", 0, rx().size());
         assertNotNull(find(chatBox(), "here we go"));
+        done();
+    }
+
+    /** Review fixes: the tray opened alone over a wait gives Continue Without the remote back as it goes (Back, Down, its own
+     *  4 s), not on the room's next tick; a pause over it brings the controls. */
+    @Test public void theTrayAloneGivesTheWaitTheRemoteBackAtOnce() throws Exception {
+        animations(false);
+        for (String how : new String[]{"back", "down", "idle"}) {
+            open(waitFor(true, List.of(W_PRIYA), List.of(), false, null, null), false);
+            idle(400);
+            View pill = getField(layer(), "waitPill");
+            assertTrue(how + ": Continue Without has the remote", pill.isFocused());
+            assertTrue(layer().openTray(true));
+            idle(50);
+            assertTrue(how + ": the tray has it", tile(0).isFocused());
+            assertFalse(pill.isFocusable());
+            if (how.equals("back")) press(KeyEvent.KEYCODE_BACK);
+            else if (how.equals("down")) keyFocused(KeyEvent.KEYCODE_DPAD_DOWN);
+            else idle(4100);
+            assertFalse(how + ": the tray went", layer().getOpen());
+            assertTrue(how + ": the remote back on Continue Without with no new state from the room", pill.isFocused());
+            done();
+        }
+        // A pause (the remote's Play/Pause, or someone in the room) over the tray alone: the controls come and take the remote.
+        open(roomPlay(false, false, null, List.of(), List.of()), false);
+        down(KeyEvent.KEYCODE_DPAD_UP);
+        assertTrue("the tray alone", layer().getOpen());
+        playing[0] = false;
+        callInstanceMethod(player, "playIntent", ClassParameter.from(boolean.class, false), ClassParameter.from(int.class, 1));
+        idle(400);
+        assertTrue("paused: the controls up", (Boolean) getField(player, "shown"));
+        assertFalse("and the tray gone under them", layer().getOpen());
+        done();
+    }
+
+    /** Review fix: in Arabic the face padding follows the face (setPaddingRelative already mirrors), not the opposite side. */
+    @Test public void facePaddingFollowsTheFaceRightToLeft() throws Exception {
+        animations(false);
+        RuntimeEnvironment.setQualifiers("+ar-ldrtl");
+        java.util.Locale.setDefault(new java.util.Locale("ar"));
+        RuntimeEnvironment.getApplication().getSharedPreferences("settings", 0).edit().putString("appLanguage", "ar").commit();
+        try {
+            open(waitFor(false, List.of(W_PRIYA), List.of(), false, null, null), false);
+            idle(400);
+            ViewGroup words = (ViewGroup) ((ViewGroup) getField(layer(), "waitRow")).getChildAt(0);
+            // "في انتظار %1$s": the face is the sentence's end, drawn at the left; 7 dp there, 17 dp on the words' side.
+            assertEquals("the face's side", 14, words.getPaddingEnd());
+            assertEquals("the words' side", 34, words.getPaddingStart());
+            done();
+        } finally {
+            java.util.Locale.setDefault(java.util.Locale.US);
+            RuntimeEnvironment.getApplication().getSharedPreferences("settings", 0).edit().putString("appLanguage", "en-US").commit();
+        }
+    }
+
+    /** Review fix: typed lines hidden under the controls hold no room, so a reaction is not dropped while two lines show; the
+     *  typed ones take their room back when the controls go (reaction lines make way). */
+    @Test public void hiddenTypedLinesHoldNoReactionRoom() throws Exception {
+        animations(false);
+        List<ChatLine> said = List.of(new ChatLine(100, SAM_S, "one"), new ChatLine(101, PRIYA_S, "two"),
+            new ChatLine(102, SAM_S, "three"), new ChatLine(103, PRIYA_S, "four"));
+        open(roomPlay(false, true, null, List.of(), List.of()), false);
+        RoomPlayUi.INSTANCE.show(roomPlay(false, true, null, said, List.of()));
+        idle(50);
+        controls(button("playPause"));
+        assertNull("typed lines hide", find(chatBox(), "four"));
+        Seat[] who = {seat("Maya", true, false), SAM_S, PRIYA_S, seat("Alex", false, false)};
+        long id = 1;
+        for (Seat s : who) { RoomPlayUi.INSTANCE.show(roomPlay(false, true, null, said, List.of(new Reaction(id++, s, 1)))); idle(10); }
+        assertEquals("four reaction lines, none dropped for the hidden words", 4, rx().size());
+        callInstanceMethod(player, "hideControls", ClassParameter.from(boolean.class, true));
+        idle(50);
+        assertNotNull("the words back", find(chatBox(), "four"));
+        assertEquals("six lines at most: the oldest reaction lines made way", 2, rx().size());
         done();
     }
 

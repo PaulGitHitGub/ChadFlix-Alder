@@ -1076,7 +1076,7 @@ class PlayerActivity : Screen() {
                 hideLoading()
                 if (!player.playWhenReady && exitPanel?.isEnabled != true) {
                     pausedShade.visibility = View.VISIBLE
-                    if (!panelUp() && upNextPanel.visibility != View.VISIBLE) showControls(playPause)
+                    if (!panelUp(tray = room?.trayUp == true) && upNextPanel.visibility != View.VISIBLE) showControls(playPause) // over a tray opened alone too
                 }
                 dismissBackdrop()
                 main.removeCallbacks(startTimeout)
@@ -2563,7 +2563,9 @@ class PlayerActivity : Screen() {
         pausedShade.visibility = if (playWhenReady || !started || exitPanel != null || wait) View.GONE else View.VISIBLE
         (skip.getChildAt(0) as? DrainButton)?.running = playWhenReady
         if (playWhenReady) { if (shown) showControls(null) }
-        else if (started && !wait && !panelUp() && upNextPanel.visibility != View.VISIBLE &&
+        // A pause brings the controls over the tray opened alone as well (it goes as they take the remote), never leaving the
+        // film paused with nothing on screen once the tray's 4 s are up.
+        else if (started && !wait && !panelUp(tray = room?.trayUp == true) && upNextPanel.visibility != View.VISIBLE &&
             stallPanel.visibility != View.VISIBLE && stillPanel.visibility != View.VISIBLE) showControls(playPause)
     }
 

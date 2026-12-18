@@ -48,7 +48,7 @@ internal data class ChatLine(val id: Long, val who: Seat, val text: String)
 /** A reaction on its way: [emoji] indexes [REACTIONS]. */
 internal data class Reaction(val id: Long, val who: Seat, val emoji: Int)
 
-/** Q21: the six reactions as Apple's artwork (160 px images, owner 2026-12-17), with the word the tray shows over each. */
+/** Q21: the six reactions as Apple's artwork (160 px images, owner 2026-12-17); the word is each tray tile's spoken name. */
 internal val REACTIONS = listOf(R.drawable.emoji_like to R.string.rp_like, R.drawable.emoji_love to R.string.rp_love,
     R.drawable.emoji_laugh to R.string.rp_laugh, R.drawable.emoji_surprised to R.string.rp_surprised,
     R.drawable.emoji_sad to R.string.rp_sad, R.drawable.emoji_applause to R.string.rp_applause)

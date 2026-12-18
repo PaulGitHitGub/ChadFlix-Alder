@@ -79,11 +79,11 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         }
     }
 
-    /** Where [faces] put them: at the start (true), the end (false) or inside the words (null), for the padding on that side. */
+    /** Where [faces] put them: at the start (true), the end (false) or inside the words (null), for the padding on that side.
+     *  Logical, as the text is: the callers' setPaddingRelative mirrors it in a right-to-left language. */
     private fun facesAt(t: CharSequence): Boolean? {
         val i = t.indexOf('\uFFFC')
-        val rtl = TextUtils.getLayoutDirectionFromLocale(java.util.Locale.getDefault()) == LAYOUT_DIRECTION_RTL
-        return when { i < 0 -> null; t.take(i).isBlank() -> !rtl; t.drop(i + 1).isBlank() -> rtl; else -> null }
+        return when { i < 0 -> null; t.take(i).isBlank() -> true; t.drop(i + 1).isBlank() -> false; else -> null }
     }
 
     // The layers, bottom to top; each fills only when it has something to say.
@@ -94,7 +94,6 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         if (android.os.Build.VERSION.SDK_INT >= 24) forceHasOverlappingRendering(false) // its alpha needs no layer
     }
     private var shadeTo = 0f
-    private val reactBox = FrameLayout(screen)
     private val stackBox = LinearLayout(screen).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END; visibility = GONE; clipChildren = false }
     private val pillBox = FrameLayout(screen)
     private val markBox = FrameLayout(screen)
@@ -104,7 +103,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
     private val waitRow = LinearLayout(screen).apply { gravity = Gravity.CENTER_VERTICAL; clipChildren = false; visibility = GONE }
 
     init {
-        for (box in listOf(chatShade, chatBox, reactBox, waitRow, stackBox, pillBox, markBox, panelBox, askBox)) addView(box, LayoutParams(-1, -1))
+        for (box in listOf(chatShade, chatBox, waitRow, stackBox, pillBox, markBox, panelBox, askBox)) addView(box, LayoutParams(-1, -1))
         chatBox.layoutParams = LayoutParams(screen.dp(CHAT_W), -2, Gravity.BOTTOM or Gravity.START).apply { marginStart = screen.dp(Screen.PAD) }
         chatShade.layoutParams = LayoutParams(screen.dp(SHADE_W), screen.dp(SHADE_H), Gravity.BOTTOM or Gravity.START)
         stackBox.layoutParams = LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { topMargin = screen.dp(26); marginEnd = screen.dp(26) } // the faces' discs 56 px from the top and the right
@@ -261,7 +260,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         if (open) {
             if (panel == RoomButton.REACT) armIdle() // any key keeps the tray alone up a while longer
             if (code != KeyEvent.KEYCODE_BACK) return false
-            if (!down) { if (panel == RoomButton.REACT && trayAlone) close() else back() }
+            if (!down) { if (panel == RoomButton.REACT && trayAlone) closeAlone() else back() }
             return true
         }
         // Left and Right over the picture are the player's: the bar comes up (a guest's on Pause, with the same notice).
@@ -297,6 +296,8 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         background = InsetDrawable(GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xB30E0C0A.toInt()) }, 1)
     }
 
+    private var offKey: String? = null
+
     private fun stack(s: RoomPlay) {
         if (s.alone || s.closed || departed) { // Room Closed, or leaving: nobody is in it any more; the faces go, and with them any turning ring
             stackBox.visibility = GONE
@@ -322,13 +323,16 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         together.visibility = if (shown && off == null && !waiting) VISIBLE else GONE
         together.text = screen.getString(R.string.rp_watching_n, s.viewers.size)
         offNote.visibility = if (off == null || waiting) GONE else VISIBLE
-        if (off != null) presenceWords(off).let { t ->
+        // Built only when the chip changes: its face is a view of its own, and a render runs on every press and tick.
+        val key = if (off == null || waiting) null else "${off.seat.id}/${off.seat.name}/${off.seat.color}/${off.presence}"
+        if (key != null && key != offKey) presenceWords(off!!).let { t ->
             // Someone else's: their face (20 dp) in place of the name, flush with the chip's end it sits at.
             val at = facesAt(t)
             offNote.setPaddingRelative(screen.dp(if (at == true) 0 else 8), screen.dp(if (t is Spanned) 0 else 3),
                 screen.dp(if (at == false) 0 else 8), screen.dp(if (t is Spanned) 0 else 3))
             offNote.text = t
         }
+        offKey = key
         val to = if (off == null && !shown && !waiting) 0.55f else 1f // quiet while all is well and the controls are away
         if (to != stackTo) {
             stackTo = to
@@ -525,7 +529,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         if (come && waitRow.visibility == GONE) { waitRow.visibility = VISIBLE; waitRow.alpha = 0f; waitRow.translationY = rise }
         with(screen) {
             val go = waitRow.enter(Screen.FOCUS_MS).alpha(if (come) 1f else 0f).translationY(if (come) 0f else rise)
-            if (!come) go.withEndAction { waitRow.visibility = GONE; waitRow.removeAllViews() }
+            if (!come) go.withEndAction { if (!waitUp) { waitRow.visibility = GONE; waitRow.removeAllViews() } } // not if a new one came meanwhile
             pillBox.enter(Screen.FOCUS_MS).translationY(if (come) screen.dp(48).toFloat() else 0f)
         }
     }
@@ -630,6 +634,8 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         return maxOf(screen.dp(Screen.PAD), height - (restTop ?: top) + screen.dp(CHAT_ABOVE))
     }
 
+    private fun shownTyped(s: RoomPlay, now: Long) = if (chatHidden(s)) 0 else liveTyped(s, now).size
+
     /** The typed lines up now (oldest first, the newest four at most). */
     private fun liveTyped(s: RoomPlay, now: Long) =
         s.chat.filter { (chatSeen[it.id] ?: -1L).let { at -> at >= 0 && now - at < CHAT_MS } }.takeLast(CHAT_SHOWN)
@@ -642,7 +648,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
             val shows = !hidden && !line.who.you
             chatSeen[line.id] = if (shows) now else -1L
             // Typed words win the room: with the chat full, a reaction line (or, failing that, the oldest typed one) makes way.
-            if (shows && liveTyped(s, now).size <= CHAT_SHOWN && liveTyped(s, now).size + rx.size > CHAT_LIMIT) makeRoom(s, now, typed = true)
+            if (shows && liveTyped(s, now).size + rx.size > CHAT_LIMIT) makeRoom(s, now, typed = true)
         }
         if (chatSeen.size > s.chat.size) chatSeen.keys.retainAll(s.chat.mapTo(HashSet()) { it.id })
         showChat()
@@ -654,13 +660,16 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         val typedOff = chatHidden(s)
         if (rxHidden(s)) dropRx()
         val live = liveTyped(s, now)
+        // Typed lines showing again (the controls gone) take back their room: reaction lines make way, as for a new one.
+        if (!typedOff) while (live.size + rx.size > CHAT_LIMIT && makeRoom(s, now, typed = true)) Unit
         chatBox.visibility = if (typedOff && rx.isEmpty() && rxFading.isEmpty()) INVISIBLE else VISIBLE
         // Clear of the subtitles: with them on, the stack sits 24 px over a one-line cue, raised while a taller one is up.
         // With them on there is no shade (it could only end in a band right under the newest line): the words take the
         // subtitles' own look instead, a tight dark shadow drawn twice ([chatLook]). With the controls up only reaction lines
         // show, above the timeline row.
         chatBottom()?.let { under ->
-            val bottom = if (controlsShown()) maxOf(under, screen.dp(CHAT_OVER_BAR)) else under
+            // Over the timeline row only for a reaction line: no layout pass on each show and hide of the controls otherwise.
+            val bottom = if (controlsShown() && (rx.isNotEmpty() || rxFading.isNotEmpty())) maxOf(under, screen.dp(CHAT_OVER_BAR)) else under
             (chatBox.layoutParams as LayoutParams).let { if (it.bottomMargin != bottom) { it.bottomMargin = bottom; chatBox.layoutParams = it } }
         }
         val subs = subTop != null
@@ -672,7 +681,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         }
         // A reaction line goes 3 seconds after its last press, fading as a typed one does.
         for (i in rx.indices.reversed()) if (now - rx[i].last >= RX_MS) rx.removeAt(i).let { l -> rxFading += l; fadeOut(l.row) }
-        if (live.size >= CHAT_SHOWN || live.size + rx.size >= CHAT_LIMIT) dropFading() // never more lines on screen than that, fading or not
+        if (live.size >= CHAT_SHOWN || live.size + rx.size + fading.size + rxFading.size > CHAT_LIMIT) dropFading() // never more lines on screen than that, fading or not
         live.forEachIndexed { i, line ->
             val row = rows.getOrPut(line.id) {
                 chatRow(line).also {
@@ -787,7 +796,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
     // ------------------------------------------------------------------ reactions: lines of the chat (owner 2026-12-17, option E)
 
     /** The six reactions' Apple artwork, loaded once and shared by every run (drawn one at a time, so one drawable each). */
-    private val art by lazy { Array(REACTIONS.size) { screen.getDrawable(REACTIONS[it].first)!! } }
+    private val art by lazy { Array(REACTIONS.size) { screen.getDrawable(REACTIONS[it].first)!!.mutate() } } // its alpha is the run's own
 
     /** One person's reaction line while it shows: their face and name over the run of what they pressed. Pooled. */
     private inner class RxLine {
@@ -828,7 +837,8 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         var line: RxLine? = null
         for (l in rx) if (l.who == r.who.id) line = l
         if (line == null) {
-            if (liveTyped(s, now).size + rx.size >= CHAT_LIMIT && !makeRoom(s, now, typed = false)) return // full: this press is dropped
+            // Full: this press is dropped. Typed lines hidden (the controls, Hide Chat) hold no room; they take theirs back when they show.
+            if (shownTyped(s, now) + rx.size >= CHAT_LIMIT && !makeRoom(s, now, typed = false)) return
             line = (if (rxPool.isEmpty()) RxLine() else rxPool.removeAt(rxPool.size - 1)).also { l ->
                 l.bind(r.who, now)
                 rx += l
@@ -849,7 +859,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
     private fun makeRoom(s: RoomPlay, now: Long, typed: Boolean): Boolean {
         var idle: RxLine? = null
         for (l in rx) if (now - l.last >= RX_IDLE_MS && (idle == null || l.created < idle.created)) idle = l
-        val lines = liveTyped(s, now)
+        val lines = if (typed || !chatHidden(s)) liveTyped(s, now) else emptyList() // a press never pushes out a hidden line
         val line = idle ?: if (typed) rx.firstOrNull() else null
         if (line != null) { rx -= line; release(line); return true }
         val oldest = lines.firstOrNull()?.takeIf { typed || now - (chatSeen[it.id] ?: now) >= TYPED_OLD_MS } ?: return false
@@ -878,7 +888,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
 
     private var trayAlone = false
     private var lastSent = 0 // the reaction this TV sent last: the tray opens on it
-    private val trayIdle = Runnable { if (panel == RoomButton.REACT && trayAlone) close() }
+    private val trayIdle = Runnable { if (panel == RoomButton.REACT && trayAlone) closeAlone() }
     private val tiles = arrayOfNulls<View>(REACTIONS.size)
     private val tray by lazy {
         LinearLayout(screen).apply {
@@ -898,7 +908,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
                     setOnClickListener { lastSent = i; actions?.react(i) }
                     setOnKeyListener { _, code, e ->
                         when (code) {
-                            KeyEvent.KEYCODE_DPAD_DOWN -> { if (e.action == KeyEvent.ACTION_DOWN) { if (trayAlone) close() else back() }; true }
+                            KeyEvent.KEYCODE_DPAD_DOWN -> { if (e.action == KeyEvent.ACTION_DOWN) { if (trayAlone) closeAlone() else back() }; true }
                             KeyEvent.KEYCODE_DPAD_UP -> true
                             else -> false
                         }
@@ -1031,8 +1041,13 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         panelBox.removeAllViews()
         if (was == RoomButton.REACT) changed(drawn) // the dock's React button lets go of its lit look
         pillBox.visibility = VISIBLE
+        if (waitRow.visibility == INVISIBLE) waitRow.visibility = VISIBLE
         if (stackBox.visibility == INVISIBLE) stackBox.visibility = VISIBLE
     }
+
+    /** The tray opened alone goes (Back, Down, its 4 s): a pass at once, so Continue Without (or a link button) takes the remote
+     *  back now rather than on the room's next tick, when an OK in between would pause the movie. */
+    private fun closeAlone() { close(); sync() }
 
     private fun doingWords(v: Viewer) = screen.getString(when (v.presence) {
         Presence.WAITING -> R.string.room_not_ready
@@ -1491,7 +1506,6 @@ internal class RoomPlayLayer @JvmOverloads constructor(
 
     private companion object {
         const val SHADE = 0xD10E0C0A.toInt() // BASE @ 82%: the small notes on the picture
-        const val DIALOG_SURFACE = 0xF01E1A16.toInt() // pickerSurface's own fill, at the picker's rounder corner
         const val CHAT_W = 310 // dp: 620 px
         const val CHAT_GAP = 6
         const val CHAT_FADE_MS = 400L
@@ -1511,7 +1525,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         const val TRAY_ALONE = 20 // dp: the tray's bottom edge alone (where the buttons' is), and over the timeline row
         const val TRAY_WITH_BAR = 100
         const val CHAT_MENU_W = 230 // dp: 460 px
-        const val PANEL_BOTTOM = 95 // dp: the React and Chat cards' bottom edge, above the buttons
+        const val PANEL_BOTTOM = 95 // dp: the Chat card's bottom edge, above the buttons
         const val ASK_SCRIM = 0xE70E0C0A.toInt() // BASE @ 90%: Leave Room? and Room Closed over a film that plays on, as dark as drawn
         const val ASK_SCRIM_STOPPED = 0xDB0E0C0A.toInt() // BASE @ 86%: Room Closed, over the stopped film and the player's paused shade
         const val ASK_TITLE_SP = 28f // the player's own "Exit?"
@@ -1564,7 +1578,7 @@ internal class ReactionRun(context: android.content.Context, private val art: Ar
     fun press(emoji: Int, at: Long) {
         keys[count % RING] = emoji; times[count % RING] = at
         count++
-        var n = count; digitsN = 0
+        var n = minOf(count, 999); digitsN = 0 // "×999" at most
         while (n > 0 && digitsN < 3) { digits[3 - digitsN] = '0' + n % 10; n /= 10; digitsN++ }
         digits[3 - digitsN] = '×'
         if (animationsOn() && isAttachedToWindow) { if (!clock.isStarted) clock.start() }
