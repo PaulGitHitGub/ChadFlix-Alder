@@ -1035,8 +1035,8 @@ public class RoomPlayScenesTest {
         done();
     }
 
-    /** With subtitles on the chat rises; the shade stays on the screen's bottom, taller by as much, with no edge over the
-     *  picture. The controls (or a menu) coming up hide it at once with the chat. */
+    /** With subtitles on the chat rises; the shade ends at the subtitles' top with a soft lower edge, never over their words
+     *  (the room's layer is drawn above them). The controls (or a menu) coming up hide it at once with the chat. */
     @Test public void chatShadeRisesWithTheChatAndHidesWithIt() throws Exception {
         List<ChatLine> lines = List.of(new ChatLine(1, JORDAN_S, "that score though"), new ChatLine(2, SAM_S, "here we go 🍿"),
             new ChatLine(3, PRIYA_S, "lights off!"), new ChatLine(4, MAYA_HOST, "did you see that??"));
@@ -1045,11 +1045,20 @@ public class RoomPlayScenesTest {
         View shade = getField(layer(), "chatShade"), chat = getField(layer(), "chatBox");
         RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null, lines, List.of(), false, false));
         idle(500);
-        int lift = (1080 - 832 + 12) - 96;
         assertEquals(1080 - 832 + 12, ((FrameLayout.LayoutParams) chat.getLayoutParams()).bottomMargin);
         assertEquals(View.VISIBLE, shade.getVisibility());
-        assertEquals("still flush with the bottom", 1080, shade.getBottom());
-        assertEquals("taller by the lift", 560 + lift, shade.getHeight());
+        assertEquals("it ends at the subtitles' top, never over them", 832, shade.getBottom());
+        assertEquals("560 px, plus 24 px of soft lower edge", 560 + 24, shade.getHeight());
+        View cue = find(root, "We have to leave before the window closes.");
+        int[] at = new int[2];
+        cue.getLocationOnScreen(at);
+        assertTrue("the subtitle line sits below the shade", at[1] >= shade.getBottom());
+        // Its lower edge fades in from nothing: clear at the bottom row, BASE 55% 24 px up.
+        Bitmap drawn = Bitmap.createBitmap(shade.getWidth(), shade.getHeight(), Bitmap.Config.ARGB_8888);
+        shade.getBackground().setBounds(0, 0, shade.getWidth(), shade.getHeight()); // as its view sets them when it draws
+        shade.getBackground().draw(new android.graphics.Canvas(drawn));
+        assertTrue("clear at its bottom edge", android.graphics.Color.alpha(drawn.getPixel(10, shade.getHeight() - 1)) < 12);
+        assertEquals("BASE 55% above the soft edge", 140, android.graphics.Color.alpha(drawn.getPixel(10, shade.getHeight() - 25)), 8);
         shot("L4-over-picture-subs");
         controls(button("playPause"));
         assertEquals(View.INVISIBLE, chat.getVisibility());

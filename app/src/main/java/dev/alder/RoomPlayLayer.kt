@@ -579,10 +579,15 @@ internal class RoomPlayLayer(
         val live = s.chat.filter { (chatSeen[it.id] ?: -1L).let { at -> at >= 0 && now - at < CHAT_MS } }.takeLast(CHAT_SHOWN)
         chatBox.visibility = if (chatHidden(s)) INVISIBLE else VISIBLE
         // Clear of the subtitles: with them on, the whole stack sits above where they can reach.
-        // The shade stays on the screen's bottom and grows by as much as the chat rose: solid below the chat, its fade above it.
+        // The shade never reaches the subtitles (this layer is drawn over them): with them on it ends at their top, its lower
+        // edge fading out over SHADE_LOW instead of a line.
         chatBottom()?.let { bottom ->
             (chatBox.layoutParams as LayoutParams).let { if (it.bottomMargin != bottom) { it.bottomMargin = bottom; chatBox.layoutParams = it } }
-            (chatShade.layoutParams as LayoutParams).let { lp -> (screen.dp(SHADE_H) + bottom - screen.dp(Screen.PAD)).let { if (lp.height != it) { lp.height = it; chatShade.layoutParams = lp } } }
+            val under = subTop?.let { maxOf(0, height - it) }
+            val tall = screen.dp(SHADE_H) + if (under != null) screen.dp(SHADE_LOW) else 0
+            (chatShade.layoutParams as LayoutParams).let { lp ->
+                if (lp.bottomMargin != (under ?: 0) || lp.height != tall) { lp.bottomMargin = under ?: 0; lp.height = tall; chatShade.layoutParams = lp }
+            }
         }
         for (id in rows.keys.toList()) if (live.none { it.id == id }) rows.remove(id)?.let { row ->
             // Its 6 seconds are up: it fades. Pushed out by a newer line (or gone from the room's list): it goes at once.
@@ -1321,6 +1326,7 @@ internal class RoomPlayLayer(
         const val CHAT_FADE_MS = 400L
         const val SHADE_W = 490 // dp: the chat shade, 980 x 560 px from the bottom-left corner
         const val SHADE_H = 280
+        const val SHADE_LOW = 12 // dp: with subtitles on, the shade's lower edge fades out over this, just above them
         const val BURST_MS = 1200L
         const val BURST_H = 70 // dp: an emoji and its name chip
         const val CHAT_MENU_W = 230 // dp: 460 px
@@ -1358,15 +1364,18 @@ internal class EmoTile(screen: Screen, emoji: String, word: String) : LinearLayo
 }
 
 /** The chat shade as drawn: BASE at 55% along the bottom, 45% at 55% of the way up its [fade] px, nothing at the top; full
- *  to 60% of the width, then out to nothing at the right. Taller than [fade] (the chat raised over subtitles), it stays at
- *  55% below the fade. Its shader is made when its size is set, never while drawing. */
+ *  to 60% of the width, then out to nothing at the right. Taller than [fade] (subtitles on, the shade ends at their top),
+ *  the extra px at the bottom fade it in from nothing. Its shader is made when its size is set, never while drawing. */
 private class ChatShade(private val fade: Int) : android.graphics.drawable.Drawable() {
     private val paint = android.graphics.Paint()
 
     override fun onBoundsChange(b: android.graphics.Rect) {
         val base = Screen.BASE and 0xFFFFFF
-        val up = android.graphics.LinearGradient(0f, (b.top + fade).toFloat(), 0f, b.top.toFloat(),
-            intArrayOf(0x8C000000.toInt() or base, 0x73000000 or base, base), floatArrayOf(0f, 0.55f, 1f), android.graphics.Shader.TileMode.CLAMP)
+        val h = b.height().toFloat()
+        val low = (b.height() - fade).coerceAtLeast(0) / h // 0, or the soft lower edge's share
+        val up = android.graphics.LinearGradient(0f, b.bottom.toFloat(), 0f, b.top.toFloat(),
+            if (low > 0f) intArrayOf(base, 0x8C000000.toInt() or base, 0x73000000 or base, base) else intArrayOf(0x8C000000.toInt() or base, 0x73000000 or base, base),
+            if (low > 0f) floatArrayOf(0f, low, low + 0.55f * fade / h, 1f) else floatArrayOf(0f, 0.55f, 1f), android.graphics.Shader.TileMode.CLAMP)
         paint.shader = if (android.os.Build.VERSION.SDK_INT < 28) up else android.graphics.ComposeShader(up, // two gradients compose on the GPU from 28
             android.graphics.LinearGradient(b.left.toFloat(), 0f, b.right.toFloat(), 0f, intArrayOf(-0x1000000, -0x1000000, 0), floatArrayOf(0f, 0.6f, 1f),
                 android.graphics.Shader.TileMode.CLAMP), android.graphics.PorterDuff.Mode.DST_IN)
