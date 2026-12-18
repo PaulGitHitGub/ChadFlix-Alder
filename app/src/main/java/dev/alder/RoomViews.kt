@@ -57,6 +57,16 @@ internal class RoomFace(context: Context, private val bold: Typeface, private va
     /** Only the ring, no disc or letter: a spinner (a faint full ring with the turning arc on it). */
     var ringOnly = false
         set(value) { field = value; invalidate() }
+    /** The Watch Party corner at rest ("Ash"): 1 is the grey of [color] at half opacity (rim, disc and letter), 0 today's look.
+     *  The layer's one fade moves each face from [calmFrom] to [calmTo], so one face can wake alone. */
+    var calm = 0f
+        set(value) {
+            if (field == value) return
+            if ((field >= 1f) != (value >= 1f)) (parent as? View)?.invalidate() // ash or not: the corner's draw order changes
+            field = value; paints(); alpha = 1f - 0.5f * value; invalidate()
+        }
+    var calmFrom = 0f
+    var calmTo = 0f
 
     // All the paints are set when the look changes (a state, a size), never while drawing.
     private val disc = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -83,7 +93,7 @@ internal class RoomFace(context: Context, private val bold: Typeface, private va
     private fun faded() = when (ring) { Ring.AWAY -> 0.38f; Ring.BAD -> 0.55f; else -> 1f }
 
     private fun paints() {
-        disc.color = color; disc.alpha = (255 * faded()).toInt()
+        disc.color = if (calm > 0f) ash(color) else color; disc.alpha = (255 * faded()).toInt()
         ink.typeface = if (ring == Ring.EMPTY) plain else bold
         ink.color = if (ring == Ring.EMPTY) Screen.TEXT_3 else Screen.TEXT // white on the Jewel colours
         if (ring != Ring.EMPTY) ink.alpha = (255 * faded()).toInt()
@@ -98,6 +108,15 @@ internal class RoomFace(context: Context, private val bold: Typeface, private va
         line.strokeCap = if (ring == Ring.CHECKING) Paint.Cap.ROUND else Paint.Cap.BUTT
         badge.color = if (ring == Ring.READY) Screen.TEXT else HomeStyle.LIST_RED
     }
+
+    /** [c] toward its own grey ((77r + 150g + 29b) >> 8 on all three channels) by [calm]: int math, nothing allocated. */
+    private fun ash(c: Int): Int {
+        val r = c shr 16 and 255; val g = c shr 8 and 255; val b = c and 255
+        val y = (77 * r + 150 * g + 29 * b) shr 8
+        return (c and 0xFF000000.toInt()) or (toward(r, y) shl 16) or (toward(g, y) shl 8) or toward(b, y)
+    }
+
+    private fun toward(v: Int, y: Int) = v + ((y - v) * calm).toInt()
 
     private fun spin() {
         val turning = ring == Ring.CHECKING || ring == Ring.AWAY

@@ -162,6 +162,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         bridge?.safe(false, false)
         removeCallbacks(noticeOff); removeCallbacks(chatTick); removeCallbacks(liftBack); removeCallbacks(trayIdle); lift.cancel()
         removeCallbacks(pruneTask); retarget = true; slide.cancel(); retarget = false
+        removeCallbacks(joinedOff); joinedLately = false; calmer.end()
         dropCard()
         dropRx()
         super.onDetachedFromWindow()
@@ -360,10 +361,34 @@ internal class RoomPlayLayer @JvmOverloads constructor(
 
     // ------------------------------------------------------------------ the corner
 
-    private val faces = LinearLayout(screen).apply { clipChildren = false }
+    /** Draw order only (the layout keeps its order): fully ash faces first, then any face with colour in it, so a lit face's
+     *  edge and ring are never under a grey neighbour's rim. Each group keeps today's order (later on top). */
+    private val faces = object : LinearLayout(screen) {
+        init { clipChildren = false; isChildrenDrawingOrderEnabled = true }
+        private fun ash(j: Int) = (getChildAt(j) as RoomFace).calm >= 1f
+        override fun getChildDrawingOrder(childCount: Int, drawingPosition: Int): Int {
+            var ashes = 0
+            for (j in 0 until childCount) if (ash(j)) ashes++
+            val first = drawingPosition < ashes
+            var left = if (first) drawingPosition else drawingPosition - ashes
+            for (j in 0 until childCount) if (ash(j) == first && left-- == 0) return j
+            return drawingPosition
+        }
+    }
     private val together = note()
     private val offNote = note()
-    private var stackTo = 1f
+    /** A join or a leave, or the stack's first showing: every face is lit for [NOTICE_MS]. */
+    private var joinedLately = false
+    private val joinedOff = Runnable { joinedLately = false; drawn?.let { wake(it) } }
+    /** The faces' one fade (Ash): each from its calmFrom to its calmTo; nothing runs at rest. */
+    private val calmer = ValueAnimator.ofFloat(0f, 1f).apply {
+        duration = Screen.IDLE_MS
+        interpolator = Screen.EASE_OUT
+        addUpdateListener {
+            val t = it.animatedFraction // the primitive fraction: no boxed Float a frame
+            for (i in 0 until faces.childCount) (faces.getChildAt(i) as RoomFace).run { calm = calmFrom + (calmTo - calmFrom) * t }
+        }
+    }
 
     private fun note() = label("", Screen.LABEL_SP, bold = true).apply {
         background = screen.rounded(SHADE, 10)
@@ -392,6 +417,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         }
         // People shows the faces itself: none ghosting under it (on the right, where it opens; on the left they stay).
         stackBox.visibility = if (panel == RoomButton.PEOPLE && !corner.right) INVISIBLE else VISIBLE
+        if (faces.childCount != s.viewers.size) { joinedLately = true; removeCallbacks(joinedOff); postDelayed(joinedOff, NOTICE_MS) }
         while (faces.childCount > s.viewers.size) faces.removeViewAt(faces.childCount - 1)
         while (faces.childCount < s.viewers.size) faces.addView(cornerFace(), LinearLayout.LayoutParams(screen.dp(26), screen.dp(26))
             .apply { if (faces.childCount > 0) marginStart = -screen.dp(6) })
@@ -420,11 +446,29 @@ internal class RoomPlayLayer @JvmOverloads constructor(
             offNote.text = t
         }
         offKey = key
-        val to = if (off == null && !shown && !waiting) 0.55f else 1f // quiet while all is well and the controls are away
-        if (to != stackTo) {
-            stackTo = to
-            with(screen) { stackBox.enter(Screen.IDLE_MS).alpha(to) }
+    }
+
+    /**
+     * Ash: at rest every face is grey and half see-through. All are lit with the controls, a wait, or a join or leave; otherwise
+     * only whoever is having trouble (buffering, catching up, reconnecting) or is named by the pill at the top. One fade to it.
+     */
+    private fun wake(s: RoomPlay) {
+        val all = controlsShown() || (s.hold != null && !s.hold.paused) || s.link != null || joinedLately
+        val named = if (departed) null else timed.let { t -> if (t != null) t.who else s.hostAway?.who ?: s.pausedBy?.who } // as top() names them
+        var moved = false
+        for (i in 0 until minOf(faces.childCount, s.viewers.size)) {
+            val v = s.viewers[i]
+            val lit = all || v.presence == Presence.BUFFERING || v.presence == Presence.CATCHING_UP || v.presence == Presence.RECONNECTING ||
+                v.seat.id == named?.id
+            val to = if (lit) 0f else 1f
+            val face = faces.getChildAt(i) as RoomFace
+            if (face.calmTo != to) { face.calmTo = to; moved = true }
         }
+        if (!moved) return
+        val fade = animationsOn() && isAttachedToWindow
+        calmer.cancel()
+        for (i in 0 until faces.childCount) (faces.getChildAt(i) as RoomFace).run { calmFrom = calm; if (!fade) calm = calmTo }
+        if (fade) calmer.start()
     }
 
     private fun presenceWords(v: Viewer): CharSequence {
@@ -446,7 +490,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
     private var noticeSerial = Long.MIN_VALUE
     private var localSerial = 0L
     private var timed: RoomNotice? = null
-    private val noticeOff = Runnable { timed = null; showNotice() }
+    private val noticeOff = Runnable { timed = null; showNotice(); drawn?.let { wake(it) } }
 
     private fun notice(s: RoomPlay) {
         val n = s.notice
@@ -455,6 +499,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
             if (n.kind == NoticeKind.TRACK_MISSING) trackDue = true else arm(n) // the card waits its turn (cards)
         }
         top(s)
+        wake(s) // after arm: the pill just armed may name someone
     }
 
     /** A notice this TV gives itself ("Only the host can move the movie."): pressed again, the same one just stays longer. */
@@ -462,6 +507,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         val now = timed
         arm(if (now != null && now.serial < 0 && now.kind == kind) now else RoomNotice(--localSerial, kind))
         showNotice()
+        drawn?.let { wake(it) }
     }
 
     private fun arm(n: RoomNotice) {
