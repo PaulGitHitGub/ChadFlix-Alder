@@ -1151,9 +1151,12 @@ internal class MediaCardView(
         }
         var now = true // from memory: no fade, it's simply there
         // A poster that fails: the saved one, then MetaHub's, and only then the title's art (16:9, soft in a poster card).
+        // Two at most: a card never has both a saved fallback and MetaHub's (a rated swap shows MetaHub's itself).
         val art = artUrl?.takeIf { it != url && !wide }
-        val behind = (if (url == posterUrl) listOfNotNull(posterFallback, posterBackup, art) else listOfNotNull(art)).distinct()
-        Images.load(url, image, imageWidth, orElse = behind.getOrNull(0), thenElse = behind.getOrNull(1), wide = backdrop, look = pictureLook, tagByVariant = true, keep = rebind, failed = {
+        val isPoster = url == posterUrl
+        val orElse = if (isPoster) posterFallback ?: posterBackup ?: art else art
+        val thenElse = if (!isPoster) null else if (posterFallback != null) posterBackup ?: art else if (posterBackup != null) art else null
+        Images.load(url, image, imageWidth, orElse = orElse, thenElse = thenElse, wide = backdrop, look = pictureLook, tagByVariant = true, keep = rebind, failed = {
             if (retryOnFailure) {
                 android.util.Log.w("Alder", "search poster failed: ${android.net.Uri.parse(url).host ?: "none"}" +
                     if (retry) ", trying again" else "")
@@ -1168,6 +1171,9 @@ internal class MediaCardView(
                 nameView.visibility = View.VISIBLE
                 face.alpha = 1f
             }
+            // ChadFlix (posterhd): the poster and its fallbacks failed before the title's art was known: ask for the details,
+            // and let the art's arrival load this card again (the failed addresses are skipped, not asked for again).
+            if (!retry && isPoster && artUrl == null && !expanded) { shownUrl = null; onRequestMeta?.invoke() }
         }) {
             if (live) fitLogo()
             val showTitle = (posterFallback == null || loadedUrl != posterFallback) && (posterBackup == null || loadedUrl != posterBackup) && cardNeedsTitle(live, wide, loadedUrl, posterUrl)

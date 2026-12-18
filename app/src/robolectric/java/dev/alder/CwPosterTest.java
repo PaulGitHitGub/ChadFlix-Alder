@@ -326,6 +326,51 @@ public class CwPosterTest {
         }
     }
 
+    /**
+     * Fable's MUST: a Continue Watching card starts with no art. Its empty saved poster gives MetaHub's, MetaHub has none, so
+     * the card asks for the title's details; when the art arrives the card shows it (before the fix it stayed on the name).
+     */
+    @Test public void noArtYetAndMetaHubMissingAsksForTheArtAndShowsIt() throws Exception {
+        MainActivity home = home();
+        Object item = item(home, entry("tt0000007", "Seven", SAVED7).put("poster", ""));
+        MediaCardView card = continueRow(home, List.of(item)).get(0);
+        assertNull(card.getArtUrl());
+        int[] asked = {0};
+        card.setOnRequestMeta(() -> { asked[0]++; return kotlin.Unit.INSTANCE; });
+        Bitmap art = poster(0xFF101040, "ART", false);
+        try {
+            failInFlight(PLAIN7, card);
+            show(List.of(card), Map.of(ART7, art));
+            for (int i = 0; i < 100 && asked[0] == 0; i++) { Thread.sleep(20); shadowOf(Looper.getMainLooper()).idle(); }
+            assertNull(shown(card));
+            assertTrue("the card asks for its details", asked[0] > 0);
+            // The details came with the art (Home's onFill -> refresh): the card loads again and shows it.
+            card.refresh(PLAIN7, ART7, card.getSettled(), false, false);
+            for (int i = 0; i < 100 && shown(card) == null; i++) { Thread.sleep(20); shadowOf(Looper.getMainLooper()).idle(); }
+            assertSame(art, shown(card));
+        } finally {
+            ((Map<?, ?>) getField(Images.INSTANCE, "inFlight")).clear();
+        }
+    }
+
+    /** Fable's SHOULD: a saved poster that loads never asks MetaHub for its copy. */
+    @Test public void aGoodSavedPosterNeverAsksMetaHub() throws Exception {
+        java.util.concurrent.ThreadPoolExecutor pool = getField(Images.INSTANCE, "pool"), ahead = getField(Images.INSTANCE, "aheadPool");
+        MainActivity home = home();
+        Object item = item(home, entry("tt0000007", "Seven", SAVED7));
+        MediaCardView card = continueRow(home, List.of(item)).get(0);
+        assertEquals(PLAIN7, card.getPosterBackup());
+        Bitmap saved = poster(0xFF2E4A62, "SEVEN", false);
+        long asked = pool.getTaskCount(), ahead0 = ahead.getTaskCount();
+        show(List.of(card), Map.of(SAVED7, saved));
+        assertSame(saved, shown(card));
+        assertTrue(card.prefetch(() -> true) == false); // already in memory: nothing asked for ahead
+        assertEquals(asked, pool.getTaskCount());
+        assertEquals(ahead0, ahead.getTaskCount());
+        Map<String, ?> inFlight = getField(Images.INSTANCE, "inFlight");
+        for (String k : inFlight.keySet()) assertFalse(k, k.startsWith(PLAIN7));
+    }
+
     // ---------- helpers ----------
 
     /** Home's Continue Watching row for [items], built by Home's own row and card code. */

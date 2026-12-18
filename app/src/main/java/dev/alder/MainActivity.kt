@@ -874,7 +874,7 @@ class MainActivity : Screen() {
         val posterFallback: String? = null, // ChadFlix: the saved poster, when [plainPoster] shows another
         val posterBackup: String? = null, // ChadFlix: MetaHub's poster, tried when the saved one fails, before the title's art
     ) {
-        val savedPoster get() = posterFallback ?: poster // what's handed on and saved: never only the guessed plain one
+        val savedPoster get() = posterFallback ?: poster // what's handed on and saved: the saved one, or MetaHub's when none was saved
         var onContinue = false // a Continue Watching card's title ([Row])
         var nextCode: String? = null // the episode a show's "Ends at" is about, set with [timing]
         var timingMeta: Meta? = null
@@ -5923,6 +5923,8 @@ class MainActivity : Screen() {
         if (m.activity == null) m.description.orEmpty() else "", facts(m),
         null, 0f, resume = false, catalogTrailers = m.trailerStreams, letterboxdPoster = m.letterboxdPoster, activity = m.activity,
         catalogTrailerYtId = m.trailerYtId, newActivity = newActivity, rowGenres = rowGenres,
+        // posterhd: an add-on poster that fails tries MetaHub's for an IMDb title before the stretched 16:9 art.
+        posterBackup = (m.letterboxdPoster?.picture ?: m.poster)?.let { listed -> metahubPoster(m.id)?.takeIf { it != listed && !Images.missing(it) } },
     ).apply { if (canSave) Plots.best(id, about) }
 
     private data class HomeLibrary(
@@ -5987,7 +5989,7 @@ class MainActivity : Screen() {
             newEpisodeCount = newEpisodeCount(id, metas[id], item),
             showRowRating = false, // Saved titles and Continue Watching use libraryItem; catalog copies keep their badge.
             posterFallback = saved.takeIf { it != poster },
-            posterBackup = plain?.takeIf { it != poster && it != saved && !Images.missing(it) },
+            posterBackup = plain?.takeIf { it != poster && !Images.missing(it) },
         )
     }
 
