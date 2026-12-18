@@ -426,6 +426,34 @@ public class RoomAdapterTest extends RoomActivityFixture {
         return row;
     }
 
+    /** Pass 11: a copy that failed its check said "Watch Party Is Unavailable · Try again later." with a Retry that could not help. */
+    @Test public void aCopyThatFailsItsCheckIsTheSourcesFaultNotTheRooms() {
+        ui.setMovie(film);
+        adapter.useFile(source("Bad copy").getStream());
+        complete.invoke(null);
+        assertEquals(RoomStep.BAD_FILE, ui.getStep());
+        assertTrue("the room service was never asked", getLinks().isEmpty());
+        ui.step(null); // Choose Another Source
+        adapter.useFile(source("First").getStream());
+        assertEquals(RoomStep.CHECKING, ui.getStep());
+        complete.invoke(prepared());
+        assertEquals(RoomStep.CREATING, ui.getStep());
+        handshake(true);
+        // Another source for the room that fails its check: the same card, and the room keeps the copy it had.
+        button("change").performClick();
+        shadowOf(lobby.get()).getNextStartedActivity();
+        adapter.useFile(source("Bad copy").getStream());
+        complete.invoke(null);
+        assertEquals(RoomStep.BAD_FILE, ui.getStep());
+        assertTrue(sent("SET_TITLE").isEmpty());
+        assertEquals(0, released);
+        assertTrue(adapter.getPicking());
+        ui.step(null);
+        adapter.useFile(source("Chosen row").getStream());
+        complete.invoke(prepared());
+        assertEquals(1, sent("SET_TITLE").size());
+    }
+
     @Test public void refusalAfterBackingOutRestoresStartAndChange() throws Exception {
         sentReplacement();
         long id = sent("SET_TITLE").get(0).getLong("id");

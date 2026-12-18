@@ -95,7 +95,7 @@ internal class RoomMovie(val id: String, val title: String, val cert: String?, v
  * say). The host's list and Join Room each handle the steps that are theirs.
  */
 internal enum class RoomStep {
-    CHECKING, CREATING, UNAVAILABLE, BUSY, UPDATE, // the host's: Use Source on the list
+    CHECKING, CREATING, BAD_FILE, UNAVAILABLE, BUSY, UPDATE, // the host's: Use Source on the list
     JOINING, NO_ROOM, EXPIRED, FULL, REMOVED, CLOSED, TOO_MANY, SERVICE_DOWN, // the guest's: Join Room
 }
 

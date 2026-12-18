@@ -101,6 +101,8 @@ private class StepWords(val title: Int, val body: Int?, val first: Int, val seco
 private fun words(step: RoomStep) = when (step) {
     RoomStep.CHECKING -> StepWords(R.string.room_checking_file, null, R.string.action_cancel, spinner = true)
     RoomStep.CREATING -> StepWords(R.string.room_creating, null, R.string.action_cancel, spinner = true)
+    // The chosen copy did not open or failed its check: the room service was never asked, and the same copy fails again.
+    RoomStep.BAD_FILE -> StepWords(R.string.room_file_unavailable, R.string.failure_advice_format, R.string.room_choose_another)
     RoomStep.UNAVAILABLE, RoomStep.SERVICE_DOWN ->
         StepWords(R.string.room_unavailable, R.string.room_try_later, R.string.room_retry, R.string.action_cancel, backIsSecond = true)
     RoomStep.BUSY -> StepWords(R.string.room_busy, R.string.room_try_later, R.string.room_retry, R.string.action_cancel, backIsSecond = true)

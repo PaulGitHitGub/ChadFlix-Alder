@@ -172,7 +172,7 @@ internal class RoomAdapter(
             }
             file = result
             if (view == null) {
-                if (result == null) return@prepare RoomUi.step(RoomStep.UNAVAILABLE)
+                if (result == null) return@prepare RoomUi.step(RoomStep.BAD_FILE)
                 RoomUi.step(RoomStep.CREATING)
                 val room = connect(this)
                 session = room
@@ -550,7 +550,7 @@ internal class RoomAdapter(
                 return@prepare
             }
             job = null
-            if (result == null) return@prepare RoomUi.step(RoomStep.UNAVAILABLE)
+            if (result == null) return@prepare RoomUi.step(RoomStep.BAD_FILE)
             draft = result
             val id = room.command("SET_TITLE", "g" to from.g, "rev" to from.rev, "term" to from.term,
                 "movie" to title.id, "duration" to result.timing.duration, "fpsMilli" to result.timing.fpsMilli)
