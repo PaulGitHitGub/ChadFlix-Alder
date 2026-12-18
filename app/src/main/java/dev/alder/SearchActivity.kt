@@ -123,7 +123,7 @@ class SearchActivity : ExploreScreen() {
     private lateinit var keyboard: LinearLayout
     private lateinit var headerBar: View
     private lateinit var nav: LinearLayout
-    private lateinit var avatar: View
+    private lateinit var avatar: TextView
     private lateinit var tabSlot: ImageView // the magnifier's place under the capsule
     private lateinit var capsule: LinearLayout // Voice and Keyboard in the top bar ([attachCapsule])
     private lateinit var topPill: SearchPill // draws and moves the top bar's pill ([attachCapsule])
@@ -700,7 +700,10 @@ class SearchActivity : ExploreScreen() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == PICK_PROFILE && !isFinishing) {
-            if (resultCode == RESULT_OK) avatar.requestFocus() else finishAffinity()
+            if (resultCode == RESULT_OK) {
+                avatar.text = profileInitial() // the picker can rename the profile it comes back with
+                avatar.requestFocus()
+            } else finishAffinity()
         }
         // Back to Search from Ask AI's magnifier: on Voice as on arrival (owner, 2026-12-16), the pill already there.
         if (requestCode == ASK_AI && resultCode == RESULT_OK && !isFinishing) (voice ?: keyboardButton).let { start ->
@@ -724,10 +727,11 @@ class SearchActivity : ExploreScreen() {
     // The add-ons' catalog types, for Live and the per-type tabs that Home shows too.
     private var availableTabs: List<String> = emptyList()
 
+    private fun profileInitial() = Profiles.active(this)?.name?.take(1)?.uppercase() ?: "A"
+
     private fun header(): View {
-        val profile = Profiles.active(this)
         val bar = FrameLayout(this).apply { setPadding(dp(PAD), 0, dp(PAD), dp(12)) }
-        avatar = text(profile?.name?.take(1)?.uppercase() ?: "A", SMALL, bold = true, color = HomeStyle.WHITE).apply {
+        avatar = text(profileInitial(), SMALL, bold = true, color = HomeStyle.WHITE).apply {
             id = View.generateViewId()
             gravity = Gravity.CENTER
             contentDescription = getString(R.string.nav_profile)
