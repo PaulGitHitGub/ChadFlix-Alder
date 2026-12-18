@@ -142,6 +142,7 @@ abstract class ExploreScreen : Screen() {
     private var loadedBand = -1
     @Volatile private var generation = 0
     private val catalogueCards = mutableListOf<MediaCardView>()
+    private var browsed: Pair<PosterGrid, ExploreQuery>? = null // ChadFlix: the catalogue grid on screen and its query ([verdictsChanged])
     private var partTicks = emptySet<String>()
     private var blurParts = false
     private val partLeftOff by lazy { Profiles.active(this)?.let { Library.leftOff(this, it.id) } }
@@ -704,6 +705,7 @@ abstract class ExploreScreen : Screen() {
     private fun toastFailure() = Toast.makeText(this,R.string.ex_unavailable,Toast.LENGTH_SHORT).show()
 
     protected fun clearGrid() {
+        browsed = null
         plannedGridLines = 0
         invalidateCatalogue()
         catalogueCards.forEach { it.unload() }
@@ -829,6 +831,39 @@ abstract class ExploreScreen : Screen() {
             for (i in maxOf(0, at - 2) * cols until minOf(catalogueCards.size, (at + 3) * cols)) catalogueCards[i].load()
         }
 
+        /**
+         * ChadFlix: [gone] leave the grid; the posters after them close up, band by band, as [removeWatchlistPoster] does. The
+         * remote stays on its poster, or goes to the next one when its own leaves; while that poster changes bands the grid
+         * itself holds the focus, so nothing else on the page takes it.
+         */
+        fun leave(gone: Set<MediaCardView>) {
+            val bands = catalogueCards.map { it.parent as LinearLayout }.distinct()
+            val kept = catalogueCards.filterNot { it in gone }
+            val focused = catalogueCards.firstOrNull { it.isFocused }
+            val at = catalogueCards.indexOf(focused)
+            val target = if (focused == null || focused !in gone) focused
+                else catalogueCards.drop(at + 1).firstOrNull { it !in gone } ?: catalogueCards.take(at).lastOrNull { it !in gone }
+            val moves = target != null && bands.indexOf(target.parent) != kept.indexOf(target) / cols
+            if (moves) { results.isFocusable = true; results.requestFocus() }
+            else if (target !== focused) target?.requestFocus()
+            for (card in gone) { card.unload(); (card.parent as ViewGroup).removeView(card) }
+            catalogueCards.removeAll(gone)
+            for ((i, band) in bands.withIndex()) {
+                for (next in bands.drop(i + 1)) while (band.childCount < cols && next.childCount > 0) {
+                    val card = next.getChildAt(0)
+                    next.removeViewAt(0)
+                    band.addView(card)
+                }
+                for (c in 0 until band.childCount) (band.getChildAt(c).layoutParams as LinearLayout.LayoutParams).marginStart =
+                    if (c > 0) gap else dp(RING_ROOM / 2)
+                if (wall && i == 0 && sortButton.view.visibility == View.VISIBLE) for (c in 0 until band.childCount) band.getChildAt(c).nextFocusUpId = sortButton.view.id
+            }
+            bands.filter { it.childCount == 0 }.forEach(results::removeView)
+            if (wall) catalogueCards.last().let { it.nextFocusRightId = it.id }
+            if (moves) { target?.requestFocus(); results.isFocusable = false }
+            loadWindow(-1, loadedBand.coerceAtLeast(0))
+        }
+
         fun add(meta: Meta, at: Int = results.childCount, focusIndex: Int = 0, rail: HorizontalCardRail? = null): MediaCardView {
             val saved = meta.savedPart
             val still = saved?.part?.episode != null
@@ -947,6 +982,7 @@ abstract class ExploreScreen : Screen() {
         var loading = false
         var failure: View? = null
         val grid = PosterGrid()
+        browsed = grid to q
         val cols = grid.cols
         if (letterboxdList && watchlist == null) {
             if (catalogueCards.isEmpty()) results.removeAllViews() // dismiss Try Again
@@ -1468,8 +1504,21 @@ abstract class ExploreScreen : Screen() {
         refreshFacts?.invoke()
     }
 
+    /**
+     * ChadFlix: Search's catalogue (a genre's New Releases, any sort or filter) leaves out films in theaters as each page comes
+     * ([ExploreCatalogue.catalogueTitles]); one a verdict hides after its page came leaves the grid too ([PosterGrid.leave]).
+     * A filmography, list, watchlist or typed search keeps its films, marked. Also as the page comes back.
+     */
+    override fun verdictsChanged() {
+        val (grid, q) = browsed ?: return
+        if (letterboxdList || aiSearch || shownWatchlist != null || !q.movie || q.person != null) return
+        val gone = catalogueCards.filterTo(HashSet()) { it.cinemaType == "movie" && it.cinemaId?.let(CinemaOnly::hides) == true }
+        if (gone.isNotEmpty() && gone.size < catalogueCards.size) grid.leave(gone)
+    }
+
     override fun onResume() {
         super.onResume()
+        verdictsChanged()
         authKey?.let { key ->
             background({
                 Stremio.savedLibrary(key).orEmpty().filter { watchlistName != null || Library.resumeAt(it, Library.savedVideoId(it)) > 0 }

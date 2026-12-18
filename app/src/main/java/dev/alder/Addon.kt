@@ -582,6 +582,11 @@ class Stream(
             Locale.forLanguageTag(language).getDisplayLanguage(Locale.ENGLISH).lowercase().let { it.length > 2 && it in spoken }
     }
 
+    /**
+     * A copy that counts as released ([CinemaOnly.EARLY], Notify Me; owner 2026-12-18): Web (WEB-DL, WEBRip), Blu-ray or a
+     * Remux by [releaseType], never a camera copy or screener. Untagged, HDRip, DVD and TV copies don't count.
+     */
+    val goodCopy get() = !cam && releaseType.let { it == R.string.streams_web || it == R.string.streams_bluray || it == R.string.streams_full_bluray }
     val releaseType get() = when {
         remux -> R.string.streams_full_bluray
         bluray -> R.string.streams_bluray

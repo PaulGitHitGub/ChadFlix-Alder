@@ -158,9 +158,14 @@ class CinemaOnlyTest {
         }
     }
 
-    // Until 2026-12-17 a ready source showed it for good; now Home goes by the dates alone, and the add-ons aren't asked.
-    @Test fun theatricalOnlyIsHiddenWhateverTheAddOnsHave() {
-        assertEquals(CinemaOnly.HIDDEN, judge(year, year, dates(Triple("US", 3, "2026-11-20")), today) { error("add-ons asked") }!!.first)
+    // Until 2026-12-17 a ready source showed it for good; then the dates alone hid it. Owner 2026-12-18: a good copy (WEB-DL,
+    // WEBRip, Blu-ray) shows it, marked; anything less, or no answer, leaves it hidden by its dates.
+    @Test fun theatricalOnlyIsHiddenWithoutAGoodCopy() {
+        val answer = dates(Triple("US", 3, "2026-11-20"))
+        val asked = mutableListOf<Boolean>()
+        for (n in listOf(0, null)) assertEquals(CinemaOnly.HIDDEN, judge(year, year, answer, today) { good -> asked += good; n }!!.first)
+        assertEquals(CinemaOnly.EARLY, judge(year, year, answer, today) { good -> asked += good; 1 }!!.first)
+        assertEquals(listOf(true, true, true), asked) // good copies only, never any ready one
     }
 
     private val tv = Device(hevc = true, av1 = false, dolbyVision = false, hdr = true, height = 1080)
@@ -219,9 +224,16 @@ class CinemaOnlyTest {
         assertFalse(asked)
     }
 
-    @Test fun aDigitalDateInAnotherCountryOnlyCounts() {
+    // Until 2026-12-18 a home date anywhere made a film out; now only the TV's country's counts, when TMDB lists it at all
+    // (owner: a film streaming abroad but only in theaters here is in theaters: hidden, or shown marked with a good copy).
+    @Test fun aDigitalDateOnlyAbroadLeavesAFilmInTheatersHere() {
         val answer = dates(Triple("US", 3, "2026-11-20"), Triple("GB", 3, "2026-11-21"), Triple("KR", 4, "2026-12-01"))
-        assertEquals(CinemaOnly.OUT, judgeWith(answer, 0)!!.first)
+        assertEquals(Release.CINEMAS, release(answer, today, "US")!!.first)
+        assertEquals(CinemaOnly.HIDDEN, judge(year, year, answer, today, "US") { 0 }!!.first)
+        assertEquals(CinemaOnly.EARLY, judge(year, year, answer, today, "US") { 1 }!!.first)
+        assertEquals(Release.OUT, release(answer, today, "KR")!!.first) // streaming there
+        assertEquals(Release.OUT, release(answer, today, "JP")!!.first) // no date of its own: any country's
+        assertNull(release(answer, today, "US")!!.second) // no home date here to count down to
     }
 
     @Test fun aFutureDigitalDateIsKeptForTheTitlePage() {
@@ -370,13 +382,13 @@ class CinemaOnlyTest {
         assertEquals(Release.UNRELEASED, release(abroadFirst, dec17, "US")!!.first)
         for (streams in listOf(0, 3, null))
             assertEquals(CinemaOnly.HIDDEN, judge(year, year, abroadFirst, dec17, "US") { error("add-ons asked: $streams") }!!.first)
-        // Its opening day (Dec 18) and a week on (Dec 25): in theaters only. An add-on reporting a ready non-cam source
-        // isn't even asked: hidden from Home, and its card (Search, a list) says "In Theaters Only".
-        val ready = readyCount(listOf(source("[RD+] 1080p WEB-DL")), tv)
+        // Its opening day (Dec 18) and a week on (Dec 25): in theaters only. With no good copy (an untagged ready one
+        // isn't), hidden from Home, and its card (Search, a list) says "In Theaters Only".
+        val ready = readyCount(listOf(source("[RD+] 1080p")), tv)
         assertEquals(1, ready)
         for (day in listOf(dec17 + 1, dec17 + 8)) {
             assertEquals(Release.CINEMAS, release(abroadFirst, day, "US")!!.first)
-            val state = judge(year, year, abroadFirst, day, "US") { error("add-ons asked, with $ready ready") }!!.first
+            val state = judge(year, year, abroadFirst, day, "US") { goodCount(listOf(source("[RD+] 1080p")), tv) }!!.first
             assertEquals(CinemaOnly.HIDDEN, state)
             val now = day * CinemaOnly.DAY_MS
             val check = CinemaOnly.Check(state, null, now, opens = opensOn(abroadFirst, "US"), slate = slateOf(abroadFirst, day), dated = true)
@@ -385,18 +397,19 @@ class CinemaOnlyTest {
             // Left off for three days, the TV still opens Home without it; its digital date reached while off shows it.
             assertTrue(hidden(check, now + 3 * CinemaOnly.DAY_MS))
             assertFalse(hidden(CinemaOnly.Check(state, day + 2, now, opens = check.opens, dated = true), now + 3 * CinemaOnly.DAY_MS))
-            // A digital date reached, anywhere: out, shown on Home in colour, no words on its card.
-            val streaming = dates(Triple("US", 3, "2026-12-18"), Triple("FR", 3, "2026-12-16"), Triple("KR", 4, "2026-12-18"))
+            // A digital date reached here: out, shown on Home in colour, no words on its card.
+            val streaming = dates(Triple("US", 3, "2026-12-18"), Triple("FR", 3, "2026-12-16"), Triple("US", 4, "2026-12-18"))
             val out = judge(year, year, streaming, day, "US") { error("add-ons asked") }!!.first
             assertEquals(CinemaOnly.OUT, out)
             val shown = CinemaOnly.Check(out, null, now, opens = opensOn(streaming, "US"), slate = slateOf(streaming, day))
             assertFalse(leftOut(hidden(shown, now), watched = false, hiding = false))
             assertNull(releaseWord(shown, now, day))
         }
-        // A country with no date of its own goes by the first anywhere; a home date reached anywhere is still out.
+        // A country with no date of its own goes by the first anywhere, home dates too; a home date abroad doesn't count here.
         assertEquals(Release.CINEMAS, release(abroadFirst, dec17, "JP")!!.first)
         val early = dates(Triple("US", 3, "2026-12-18"), Triple("FR", 4, "2026-12-10"))
-        assertEquals(Release.OUT, release(early, dec17, "US")!!.first)
+        assertEquals(Release.UNRELEASED, release(early, dec17, "US")!!.first)
+        assertEquals(Release.OUT, release(early, dec17, "JP")!!.first)
         // No date at all: undated, the add-ons' answer decides.
         assertEquals(Release.UNDATED, release(JSONObject().put("results", JSONArray()), dec17, "US")!!.first)
     }
@@ -915,5 +928,130 @@ class CinemaOnlyTest {
             CinemaOnly.askDates = { JSONObject(soonInGb.toString()) }
             assertNull(CinemaOnly.dates("tt9604", year))
         } finally { CinemaOnly.askDates = tmdb }
+    }
+
+    // ---------- A good copy of a film in theaters (owner 2026-12-18) ----------
+
+    /** Runs [block] with the add-ons answering [count] (asked for good copies or any ready one: [goodOnly]). */
+    private fun withSources(count: (goodOnly: Boolean) -> Int?, block: () -> Unit) {
+        val field = CinemaOnly::class.java.getDeclaredField("sources").apply { isAccessible = true }
+        val was = field.get(CinemaOnly)
+        try { field.set(CinemaOnly, { _: String, good: Boolean -> count(good) }); block() } finally { field.set(CinemaOnly, was) }
+    }
+
+    // The owner's two films' kind of data on 2026-12-18 (US): open in US theaters within 150 days with no home date reached
+    // (Focker In-Law: Nov 25, its digital date Dec 29 still to come; a film with no digital date at all the same).
+    @Test fun aFilmInTheatersWithAGoodCopyShowsWithItsLabelAndWithoutOneStaysHidden() = withSaved {
+        val dec18 = epochDay("2026-12-18")!!
+        val focker = dates(Triple("US", 3, "2026-11-25"), Triple("GB", 3, "2026-11-25"), Triple("US", 4, "2026-12-29"))
+        val undated = dates(Triple("US", 1, "2026-01-24"), Triple("US", 3, "2026-12-04"))
+        for (answer in listOf(focker, undated)) {
+            assertEquals(Release.CINEMAS, release(answer, dec18, "US")!!.first)
+            // The 2 GB "(other)" 1080p file the owner saw: ready, but no release tag, so not a good copy.
+            val other = listOf(source("Focker-in-Law (other) 1080p 2 GB .mkv"))
+            assertEquals(1, readyCount(other, tv))
+            assertEquals(0, goodCount(other, tv))
+            assertEquals(CinemaOnly.HIDDEN, judge(year, year, answer, dec18, "US") { goodCount(other, tv) }!!.first)
+            assertEquals(CinemaOnly.HIDDEN, judge(year, year, answer, dec18, "US") { null }!!.first) // no answer: its dates hide it
+            for (name in listOf("[RD+] Movie.2026.1080p.WEB-DL", "Movie.2026.720p.WEBRip", "Movie.2026.1080p.BluRay.x264", "Movie.2026.REMUX"))
+                assertEquals(name, CinemaOnly.EARLY, judge(year, year, answer, dec18, "US") { goodCount(listOf(source(name)), tv) }!!.first)
+            for (name in listOf("Movie.2026.1080p.HDRip", "Movie.2026.HDTS", "Movie.2026.TC", "Movie.2026.HDCAM", "Movie.2026.WEB-DL.TS.1080p", "Movie.2026.DVDScr"))
+                assertEquals(name, CinemaOnly.HIDDEN, judge(year, year, answer, dec18, "US") { goodCount(listOf(source(name)), tv) }!!.first)
+        }
+        // Shown in every row, in colour, labelled "In Theaters · Stream Available"; Play, not Notify Me; checked again.
+        val now = dec18 * CinemaOnly.DAY_MS
+        val early = CinemaOnly.Check(CinemaOnly.EARLY, epochDay("2026-12-29"), now, opens = epochDay("2026-11-25"),
+            slate = slateOf(focker, dec18))
+        assertFalse(hidden(early, now))
+        assertFalse(leftOut(hidden(early, now), watched = false, hiding = false))
+        assertEquals(R.string.in_theaters_stream, releaseWord(early, now, dec18))
+        assertTrue(due(early, now + CinemaOnly.RECHECK_MS))
+
+        // End to end (today's clock): the check asks the add-ons for good copies only, and a good copy found later turns the film.
+        val a = profile()
+        CinemaOnly.load(a, "key")
+        var good = 0
+        val asked = mutableListOf<Boolean>()
+        val day = localEpochDay()
+        val running = dates(Triple("US", 3, onDay(day - 23)), Triple("US", 4, onDay(day + 11)))
+        withTmdb({ JSONObject(running.toString()) }) {
+            withSources({ goodOnly -> asked += goodOnly; good }) {
+                runCheck("tt34966140", java.time.LocalDate.ofEpochDay(day).year)
+                assertTrue(CinemaOnly.hides("tt34966140"))
+                assertFalse(CinemaOnly.early("tt34966140"))
+                assertEquals(listOf(true), asked)
+                val turned = CinemaOnly.turned
+                var told = 0
+                CinemaOnly.onChange = { told++ }
+                try {
+                    good = 1
+                    forgetAnswers()
+                    runCheck("tt34966140", java.time.LocalDate.ofEpochDay(day).year)
+                } finally { CinemaOnly.onChange = null }
+                assertFalse(CinemaOnly.hides("tt34966140"))
+                assertTrue(CinemaOnly.early("tt34966140"))
+                assertFalse(CinemaOnly.slated("tt34966140")) // no Notify Me in its poster menu; a room can play it
+                assertEquals(turned + 1, CinemaOnly.turned) // a row built without it is built again
+                assertEquals(1, told) // the cards follow
+            }
+        }
+    }
+
+    /** TMDB's release dates for The Gallerist (tt34382912) and Focker In-Law (tt34966140) as they were on 2026-12-18. */
+    private val gallerist = dates(*(listOf("AU", "BR", "DE", "GB", "IE", "IL", "IT", "JP", "KR", "PH", "RO", "SA", "SG", "TR")
+        .map { Triple(it, 4, "2026-12-04") } + listOf(Triple("PR", 2, "2026-12-17"), Triple("US", 1, "2026-01-24"),
+        Triple("US", 1, "2026-11-01"), Triple("US", 3, "2026-12-04"))).toTypedArray())
+    private val focker = dates(*(listOf("AE", "AR", "AU", "BR", "CH", "DE", "FR", "IT", "MX").map { Triple(it, 3, "2026-11-26") } +
+        listOf(Triple("GB", 3, "2026-11-25"), Triple("JP", 3, "2027-01-08"), Triple("NL", 2, "2026-11-21"),
+        Triple("US", 3, "2026-11-25"), Triple("US", 4, "2026-12-29"))).toTypedArray())
+
+    // Owner 2026-12-18 (option B): The Gallerist streams on Netflix abroad but is only in US theaters, so here it's in theaters:
+    // hidden with no good copy, shown as "In Theaters · Stream Available" with one (the owner has one). Focker In-Law's only
+    // copy is an untagged 2 GB "(other)" file: hidden until a good copy or its US digital date (Dec 29).
+    @Test fun theOwnersTwoFilmsOnTheDay() {
+        val dec18 = epochDay("2026-12-18")!!
+        val now = dec18 * CinemaOnly.DAY_MS
+        for ((answer, opened) in listOf(gallerist to "2026-12-04", focker to "2026-11-25")) {
+            assertEquals(Release.CINEMAS, release(answer, dec18, "US")!!.first)
+            assertEquals(epochDay(opened), opensOn(answer, "US"))
+            assertTrue(slateOf(answer, dec18).on(dec18)) // its release still to come here: Notify Me, unless a good copy
+        }
+        assertNull(release(gallerist, dec18, "US")!!.second) // no US home date: "In Theaters Only", no countdown
+        assertEquals(epochDay("2026-12-29"), release(focker, dec18, "US")!!.second)
+        assertEquals(Release.OUT, release(gallerist, dec18, "GB")!!.first) // on Netflix in Britain: out there
+
+        val web = listOf(source("[RD+] The.Gallerist.2026.1080p.NF.WEB-DL.DDP5.1"))
+        val other = listOf(source("Focker-in-Law (other) 1080p 2 GB .mkv"))
+        val gal = judge(year, year, gallerist, dec18, "US") { goodCount(web, tv) }!!
+        assertEquals(CinemaOnly.EARLY to null, gal)
+        assertEquals(CinemaOnly.HIDDEN, judge(year, year, gallerist, dec18, "US") { goodCount(other, tv) }!!.first)
+        val fock = judge(year, year, focker, dec18, "US") { goodCount(other, tv) }!!
+        assertEquals(CinemaOnly.HIDDEN to epochDay("2026-12-29"), fock)
+        assertEquals(CinemaOnly.EARLY, judge(year, year, focker, dec18, "US") { goodCount(web, tv) }!!.first)
+
+        // The Gallerist: in every row, labelled, in colour. Focker In-Law: out of every row; Search says "In Theaters Only".
+        val shown = CinemaOnly.Check(gal.first, gal.second, now, opens = opensOn(gallerist, "US"), slate = slateOf(gallerist, dec18))
+        assertFalse(leftOut(hidden(shown, now), watched = false, hiding = false))
+        assertEquals(R.string.in_theaters_stream, releaseWord(shown, now, dec18))
+        val kept = CinemaOnly.Check(fock.first, fock.second, now, opens = opensOn(focker, "US"), slate = slateOf(focker, dec18), dated = true)
+        assertTrue(leftOut(hidden(kept, now), watched = false, hiding = false))
+        assertEquals(R.string.in_cinemas, releaseWord(kept, now, dec18))
+        // On Dec 29 its US digital date makes Focker In-Law out, whatever the add-ons have.
+        assertEquals(CinemaOnly.OUT, judge(year, year, focker, epochDay("2026-12-29")!!, "US") { error("add-ons asked") }!!.first)
+    }
+
+    // Hidden verdicts written before a good copy counted are asked again at once, so one with a good copy is back on the first Home.
+    @Test fun hiddenVerdictsFromBeforeGoodCopiesCountedAreAskedAgainAtOnce() = withSaved {
+        val now = System.currentTimeMillis()
+        val day = localEpochDay(now)
+        val y = java.time.LocalDate.ofEpochDay(day).year
+        fun kept() = JSONObject().put("s", CinemaOnly.HIDDEN).put("at", now - 60_000L).put("y", y).put("o", day - 20).put("sl", true).put("b", true)
+        val a = profile()
+        Http.keep(CinemaOnly.file(CinemaOnly.owner(a, "key")), null, JSONObject().put("tt1", kept()).put("tt2", kept().put("g", true)).toString())
+        CinemaOnly.load(a, "key")
+        assertTrue(CinemaOnly.hides("tt1")) // still hidden until it's asked
+        val later = System.currentTimeMillis()
+        assertTrue(due(verdicts().getValue("tt1"), later))
+        assertFalse(due(verdicts().getValue("tt2"), later)) // this build's: on its own timer
     }
 }
