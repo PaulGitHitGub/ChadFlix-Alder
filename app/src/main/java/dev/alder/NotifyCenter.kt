@@ -224,7 +224,7 @@ internal fun Screen.notifyAgo(at: Long, now: Long = System.currentTimeMillis()):
     }
 }
 
-/** A row's type label and detail: "Now Watchable" · "4K · Web"; "New Episode" · "S2 E7 · Convergence"; "New Episodes" · "S5 E1 – E3". */
+/** A row's type label and detail: "Now Available" · "4K · Web"; "New Episode" · "S2 E7 · Convergence"; "New Episodes" · "S5 E1 – E3". */
 internal fun Screen.notifyWords(row: List<NotifyFilm>): Pair<String, String> {
     val first = row.first()
     val e = first.episode ?: return getString(R.string.notify_now) to (first.tier ?: getString(R.string.notify_non_cam))

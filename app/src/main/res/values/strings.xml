@@ -872,7 +872,7 @@
     <string name="notify_stop">Stop Notifying</string>
     <string name="notify_watch">Watch Now</string>
     <string name="notify_wait">Waiting</string>
-    <string name="notify_now">Now Watchable</string>
+    <string name="notify_now">Now Available</string>
     <string name="notify_home">Ready from Notify Me</string>
     <string name="notify_release_tbd">Release Date TBD</string>
     <string name="notify_upcoming">Upcoming</string>
@@ -976,7 +976,7 @@
     <string name="notif_clear">Clear</string>
     <string name="notif_caught_up">All Caught Up</string>
     <string name="notif_open_notify">Open Notify Me</string>
-    <string name="notif_empty">Now Watchable films and new episodes from Notify Me show up here.</string>
+    <string name="notif_empty">Now Available films and new episodes from Notify Me show up here.</string>
     <string name="notif_link">Notifications ›</string>
     <plurals name="notif_link_more">
         <item quantity="one">+%1$d More · Notifications ›</item>

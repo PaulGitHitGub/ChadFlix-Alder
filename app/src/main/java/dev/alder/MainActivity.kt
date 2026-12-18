@@ -2420,7 +2420,7 @@ class MainActivity : Screen() {
             val row = rows.firstOrNull { it.cards.getOrNull(it.selected) === card } ?: return
             val target = row.listFacts ?: return
             target.translationX = (row.selected * row.cardStep - row.scroller.scrollX).toFloat()
-            // A Notify Me caption runs past its poster to the screen's margin ("Now Watchable • 1080p • 2026", tv4-notify);
+            // A Notify Me caption runs past its poster to the screen's margin ("Now Available • 1080p • 2026", tv4-notify);
             // the others keep the poster's width.
             val poster = target.tag as? Int ?: target.layoutParams.width.also { target.tag = it }
             val width = if (item.notify != null) android.view.ViewGroup.LayoutParams.WRAP_CONTENT else poster
@@ -4370,7 +4370,7 @@ class MainActivity : Screen() {
     private fun notifyInTheaters(f: NotifyFilm) = localEpochDay().let { today -> CinemaOnly.slate(f.id)?.takeIf { it.on(today) }?.opens?.let { it <= today } == true }
 
     /**
-     * The caption under a focused Notify Me poster (design C 4, tbd-C d2): "Now Watchable · 4K · Web · 2026", or
+     * The caption under a focused Notify Me poster (design C 4, tbd-C d2): "Now Available · 4K · Web · 2026", or
      * "In Theaters Only · Digital Release TBD · 2026", its status in tungsten.
      */
     private fun notifyFacts(f: NotifyFilm): CharSequence {

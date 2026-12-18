@@ -313,7 +313,7 @@ public class NotifyCenterScenesTest {
         assertEquals("Godzilla Minus Zero", rowTitle(0));
         assertEquals("The Bear", rowTitle(1)); // three episodes the same day: one row
         assertNotNull(text(root(), "New Episodes · S5 E1 – E3"));
-        assertNotNull(text(root(), "Now Watchable · 4K · Web"));
+        assertNotNull(text(root(), "Now Available · 4K · Web"));
         assertNotNull(text(root(), "New Episode · S2 E7 · Convergence"));
         assertNotNull(text(root(), "12m Ago"));
         assertNotNull(text(root(), "Yesterday"));
@@ -607,7 +607,7 @@ public class NotifyCenterScenesTest {
         bell().getView().requestFocus();
         key(KeyEvent.KEYCODE_DPAD_CENTER);
         assertEquals("Open Notify Me", ((TextView) focus()).getText().toString());
-        assertNotNull(text(root(), "Now Watchable films and new episodes from Notify Me show up here."));
+        assertNotNull(text(root(), "Now Available films and new episodes from Notify Me show up here."));
         assertNull(text(root(), "Clear All"));
         View panel = getField(center(), "panel");
         assertTrue(panel.getHeight() < 600); // wraps its content
