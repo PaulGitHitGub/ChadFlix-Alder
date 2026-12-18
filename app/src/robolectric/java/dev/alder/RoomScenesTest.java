@@ -1024,6 +1024,39 @@ public class RoomScenesTest {
         assertTrue("a Start that can't go does nothing", calls.isEmpty());
     }
 
+    /** Pass 10: the host opened the lobby alone, so the remote began on Choose Another Source (Start could not go, as drawn),
+     *  and it was still there when the guest was Ready: OK opened the sources. Start takes the remote once it can go,
+     *  unless a key was pressed meanwhile. */
+    @Test public void startTakesTheRemoteOnceItCanGoIfTheHostHasNotMovedIt() throws Exception {
+        LobbyActivity a = lobby(host(0, false), null);
+        View root = a.getWindow().getDecorView();
+        assertTrue("alone, as drawn: Choose Another Source", tagged(root, "change").isFocused());
+        RoomUi.INSTANCE.show(host(0, false, "sam:FILE_READY"));
+        idle(100);
+        assertTrue("Start still can't go", tagged(root, "change").isFocused());
+        RoomUi.INSTANCE.show(host(0, false, "sam:READY"));
+        idle(100);
+        assertTrue(tagged(root, "start").isFocused());
+        assertFalse(((RoomPill) tagged(root, "start")).getOff());
+        controller.pause().stop().destroy();
+        // The host pressed a key: the remote stays where they have it.
+        LobbyActivity b = lobby(host(0, false), null);
+        View theirs = b.getWindow().getDecorView();
+        press(b, KeyEvent.KEYCODE_DPAD_UP);
+        RoomUi.INSTANCE.show(host(0, false, "sam:READY"));
+        idle(100);
+        assertTrue(tagged(theirs, "change").isFocused());
+        controller.pause().stop().destroy();
+        // Not a move: the OK that opened the lobby being let go, and the volume.
+        LobbyActivity c = lobby(host(0, false), null);
+        c.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER));
+        press(c, KeyEvent.KEYCODE_VOLUME_UP);
+        press(c, KeyEvent.KEYCODE_VOLUME_MUTE);
+        RoomUi.INSTANCE.show(host(0, false, "sam:READY"));
+        idle(100);
+        assertTrue(tagged(c.getWindow().getDecorView(), "start").isFocused());
+    }
+
     @Test public void aGuestsMenuIsMuteOnly() throws Exception {
         LobbyActivity a = lobby(guest(0, false, "FILE_READY", "sam:FILE_READY", "priya:READY"), null);
         Dialog menu = openSeat(a, 2);

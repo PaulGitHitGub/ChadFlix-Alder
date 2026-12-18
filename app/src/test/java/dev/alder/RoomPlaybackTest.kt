@@ -50,9 +50,11 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         override val playing get() = play && ready
         override var outputPcm = false
         override var speed = 1f
+        val pausedStalled = mutableListOf<Boolean>()
         override var play = false
             set(value) {
                 if (field == value) return
+                if (!value) pausedStalled += playback.stalled
                 base = position
                 since = time
                 field = value
@@ -913,12 +915,142 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         timeline(3, "hold", "buffer", room.positionMs(), actor = 1)
         tick(8500) // empty for 10 s now, with 1.5 s of the wait left
         assertEquals(0, player.recovers)
-        tick(1499)
+        tick(1500)
         assertEquals(0, player.recovers)
-        tick(1)
+        tick(50) // the range it asked for at the wait's frame has had its ten seconds too
         assertEquals(1, player.recovers)
         assertNull(room.playback)
         assertFalse("loading" in phases())
+    }
+
+    /** The film stops on this TV at [position]: an empty decoder with play intent. */
+    private fun runDry() {
+        player.base = player.position
+        player.buffering = true
+        playback.mediaChanged()
+    }
+
+    // Pass 10, stall 2 (4 s): back on its bytes after 4.0 s, the guest first filled up where it had
+    // run dry (1.7 s), then asked for the room's frame 2 s on (2.1 s more): 6.4 s of wait for everyone.
+    // Stall 1 (8 s) did the same on a slower link and was still on its first fill when the 10 s ran out.
+    @Test fun aTvThatRanDryLoadsTheWaitsFrameAtOnceAndFillsOnlyOnce() {
+        bind()
+        timeline(2, "running", "start")
+        tick(5000)
+        runDry()
+        val dry = player.position
+        tick(1500)
+        assertEquals(listOf("buffering"), phases())
+        assertEquals("it asked for the wait before it paused: the pause is the room's", listOf(true), player.pausedStalled)
+        assertTrue(playback.stalled)
+        ack()
+        timeline(3, "hold", "buffer", dry + 1600, actor = 1)
+        assertFalse(playback.stalled)
+        assertEquals("with its decoder still empty", listOf(dry + 1600), player.seeks)
+        tick(4000)
+        player.buffering = false
+        playback.mediaChanged()
+        tick(100)
+        assertEquals(listOf(dry + 1600), player.seeks)
+        assertEquals("buffered", phases().last())
+        assertEquals("a stalled link's seconds are not what a landing costs this TV", 1000L, room.landings.lead())
+        // The other TVs of that wait were never empty and stay on their frame, a little off the room's.
+        assertEquals(1, player.timings.size)
+    }
+
+    // Stall 1, 9:00:54 PM (8 s). The bytes were back 7.0 s into the room's wait and the decoder
+    // a moment from ready when the wait ran out at 10 s. It reopened its copy on the spot: 9.3 s
+    // to open, two more landings, out 29.6 s. It was playing 0.2 s after the others would have been.
+    @Test fun aDecoderFillingWhenItsWaitRunsOutIsNotReopened() {
+        bind()
+        player.recovers = 0
+        timeline(2, "running", "start")
+        tick(5000)
+        runDry()
+        val dry = player.position
+        tick(1500)
+        ack()
+        timeline(3, "hold", "buffer", dry + 1600, actor = 1)
+        tick(9000)
+        player.ahead = 700 // bytes again
+        tick(500)
+        timeline(4, "running", "continue", dry + 1600, at = time + 1500) // the others go in half a second
+        tick(600)
+        assertEquals("ten seconds empty, but filling", 0, player.recovers)
+        player.ahead = 2000
+        tick(100)
+        player.buffering = false
+        playback.mediaChanged()
+        tick(0)
+        assertEquals(0, player.recovers)
+        assertTrue("0.2 s behind the room it plays on, with no landing", player.play)
+        assertEquals(listOf(dry + 1600), player.seeks)
+        assertEquals(-200L, player.position - room.positionMs())
+    }
+
+    @Test fun bytesThatStopAgainGetOneSecondAndThenTheReopen() {
+        bind()
+        player.recovers = 0
+        timeline(2, "running", "start")
+        tick(5000)
+        runDry()
+        tick(1500)
+        ack()
+        timeline(3, "hold", "buffer", player.position + 1600, actor = 1)
+        tick(5000)
+        player.ahead = 600 // bytes, then nothing
+        tick(5050)
+        assertEquals(0, player.recovers)
+        tick(999)
+        assertEquals(0, player.recovers)
+        tick(1)
+        assertEquals(1, player.recovers)
+    }
+
+    // Review of fix 19: any growth at all bought another second, every second, so a link bringing a
+    // tenth of the film's pace was never reopened. A reopen is what gets such a TV another connection.
+    @Test fun aTrickleFarBelowTheFilmsPaceStillGetsTheReopen() {
+        bind()
+        player.recovers = 0
+        timeline(2, "running", "start")
+        tick(5000)
+        runDry()
+        tick(1500)
+        ack()
+        timeline(3, "hold", "buffer", player.position + 1600, actor = 1)
+        repeat(10) {
+            player.ahead += 100
+            tick(1000)
+        }
+        tick(50)
+        assertEquals("a second of film since it ran dry: one look more", 0, player.recovers)
+        player.ahead += 100
+        tick(1000)
+        assertEquals(1, player.recovers)
+    }
+
+    // Review of fix 19: a "buffering" the room refused stayed this TV's last report. If it then played on
+    // without another (its decoder back, and near enough the room), its next stall in the same revision
+    // asked for no wait and its pause was taken for a viewer's.
+    @Test fun aStallTheRoomRefusedDoesNotSilenceTheNextOne() {
+        bind()
+        timeline(2, "running", "start")
+        player.base += 700
+        tick(2500)
+        runDry()
+        tick(1500)
+        assertEquals(listOf("buffering"), phases())
+        player.buffering = false // back while the report was on its way
+        link.receive("ERROR", """"id":1,"reason":"stale","retryMs":0""")
+        assertFalse(playback.stalled)
+        assertTrue("0.8 s behind: it plays on from its frame", player.play)
+        assertEquals(listOf("buffering"), phases())
+        tick(1000)
+        runDry()
+        tick(1500)
+        assertEquals(listOf("buffering", "buffering"), phases())
+        assertTrue(playback.stalled)
+        assertEquals(listOf(true, true), player.pausedStalled.takeLast(2))
     }
 
     @Test fun aBufferThatFillsLateInItsWaitIsNeverCutShortByAReopen() {

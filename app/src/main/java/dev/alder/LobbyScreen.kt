@@ -51,6 +51,7 @@ class LobbyActivity : Screen() {
     private var logoShown: String? = null
     private var titleShown: String? = null
     private var pressed: String? = null // a button that acts once: off from its press until the room's state moves on
+    private var parked = false // Start could not take the first focus, so it is elsewhere: no key since
     private var drawn: RoomState? = null
     private var shown: List<String> = emptyList() // the buttons' keys and words, to rebuild the row only when they change
     private var counting: CountCard? = null
@@ -216,6 +217,9 @@ class LobbyActivity : Screen() {
         cardSeat?.let { id -> if (s.seats.none { it.id == id }) { card?.dismiss(); card = null; cardSeat = null } } // they left: their menu goes
         // After the TV finds its copy (the lobby's first focus then), and before a card opens over the page, which then draws it at rest.
         if (matched || first && !s.matching) { first = false; startFocus(s) }
+        // The host has not touched the remote since: OK should start the film now, not open the sources.
+        else if (parked && s.isHost && s.startBlock == null)
+            (pills.findViewWithTag<View>("start") as? RoomPill)?.takeUnless { it.off }?.let { parked = false; it.requestFocus() }
         countdown(s)
         noMatch(s)
     }
@@ -321,7 +325,8 @@ class LobbyActivity : Screen() {
     }
 
     /** First focus, as drawn: Start when it can go; else the first person still short of Ready, else the first button that
-     *  can be pressed (Choose Another Source while alone; never a greyed one); a guest, Ready. */
+     *  can be pressed (Choose Another Source while alone; never a greyed one); a guest, Ready. A host's focus that could
+     *  not begin on Start goes there when Start can go, if no key was pressed meanwhile ([parked]). */
     private fun startFocus(s: RoomState) {
         if (s.matching) return
         if (!s.isHost) { pills.getChildAt(0).requestFocus(); return }
@@ -330,6 +335,7 @@ class LobbyActivity : Screen() {
         val target = if (s.startBlock == null) pills.findViewWithTag<View>("start")?.takeUnless { (it as RoomPill).off }
             else if (waiting != null) seats[s.seats.indexOf(waiting)] else null
         (target ?: open ?: pills.getChildAt(0)).requestFocus()
+        parked = s.startBlock != null || target == null
     }
 
     /** The 10 … 1 card over the lobby while a start is under way. A guest can still step back with Not Ready; the host, Cancel. */
@@ -446,6 +452,12 @@ class LobbyActivity : Screen() {
             }
         }
         choose(getString(R.string.player_audio_subtitles), rows, checkedRows = checked) { if (current()) actions[it]() }
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // A press that moves or uses the remote. Not the release of the OK that opened the lobby, nor the volume.
+        if (event.action == KeyEvent.ACTION_DOWN && !event.isSystem) parked = false
+        return super.dispatchKeyEvent(event)
     }
 
     /** Back asks about leaving, as Leave Room does. */

@@ -2574,10 +2574,12 @@ class PlayerActivity : Screen() {
     }
 
     /** The room is holding for a buffering viewer. A real room pauses the decoder as the hold arrives, before the layer hears of
-     *  it, so its own state says so first; the look-only demo publishes the wait before it pauses. */
+     *  it, so its own state says so first; the TV that ran dry pauses as it asks for the wait, before there is one. The
+     *  look-only demo publishes the wait before it pauses. */
     private fun roomWaits(): Boolean {
         val session = roomExit?.session
-        if (session != null) return session.lobby?.mode == "hold" && session.snapshot?.state?.optString("cause") == "buffer"
+        if (session != null) return session.playback?.stalled == true ||
+            session.lobby?.mode == "hold" && session.snapshot?.state?.optString("cause") == "buffer"
         return RoomPlayUi.state?.hold?.paused == false
     }
 
