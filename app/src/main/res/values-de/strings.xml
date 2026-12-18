@@ -886,12 +886,8 @@
         <item quantity="one">%1$d ausstehend</item>
         <item quantity="other">%1$d ausstehend</item>
     </plurals>
-    <string name="notify_on_upcoming">Aktiv — wir melden uns in Meine Listen, sobald eine Quelle ohne Kinomitschnitt bereit ist.</string>
-    <string name="notify_on_far">Wir achten auf einen früheren Start und melden uns in Meine Listen, sobald er verfügbar ist.</string>
     <string name="notify_off_theaters">Jetzt im Kino — deine Add-ons haben noch keine Quelle ohne Kinomitschnitt gefunden.</string>
-    <string name="notify_on_theaters">Wir melden uns in Meine Listen, sobald eine Quelle ohne Kinomitschnitt auftaucht.</string>
     <string name="notify_off_dated">Deine Add-ons haben noch keine Quelle ohne Kinomitschnitt gefunden.</string>
-    <string name="notify_on_dated">Wir melden uns in Meine Listen, sobald eine Quelle ohne Kinomitschnitt bereit ist.</string>
     <string name="notify_ready_now">Jetzt bereit</string>
     <string name="notify_tomorrow">Morgen</string>
     <string name="notify_when">%1$s (%2$s)</string>
@@ -905,7 +901,6 @@
     <string name="notify_found_any">Quelle ohne Mitschnitt gefunden</string>
     <string name="notify_last_found">Zuletzt gefunden</string>
     <string name="notify_last_note">Zuletzt gefunden: %1$s. Seitdem nicht bestätigt.</string>
-    <string name="notify_ready_in">Bereit in Meine Listen › Benachrichtigen</string>
     <plurals name="notify_in_days">
         <item quantity="one">In %1$d Tag</item>
         <item quantity="other">In %1$d Tagen</item>
@@ -917,10 +912,6 @@
     <plurals name="notify_in_months">
         <item quantity="one">In %1$d Monat</item>
         <item quantity="other">In %1$d Monaten</item>
-    </plurals>
-    <plurals name="notify_ready_more">
-        <item quantity="one">Bereit in Meine Listen › Benachrichtigen (+%1$d weiterer)</item>
-        <item quantity="other">Bereit in Meine Listen › Benachrichtigen (+%1$d weitere)</item>
     </plurals>
     <string name="notify_digital">Ab %1$s</string>
     <string name="notify_off_upcoming">Noch nicht erschienen. Aktiviere Benachrichtigen und wir achten auf den Start.</string>
@@ -1152,4 +1143,23 @@
     <string-array name="ai_words_or">
         <item>und|oder|sowie|plus</item>
     </string-array>
+    <!-- The Notification Center (notifcenter-20261217, imp design) -->
+    <string name="notif_title">Benachrichtigungen</string>
+    <string name="notif_mark_read">Alle als gelesen markieren</string>
+    <string name="notif_clear_all">Alle löschen</string>
+    <string name="notif_clear">Löschen</string>
+    <string name="notif_caught_up">Alles erledigt</string>
+    <string name="notif_open_notify">Benachrichtigen öffnen</string>
+    <string name="notif_empty">Jetzt verfügbare Filme und neue Folgen aus Benachrichtigen erscheinen hier.</string>
+    <string name="notif_link">Benachrichtigungen ›</string>
+    <plurals name="notif_link_more">
+        <item quantity="one">+%1$d weitere · Benachrichtigungen ›</item>
+        <item quantity="other">+%1$d weitere · Benachrichtigungen ›</item>
+    </plurals>
+    <string name="new_episodes">Neue Folgen</string>
+    <string name="notif_just_now">Gerade eben</string>
+    <string name="notif_minutes_ago">vor %1$d Min.</string>
+    <string name="notif_hours_ago">vor %1$d Std.</string>
+    <string name="notif_days_ago">vor %1$d T.</string>
+    <string name="notif_episode_range">S%1$d F%2$d – F%3$d</string>
 </resources>

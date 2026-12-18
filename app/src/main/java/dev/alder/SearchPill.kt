@@ -140,7 +140,6 @@ private class NameInk(private val name: TextView, val label: CharSequence, white
 }
 
 internal fun Intent.withBarCounts(from: Intent) = putExtra("friendsBadge", from.getIntExtra("friendsBadge", 0))
-    .putExtra("notifyBadge", from.getStringExtra("notifyBadge"))
 
 /**
  * A name in a bar drawn off Home: its page opens with no screen change (the pill is already on its name) and this one

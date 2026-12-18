@@ -153,8 +153,8 @@ public class TabsEditorScenesTest {
         openTabsEditor();
         View root = activity.getWindow().getDecorView();
 
-        // Calendar count circle shows "2" from real NotifyList unread count
-        assertNotNull(findText(root, "2"));
+        // The unread count moved to the bell (notifcenter-20261217): Settings › Tabs' Calendar shows no circle.
+        assertNull(findText(root, "2"));
 
         // Scene 1: focus on Calendar (index 2 -> Position 3 of 6)
         key(KeyEvent.KEYCODE_DPAD_RIGHT); // Shows

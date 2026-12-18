@@ -397,19 +397,18 @@ class DetailsActivity : Screen() {
             film?.ready == true -> getString(R.string.notify_last_note, film.tier ?: getString(R.string.notify_non_cam)) to TEXT_2
             else -> "" to TUNGSTEN
         }
-        val on = film != null
+        if (film != null) return "" to TUNGSTEN // the Notifying button says it; the line stays so nothing moves
         val today = localEpochDay()
         val slate = CinemaOnly.slate(metaId)
-        val day = slate?.next ?: film?.day?.takeIf { it > today }
+        val day = slate?.next
         val months = day?.let { ((it - today + 15) / 30).toInt() }?.takeIf { day - today > 45 }
         val words = when {
-            upcoming -> getString(if (on) R.string.notify_on_upcoming else R.string.notify_off_upcoming)
-            months != null -> if (on) getString(R.string.notify_on_far) else resources.getQuantityString(R.plurals.notify_off_far, months, months)
-            day == null && slate?.opens?.let { it <= today } == true ->
-                getString(if (on) R.string.notify_on_theaters else R.string.notify_off_theaters)
-            else -> getString(if (on) R.string.notify_on_dated else R.string.notify_off_dated)
+            upcoming -> getString(R.string.notify_off_upcoming)
+            months != null -> resources.getQuantityString(R.plurals.notify_off_far, months, months)
+            day == null && slate?.opens?.let { it <= today } == true -> getString(R.string.notify_off_theaters)
+            else -> getString(R.string.notify_off_dated)
         }
-        return words to if (on) TUNGSTEN else TEXT_2
+        return words to TEXT_2
     }
 
     /** Whether this page is [f]'s own (no arrival card here: the page already shows Play). */
@@ -2700,6 +2699,7 @@ class DetailsActivity : Screen() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (notifyKeys(event)) return true
         // Until the column shows (its dates, logo and certificate, or the deadline), Play is only provisional: OK on it does nothing.
         if (!revealed && cardConfirm(event.keyCode) && heroColumn?.findFocus() != null)
             return true

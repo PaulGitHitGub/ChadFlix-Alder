@@ -891,12 +891,8 @@
         <item quantity="one">%1$d Waiting</item>
         <item quantity="other">%1$d Waiting</item>
     </plurals>
-    <string name="notify_on_upcoming">Notifying — we’ll alert you in My Lists once a non-cam source is ready.</string>
-    <string name="notify_on_far">We’ll watch for an early drop and alert you in My Lists when watchable.</string>
     <string name="notify_off_theaters">In theaters now — no non-cam source found from your add-ons yet.</string>
-    <string name="notify_on_theaters">We’ll alert you in My Lists as soon as a non-cam source appears.</string>
     <string name="notify_off_dated">No non-cam source found from your add-ons yet.</string>
-    <string name="notify_on_dated">We’ll alert you in My Lists when a non-cam source is ready.</string>
     <string name="notify_ready_now">Ready Now</string>
     <string name="notify_tomorrow">Tomorrow</string>
     <string name="notify_when">%1$s (%2$s)</string>
@@ -910,7 +906,6 @@
     <string name="notify_found_any">Non-Cam Source Found</string>
     <string name="notify_last_found">Last Found</string>
     <string name="notify_last_note">Last found %1$s. Not confirmed since.</string>
-    <string name="notify_ready_in">Ready in My Lists › Notify Me</string>
     <plurals name="notify_in_days">
         <item quantity="one">In %1$d Day</item>
         <item quantity="other">In %1$d Days</item>
@@ -922,10 +917,6 @@
     <plurals name="notify_in_months">
         <item quantity="one">In %1$d Month</item>
         <item quantity="other">In %1$d Months</item>
-    </plurals>
-    <plurals name="notify_ready_more">
-        <item quantity="one">Ready in My Lists › Notify Me (+%1$d more)</item>
-        <item quantity="other">Ready in My Lists › Notify Me (+%1$d more)</item>
     </plurals>
     <string name="notify_digital">Out %1$s</string>
     <string name="notify_off_upcoming">Not released yet. Set Notify Me and we’ll watch for its release.</string>
@@ -1157,4 +1148,23 @@
     <string-array name="ai_words_or">
         <item>and|or|plus|as well as|and also|or maybe|and or</item>
     </string-array>
+    <!-- The Notification Center (notifcenter-20261217, imp design) -->
+    <string name="notif_title">Notifications</string>
+    <string name="notif_mark_read">Mark All Read</string>
+    <string name="notif_clear_all">Clear All</string>
+    <string name="notif_clear">Clear</string>
+    <string name="notif_caught_up">All Caught Up</string>
+    <string name="notif_open_notify">Open Notify Me</string>
+    <string name="notif_empty">Now Watchable films and new episodes from Notify Me show up here.</string>
+    <string name="notif_link">Notifications ›</string>
+    <plurals name="notif_link_more">
+        <item quantity="one">+%1$d More · Notifications ›</item>
+        <item quantity="other">+%1$d More · Notifications ›</item>
+    </plurals>
+    <string name="new_episodes">New Episodes</string>
+    <string name="notif_just_now">Just Now</string>
+    <string name="notif_minutes_ago">%1$dm Ago</string>
+    <string name="notif_hours_ago">%1$dh Ago</string>
+    <string name="notif_days_ago">%1$dd Ago</string>
+    <string name="notif_episode_range">S%1$d E%2$d – E%3$d</string>
 </resources>

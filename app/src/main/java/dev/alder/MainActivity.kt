@@ -1072,6 +1072,7 @@ class MainActivity : Screen() {
         })
 
         window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener { old, now ->
+            if (center?.open == true) return@addOnGlobalFocusChangeListener // the remote is in the center: Home stays as it was
             if (page.hasGenreShortcuts && now is MediaCardView && old != null && isInside(old, header)) main.post(::updateImages)
             // Rows held back for the first one go in once the remote leaves the bar: a quick second Down never waits.
             if (deferredRows.isNotEmpty() && old != null && isInside(old, header) && now != null && !isInside(now, header)) releaseLowerRows()
@@ -1106,6 +1107,7 @@ class MainActivity : Screen() {
         showPage(initialPage)
         if (savedInstanceState == null && intent.getStringExtra("returnPage") != null) avatarSlot.requestFocus()
         if (savedInstanceState?.getBoolean("onGear") == true) settingsGear.requestFocus()
+        if (savedInstanceState?.getBoolean("onBell") == true) bell?.view?.requestFocus() // as the gear: a recreate keeps the remote there
         main.postDelayed(::warmPages, WARM_AFTER)
         main.postDelayed({
             if (isDestroyed) return@postDelayed
@@ -1122,6 +1124,7 @@ class MainActivity : Screen() {
         super.onSaveInstanceState(outState)
         outState.putString("shownPage", page.label)
         outState.putBoolean("onGear", ::settingsGear.isInitialized && settingsGear.isFocused)
+        outState.putBoolean("onBell", bell?.view?.isFocused == true)
     }
 
     // Home above Calendar (its tab bar, Search): exiting Home must close the Calendar underneath too.
@@ -1354,6 +1357,8 @@ class MainActivity : Screen() {
     }
 
     private var preview: HomeTrailerPreview? = null // exists only while resumed with Trailer Previews enabled
+
+    override fun centerOpened() { preview?.stop() } // nothing under the scrim plays; a card the remote rests on later starts again
 
     private fun releasePreview() {
         preview?.release()
@@ -1629,6 +1634,7 @@ class MainActivity : Screen() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (notifyKeys(event)) return true
         remoteAt = event.eventTime
         // A-821: the card that took a removed title's place widens with the next key, wherever the remote goes then.
         if (event.action == KeyEvent.ACTION_DOWN) quietCard?.let { card -> quietCard = null; main.post { if (card.isFocused) card.expand(true) } }
@@ -1795,14 +1801,11 @@ class MainActivity : Screen() {
 
     private val friendGlass = HomeStyle.pill(GLASS_EDGE)
 
-    private var notifyBadge: TextView? = null // on the Calendar tab (owner 2026-12-15), which never opens here: no glass
-
     private fun header(): View {
         header = object : FrameLayout(this) {
             override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
                 super.onLayout(changed, l, t, r, b)
                 placeBadge(navItems.getValue(Page.LETTERBOXD), friendBadge, launchPill, friendGlass)
-                notifyBadge?.let { placeBadge(navItems.getValue(Page.CALENDAR), it, launchPill) }
             }
 
             // Coming up from below, the remote lands on the page you're on.
@@ -1883,6 +1886,7 @@ class MainActivity : Screen() {
             setOnClickListener { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }
         }
         header.addView(settingsGear, FrameLayout.LayoutParams(dp(44), dp(32), Gravity.END or Gravity.CENTER_VERTICAL))
+        bell = Bell(this, header, settingsGear) { has -> if (has) styleNav() else main.post { styleNav() } } // as the gear's
         val dot = View(this).apply {
             background = rounded(TUNGSTEN, 4)
             elevation = dp(4).toFloat()
@@ -1978,13 +1982,13 @@ class MainActivity : Screen() {
         navItems[Page.HOME]?.visibility = if (page == Page.HOME || Settings.startTab(this) == "home") View.VISIBLE else View.GONE
         // Keep horizontal navigation in the header after tabs are hidden, revealed or reordered.
         val letterboxd = navItems.getValue(Page.LETTERBOXD)
-        var right: View = settingsGear
+        val bellView = bell!!.view
+        var right: View = bellView // Right from the last name: the bell, then the gear
         for (i in navBar.childCount - 1 downTo 0) {
             val item = navBar.getChildAt(i)
             if (item.visibility != View.VISIBLE) continue
-            if (item === letterboxd || item === navItems[Page.CALENDAR]) {
-                val id = if (item === letterboxd) "letterboxd" else "calendar"
-                val space = badgeGap(id, right === settingsGear, notifyCount > 0, friendBadge, item.paddingEnd)
+            if (item === letterboxd) {
+                val space = badgeGap("letterboxd", right === bellView, friendBadge, item.paddingEnd)
                 val params = item.layoutParams as LinearLayout.LayoutParams
                 if (params.marginEnd != space) {
                     params.marginEnd = space
@@ -2021,7 +2025,6 @@ class MainActivity : Screen() {
 
     private fun Intent.withBarCounts() = apply {
         putExtra("friendsBadge", friendsNew) // the exact count, zero too: the circle says 9+, TalkBack the number
-        if (notifyCount > 0) putExtra("notifyBadge", FriendsBadge.label(notifyCount))
     }
 
     /** Search, with no screen change: its capsule is at rest in the same top bar. ChadFlix: from a row's [more] tile, on its filters. */
@@ -4302,14 +4305,10 @@ class MainActivity : Screen() {
     private fun readNotify(): NotifyList? {
         val key = "$NOTIFY_KEY@${profile.id}"
         notifyList = if (getSharedPreferences("settings", MODE_PRIVATE).contains(key)) NotifyMe.store(this, key).list else null
-        val count = notifyList?.unread ?: 0
-        if (count != notifyCount) {
-            val changedWidth = notifyCount == 0 || count == 0
-            notifyCount = count
-            if (changedWidth) arrangeTabs()
-            val badge = notifyBadge ?: countBadge(header).also { notifyBadge = it }
-            showCount(navItems.getValue(Page.CALENDAR), badge, null, count)
-        }
+        notifyCount = notifyList?.unread ?: 0 // Home's Ready row
+        val demo = NotifyDemo.isDemo(this) // pretend notifications: log rows only, never Notify Me or the Ready row
+        if (demo) NotifyMe.store(this, key).let { if (NotifyDemo.seed(it, true)) NotifyDemo.banner(this, it) }
+        bell?.show(if (notifyList == null && !demo) 0 else NotifyLog.unread(NotifyMe.store(this, key)))
         return notifyList
     }
 

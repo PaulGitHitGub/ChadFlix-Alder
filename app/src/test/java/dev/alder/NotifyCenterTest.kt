@@ -1,0 +1,129 @@
+package dev.alder
+
+import org.json.JSONArray
+import org.junit.Assert.*
+import org.junit.Test
+import java.time.LocalDate
+
+/** The Notification Center's history and rows (notifcenter-20261217): bound, migration, read state, grouping, privacy. */
+class NotifyCenterTest {
+    private val now = 1_800_000_000_000L
+    private val prefs = ProfilesSyncTest.InMemoryPrefs()
+    private val store = NotifyStore(prefs, "$NOTIFY_KEY@1")
+    private val logKey = "$NOTIFY_KEY:log@1"
+
+    private fun found(id: String, at: Long, unread: Boolean = true) = NotifyFilm(id, "Film $id", at, path = "/p$id.jpg",
+        attempt = at, checked = at, match = at, alerted = true, unread = unread, source = "Torrentio", tier = "4K · Web")
+    private fun episode(n: Int, show: String = "tt900", season: Int = 2, title: String? = "Part $n") =
+        TvEpisode(show, 900, "The Show", "/show.jpg", season, n, title, LocalDate.ofEpochDay(20_000))
+
+    @Test fun theFirstReadStartsTheHistoryFromWhatIsUnreadOnce() {
+        val list = NotifyList(films = listOf(found("tt1", now - 5_000), found("tt2", now - 9_000, unread = false), NotifyFilm("tt3", "Waiting", now)),
+            episodes = listOf(EpisodeNotice(episode(1), now - 1_000), EpisodeNotice(episode(2), now - 2_000, unread = false),
+                EpisodeNotice(episode(3), now - 3_000, removed = true)))
+        assertTrue(store.write(list))
+        assertNull(prefs.getString(logKey, null))
+        val log = NotifyLog.read(store)
+        assertEquals(listOf(episode(1).key, "tt1"), log.map { it.id }) // unread only, newest first
+        assertNotNull(prefs.getString(logKey, null))
+        // Once: a later unread item is not swept in by reading again; it comes with its arrival.
+        assertTrue(store.write(list.copy(films = list.films + found("tt4", now))))
+        assertEquals(listOf(episode(1).key, "tt1"), NotifyLog.read(store).map { it.id })
+        NotifyLog.add(store, listOf(found("tt4", now)))
+        assertEquals(listOf("tt4", episode(1).key, "tt1"), NotifyLog.read(store).map { it.id })
+    }
+
+    @Test fun theHistoryKeepsTheNewestFiftyOneEntryEach() {
+        assertTrue(store.write(NotifyList()))
+        NotifyLog.add(store, (1..60).map { found("tt$it", now + it) })
+        val log = NotifyLog.read(store)
+        assertEquals(NotifyLog.MAX, log.size)
+        assertEquals("tt60", log.first().id)
+        assertEquals("tt11", log.last().id)
+        NotifyLog.add(store, listOf(found("tt20", now + 100))) // found again: moves to the top, never twice
+        assertEquals(listOf("tt20", "tt60"), NotifyLog.read(store).take(2).map { it.id })
+        assertEquals(1, NotifyLog.read(store).count { it.id == "tt20" })
+    }
+
+    @Test fun theHistoryKeepsNoAddressOrAddOn() {
+        assertTrue(store.write(NotifyList()))
+        NotifyLog.add(store, listOf(found("tt1", now), EpisodeNotice(episode(7, title = "Convergence"), now).card()))
+        val raw = prefs.getString(logKey, null)!!
+        assertFalse(raw, "Torrentio" in raw || "://" in raw || "source" in raw)
+        val back = NotifyLog.read(store)
+        assertEquals("4K · Web", back[0].tier)
+        assertEquals("https://image.tmdb.org/t/p/w342/ptt1.jpg", back[0].poster)
+        assertEquals("Convergence", back[1].episode?.title)
+        // A damaged entry is skipped, the rest stay; a bad address is refused.
+        prefs.edit().putString(logKey, JSONArray(raw).put(org.json.JSONObject().put("id", "tt5").put("name", "x")
+            .put("path", "https://evil.example/x.jpg").put("at", now)).toString()).apply()
+        assertEquals(2, NotifyLog.read(store).size)
+    }
+
+    @Test fun readAndClearedAreTheCentersOwnAndTheBellCountsRows() {
+        val e = (1..3).map { EpisodeNotice(episode(it), now - it * 1_000) }
+        val list = NotifyList(films = listOf(found("tt1", now), NotifyFilm("tt2", "Waiting", now)), episodes = e)
+        assertTrue(store.write(list))
+        val log = NotifyLog.read(store) // migrated: the film and the three episodes, unread
+        assertEquals(4, log.size)
+        assertTrue(log.all { it.unread })
+        assertEquals(2, NotifyLog.unread(store)) // a film and one season drop: two rows (owner 2026-12-17)
+        NotifyLog.seen(store, setOf(e[0].episode.key))
+        assertEquals(2, NotifyLog.unread(store)) // the drop still has two unread
+        NotifyLog.seen(store, e.mapTo(HashSet()) { it.episode.key })
+        assertEquals(1, NotifyLog.unread(store))
+        NotifyLog.seen(store) // Mark All Read
+        assertEquals(0, NotifyLog.unread(store))
+        NotifyLog.clear(store, setOf("tt1"))
+        assertEquals(1, NotifyLog.rows(store).size)
+        assertEquals(list, store.list) // Notify Me, and so Home's Ready row, exactly as it was
+        assertEquals(4, store.list!!.unread)
+        // Cleared stays cleared: a read again doesn't migrate it back; an arrival comes in unread.
+        assertEquals(3, NotifyLog.read(store).size)
+        NotifyLog.add(store, listOf(found("tt3", now + 5)))
+        assertEquals(1, NotifyLog.unread(store))
+    }
+
+    @Test fun aFilmWhoseSourceWentClaimsNoRow() {
+        val film = found("tt1", now)
+        assertTrue(store.write(NotifyList(films = listOf(film))))
+        assertEquals(1, NotifyLog.unread(store))
+        assertTrue(store.write(NotifyList(films = listOf(film.checked(now + 1, false)))))
+        assertEquals(0, NotifyLog.rows(store).size)
+        assertEquals(0, NotifyLog.unread(store))
+        assertTrue(store.write(NotifyList())) // taken out of Notify Me: the history keeps it
+        assertEquals(1, NotifyLog.rows(store).size)
+    }
+
+    @Test fun aSeasonDropIsOneRowAndTheOldestUnreadEpisodeOpens() {
+        val day = now
+        val cards = listOf(found("tt1", day - 60_000)) + (1..3).map { EpisodeNotice(episode(it), day - it * 1_000).card() } +
+            EpisodeNotice(episode(1, show = "tt901"), day - 500).card()
+        val rows = notifyRows(cards)
+        assertEquals(3, rows.size)
+        assertEquals(listOf(1, 2, 3), rows[1].map { it.episode!!.number }) // oldest first inside the group
+        assertEquals("tt901", rows[0].single().episode!!.show) // newest row first
+        assertEquals("tt1", rows[2].single().id)
+        // Another day: its own row.
+        val later = notifyRows(listOf(EpisodeNotice(episode(4), day + 2 * CinemaOnly.DAY_MS).card()) + cards)
+        assertEquals(4, later.size)
+    }
+
+    @Test fun aDemoBuildSeedsOnceIntoAnEmptyLogAndAReleaseBuildNever() {
+        NotifyDemo.reset()
+        assertFalse(NotifyDemo.seed(store, demo = false, now = now)) // release: never
+        assertNull(prefs.getString(logKey, null))
+        assertTrue(NotifyDemo.seed(store, demo = true, now = now))
+        val rows = NotifyLog.rows(store)
+        assertEquals(8, rows.size)
+        assertEquals(4, rows.count { r -> r.any { it.unread } })
+        assertEquals(3, rows.first { it.first().episode?.show == "tt14452776" }.size) // a season range, one row
+        assertTrue(NotifyLog.read(store).all { NotifyFilm.validId(it.episode?.show ?: it.id) })
+        assertTrue(store.list?.let { it.films.isEmpty() && it.episodes.isEmpty() } ?: true) // never Notify Me
+        NotifyLog.write(store, emptyList()) // Clear All
+        assertFalse(NotifyDemo.seed(store, demo = true, now = now)) // not again this start
+        assertTrue(NotifyLog.read(store).isEmpty())
+        NotifyDemo.reset() // a restart
+        assertTrue(NotifyDemo.seed(store, demo = true, now = now))
+    }
+}

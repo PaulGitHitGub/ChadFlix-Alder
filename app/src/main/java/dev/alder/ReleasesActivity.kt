@@ -443,7 +443,7 @@ class ReleasesActivity : Screen() {
 
     private fun attachBar(root: FrameLayout) {
         root.addView(topBar(), FrameLayout.LayoutParams(-1, dp(76)))
-        root.viewTreeObserver.addOnGlobalFocusChangeListener { _, _ -> headers() }
+        root.viewTreeObserver.addOnGlobalFocusChangeListener { _, _ -> if (center?.open != true) headers() } // the bar stays under the center
     }
 
     /**
@@ -562,6 +562,7 @@ class ReleasesActivity : Screen() {
             setOnClickListener { startActivity(Intent(this@ReleasesActivity, SettingsActivity::class.java)) }
         }
         bar.addView(gear, FrameLayout.LayoutParams(dp(44), dp(32), Gravity.END or Gravity.CENTER_VERTICAL))
+        bell = Bell(this, bar, gear) { main.post { styleBar() } } // as the gear's
         if (Updates.hasUpdate(this)) bar.addView(View(this).apply {
             background = rounded(TUNGSTEN, 4)
             elevation = dp(4).toFloat()
@@ -662,7 +663,7 @@ class ReleasesActivity : Screen() {
         .list?.showAlert(s.episode.show, "tmdb:${s.episode.tmdb}")?.muted == false // the profile's store kept: no profile read per poster
 
     override fun notifyChanged() {
-        if (::barBadges.isInitialized) barBadges.refresh() // Calendar's own count
+        if (::barBadges.isInitialized) barBadges.refresh() // the bell's count
         for (card in cards) {
             if (card == null) continue
             val item = card.payload
@@ -1731,6 +1732,7 @@ class ReleasesActivity : Screen() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (notifyKeys(event)) return true
         val key = event.keyCode
         // Back from a single date, even from the bar: the week and the results block it was chosen from, and that film.
         if (key == KeyEvent.KEYCODE_BACK && dates.day != null) {

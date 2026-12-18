@@ -894,12 +894,8 @@
         <item quantity="one">%1$d en attente</item>
         <item quantity="other">%1$d en attente</item>
     </plurals>
-    <string name="notify_on_upcoming">Alerte active — nous vous préviendrons dans Mes listes dès qu’une source hors cam sera prête.</string>
-    <string name="notify_on_far">Nous surveillerons une sortie anticipée et vous préviendrons dans Mes listes.</string>
     <string name="notify_off_theaters">En salles — vos modules n’ont pas encore trouvé de source hors cam.</string>
-    <string name="notify_on_theaters">Nous vous préviendrons dans Mes listes dès qu’une source hors cam apparaîtra.</string>
     <string name="notify_off_dated">Vos modules n’ont pas encore trouvé de source hors cam.</string>
-    <string name="notify_on_dated">Nous vous préviendrons dans Mes listes dès qu’une source hors cam sera prête.</string>
     <string name="notify_ready_now">Prêt</string>
     <string name="notify_tomorrow">Demain</string>
     <string name="notify_when">%1$s (%2$s)</string>
@@ -913,7 +909,6 @@
     <string name="notify_found_any">Source hors cam trouvée</string>
     <string name="notify_last_found">Dernière trouvée</string>
     <string name="notify_last_note">Dernière trouvée : %1$s. Pas encore reconfirmée.</string>
-    <string name="notify_ready_in">Prêt dans Mes listes › Me prévenir</string>
     <plurals name="notify_in_days">
         <item quantity="one">Dans %1$d jour</item>
         <item quantity="other">Dans %1$d jours</item>
@@ -925,10 +920,6 @@
     <plurals name="notify_in_months">
         <item quantity="one">Dans %1$d mois</item>
         <item quantity="other">Dans %1$d mois</item>
-    </plurals>
-    <plurals name="notify_ready_more">
-        <item quantity="one">Prêt dans Mes listes › Me prévenir (+%1$d autre)</item>
-        <item quantity="other">Prêt dans Mes listes › Me prévenir (+%1$d autres)</item>
     </plurals>
     <string name="notify_digital">Sortie le %1$s</string>
     <string name="notify_off_upcoming">Pas encore sorti. Activez Me prévenir et nous surveillerons sa sortie.</string>
@@ -1160,4 +1151,23 @@
     <string-array name="ai_words_or">
         <item>et|ou|ainsi que</item>
     </string-array>
+    <!-- The Notification Center (notifcenter-20261217, imp design) -->
+    <string name="notif_title">Notifications</string>
+    <string name="notif_mark_read">Tout marquer comme lu</string>
+    <string name="notif_clear_all">Tout effacer</string>
+    <string name="notif_clear">Effacer</string>
+    <string name="notif_caught_up">Vous êtes à jour</string>
+    <string name="notif_open_notify">Ouvrir Me prévenir</string>
+    <string name="notif_empty">Les films disponibles et les nouveaux épisodes de Me prévenir s’affichent ici.</string>
+    <string name="notif_link">Notifications ›</string>
+    <plurals name="notif_link_more">
+        <item quantity="one">+%1$d autre · Notifications ›</item>
+        <item quantity="other">+%1$d autres · Notifications ›</item>
+    </plurals>
+    <string name="new_episodes">Nouveaux épisodes</string>
+    <string name="notif_just_now">À l’instant</string>
+    <string name="notif_minutes_ago">il y a %1$d min</string>
+    <string name="notif_hours_ago">il y a %1$d h</string>
+    <string name="notif_days_ago">il y a %1$d j</string>
+    <string name="notif_episode_range">S%1$d E%2$d – E%3$d</string>
 </resources>

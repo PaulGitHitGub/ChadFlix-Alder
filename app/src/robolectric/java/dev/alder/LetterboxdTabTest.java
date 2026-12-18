@@ -163,11 +163,14 @@ public class LetterboxdTabTest {
         assertEquals(cal.getWidth(), lb.getWidth());
         assertEquals(lists.getHeight(), lb.getHeight());
 
-        // Left/Right focus order unchanged: My Lists <-> Letterboxd <-> Settings gear.
+        // Left/Right focus order: My Lists <-> Letterboxd <-> the bell (notifcenter-20261217) <-> Settings gear.
+        View bell = ((Bell) getField(home, "bell")).getView();
         assertEquals(lb.getId(), lists.getNextFocusRightId());
         assertEquals(lists.getId(), lb.getNextFocusLeftId());
-        assertEquals(gear.getId(), lb.getNextFocusRightId());
-        assertEquals(lb.getId(), gear.getNextFocusLeftId());
+        assertEquals(bell.getId(), lb.getNextFocusRightId());
+        assertEquals(lb.getId(), bell.getNextFocusLeftId());
+        assertEquals(gear.getId(), bell.getNextFocusRightId());
+        assertEquals(bell.getId(), gear.getNextFocusLeftId());
 
         // Friend count circle: 3 -> visible, "Letterboxd, 3 New"; 0 -> invisible, "Letterboxd".
         int rev = getField(home, "badgeRevision");
