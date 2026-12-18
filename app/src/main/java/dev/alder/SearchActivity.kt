@@ -95,7 +95,6 @@ internal fun capsuleFit(room: Int, keyWords: Float, voiceWords: Float?, icon: In
 class SearchActivity : ExploreScreen() {
     private var ai: AskAi? = null
     override val aiSearch get() = ai != null
-    override val cinemaByDates get() = true
     private lateinit var input: EditText // the header's words: the typed query, or the catalogue's name as a hint
     private lateinit var recentBox: LinearLayout
     private lateinit var keyboard: LinearLayout
