@@ -697,6 +697,44 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertTrue(getLinks().isEmpty());
     }
 
+    /** A guest in its room with no network for [ms]: every try to resume fails; then the next one is on its way. */
+    private void guestOffline(long ms) throws Exception {
+        adapter.join("0042");
+        handshake(false);
+        complete.invoke(prepared());
+        roster(false,"fileReady",false,5);
+        getLink().lose();
+        for (long left = ms; left > 0; left -= 500) { tick(500); if (!getLink().getStopped()) getLink().lose(); }
+        assertNotNull("still its room", ui.getState());
+        assertEquals(SeatStatus.RECONNECTING, ui.getState().getYou().getStatus());
+        assertNull(ui.getStep());
+        for (int i = 0; i < 40 && getLink().getStopped(); i++) tick(500);
+        assertEquals("RESUME", getLink().getRequest().getString("type"));
+    }
+
+    /** Pass 11: a guest a minute without Wi-Fi got Couldn't Reconnect and had to join by code, with the room still open. */
+    @Test public void aGuestAMinuteWithoutNetworkIsBackInItsRoomByItself() throws Exception {
+        guestOffline(60000);
+        getLink().grant();
+        getLink().welcome(5);
+        getLink().view(1,1);
+        roster(false,"joined",false,7);
+        for (int i=0;i<5;i++) { if (i>0) tick(150); getLink().pong(1); }
+        assertSame(session.getLobby(), ui.getState().getRef());
+        assertNull(ui.getStep());
+        assertFalse(session.getClosed());
+        complete.invoke(prepared()); // its copy is checked again, as after a short drop
+        assertEquals("fileReady", phases().get(phases().size() - 1));
+    }
+
+    @Test public void aGuestBackAfterItsRoomWentIsToldSo() throws Exception {
+        guestOffline(60000);
+        getLink().receive("ERROR","\"reason\":\"expired\",\"retryMs\":0");
+        assertTrue(session.getClosed());
+        assertNull(ui.getState());
+        assertEquals(RoomStep.CLOSED, ui.getStep());
+    }
+
     @Test public void disconnectWhileCheckingInvalidatesOldCallbackAndRequiresNewConsent() {
         adapter.join("0042");
         handshake(false);
@@ -1334,6 +1372,37 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertTrue(playing);
         assertNull(getField(screen,"roomExit"));
         assertFalse(screen.isFinishing());
+    }
+
+    /** Pass 11: a host alone under a paused film was shown Connection Lost for a link that was back by itself, with no key. */
+    @Test public void aLinkThatDropsUnderAPausedFilmIsOnlySaidAfterFourSeconds() {
+        playFilm();
+        android.os.Looper main = android.os.Looper.getMainLooper();
+        timeline(6,"paused","pause",0,1,1,1,now()+1000,"watching",true);
+        RoomPlay paused = playUI.getState();
+        assertNotNull(paused.getPausedBy());
+        getLink().lose();
+        shadowOf(main).idleFor(java.time.Duration.ofMillis(2500));
+        assertSame("nothing on screen changed, so nothing is said yet", paused, playUI.getState());
+        // Back by itself, as it was in two seconds on the TV: the paused film as it stood, and no "Back in the Room".
+        tick(1300);
+        getLink().grant();
+        getLink().welcome(9);
+        getLink().view(1,1);
+        getLink().receive("HOST","\"member\":1,\"term\":2,\"previous\":1,\"until\":0");
+        getLink().receive("PEOPLE","\"g\":1,\"seq\":9,\"members\":[[1,\"Jo\",\"watching\",true,true],[2,\"Jo\",\"watching\",true,true]]");
+        getLink().receive("STATE","\"g\":1,\"rev\":6,\"mode\":\"paused\",\"at\":0,\"media\":0,\"until\":80000,\"actor\":1,\"cause\":\"pause\"");
+        for (int i=0;i<5;i++) { if (i>0) tick(150); getLink().pong(6); }
+        shadowOf(main).idleFor(java.time.Duration.ofMillis(5000));
+        assertNull(playUI.getState().getLink());
+        // Still out after four seconds: said, as before. Given up on meanwhile: said at once.
+        getLink().lose();
+        shadowOf(main).idleFor(java.time.Duration.ofMillis(3900));
+        assertNull(playUI.getState().getLink());
+        shadowOf(main).idleFor(java.time.Duration.ofMillis(200));
+        assertEquals(Link.LOST,playUI.getState().getLink());
+        tick(31000);
+        assertEquals(Link.FAILED,playUI.getState().getLink());
     }
 
     @Test public void endedRoomLeavesRecoveryOnScreenUntilExit() {

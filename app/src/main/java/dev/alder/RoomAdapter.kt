@@ -257,6 +257,7 @@ internal class RoomAdapter(
             lateTick = false
             notice = null
             if (session.reconnecting) {
+                roomPhase { "lost reason=${session.lostFor}" }
                 discardMovie()
                 if (RoomUi.picker != null) RoomUi.pick(null)
             }

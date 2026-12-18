@@ -1,5 +1,8 @@
 package dev.alder
 
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import androidx.media3.common.C
 import androidx.media3.common.Tracks
 
@@ -15,6 +18,11 @@ internal class RoomPlayerBridge(
     private var serial = 0L
     private var retry = false
     private var continuing = false
+    // A link that drops under a paused film changes nothing on screen and is as a rule back in two seconds: it is only
+    // said once it has been out LINK_QUIET_MS. Under a film that was playing it is said at once: it is why the film stopped.
+    private var quietUntil = 0L
+    private val quiet = Handler(Looper.getMainLooper()) // the session's own timers go with each try to reconnect
+    private companion object { const val LINK_QUIET_MS = 4000L }
     private val active get() = RoomPlayUi.actions === this
 
     fun attach() {
@@ -25,6 +33,7 @@ internal class RoomPlayerBridge(
 
     fun detach() {
         if (!active) return
+        quiet.removeCallbacksAndMessages(null)
         exit.changed = null
         RoomPlayUi.actions = null
         RoomPlayUi.show(null)
@@ -57,6 +66,15 @@ internal class RoomPlayerBridge(
         val state = exit.state
         val closed = state.layer == RoomExit.Layer.CLOSED
         if (closed || state.layer == RoomExit.Layer.RECONNECT) {
+            if (!closed && previous?.link == null && previous?.pausedBy != null) {
+                val now = SystemClock.uptimeMillis()
+                if (quietUntil == 0L) {
+                    quietUntil = now + LINK_QUIET_MS
+                    quiet.postDelayed({ render() }, LINK_QUIET_MS)
+                }
+                if (now < quietUntil) return
+            }
+            quietUntil = 0
             offered = null
             roster = null
             controls = null
@@ -127,6 +145,7 @@ internal class RoomPlayerBridge(
         val reactions = social.reactions.mapNotNull { echo ->
             seat(echo.member)?.let { Reaction(echo.seq, it, echo.value.ordinal) }
         }
+        quietUntil = 0
         RoomPlayUi.show(RoomPlay(viewers, pause, notice, hold, chat, reactions, social.chatHidden, social.reactionsHidden,
             pair.paired, viewers.mapNotNull { it.seat.id.takeIf { id -> social.isMuted(id.toLong()) } }.toSet(),
             pairing, away, retry = retry, canContinueAlone = exit.canPlayAlone,

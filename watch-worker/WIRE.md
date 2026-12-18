@@ -37,7 +37,7 @@ Only one pending socket may use a slot. Upgrade requires an unspent grant. Send 
 | JOIN | proof, name |
 | RESUME | proof |
 
-The room serializes the final seat check with proof consumption, removal and invite changes. Six TVs including host and disconnected holds. A valid sixth attachment wins even if more OPEN replies are in flight. A rotation voids unconsumed JOIN proofs. A successful resume takes over the same member number, fences any previous socket and rotates the resume capability. A failed resume must never silently turn into a fresh join.
+The room serializes the final seat check with proof consumption, removal and invite changes. Six TVs including host and disconnected holds. A valid sixth attachment wins even if more OPEN replies are in flight. A rotation voids unconsumed JOIN proofs. A successful resume takes over the same member number, fences any previous socket and rotates the resume capability. A resume from a seat kept past its hold needs a free place like a join. A failed resume must never silently turn into a fresh join.
 
 ## Pairing a phone
 
@@ -82,7 +82,7 @@ A successful attach receives WELCOME, TITLE, HOST, PEOPLE and STATE, in order. A
 | PONG | a, b, c, rev | Echo of TV send timestamp, server receipt and reply times, current revision. |
 | ACK | id | Command accepted or duplicate without replay. |
 | ERROR | reason, retryMs, optional id | Sent instead of ACK. No raw exception text. |
-| CLOSED | reason | Terminal. Stop sending and discard room credentials. A socket close without CLOSED is a transport loss. Pause locally and attempt RESUME within the hold. |
+| CLOSED | reason | Terminal. Stop sending and discard room credentials. A socket close without CLOSED is a transport loss. Pause locally and attempt RESUME: a host within the hold, a guest for as long as the room lives. |
 
 ## Commands after WELCOME
 
@@ -109,7 +109,7 @@ Send five clock probes about 150 ms apart on connection, then a heartbeat every 
 
 After a mid-movie RESUME, an included TV (host too) must recheck its file, prepare it and send STATUS fileReady for the current generation and revision before pause, play or host transport is permitted. The TV becomes catching. A waiting seat or a new movie still requires fresh Ready.
 
-Detected loss holds each seat for 30 s, even for a lone host or simultaneous Wi-Fi loss. Store the current roster, title, host term, timeline, resume digests, command IDs, social sequence and rate deadlines with the room entry until closure. Never store message contents. A heartbeat updates only the socket attachment. On wake, reconcile sockets against the stored room and mark missing seats lost even if no close event ran. Keep existing loss deadlines. A storage alarm enforces the deadlines across object unload. The room ends at handover expiry without a connected successor or when the last held seat expires. A voluntary exit frees its seat immediately. The last voluntary exit with no held seats closes the room.
+Detected loss holds each seat's place for 30 s, even for a lone host or simultaneous Wi-Fi loss. A guest's place is then free (it leaves the roster, the waits and the count of six) but its seat is kept, the six lost last at most, for as long as the room lives: a later RESUME gives it the same member number and command counter, in join order, still included if the same film is still running, and refuses it as full while six TVs are present. A seat that left or was removed, and a host whose grace ran out, is not kept. A TV keeps trying about every 8 s until the room answers; expired or full on a RESUME is the TV's "Couldn't Reconnect". Store the current roster, title, host term, timeline, resume digests, command IDs, social sequence and rate deadlines with the room entry until closure. Never store message contents. A heartbeat updates only the socket attachment. On wake, reconcile sockets against the stored room and mark missing seats lost even if no close event ran. Keep existing loss deadlines. A storage alarm enforces the deadlines across object unload. The room ends at handover expiry without a connected successor or when the last held place expires: a kept seat does not keep a room open. A voluntary exit frees its seat immediately. The last voluntary exit with no held seats closes the room.
 
 Host exit or loss starts a single 30-second vacancy. Exclusive commands stop during grace. An involuntarily lost host can resume strictly before expiry. Otherwise the lowest numbered connected guest becomes host, even if still waiting. With no connected successor at that deadline the room closes. Restoration, socket takeover by the host and succession advance the term. Discard old picker work and exclusive commands. The former host may rejoin with the code as a new guest.
 

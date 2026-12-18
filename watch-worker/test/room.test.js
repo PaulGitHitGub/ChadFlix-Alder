@@ -73,8 +73,11 @@ test("rejoin retains member and command counter, rotates resume and fences the o
   assert.deepEqual(back.last("PEOPLE").members[1], [2, "B", "joined", false, false]);
   await back.lose();
   w.tick(30000);
-  assert.equal((await w.resume(h, back)).reason, "expired");
+  await h.ws.sendFrame("PING", { a: 59999, rev: 1 });
   assert.equal(h.ws.last("PEOPLE").members.length, 1);
+  // Its place is free after the grace, its seat is kept while the room lives (pass 11).
+  assert.equal((await w.attach(await w.resume(h, back))).last("WELCOME").member, 2);
+  assert.equal(h.ws.last("PEOPLE").members.length, 2);
 });
 
 test("removal revokes a pending resume, replaces the code and frees the seat", async t => {

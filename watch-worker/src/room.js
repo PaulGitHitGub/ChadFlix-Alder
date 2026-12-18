@@ -52,6 +52,7 @@ export class Room {
     this.entry = await this.ctx.storage.get("entry") ?? null;
     if (this.entry?.rotating) throw Error();
     this.live = this.entry?.live;
+    if (this.live) this.live.away ??= [];
     if (this.entry?.version && (this.live?.version !== this.entry.version || !this.live.members.length))
       return this.close("server");
     this.wake = await this.ctx.storage.getAlarm();
@@ -151,7 +152,7 @@ export class Room {
     for (const m of [...r.members]) {
       if (m.lost ? now >= m.lost : !this.seats.has(m.number) || now >= m.ping + SILENT) {
         outside &&= !m.included;
-        if (m.lost) this.forget(m);
+        if (m.lost) this.forget(m, m.number !== r.host);
         else this.disconnect(m, now);
         changed = true;
       }
@@ -177,10 +178,21 @@ export class Room {
     if (r.timeline.state.mode === "lobby") seat.ready = seat.phase === "fileReady";
   }
 
-  forget(seat) {
+  // A guest whose link stayed down past the grace gives up its place and its part in the
+  // room's waits, not its seat: away, it can still resume for as long as the room lives
+  // (a resume already on its way in stays good). The six lost last are kept. A TV that left
+  // or was removed, and a host whose room went to the next TV, is forgotten for good.
+  forget(seat, away = false) {
+    const r = this.live;
     this.pairs.end(seat);
-    this.live.members.splice(this.live.members.indexOf(seat), 1);
-    this.revoke(g => g.member === seat.number);
+    r.members.splice(r.members.indexOf(seat), 1);
+    this.revoke(g => g.member === seat.number && !(away && g.kind === "RESUME"));
+    if (away) r.away = [...r.away, seat].slice(-6);
+  }
+
+  // The film ended, went back to the lobby or changed: nobody is in it, a kept seat included.
+  outside() {
+    for (const m of [...this.live.members, ...this.live.away]) { m.included = false; delete m.late; }
   }
 
   revoke(matches) {
@@ -262,7 +274,8 @@ export class Room {
         if (this.live.members.length >= 6) return error("full");
         if (this.entry.grants.filter(g => g.kind === "JOIN").length >= 10) return error("busy");
       } else {
-        if (!this.live.members.some(m => m.number === member && m.resume === resume)) return error("expired");
+        if (![...this.live.members, ...this.live.away].some(m => m.number === member && m.resume === resume))
+          return error("expired");
         // One outstanding resume per seat, independent of the ten JOIN grants.
         this.revoke(g => g.kind === "RESUME" && g.member === member);
       }
@@ -321,17 +334,27 @@ export class Room {
         return this.close("cancelled");
       }
       this.live = e.live = { version: e.version, host: 1, term: 1, grace: 0, idle: now + IDLE, next: 1, seq: 0,
-        members: [], timeline: lobby(duration, 1), title: frame("TITLE", { g: 1, movie, duration, fpsMilli }) };
+        members: [], away: [], timeline: lobby(duration, 1), title: frame("TITLE", { g: 1, movie, duration, fpsMilli }) };
     }
     const r = this.live;
     const resume = nonce();
     const resumeHash = await digest(resume);
     let seat;
     if (kind === "RESUME") {
-      seat = r.members.find(s => s.number === grant.member && s.resume === grant.resume);
-      if (!seat || (seat.lost && now >= seat.lost)) return drop(ws, error("expired"));
-      this.evict(seat.number, "replaced");
-      if (seat.number === r.host) this.assignHost(seat);
+      const held = s => s.number === grant.member && s.resume === grant.resume;
+      seat = r.members.find(held);
+      if (seat) {
+        this.evict(seat.number, "replaced");
+        if (seat.number === r.host) this.assignHost(seat);
+      } else {
+        // Its place went with the grace. The seat takes one again, in join order, if one is free.
+        const index = r.away.findIndex(held);
+        if (index < 0) return drop(ws, error("expired"));
+        if (r.members.length >= 6) return drop(ws, error("full"));
+        [seat] = r.away.splice(index, 1);
+        r.members.push(seat);
+        r.members.sort((a, b) => a.number - b.number);
+      }
     } else {
       if (kind === "JOIN" && grant.version !== r.version) return drop(ws, error("expired"));
       if (r.members.length >= 6) return drop(ws, error("full"));
@@ -391,6 +414,7 @@ export class Room {
     if (now + r.title.duration + COUNTDOWN > this.entry.until) return "tooLong";
     r.timeline = scheduleStart(r.timeline, now, r.host);
     r.idle = 0;
+    this.outside();
     for (const p of r.members) p.included = !m.exclude.includes(p.number);
     this.publish();
   }
@@ -414,7 +438,7 @@ export class Room {
       this.dirty = true;
       if (s.mode === "finished" || s.mode === "lobby") {
         r.idle = (s.mode === "finished" ? Math.min(old.until, now) : now) + IDLE;
-        for (const m of r.members) { m.included = false; delete m.late; }
+        this.outside();
         if (!rosterChanged) this.publish();
       } else if (!rosterChanged) {
         for (const ws of this.seats.values()) this.state(ws);
@@ -431,8 +455,8 @@ export class Room {
     r.timeline = lobby(duration, r.host, r.timeline);
     r.title = frame("TITLE", { g: r.timeline.state.g, movie, duration, fpsMilli });
     r.idle = now + IDLE;
+    this.outside();
     for (const m of r.members) {
-      m.included = false;
       m.ready = m.number === r.host;
       m.phase = m.lost ? "reconnecting" : m.ready ? "fileReady" : "joined";
     }

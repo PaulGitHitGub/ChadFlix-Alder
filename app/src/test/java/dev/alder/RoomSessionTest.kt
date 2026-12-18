@@ -461,6 +461,113 @@ internal class RoomSessionTest : RoomFixture() {
         assertTrue(links.drop(1).all { it.request.getString("type") == "RESUME" })
     }
 
+    // No network: every try to resume fails as soon as it is made.
+    private fun offline(ms: Long) {
+        val end = time + ms
+        while (time < end && closes.isEmpty()) {
+            tick(500)
+            if (!link.stopped) link.lose()
+        }
+    }
+
+    /** Pass 11: a guest 60 s without Wi-Fi ended on Couldn't Reconnect with the room still open, and had to join by code. */
+    @Test fun aGuestKeepsTryingWhileTheRoomLivesAndTakesItsOwnSeatBack() {
+        join()
+        link.online()
+        roster("$guest,$otherHost", 5, host = 2)
+        link.lose()
+        assertEquals("socket/ONLINE", room.lostFor)
+        offline(60000)
+        assertTrue(closes.isEmpty())
+        assertTrue(room.reconnecting)
+        assertTrue("about every 8 s once the first tries are spent: ${links.size - 1}", links.size - 1 in 8..12)
+        assertTrue(links.drop(1).all { it.request.getString("type") == "RESUME" && it.request.getLong("member") == 1L })
+        while (link.stopped && closes.isEmpty()) tick(500) // the network is back: the next try gets through
+        link.online(2)
+        roster("""[1,"Jo","joined",false,true],$otherHost""", 8, host = 2, rev = 2, mode = "running", cause = "continue")
+        assertFalse(room.reconnecting)
+        assertTrue(lobby.you.included && lobby.inProgress)
+        // To the room's own end and no longer: the room said until 1000000 on its clock, one second ahead of this TV's.
+        link.lose()
+        offline(2000000)
+        assertTrue("$time", time in 999000L..999500L)
+        clean("timeout")
+    }
+
+    private fun refusedAfterAMinute(refusal: String) {
+        join()
+        link.online()
+        roster("$guest,$otherHost", 5, host = 2)
+        link.lose()
+        offline(60000)
+        while (link.stopped && closes.isEmpty()) tick(500)
+        link.receive("ERROR", """"reason":"$refusal","retryMs":0""")
+    }
+
+    @Test fun aRoomGoneWhenTheNetworkReturnsIsCouldntReconnectNotRoomClosed() {
+        refusedAfterAMinute("expired")
+        clean("unavailable")
+    }
+
+    @Test fun aRoomWithNoPlaceLeftWhenTheNetworkReturnsIsCouldntReconnect() {
+        refusedAfterAMinute("full")
+        clean("unavailable")
+    }
+
+    @Test fun aRoomThatRefusesTheFirstWayInStillSaysWhy() {
+        join()
+        link.receive("ERROR", """"reason":"full","retryMs":0""")
+        clean("full")
+    }
+
+    @Test fun aHostStillGetsThirtySeconds() {
+        join()
+        link.online()
+        assertTrue(room.snapshot!!.isHost)
+        link.lose()
+        offline(29000)
+        assertTrue(closes.isEmpty())
+        offline(2000)
+        clean("timeout")
+    }
+
+    /** A guest out of sight: Home during a lost link gives the 30 s Home always gave, with no tries meanwhile. */
+    @Test fun aGuestSentHomeWhileItsLinkIsDownGetsThirtySeconds() {
+        join()
+        link.online()
+        roster("$guest,$otherHost", 5, host = 2)
+        link.lose()
+        offline(5000)
+        room.background()
+        assertEquals("background/RETRY", room.lostFor)
+        val tried = links.size
+        tick(29000)
+        room.foreground()
+        assertEquals(tried + 1, links.size)
+        assertTrue(closes.isEmpty())
+        link.lose()
+        room.background()
+        tick(1500)
+        room.foreground()
+        assertEquals(listOf("timeout"), closes)
+    }
+
+    @Test fun eachLossSaysWhatItWas() {
+        join()
+        link.online()
+        tick(21000) // two heartbeats unanswered
+        assertEquals("probe/ONLINE", room.lostFor)
+        tick(1300)
+        link.online(2)
+        room.command("PLAY", "g" to 1L, "rev" to 1L)
+        tick(6000) // no ACK, then no snapshot
+        assertEquals("snapshot/ONLINE", room.lostFor)
+        tick(1300)
+        tick(10000) // the resume got no answer
+        assertEquals("timeout/OPEN", room.lostFor)
+        room.leave()
+    }
+
     @Test fun oneMissingHeartbeatRetriesOnceAndReturnsToNormalCadence() {
         join()
         link.online()

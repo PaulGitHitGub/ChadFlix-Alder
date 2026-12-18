@@ -30,6 +30,9 @@ internal class RoomSession(
     }
 
     companion object {
+        /** How long the room holds the place of a TV whose link is down. */
+        const val GRACE = 30000L
+
         fun create(context: Context, origin: String, listener: Listener): RoomSession {
             val http = RoomSocket.client(context.applicationContext)
             val main = Handler(Looper.getMainLooper())
@@ -80,6 +83,10 @@ internal class RoomSession(
     var exit: RoomExit? = null
     val closed get() = step == Step.CLOSED
     val reconnecting get() = deadline != 0L
+    /** Why the link last went and where it stood, for the trace: "probe/ONLINE" (two heartbeats unanswered), "snapshot/ONLINE",
+     *  "clock/ONLINE", "socket/ONLINE" (closed or failed under us), "write/ONLINE", "timeout/OPEN" ... */
+    var lostFor = ""
+        private set
     private var readyId = 0L
     /** The host's room code. Kept through a drop or Home (the server never resends it on RESUME); a HOST frame naming someone
      *  else clears it, and so does the room closing. */
@@ -170,7 +177,7 @@ internal class RoomSession(
                 if (!write(frame)) return@dispatch
                 later(5000) { if (step == Step.WELCOME) lost("timeout") }
             }
-            override fun lost() = dispatch { this@RoomSession.lost("unavailable") }
+            override fun lost() = dispatch { this@RoomSession.lost("unavailable", "socket") }
         }
         later(10000) { if (step in Step.OPEN..Step.WELCOME) lost("timeout") }
         if (deadline != 0L) later(deadline - loop.now()) { if (deadline != 0L) finish("timeout") }
@@ -182,7 +189,7 @@ internal class RoomSession(
 
     private fun write(text: String): Boolean {
         if (link?.send(text) == true) return true
-        lost("unavailable")
+        lost("unavailable", "write")
         return false
     }
 
@@ -201,7 +208,9 @@ internal class RoomSession(
                     return finish(reason, retryMs = m.getLong("retryMs"))
                 if (step == Step.ONLINE && reason == "throttled") return
                 if (reason in listOf("timeout", "unavailable", "busy", "throttled")) return lost(reason)
-                return finish(reason)
+                // A resume the room refuses: the room is gone, or has no place left for this TV. That is Couldn't
+                // Reconnect, not the Room Closed of a room its host ended.
+                return finish(if (resume.isNotEmpty() && (reason == "expired" || reason == "full")) "unavailable" else reason)
             }
             val id = m.getLong("id")
             if (id == refresh) {
@@ -321,7 +330,7 @@ internal class RoomSession(
                         burstAt = loop.now()
                         c.restart(burstAt)
                         val sample = series
-                        later(5000) { if (sample == series && !c.ready) lost("timeout") }
+                        later(5000) { if (sample == series && !c.ready) lost("timeout", "clock") }
                         probe(5)
                     }
                     return
@@ -420,7 +429,7 @@ internal class RoomSession(
         if (left <= 0) later(3000) {
             if (sample != series) return@later
             if (a in probes) {
-                if (left == 0) probe(-1) else lost("timeout")
+                if (left == 0) probe(-1) else lost("timeout", "probe")
             } else later(12000) { if (sample == series) probe(0) }
         }
         if (left > 0) later(if (left > 1) 150 else 15000) {
@@ -470,15 +479,19 @@ internal class RoomSession(
         val id = nextId++
         refresh = id
         if (!write(RoomWire.encode("SNAPSHOT", "id" to id, "g" to g, "rev" to rev))) return
-        later(3000) { if (refresh == id && (retry || !retryingRefresh)) lost("timeout") }
+        later(3000) { if (refresh == id && (retry || !retryingRefresh)) lost("timeout", "snapshot") }
     }
 
-    private fun lost(reason: String) {
+    private fun lost(reason: String, why: String = reason) {
         if (step == Step.ENDING) return finish("unavailable")
         if (resume.isEmpty()) return finish(reason)
-        reset(false)
         val now = loop.now()
-        if (deadline == 0L) deadline = now + 30000
+        lostFor = "$why/$step"
+        // The room keeps a guest's seat for as long as it lives, so a guest tries for as long: to the room's own end. It
+        // answers "expired" once it is gone. A host's room is closed or passed on after 30 s, and so is a seat never seen.
+        if (deadline == 0L) deadline = now + (snapshot?.takeIf { !it.isHost && it.clock.anchored }
+            ?.let { expiresAt - it.clock.serverTime(now) } ?: GRACE)
+        reset(false)
         if (now >= deadline) return finish("timeout")
         step = Step.RETRY
         val delay = (backoff * Random.nextDouble(0.8, 1.2)).toLong()
@@ -495,7 +508,8 @@ internal class RoomSession(
         if (step == Step.ENDING) return finish("unavailable")
         if (step == Step.CLOSED || step == Step.BACKGROUND) return
         if (resume.isEmpty()) return leave()
-        if (deadline == 0L) deadline = loop.now() + 30000
+        deadline = (loop.now() + GRACE).let { if (deadline == 0L) it else minOf(it, deadline) } // hidden, it never retries
+        lostFor = "background/$step"
         step = Step.BACKGROUND
         reset(false)
         exit?.refresh()
