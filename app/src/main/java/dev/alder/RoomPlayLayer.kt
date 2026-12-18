@@ -88,6 +88,8 @@ internal class RoomPlayLayer @JvmOverloads constructor(
 
     // The layers, bottom to top; each fills only when it has something to say.
     private val chatBox = LinearLayout(screen).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.BOTTOM }
+    // The chat's window (owner 2026-12-17, "like a Twitch chat"): [CHAT_WINDOW] tall; the stack slides up past its top and fades out.
+    private val chatWindow = ChatWindow(screen, screen.dp(CHAT_FADE).toFloat(), screen.dp(CHAT_PAD)).apply { addView(chatBox) }
     // Behind the chat lines only while they show: BASE at 55% at the bottom, fading out upward and to the right.
     private val chatShade = View(screen).apply {
         background = ChatShade(); alpha = 0f; visibility = INVISIBLE
@@ -102,8 +104,15 @@ internal class RoomPlayLayer @JvmOverloads constructor(
     private val waitRow = LinearLayout(screen).apply { gravity = Gravity.CENTER_VERTICAL; clipChildren = false; visibility = GONE }
 
     init {
-        for (box in listOf(chatShade, chatBox, waitRow, stackBox, markBox, panelBox, askBox)) addView(box, LayoutParams(-1, -1))
-        chatBox.layoutParams = LayoutParams(screen.dp(CHAT_W), -2, Gravity.BOTTOM or Gravity.START).apply { marginStart = half(CHAT_START) }
+        for (box in listOf(chatShade, chatWindow, waitRow, stackBox, markBox, panelBox, askBox)) addView(box, LayoutParams(-1, -1))
+        // A little wider and lower than the words, so their shadows are not cut at the window's right and bottom edges.
+        chatWindow.layoutParams = LayoutParams(screen.dp(CHAT_W + CHAT_PAD), screen.dp(CHAT_WINDOW + CHAT_PAD), Gravity.BOTTOM or Gravity.START)
+            .apply { marginStart = half(CHAT_START) }
+        chatBox.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            val grew = (bottom - top) - (oldBottom - oldTop)
+            if (slideNext) { slideNext = false; if (grew > 0) slideBy(grew.toFloat()) }
+            if (!slide.isRunning) { removeCallbacks(pruneTask); post(pruneTask) }
+        }
         chatShade.layoutParams = LayoutParams(screen.dp(SHADE_W), screen.dp(SHADE_H), Gravity.BOTTOM or Gravity.START)
         stackBox.layoutParams = LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { topMargin = screen.dp(26); marginEnd = screen.dp(26) } // the faces' discs 56 px from the top and the right
         waitRow.layoutParams = LayoutParams(-2, screen.dp(40), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = screen.dp(26) }
@@ -648,11 +657,9 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         return maxOf(screen.dp(CHAT_FLOOR), height - (restTop ?: top) + screen.dp(CHAT_ABOVE))
     }
 
-    private fun shownTyped(s: RoomPlay, now: Long) = if (chatHidden(s)) 0 else liveTyped(s, now).size
-
-    /** The typed lines up now (oldest first, the newest four at most). */
+    /** The typed lines up now, oldest first (the window's height is the only cap: older ones scroll out of its top). */
     private fun liveTyped(s: RoomPlay, now: Long) =
-        s.chat.filter { (chatSeen[it.id] ?: -1L).let { at -> at >= 0 && now - at < CHAT_MS } }.takeLast(CHAT_SHOWN)
+        s.chat.filter { (chatSeen[it.id] ?: -1L).let { at -> at >= 0 && now - at < CHAT_MS } }
 
     private fun chat(s: RoomPlay) {
         val now = SystemClock.uptimeMillis()
@@ -661,8 +668,6 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         for (line in s.chat) if (line.id !in chatSeen) {
             val shows = !hidden && !line.who.you
             chatSeen[line.id] = if (shows) now else -1L
-            // Typed words win the room: with the chat full, a reaction line (or, failing that, the oldest typed one) makes way.
-            if (shows && liveTyped(s, now).size + rx.size > CHAT_LIMIT) makeRoom(s, now, typed = true)
         }
         if (chatSeen.size > s.chat.size) chatSeen.keys.retainAll(s.chat.mapTo(HashSet()) { it.id })
         showChat()
@@ -674,8 +679,6 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         val typedOff = chatHidden(s)
         if (rxHidden(s)) dropRx()
         val live = liveTyped(s, now)
-        // Typed lines showing again (the controls gone) take back their room: reaction lines make way, as for a new one.
-        if (!typedOff) while (live.size + rx.size > CHAT_LIMIT && makeRoom(s, now, typed = true)) Unit
         chatBox.visibility = if (typedOff && rx.isEmpty() && rxFading.isEmpty()) INVISIBLE else VISIBLE
         // Clear of the subtitles: with them on, the stack sits 24 px over a one-line cue, raised while a taller one is up.
         // With them on there is no shade (it could only end in a band right under the newest line): the words take the
@@ -684,31 +687,32 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         chatBottom()?.let { under ->
             // Over the timeline row only for a reaction line: no layout pass on each show and hide of the controls otherwise.
             val bottom = if (controlsShown() && (rx.isNotEmpty() || rxFading.isNotEmpty())) maxOf(under, screen.dp(CHAT_OVER_BAR)) else under
-            (chatBox.layoutParams as LayoutParams).let { if (it.bottomMargin != bottom) { it.bottomMargin = bottom; chatBox.layoutParams = it } }
+            val margin = bottom - screen.dp(CHAT_PAD) // the window reaches a little under the words' floor, for their shadows
+            (chatWindow.layoutParams as LayoutParams).let { if (it.bottomMargin != margin) { it.bottomMargin = margin; chatWindow.layoutParams = it } }
         }
         val subs = subTop != null
         if (subs != chatSubs) { chatSubs = subs; for (row in rows.values) chatLook(row); for (l in rx) chatLook(l.row) }
         for (id in rows.keys.toList()) if (live.none { it.id == id }) rows.remove(id)?.let { row ->
             // Its 6 seconds are up: it fades. Pushed out by a newer line (or gone from the room's list): it goes at once.
             val at = chatSeen[id]
-            if (at != null && now - at >= CHAT_MS) { fading += row; fadeOut(row) } else { row.animate().cancel(); chatBox.removeView(row) }
+            if (at != null && now - at >= CHAT_MS) { fading += row; fadeOut(row) } else { row.animate().cancel(); chatBox.removeView(row) } // gone from the room's list
         }
         // A reaction line goes 3 seconds after its last press, fading as a typed one does.
         for (i in rx.indices.reversed()) if (now - rx[i].last >= RX_MS) rx.removeAt(i).let { l -> rxFading += l; fadeOut(l.row) }
-        if (live.size >= CHAT_SHOWN || live.size + rx.size + fading.size + rxFading.size > CHAT_LIMIT) dropFading() // never more lines on screen than that, fading or not
         live.forEachIndexed { i, line ->
             val row = rows.getOrPut(line.id) {
                 chatRow(line).also {
                     chatLook(it)
+                    slideNext = !typedOff // it joins at the bottom and the stack slides up by its height
                     chatBox.addView(it, LinearLayout.LayoutParams(-1, -2).apply { topMargin = screen.dp(CHAT_GAP) })
-                    it.translationY = screen.dp(8).toFloat(); it.alpha = 0f
+                    it.alpha = 0f
                 }
             }
             row.visibility = if (typedOff) GONE else VISIBLE
             val to = chatAlpha(live.size - 1 - i) // reaction lines are not counted and not dimmed
-            if (row.alpha != to || row.translationY != 0f) with(screen) { row.enter().alpha(to).translationY(0f) }
+            if (row.alpha != to) with(screen) { row.enter().alpha(to) }
         }
-        for (l in rx) if (l.row.alpha != 1f || l.row.translationY != 0f) with(screen) { l.row.enter().alpha(1f).translationY(0f) }
+        for (l in rx) if (l.row.alpha != 1f) with(screen) { l.row.enter().alpha(1f) }
         val shown = live.isNotEmpty() && !typedOff || rx.isNotEmpty()
         shade(if (!shown || subs || controlsShown()) 0f else 1f, chatBox.visibility == VISIBLE && !subs && !controlsShown())
         liftChat()
@@ -719,11 +723,47 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         if (next != Long.MAX_VALUE) postDelayed(chatTick, (next - now).coerceAtLeast(0L))
     }
 
-    private fun dropFading() {
-        for (v in fading) { v.animate().cancel(); chatBox.removeView(v) }
-        fading.clear()
-        for (l in rxFading) release(l)
-        rxFading.clear()
+    // ------------------------------------------------------------------ the chat's window: slide and prune
+
+    // A new row joins at the bottom and the stack slides up by its height: one animator on one float, retargeted from wherever the
+    // stack is; nothing runs at rest. Rows that have scrolled out of the window's top go once it is still.
+    private var slideNext = false
+    private var slideFrom = 0f
+    private var retarget = false
+    private val pruneTask = Runnable { prune() }
+    private val slide = ValueAnimator.ofFloat(0f, 1f).apply {
+        duration = CHAT_SLIDE_MS
+        interpolator = android.view.animation.DecelerateInterpolator(1.5f)
+        addUpdateListener { a -> chatBox.translationY = slideFrom * (1f - a.animatedFraction) }
+        addListener(object : android.animation.AnimatorListenerAdapter() {
+            override fun onAnimationEnd(a: android.animation.Animator) { if (!retarget) prune() }
+        })
+    }
+
+    private fun slideBy(dy: Float) {
+        if (!animationsOn()) { chatBox.translationY = 0f; return }
+        slideFrom = chatBox.translationY + dy
+        chatBox.translationY = slideFrom
+        retarget = true; slide.cancel(); retarget = false
+        slide.setCurrentFraction(0f) // from its start, wherever the last one was
+        slide.start()
+    }
+
+    /** Rows wholly above the window's top are gone: a typed line for good, a reaction line back to the pool. Never mid-slide. */
+    private fun prune() {
+        if (slide.isRunning) return
+        val top = -chatBox.top - chatBox.translationY // the window's top edge, in the stack's own coordinates
+        for (i in chatBox.childCount - 1 downTo 0) {
+            val v = chatBox.getChildAt(i)
+            if (v.visibility == GONE || v.bottom > top) continue
+            val l = rx.firstOrNull { it.row === v } ?: rxFading.firstOrNull { it.row === v }
+            if (l != null) { rx -= l; rxFading -= l; release(l); continue }
+            val id = rows.entries.firstOrNull { it.value === v }?.key
+            if (id != null) { rows.remove(id); chatSeen[id] = -1L }
+            fading -= v
+            v.animate().cancel()
+            chatBox.removeView(v)
+        }
     }
 
     /** One line: the sender's small face, their name in white, and what they said (two lines at most), on the picture. */
@@ -741,7 +781,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = screen.dp(6) })
     }
 
-    private val fading = ArrayList<View>(CHAT_SHOWN)
+    private val fading = ArrayList<View>(8)
     private var chatSubs: Boolean? = null // the look the rows have: subtitles on or off
 
     /** A chat row's words: the usual soft shadow on the picture; with subtitles on, a tight one (2 px, 1 px down) drawn twice. */
@@ -762,7 +802,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
     private val liftBack = Runnable { liftChat() }
     private val lift = ValueAnimator.ofFloat(0f, 1f).apply {
         duration = LIFT_MS
-        addUpdateListener { a -> chatBox.translationY = liftFrom + (-liftTo - liftFrom) * a.animatedFraction }
+        addUpdateListener { a -> chatWindow.translationY = liftFrom + (-liftTo - liftFrom) * a.animatedFraction }
     }
 
     private fun liftChat() {
@@ -770,7 +810,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
             removeCallbacks(liftBack)
             lift.cancel()
             liftTo = 0; liftWant = 0; liftHeld = 0L
-            chatBox.translationY = 0f
+            chatWindow.translationY = 0f
             return
         }
         val rest = restTop; val now = nowTop
@@ -784,8 +824,8 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         if (want == liftTo) return
         liftTo = want
         lift.cancel()
-        if (animationsOn()) { liftFrom = chatBox.translationY; lift.start() }
-        else chatBox.translationY = (-want).toFloat()
+        if (animationsOn()) { liftFrom = chatWindow.translationY; lift.start() }
+        else chatWindow.translationY = (-want).toFloat()
     }
 
     /** The shade comes in with the first line and fades out with the last one ([CHAT_FADE_MS]); hidden at once with the chat. */
@@ -818,19 +858,18 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         val row = lineRow(null, run.also { it.layoutParams = LinearLayout.LayoutParams(screen.dp(RUN_W), screen.dp(RUN_H)) })
         var who = ""
         var last = 0L // when they last pressed
-        var created = 0L
 
         fun bind(seat: Seat, now: Long) {
-            who = seat.id; last = now; created = now
+            who = seat.id; last = now
             ((row as ViewGroup).getChildAt(0) as RoomFace).apply { letter = seat.name.take(1).uppercase(); color = seat.color }
             (((row.getChildAt(1) as ViewGroup).getChildAt(0)) as TextView).text = seat.name
             run.clear()
         }
     }
 
-    private val rx = ArrayList<RxLine>(CHAT_LIMIT) // showing, oldest first
-    private val rxFading = ArrayList<RxLine>(CHAT_LIMIT)
-    private val rxPool = ArrayList<RxLine>(CHAT_LIMIT)
+    private val rx = ArrayList<RxLine>(6) // showing, oldest first
+    private val rxFading = ArrayList<RxLine>(6)
+    private val rxPool = ArrayList<RxLine>(6)
     private var reacted = Long.MIN_VALUE // the newest reaction already seen
 
     private fun reactions(s: RoomPlay) {
@@ -844,42 +883,24 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         reacted = newest
     }
 
-    /** A press: one more emoji on the end of the person's line, or a new line for them, if the chat has room. */
+    /** A press: one more emoji on the end of the person's line, or a new line for them at the bottom of the window. */
     private fun press(r: Reaction) {
         val s = drawn ?: return
         val now = SystemClock.uptimeMillis()
         var line: RxLine? = null
         for (l in rx) if (l.who == r.who.id) line = l
         if (line == null) {
-            // Full: this press is dropped. Typed lines hidden (the controls, Hide Chat) hold no room; they take theirs back when they show.
-            if (shownTyped(s, now) + rx.size >= CHAT_LIMIT && !makeRoom(s, now, typed = false)) return
             line = (if (rxPool.isEmpty()) RxLine() else rxPool.removeAt(rxPool.size - 1)).also { l ->
                 l.bind(r.who, now)
                 rx += l
                 chatLook(l.row)
-                l.row.alpha = 0f; l.row.translationY = screen.dp(8).toFloat()
+                l.row.alpha = 0f
+                slideNext = true
                 chatBox.addView(l.row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = screen.dp(CHAT_GAP) })
             }
         }
         line.last = now
         line.run.press(r.emoji.coerceIn(0, REACTIONS.lastIndex), now)
-    }
-
-    /**
-     * The chat is full (six lines): who makes way, at once. Always first a reaction line quiet for [RX_IDLE_MS]; then, for a typed
-     * line, the oldest reaction line, else the oldest typed one; for a reaction, a typed line at least [TYPED_OLD_MS] old. False:
-     * nobody may (the press is dropped).
-     */
-    private fun makeRoom(s: RoomPlay, now: Long, typed: Boolean): Boolean {
-        var idle: RxLine? = null
-        for (l in rx) if (now - l.last >= RX_IDLE_MS && (idle == null || l.created < idle.created)) idle = l
-        val lines = if (typed || !chatHidden(s)) liveTyped(s, now) else emptyList() // a press never pushes out a hidden line
-        val line = idle ?: if (typed) rx.firstOrNull() else null
-        if (line != null) { rx -= line; release(line); return true }
-        val oldest = lines.firstOrNull()?.takeIf { typed || now - (chatSeen[it.id] ?: now) >= TYPED_OLD_MS } ?: return false
-        chatSeen[oldest.id] = -1L
-        rows.remove(oldest.id)?.let { it.animate().cancel(); chatBox.removeView(it) }
-        return true
     }
 
     /** A reaction line off the screen and back in the pool. */
@@ -1534,9 +1555,13 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         const val LIFT_MS = 200L
         const val LIFT_HOLD_MS = 2000L
         const val RX_MS = 3_000L // a reaction line goes this long after its last press
-        const val RX_IDLE_MS = 800L // a reaction line this quiet makes way first
-        const val TYPED_OLD_MS = 4_000L // a typed line this old may make way for a reaction line
-        const val CHAT_LIMIT = 6 // lines in the chat with reactions in it: typed (four at most) and reaction lines
+        // dp: the chat's window, 262 px at 1080p (owner 2026-12-17): two two-line messages in full, the older one's face and name
+        // wholly under the top fade. A two-line row is 105 px (its 30 px name over 75 px of words), so 40 px fade + 105 +
+        // the 12 px gap + 105. RoomPlayScenesTest.theChatWindowHoldsTwoTwoLineMessages measures it again.
+        const val CHAT_WINDOW = 131
+        const val CHAT_FADE = 20 // dp: rows fade out through the window's top 40 px
+        const val CHAT_PAD = 6 // dp: the window past the words' right and bottom, for their shadows
+        const val CHAT_SLIDE_MS = 200L
         const val CHAT_OVER_BAR = 102 // dp: with the controls up, reaction lines end 204 px from the bottom, above the timeline row
         const val RUN_W = 280 // dp: a run of ten emoji and its count
         const val RUN_H = 23
@@ -1562,6 +1587,38 @@ internal class RoomPlayLayer @JvmOverloads constructor(
  * from the press times on one animator that runs only just after a press; nothing is allocated per frame or per press.
  * Animations off: each emoji is simply there.
  */
+/**
+ * The chat's window: its one child (the stack) bottom-aligned [pad] above its floor and free to grow past its top, where it fades out
+ * through [fade] px (a gradient drawn once over a layer, only while a row reaches in) and is clipped. The paint is made once.
+ */
+internal class ChatWindow(context: android.content.Context, private val fade: Float, private val pad: Int) : FrameLayout(context) {
+    private val mask = android.graphics.Paint().apply {
+        xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)
+        shader = android.graphics.LinearGradient(0f, 0f, 0f, fade, 0, 0xFF000000.toInt(), android.graphics.Shader.TileMode.CLAMP)
+    }
+
+    override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+        val w = MeasureSpec.getSize(widthSpec); val h = MeasureSpec.getSize(heightSpec)
+        getChildAt(0)?.measure(MeasureSpec.makeMeasureSpec(w - pad, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        setMeasuredDimension(w, h)
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val c = getChildAt(0) ?: return
+        val floor = height - pad
+        c.layout(0, floor - c.measuredHeight, c.measuredWidth, floor)
+    }
+
+    override fun dispatchDraw(canvas: android.graphics.Canvas) {
+        val c = getChildAt(0)
+        if (c == null || c.top + c.translationY >= fade) { super.dispatchDraw(canvas); return }
+        val layer = canvas.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), null)
+        super.dispatchDraw(canvas)
+        canvas.drawRect(0f, 0f, width.toFloat(), fade, mask)
+        canvas.restoreToCount(layer)
+    }
+}
+
 internal class ReactionRun(context: android.content.Context, private val art: Array<android.graphics.drawable.Drawable>,
                            bold: android.graphics.Typeface) : View(context) {
     private val d = context.resources.displayMetrics.density

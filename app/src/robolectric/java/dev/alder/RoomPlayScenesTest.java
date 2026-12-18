@@ -475,7 +475,7 @@ public class RoomPlayScenesTest {
         RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null,
             List.of(new ChatLine(1, SAM_S, "Look at that.")), List.of(new Reaction(2, PRIYA_S, 1)), false, false));
         idle(50);
-        assertEquals("24 px over where they reach", 1080 - 700 + 8, ((FrameLayout.LayoutParams) chat.getLayoutParams()).bottomMargin);
+        assertEquals("24 px over where they reach", 1080 - 700 + 8, floorOf());
         assertEquals(View.VISIBLE, chat.getVisibility());
         assertEquals("the reaction is a line of the chat, above them with it", 2, ((ViewGroup) chat).getChildCount());
         assertNotNull(find(root, "Priya"));
@@ -1169,6 +1169,8 @@ public class RoomPlayScenesTest {
     private View tile(int i) { return ((View[]) getField(layer(), "tiles"))[i]; }
 
     private ViewGroup chatBox() { return getField(layer(), "chatBox"); }
+    /** The chat's floor: how far over the bottom its window ends, less the 12 px it reaches under the words for their shadows. */
+    private int floorOf() { return ((FrameLayout.LayoutParams) ((View) getField(layer(), "chatWindow")).getLayoutParams()).bottomMargin + 12; }
 
     /** The reaction lines up now, oldest first. */
     private List<?> rx() { return getField(layer(), "rx"); }
@@ -1335,13 +1337,13 @@ public class RoomPlayScenesTest {
         RoomPlayUi.INSTANCE.show(roomPlay(false, false, null, said, List.of(new Reaction(id++, PRIYA_S, 1))));
         idle(50);
         controls(button("playPause"));
-        assertEquals("204 px up", 204, ((FrameLayout.LayoutParams) chatBox().getLayoutParams()).bottomMargin);
+        assertEquals("204 px up", 204, floorOf());
         assertNull("typed lines hide", find(chatBox(), "here we go"));
         assertNotNull(find(chatBox(), "Priya"));
         callInstanceMethod(player, "hideControls", ClassParameter.from(boolean.class, true));
         idle(400);
         assertNotNull(find(chatBox(), "here we go"));
-        assertEquals("its own place, 56 px up", 56, ((FrameLayout.LayoutParams) chatBox().getLayoutParams()).bottomMargin);
+        assertEquals("its own place, 56 px up", 56, floorOf());
         // Hide Chat and Hide Reactions each hide only their own.
         RoomPlayUi.INSTANCE.show(play(room(false, false), null, null, null, said, List.of(new Reaction(id++, PRIYA_S, 1)), true, false));
         idle(50);
@@ -1406,8 +1408,9 @@ public class RoomPlayScenesTest {
         }
     }
 
-    /** Review fix: typed lines hidden under the controls hold no room, so a reaction is not dropped while two lines show; the
-     *  typed ones take their room back when the controls go (reaction lines make way). */
+    /** Review fix, now with the window (owner 2026-12-17): typed lines hidden under the controls hold no room, so the reaction
+     *  lines fill the window by themselves; when the controls go the typed lines are back in their place in time, and the
+     *  window shows the newest of everything. */
     @Test public void hiddenTypedLinesHoldNoReactionRoom() throws Exception {
         animations(false);
         List<ChatLine> said = List.of(new ChatLine(100, SAM_S, "one"), new ChatLine(101, PRIYA_S, "two"),
@@ -1420,41 +1423,248 @@ public class RoomPlayScenesTest {
         Seat[] who = {seat("Maya", true, false), SAM_S, PRIYA_S, seat("Alex", false, false)};
         long id = 1;
         for (Seat s : who) { RoomPlayUi.INSTANCE.show(roomPlay(false, true, null, said, List.of(new Reaction(id++, s, 1)))); idle(10); }
-        assertEquals("four reaction lines, none dropped for the hidden words", 4, rx().size());
+        idle(50);
+        assertEquals("the hidden lines are kept", 4, ((java.util.Map<?, ?>) getField(layer(), "rows")).size());
+        assertEquals("and take no room", shownHeight(), chatBox().getHeight());
+        assertWindowFull("reaction lines alone");
+        int kept = rx().size();
+        assertTrue("the newest reaction lines, as many as reach in: " + kept, kept >= 3);
+        System.out.println("chat window controls: top " + at(window())[1] + ", floor " + (1080 - floorOf()));
+        shotNow("chat-window-controls");
         callInstanceMethod(player, "hideControls", ClassParameter.from(boolean.class, true));
         idle(50);
-        assertNotNull("the words back", find(chatBox(), "four"));
-        assertEquals("six lines at most: the oldest reaction lines made way", 2, rx().size());
+        assertWindowFull("the typed lines back, older than the reactions");
+        assertEquals("the newest lines all stay", kept, rx().size());
         done();
     }
 
-    @Test public void typedWordsWinTheChatsSixLines() throws Exception {
+    /** Every row left in the chat reaches into its window: none wholly above its top. */
+    private void assertWindowFull(String what) {
+        ViewGroup box = chatBox();
+        int top = at(window())[1];
+        for (int i = 0; i < box.getChildCount(); i++) {
+            View v = box.getChildAt(i);
+            if (v.getVisibility() == View.GONE) continue;
+            assertTrue(what + ": row " + i + " ends at " + (at(v)[1] + v.getHeight()) + ", over the window's top " + top, at(v)[1] + v.getHeight() > top);
+        }
+    }
+
+    /** The chat stack's rows that take room: each shown row and the gap over it. */
+    private int shownHeight() {
+        ViewGroup box = chatBox();
+        int h = 0;
+        for (int i = 0; i < box.getChildCount(); i++) {
+            View v = box.getChildAt(i);
+            if (v.getVisibility() != View.GONE) h += v.getHeight() + ((ViewGroup.MarginLayoutParams) v.getLayoutParams()).topMargin;
+        }
+        return h;
+    }
+
+    private ViewGroup window() { return getField(layer(), "chatWindow"); }
+
+    /** The slide [ms] in, and the newest row's fade-in with it (240 ms, easing out), as a TV draws them together: the rig's
+     *  looper would run both to their end. */
+    private void at(long ms) {
+        slide().setCurrentPlayTime(ms);
+        View row = chatBox().getChildAt(chatBox().getChildCount() - 1);
+        row.animate().cancel();
+        row.setAlpha(Screen.Companion.getEASE_OUT().getInterpolation(Math.min(1f, ms / 240f)));
+    }
+    private android.animation.ValueAnimator slide() { return getField(layer(), "slide"); }
+
+    /** Lays the window out now, as the next frame would: the stack's new row is measured and the slide starts. */
+    private void layOut() {
+        View w = window();
+        w.measure(View.MeasureSpec.makeMeasureSpec(w.getWidth(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(w.getHeight(), View.MeasureSpec.EXACTLY));
+        w.layout(w.getLeft(), w.getTop(), w.getRight(), w.getBottom());
+    }
+
+    private static List<ChatLine> talk(int n) {
+        String[] words = {"here we go 🍿", "lights off!", "That was the best scene in the whole movie, I can’t even believe it",
+            "wait, what?", "no way", "did you see that??", "again!!", "okay that was fast"};
+        Seat[] who = {SAM_S, PRIYA_S, MAYA_HOST, JORDAN_S};
+        List<ChatLine> out = new ArrayList<>();
+        for (int i = 0; i < n; i++) out.add(new ChatLine(i + 1, who[i % who.length], words[i % words.length]));
+        return out;
+    }
+
+    /** The chat's window (owner 2026-12-17, "like a Twitch chat"), as tall as two two-line messages in full under its 40 px top
+     *  fade (chat-height.md): measured from the rows the build draws, so a font or size change cannot quietly cut the top face. */
+    @Test public void theChatWindowHoldsTwoTwoLineMessages() throws Exception {
         animations(false);
-        open(roomPlay(false, true, null, List.of(), List.of()), false);
-        Seat[] who = {seat("Maya", true, false), SAM_S, PRIYA_S, seat("Alex", false, false), seat("Robin", false, false)};
-        long id = 1;
-        List<ChatLine> said = new ArrayList<>(List.of(new ChatLine(100, SAM_S, "lights off!")));
-        for (Seat s : who) { RoomPlayUi.INSTANCE.show(roomPlay(false, true, null, said, List.of(new Reaction(id++, s, 1)))); idle(10); }
-        assertEquals("one typed and five reaction lines: full", 5, rx().size());
-        assertEquals(6, chatBox().getChildCount());
-        idle(100);
-        said.add(new ChatLine(101, PRIYA_S, "did you see that??"));
-        RoomPlayUi.INSTANCE.show(roomPlay(false, true, null, said, List.of()));
-        idle(10);
-        assertEquals("a typed line pushes out the oldest reaction line", 4, rx().size());
-        assertNotNull(find(chatBox(), "did you see that??"));
-        // Full again, nobody quiet for long and no typed line old enough: a new person's press is dropped.
-        RoomPlayUi.INSTANCE.show(roomPlay(false, true, null, said, List.of(new Reaction(id++, JORDAN_S, 2))));
-        idle(10);
-        assertEquals("dropped", 4, rx().size());
-        assertNull(find(chatBox(), "Jordan"));
-        // A line quiet for 0.8 s makes way for it.
-        idle(900);
-        RoomPlayUi.INSTANCE.show(roomPlay(false, true, null, said, List.of(new Reaction(id++, JORDAN_S, 2))));
-        idle(10);
-        assertEquals(4, rx().size());
-        assertEquals(6, chatBox().getChildCount());
-        assertNotNull(find(chatBox(), "Jordan"));
+        open(plain(false), false);
+        String two = "That was the best scene in the whole movie, I can’t even believe they kept it in the cut";
+        List<ChatLine> said = List.of(new ChatLine(1, SAM_S, "Wait, did anyone else notice the clock on the wall behind him? It was"),
+            new ChatLine(2, PRIYA_S, "Okay I need to pause for a second and grab some snacks, does anybody"),
+            new ChatLine(3, MAYA_HOST, "This soundtrack is honestly incredible, the organ in this scene gives"));
+        RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null, said, List.of(), false, false));
+        idle(700);
+        ViewGroup box = chatBox();
+        assertEquals("three rows: one going out above two", 3, box.getChildCount());
+        ViewGroup top = (ViewGroup) box.getChildAt(1), newest = (ViewGroup) box.getChildAt(2);
+        TextView name = (TextView) ((ViewGroup) top.getChildAt(1)).getChildAt(0), words = (TextView) ((ViewGroup) top.getChildAt(1)).getChildAt(1);
+        assertEquals("two lines", 2, words.getLineCount());
+        assertEquals(2, ((TextView) ((ViewGroup) newest.getChildAt(1)).getChildAt(1)).getLineCount());
+        int gap = ((ViewGroup.MarginLayoutParams) newest.getLayoutParams()).topMargin, fade = 40;
+        System.out.println("chat window rule: name " + name.getHeight() + " + words " + words.getHeight() + " = row " + top.getHeight() + ", gap " + gap);
+        assertEquals("the rule: fade, a two-line row, the gap, a two-line row", fade + top.getHeight() + gap + newest.getHeight(), window().getHeight() - 12);
+        int windowTop = at(window())[1];
+        assertEquals("the top message starts where the fade ends: its face and name in full", windowTop + fade, at(top)[1]);
+        assertTrue("its face too", at(top.getChildAt(0))[1] >= windowTop + fade);
+        View older = box.getChildAt(0);
+        assertTrue("the older one only in the fade", at(older)[1] + older.getHeight() <= windowTop + fade && at(older)[1] + older.getHeight() > windowTop);
+        shot("chat-height-2x2");
+        // A fourth: the oldest of the two goes up into the fade, the first one out.
+        animations(true);
+        List<ChatLine> more = new ArrayList<>(said);
+        more.add(new ChatLine(4, JORDAN_S, two.substring(0, 70).trim()));
+        RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null, more, List.of(), false, false));
+        layOut();
+        at(60);
+        shotNow("chat-height-scrolling");
+        idle(400);
+        done();
+    }
+
+    /** One message, and the window full: the same window, the newest on its floor, with subtitles off and on. */
+    @Test public void aFullChatKeepsItsNewestInTheWindow() throws Exception {
+        animations(false);
+        for (String subs : new String[]{"", "-subs"}) {
+            open(plain(false), false);
+            if (!subs.isEmpty()) captions();
+            RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null, talk(1), List.of(), false, false));
+            idle(50);
+            int floor = 1080 - floorOf(), top = at(window())[1];
+            assertEquals("the window ends 12 px under the floor, for the words' shadows", floor + 12, top + window().getHeight());
+            assertEquals("262 px over its floor", floor - 262, top);
+            assertEquals("its floor as before", subs.isEmpty() ? 1080 - 56 : 824, floor);
+            System.out.println("chat window " + subs + ": top " + top + ", floor " + floor);
+            shot("chat-window-one" + subs);
+            done();
+            open(plain(false), false);
+            if (!subs.isEmpty()) captions();
+            List<ChatLine> said = new ArrayList<>();
+            for (ChatLine l : talk(8)) { said.add(l); RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null, new ArrayList<>(said), List.of(), false, false)); idle(20); }
+            idle(50);
+            assertEquals("the same window", top, at(window())[1]);
+            assertTrue("taller than the window", shownHeight() > 262);
+            assertWindowFull("eight lines");
+            assertTrue("the oldest scrolled out", chatBox().getChildCount() < 8);
+            assertNotNull("the newest at the bottom", find(chatBox(), "okay that was fast"));
+            assertNull(find(chatBox(), "here we go 🍿"));
+            ViewGroup box = chatBox();
+            View newest = box.getChildAt(box.getChildCount() - 1);
+            assertEquals("the newest on the floor", floor, at(newest)[1] + newest.getHeight());
+            shot("chat-window-full" + subs);
+            done();
+        }
+    }
+
+    /** A new line joins at the bottom and the stack slides up by its height over 200 ms; a second line mid-slide starts the
+     *  slide again from where the stack is. The first, middle and last frames for the report. Nothing lays out meanwhile. */
+    @Test public void theChatSlidesUpAndRetargetsMidSlide() throws Exception {
+        animations(false);
+        open(plain(false), false);
+        List<ChatLine> said = new ArrayList<>(talk(3));
+        RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null, new ArrayList<>(said), List.of(), false, false));
+        idle(700);
+        animations(true);
+        ViewGroup box = chatBox();
+        int before = box.getHeight();
+        said.add(talk(4).get(3));
+        RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null, new ArrayList<>(said), List.of(), false, false));
+        layOut();
+        int grew = box.getHeight() - before;
+        assertTrue("a row and its gap", grew > 40);
+        android.animation.ValueAnimator slide = slide();
+        assertTrue("sliding", slide.isRunning());
+        assertEquals("first frame: where it was", grew, box.getTranslationY(), 0.01f);
+        assertEquals(200, slide.getDuration());
+        View oldest = box.getChildAt(0);
+        at(0);
+        shotNow("chat-slide-1-first");
+        at(100);
+        float mid = box.getTranslationY();
+        assertTrue("decelerating: more than half way at half time, " + mid, mid > 0 && mid < grew / 2f);
+        assertFalse("no layout while it slides", window().isLayoutRequested() || box.isLayoutRequested());
+        assertSame("nothing removed during the slide", oldest, box.getChildAt(0));
+        shotNow("chat-slide-2-middle");
+        // A second line now: from here, up by its height again.
+        int mark = box.getHeight();
+        said.add(talk(5).get(4));
+        RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null, new ArrayList<>(said), List.of(), false, false));
+        float at = box.getTranslationY();
+        layOut();
+        int more = box.getHeight() - mark;
+        assertEquals("retargeted from where it was", at + more, box.getTranslationY(), 0.01f);
+        assertTrue(slide.isRunning());
+        assertSame("still nothing removed", oldest, box.getChildAt(0));
+        at(200);
+        assertEquals("last frame: at rest", 0f, box.getTranslationY(), 0f);
+        shotNow("chat-slide-3-last");
+        idle(400);
+        assertFalse("nothing runs at rest", slide.isRunning());
+        done();
+    }
+
+    /** A row that has scrolled wholly out of the window goes when the slide ends, not before; with animations off at once. */
+    @Test public void scrolledOutRowsGoAfterTheSlide() throws Exception {
+        for (boolean animated : new boolean[]{true, false}) {
+            animations(false);
+            open(plain(false), false);
+            List<ChatLine> said = new ArrayList<>(talk(4));
+            RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null, new ArrayList<>(said), List.of(), false, false));
+            idle(700);
+            animations(animated);
+            ViewGroup box = chatBox();
+            View oldest = box.getChildAt(0);
+            for (int n = 5; n <= 8; n++) { // four new rows: more than the window's 262 px
+                said.add(talk(n).get(n - 1));
+                RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null, new ArrayList<>(said), List.of(), false, false));
+                layOut();
+                }
+            if (animated) {
+                assertTrue(slide().isRunning());
+                assertTrue("out of the window where the slide ends", box.getTop() + oldest.getBottom() <= 0);
+                assertSame("kept while the stack slides", oldest, box.getChildAt(0));
+                callInstanceMethod(layer(), "prune");
+                assertSame("even when asked to go", oldest, box.getChildAt(0));
+                idle(400);
+            } else {
+                assertFalse("animations off: no slide", slide().isRunning());
+                assertEquals("at once in its place", 0f, box.getTranslationY(), 0f);
+                idle(20);
+            }
+            assertNull("gone once the stack is still", oldest.getParent());
+            assertWindowFull(animated ? "after the slide" : "animations off");
+            done();
+        }
+        animations(true);
+    }
+
+    /** No allocation on a slide's frames: the animator's update and the window's faded draw allocate nothing. */
+    @Test public void aSlideFrameAllocatesNothing() throws Exception {
+        animations(false);
+        open(plain(false), false);
+        List<ChatLine> said = new ArrayList<>(talk(4));
+        RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null, new ArrayList<>(said), List.of(), false, false));
+        idle(700);
+        animations(true);
+        said.add(talk(5).get(4));
+        RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null, new ArrayList<>(said), List.of(), false, false));
+        layOut();
+        android.animation.ValueAnimator slide = slide();
+        assertTrue(slide.isRunning());
+        // The JVM's per-thread count (the Android jar the test compiles against has no java.lang.management).
+        Object mx = Class.forName("java.lang.management.ManagementFactory").getMethod("getThreadMXBean").invoke(null);
+        java.lang.reflect.Method count = Class.forName("com.sun.management.ThreadMXBean").getMethod("getThreadAllocatedBytes", long.class);
+        Long me = Thread.currentThread().getId();
+        for (int t = 0; t <= 190; t += 10) slide.setCurrentPlayTime(t); // warm up
+        long a = (Long) count.invoke(mx, me);
+        for (int i = 0; i < 50; i++) for (int t = 0; t <= 190; t += 10) slide.setCurrentPlayTime(t);
+        long b = (Long) count.invoke(mx, me);
+        System.out.println("slide frames: " + (b - a) + " bytes over 1000 frames");
+        assertTrue("1000 slide frames allocated " + (b - a) + " bytes", b - a < 1000 * 8);
         done();
     }
 
@@ -1621,7 +1831,7 @@ public class RoomPlayScenesTest {
         Object[][] all = {{MAYA_HOST, "wait, what?"}, {SAM_S, "no way"}, {PRIYA_S, "That was the best scene in the whole movie, I can’t even"},
             {SAM_S, "here we go 🍿"}, {PRIYA_S, "lights off!"}, {MAYA_HOST, "did you see that??"}};
         List<ChatLine> out = new ArrayList<>();
-        if (n == 6) { // the burst: six lines, the newest four up
+        if (n == 6) { // the burst: six lines, more than the window holds
             Object[][] burst = {{SAM_S, "here we go 🍿"}, {PRIYA_S, "lights off!"}, {MAYA_HOST, "wait, what?"}, {SAM_S, "no way"},
                 {PRIYA_S, "That was the best scene in the whole movie, I can’t even"}, {MAYA_HOST, "again!!"}};
             for (int i = 0; i < 6; i++) out.add(new ChatLine(i + 1, (Seat) burst[i][0], (String) burst[i][1]));
@@ -1685,7 +1895,7 @@ public class RoomPlayScenesTest {
             assertEquals("53 px in", 53, at(last.getChildAt(0))[0]);
             if (subs.isEmpty()) assertEquals("56 px up", 1080 - 56, at(last)[1] + last.getHeight());
             if (n == 6) {
-                assertNull("only the newest four", find(root, "lights off!"));
+                assertNull("the oldest scrolled out of the window", find(root, "lights off!"));
                 assertNotNull(find(root, "again!!"));
                 idle(6000);
                 assertNull("each goes after six seconds", find(root, "again!!"));
@@ -1756,13 +1966,13 @@ public class RoomPlayScenesTest {
         idle(50);
         int words = topOf(cue), rest = words - 16; // the player's own 8 dp gap over the words
         cueTop(rest, rest);
-        View shade = getField(layer(), "chatShade"), chat = getField(layer(), "chatBox");
+        View shade = getField(layer(), "chatShade"), chat = getField(layer(), "chatWindow"), box = getField(layer(), "chatBox");
         RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null, lines, List.of(), false, false));
         idle(500);
-        assertEquals("24 px over a one-line cue", words - 24, chat.getBottom() + (int) chat.getTranslationY());
-        assertEquals(View.VISIBLE, chat.getVisibility());
+        assertEquals("24 px over a one-line cue", words - 24, chat.getBottom() - 12 + (int) chat.getTranslationY());
+        assertEquals(View.VISIBLE, box.getVisibility());
         assertEquals("no shade with subtitles on", View.INVISIBLE, shade.getVisibility());
-        for (TextView t : chatTexts(chat)) {
+        for (TextView t : chatTexts(box)) {
             assertTrue(t.getText() + ": drawn twice", getField(t, "twice"));
             assertEquals("a tight shadow: 2 px", 2f, t.getShadowRadius(), 0.01f);
             assertEquals(0f, t.getShadowDx(), 0f);
@@ -1779,7 +1989,7 @@ public class RoomPlayScenesTest {
         idle(300);
         assertEquals("raised by the extra line", -(rest - two), chat.getTranslationY(), 1);
         assertEquals("still no shade", View.INVISIBLE, shade.getVisibility());
-        assertEquals("its bottom margin did not move", words - 24, chat.getBottom());
+        assertEquals("its bottom margin did not move", words - 24, chat.getBottom() - 12);
         shot("L4-over-picture-subs2");
         // Back to one line: it holds for 2 s after the last tall cue, so a run of them does not bob it.
         cue.setText("We have to leave before the window closes.");
@@ -1807,12 +2017,12 @@ public class RoomPlayScenesTest {
         assertEquals(560, shade.getHeight());
         assertEquals(1080, shade.getBottom());
         assertEquals(0f, shade.getTranslationY(), 0f);
-        for (TextView t : chatTexts(chat)) {
+        for (TextView t : chatTexts(box)) {
             assertFalse(t.getText() + ": drawn once", getField(t, "twice"));
             assertEquals("the usual 8 px shadow", 8f, t.getShadowRadius(), 0.01f);
         }
         controls(button("playPause"));
-        assertEquals(View.INVISIBLE, chat.getVisibility());
+        assertEquals(View.INVISIBLE, box.getVisibility());
         assertEquals("gone at once with the chat", View.INVISIBLE, shade.getVisibility());
         done();
     }
@@ -1869,7 +2079,7 @@ public class RoomPlayScenesTest {
             idle(50);
             int rest = topOf(cue) - 16;
             cueTop(rest, rest);
-            View chat = getField(layer(), "chatBox"), shade = getField(layer(), "chatShade");
+            View chat = getField(layer(), "chatWindow"), box = getField(layer(), "chatBox"), shade = getField(layer(), "chatShade");
             RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null, lines, List.of(), false, false));
             idle(300);
             // A sign placed by the file near the top: the chat hides, as before, and takes no raise from it.
@@ -1877,13 +2087,13 @@ public class RoomPlayScenesTest {
             cueTop(rest, 80);
             layer().subtitlesMoved();
             idle(300);
-            assertEquals(View.INVISIBLE, chat.getVisibility());
+            assertEquals(View.INVISIBLE, box.getVisibility());
             assertEquals("no raise while hidden", 0f, chat.getTranslationY(), 0);
             captionTop(832);
             cueTop(rest, rest);
             layer().subtitlesMoved();
             idle(50);
-            assertEquals("shown again", View.VISIBLE, chat.getVisibility());
+            assertEquals("shown again", View.VISIBLE, box.getVisibility());
             assertEquals("in its usual place, not at the top", 0f, chat.getTranslationY(), 0);
             assertEquals(0f, shade.getTranslationY(), 0);
             idle(2_500);
