@@ -313,7 +313,7 @@ public class NotifyCenterScenesTest {
         assertEquals("Godzilla Minus Zero", rowTitle(0));
         assertEquals("The Bear", rowTitle(1)); // three episodes the same day: one row
         assertNotNull(text(root(), "New Episodes · S5 E1 – E3"));
-        assertNotNull(text(root(), "Now Watchable · 4K · Web"));
+        assertNotNull(text(root(), "Now Available · 4K · Web"));
         assertNotNull(text(root(), "New Episode · S2 E7 · Convergence"));
         assertNotNull(text(root(), "12m Ago"));
         assertNotNull(text(root(), "Yesterday"));
@@ -403,7 +403,7 @@ public class NotifyCenterScenesTest {
         NotifyStore store = NotifyMe.INSTANCE.store(home, KEY);
         assertTrue(NotifyLog.INSTANCE.write(store, List.of())); // an empty log at app start
         NotifyDemo.INSTANCE.reset();
-        assertTrue(NotifyDemo.INSTANCE.seed(store, true, now));
+        assertTrue(NotifyDemo.INSTANCE.seed(store, true, now, 8));
         changed(home);
         bell().getView().requestFocus();
         key(KeyEvent.KEYCODE_DPAD_CENTER);
@@ -413,6 +413,143 @@ public class NotifyCenterScenesTest {
         assertEquals("movie", film.getStringExtra("type"));
         assertEquals("tt15239678", film.getStringExtra("id"));
         assertEquals(3, NotifyMe.INSTANCE.store(home, KEY).getList().getFilms().size()); // Notify Me untouched
+    }
+
+    // ---------- demo builds: the real start path (MainActivity.readNotify), the versionName as the TV's ----------
+
+    private void version(String name) {
+        shadowOf(app.getPackageManager()).getInternalMutablePackageInfo(app.getPackageName()).versionName = name;
+    }
+
+    private NotifyStore demoStore() { return new NotifyStore(app.getSharedPreferences("settings", 0), KEY); }
+
+    /** The pretend rows' real posters (build/art/<tmdb file>, fetched from TMDB), as the TV loads them. */
+    private void demoPosters() throws Exception {
+        for (NotifyFilm c : NotifyDemo.INSTANCE.cards(now, 8)) {
+            String file = c.getPath().substring(1);
+            for (int w : new int[]{66, 72}) image(POSTER + file + "#" + w, art(file));
+        }
+    }
+
+    private MainActivity start() {
+        NotifyMe.INSTANCE.hide();
+        if (controller != null) controller.pause().stop().destroy();
+        NotifyDemo.INSTANCE.reset(); // a new process
+        ActivityController<MainActivity> c = Robolectric.buildActivity(MainActivity.class).setup();
+        c.windowFocusChanged(true); // as on a TV: Robolectric's setup() leaves the window without focus
+        controller = c;
+        screen = c.get();
+        idle(300);
+        return c.get();
+    }
+
+    private TextView bannerSays(String name) {
+        View n = getField(NotifyMe.INSTANCE, "notice");
+        return n == null ? null : text(n, name);
+    }
+
+    /**
+     * TV 2026-12-17: ten stills over two starts of a demo build and no banner. The pretend rows outlive the process, so every
+     * start after the first seeded nothing, and the banner only came with a seed. First launch after install, then a later
+     * start with the rows already there: both show it about 4 s after Home opens, once per start.
+     */
+    @Test public void aDemoStartShowsTheBannerEvenWithRowsFromAnEarlierStart() throws Exception {
+        version("1.4-chadflix.27-demo");
+        demoPosters();
+        assertTrue(NotifyLog.INSTANCE.read(demoStore()).isEmpty()); // just installed
+        MainActivity home = start();
+        assertEquals(8, NotifyLog.INSTANCE.rows(demoStore()).size());
+        backdrop(home, "home.png");
+        idle(3_400);
+        assertNull(getField(NotifyMe.INSTANCE, "notice"));
+        idle(600);
+        assertNotNull(bannerSays("Dune: Part Two"));
+        View was = focus();
+        if (was != null) was.clearFocus();
+        shot("demo-12-banner-home");
+        // The center over Home: every pretend row with its poster, then scrolled to the end.
+        NotifyMe.INSTANCE.hide();
+        bell().getView().requestFocus();
+        key(KeyEvent.KEYCODE_DPAD_CENTER);
+        assertTrue(center().getOpen());
+        assertEquals(8, rows().size());
+        for (int i = 0; i < rows().size(); i++) {
+            FrameLayout poster = getField(rows().get(i), "poster");
+            ImageView img = null;
+            for (int k = 0; k < poster.getChildCount(); k++) if (poster.getChildAt(k) instanceof ImageView) { img = (ImageView) poster.getChildAt(k); break; }
+            assertNotNull(rowTitle(i), img == null ? null : img.getDrawable()); // The Bear's was blank on the TV
+        }
+        shot("demo-03-center-open");
+        for (int i = 0; i < 7; i++) key(KeyEvent.KEYCODE_DPAD_DOWN);
+        assertSame(rowView(7), focus());
+        shot("demo-05-center-scrolled");
+        key(KeyEvent.KEYCODE_BACK);
+        // Once per start: Home again (a page change, a check) brings no second banner.
+        changed(home);
+        idle(6_000);
+        assertNull(getField(NotifyMe.INSTANCE, "notice"));
+        // A later start: the rows are there from before (nothing seeded), the banner still comes.
+        NotifyLog.INSTANCE.seen(demoStore(), java.util.Set.of("tt15239678")); // Dune read: the next unread film leads
+        start();
+        assertEquals(8, NotifyLog.INSTANCE.rows(demoStore()).size());
+        idle(4_100);
+        assertNotNull(bannerSays("Inception"));
+    }
+
+    /** Home not in front at 4 s (a title page over it), or a dialog on it (What's New): the banner waits for Home. */
+    @Test public void theDemoBannerWaitsForHomeToHaveTheRemote() throws Exception {
+        version("1.4-chadflix.27-demo");
+        start();
+        controller.pause(); // a title page opened before 4 s
+        idle(8_000);
+        assertNull(getField(NotifyMe.INSTANCE, "notice"));
+        controller.resume();
+        idle(1_100);
+        assertNotNull(bannerSays("Dune: Part Two"));
+        start();
+        controller.windowFocusChanged(false); // What's New over Home
+        idle(8_000);
+        assertNull(getField(NotifyMe.INSTANCE, "notice"));
+        controller.windowFocusChanged(true);
+        idle(1_100);
+        assertNotNull(bannerSays("Dune: Part Two"));
+        // The center opened before 4 s (the open-cost run): the banner waits for Back instead of being lost for the start.
+        start();
+        bell().getView().requestFocus();
+        key(KeyEvent.KEYCODE_DPAD_CENTER);
+        assertTrue(center().getOpen());
+        idle(8_000);
+        assertNull(getField(NotifyMe.INSTANCE, "notice"));
+        key(KeyEvent.KEYCODE_BACK);
+        idle(1_100);
+        assertNotNull(bannerSays("Dune: Part Two"));
+    }
+
+    @Test public void aReleaseBuildHasNoPretendRowsAndNoBanner() throws Exception {
+        version("1.4-chadflix.27");
+        start();
+        idle(8_000);
+        assertNull(getField(NotifyMe.INSTANCE, "notice"));
+        assertTrue(NotifyLog.INSTANCE.read(demoStore()).isEmpty());
+        version("1.4-chadflix.27-rc1-nc50"); // "-nc50" without "demo": still a real build
+        start();
+        idle(8_000);
+        assertNull(getField(NotifyMe.INSTANCE, "notice"));
+        assertTrue(NotifyLog.INSTANCE.read(demoStore()).isEmpty());
+    }
+
+    /** "-nc50" demo builds (the TV's open-cost check): 50 rows, opened and walked to the end. */
+    @Test public void anNc50DemoBuildStartsWithFiftyRows() throws Exception {
+        version("1.4-chadflix.27-demo-nc50");
+        start();
+        assertEquals(50, NotifyLog.INSTANCE.rows(demoStore()).size());
+        bell().getView().requestFocus();
+        key(KeyEvent.KEYCODE_DPAD_CENTER);
+        assertEquals("• 4 New", ((TextView) getField(center(), "count")).getText().toString());
+        idle(1_000);
+        assertEquals(50, rows().size());
+        for (int i = 0; i < 49; i++) key(KeyEvent.KEYCODE_DPAD_DOWN);
+        assertSame(rowView(49), focus());
     }
 
     @Test public void clearAndMarkAllReadNeverTouchNotifyMe() throws Exception {
@@ -470,7 +607,7 @@ public class NotifyCenterScenesTest {
         bell().getView().requestFocus();
         key(KeyEvent.KEYCODE_DPAD_CENTER);
         assertEquals("Open Notify Me", ((TextView) focus()).getText().toString());
-        assertNotNull(text(root(), "Now Watchable films and new episodes from Notify Me show up here."));
+        assertNotNull(text(root(), "Now Available films and new episodes from Notify Me show up here."));
         assertNull(text(root(), "Clear All"));
         View panel = getField(center(), "panel");
         assertTrue(panel.getHeight() < 600); // wraps its content

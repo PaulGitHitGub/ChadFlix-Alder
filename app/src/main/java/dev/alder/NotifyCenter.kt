@@ -93,8 +93,12 @@ internal object NotifyLog {
 internal object NotifyDemo {
     private var seeded = false
     private var bannered = false
+    private var waiting: java.lang.ref.WeakReference<Screen>? = null // the Home the banner waits on; a newer one takes over
 
     fun isDemo(c: android.content.Context) = Updates.mine(c).contains("demo")
+
+    /** Rows to seed: 50 (the log's most) in a demo build labelled "-nc50", for the TV's open-cost check; else 8. */
+    fun rows(c: android.content.Context) = if (Updates.mine(c).contains("-nc50")) NotifyLog.MAX else 8
 
     private fun film(id: String, name: String, path: String, tier: String, at: Long, unread: Boolean) = NotifyFilm(id, name, at,
         path = path, attempt = at, checked = at, match = at, alerted = true, unread = unread, tier = tier)
@@ -105,37 +109,84 @@ internal object NotifyDemo {
             at - it * 60_000L, unread).card()
     }
 
-    fun cards(now: Long): List<NotifyFilm> {
+    /**
+     * [rows] pretend rows. Past the first 8, read single episodes of the same shows, a day apart; at 50 The Bear's season
+     * drop is one episode so 50 rows fit the log's 50 entries.
+     */
+    fun cards(now: Long, rows: Int = 8): List<NotifyFilm> {
         val min = 60_000L; val hour = 60 * min; val day = 24 * hour
-        return listOf(
+        val shows = listOf(
+            arrayOf("tt11280740", 95396, "Severance", "/lFf6LLrQjYldcZItzOkGmMMigP7.jpg"),
+            arrayOf("tt14452776", 136315, "The Bear", "/eKfVzzEazSIjJMrw9ADa2x8ksLz.jpg"),
+            arrayOf("tt4574334", 66732, "Stranger Things", "/uOOtwVbSr4QDjAGIifLDwpb2Pdl.jpg"),
+            arrayOf("tt3032476", 60059, "Better Call Saul", "/fC2HDm5t0kHl7mTm7jxMR31b7by.jpg"))
+        fun show(i: Int, season: Int, numbers: IntRange, title: String?, at: Long, unread: Boolean) = shows[i].let {
+            episodes(it[0] as String, it[1] as Int, it[2] as String, it[3] as String, season, numbers, title, at, unread)
+        }
+        val base = listOf(
             film("tt15239678", "Dune: Part Two", "/1pdfLvkbY9ohJlCjQH2CZjjYVvJ.jpg", "4K · Web", now - 25 * min, true),
-            *episodes("tt11280740", 95396, "Severance", "/lFf6LLrQjYldcZItzOkGmMMigP7.jpg", 2, 7..7, "Chikhai Bardo", now - 3 * hour, true).toTypedArray(),
+            *show(0, 2, 7..7, "Chikhai Bardo", now - 3 * hour, true).toTypedArray(),
             film("tt15398776", "Oppenheimer", "/8Gxv8gSFCU0XGDykEGv7zR1n2ua.jpg", "1080p · Web", now - 7 * hour, false),
-            *episodes("tt14452776", 136315, "The Bear", "/sHFlbKS3WLqMnp9t2ghADIJFnup.jpg", 4, 1..3, null, now - 30 * hour, true).toTypedArray(),
+            *show(1, 4, if (rows > 8) 1..1 else 1..3, null, now - 30 * hour, true).toTypedArray(),
             film("tt1375666", "Inception", "/ljsZTbVsrQSqZgWeep2B1QiDKuh.jpg", "4K · Web", now - 2 * day - hour, true),
-            *episodes("tt4574334", 66732, "Stranger Things", "/uOOtwVbSr4QDjAGIifLDwpb2Pdl.jpg", 5, 8..8, "The Rightside Up", now - 4 * day, false).toTypedArray(),
+            *show(2, 5, 8..8, "The Rightside Up", now - 4 * day, false).toTypedArray(),
             film("tt0468569", "The Dark Knight", "/qJ2tW6WMUDux911r6m7haRef0WH.jpg", "1080p · Web", now - 6 * day, false),
-            *episodes("tt3032476", 60059, "Better Call Saul", "/fC2HDm5t0kHl7mTm7jxMR31b7by.jpg", 6, 13..13, "Saul Gone", now - 9 * day, false).toTypedArray(),
+            *show(3, 6, 13..13, "Saul Gone", now - 9 * day, false).toTypedArray(),
         )
+        return base + (0 until rows - 8).flatMap { show(it % 4, 1, it / 4 + 1..it / 4 + 1, null, now - (10 + it) * day, false) }
     }
 
-    /** Fills an empty log, once per app start; false when not a demo build, already seeded this start, or the log has rows. */
-    fun seed(store: NotifyStore, demo: Boolean, now: Long = System.currentTimeMillis()): Boolean {
+    /**
+     * Fills an empty log, once per app start; false when not a demo build, already seeded this start, or the log has rows.
+     * Rows kept from an earlier demo build get the current poster paths (The Bear's old one was a 404 on the TV).
+     */
+    fun seed(store: NotifyStore, demo: Boolean, now: Long = System.currentTimeMillis(), rows: Int = 8): Boolean {
         if (!demo || seeded) return false
         seeded = true
-        if (NotifyLog.read(store).isNotEmpty()) return false
-        return NotifyLog.write(store, NotifyLog.merged(emptyList(), cards(now)))
+        val log = NotifyLog.read(store)
+        if (log.isEmpty()) return NotifyLog.write(store, NotifyLog.merged(emptyList(), cards(now, rows)))
+        val paths = cards(now, NotifyLog.MAX).associate { (it.episode?.show ?: it.id) to it.path } // a show's episodes share one
+        val fixed = log.map { c ->
+            val p = paths[c.episode?.show ?: c.id]
+            if (p == null || p == c.path) c else c.copy(path = p, episode = c.episode?.copy(path = p))
+        }
+        if (fixed != log) NotifyLog.write(store, fixed)
+        return false
     }
 
-    /** The top-right banner for the newest unread pretend film, once per app start (so banner → center can be tried). */
-    fun banner(s: Screen, store: NotifyStore) {
-        if (bannered) return
-        bannered = true
-        val f = NotifyLog.read(store).firstOrNull { it.unread && it.episode == null } ?: return
-        s.findViewById<View>(android.R.id.content).postDelayed({ if (s.resumedNow && !s.isFinishing) s.nowWatchable(listOf(f)) }, 4_000)
+    /** Home's start: the seed (its row count read only once per start), then the banner. */
+    fun start(s: Screen, store: NotifyStore) {
+        if (!seeded) seed(store, true, rows = rows(s))
+        banner(s, store)
     }
 
-    fun reset() { seeded = false; bannered = false }
+    /**
+     * The top-right banner for the newest unread pretend film, once per app start, about 4 s after Home opens (so banner →
+     * center can be tried). Not tied to the seed: the pretend rows outlive the process, so later starts seed nothing yet
+     * still show it. Home not in front then (a title page, the player), a dialog over it (What's New, the crash report) or the
+     * center open: it looks again each second until Home has the remote; Home closed first: the next Home tries. The film is
+     * read from the profile in use when it shows.
+     */
+    fun banner(s: Screen, store: NotifyStore, wait: Long = 4_000) {
+        if (bannered || waiting?.get() === s) return
+        if (NotifyLog.read(store).none { it.unread && it.episode == null }) { bannered = true; return } // nothing to show this start
+        waiting = java.lang.ref.WeakReference(s)
+        val host = s.findViewById<View>(android.R.id.content)
+        val show = object : Runnable {
+            override fun run() {
+                if (waiting?.get() !== s) return
+                if (s.isFinishing || s.isDestroyed) { waiting = null; return }
+                if (!s.resumedNow || !s.hasWindowFocus() || s.center?.open == true) { host.postDelayed(this, 1_000); return }
+                waiting = null
+                val f = NotifyLog.read(NotifyMe.store(s)).firstOrNull { it.unread && it.episode == null } ?: return
+                bannered = true
+                s.nowWatchable(listOf(f))
+            }
+        }
+        host.postDelayed(show, wait)
+    }
+
+    fun reset() { seeded = false; bannered = false; waiting = null }
 }
 
 /** A background check changed Notify Me: the bell's count, and the center's rows if it's open. */
@@ -173,7 +224,7 @@ internal fun Screen.notifyAgo(at: Long, now: Long = System.currentTimeMillis()):
     }
 }
 
-/** A row's type label and detail: "Now Watchable" · "4K · Web"; "New Episode" · "S2 E7 · Convergence"; "New Episodes" · "S5 E1 – E3". */
+/** A row's type label and detail: "Now Available" · "4K · Web"; "New Episode" · "S2 E7 · Convergence"; "New Episodes" · "S5 E1 – E3". */
 internal fun Screen.notifyWords(row: List<NotifyFilm>): Pair<String, String> {
     val first = row.first()
     val e = first.episode ?: return getString(R.string.notify_now) to (first.tier ?: getString(R.string.notify_non_cam))
@@ -271,7 +322,7 @@ internal class NotifyCenter(private val s: Screen) {
     private val titleLine = LinearLayout(s).apply { gravity = Gravity.CENTER_VERTICAL }
     private val heading = LinearLayout(s).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, s.dp(14), 0) }
     private val list = LinearLayout(s).apply { orientation = LinearLayout.VERTICAL }
-    private val scroll = object : PillScrollView(s, insetDp = 5, endInsetDp = 2) {
+    private val scroll = object : PillScrollView(s, insetDp = 5, endInsetDp = 2, topInsetDp = 16, minThumbDp = 30) { // imp .bar6
         override fun getTopFadingEdgeStrength() = super.getTopFadingEdgeStrength() * 22f / 32f // 44 px over the top, 64 under
     }.apply {
         isVerticalFadingEdgeEnabled = true
