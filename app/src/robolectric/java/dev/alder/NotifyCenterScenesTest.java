@@ -513,10 +513,25 @@ public class NotifyCenterScenesTest {
         controller.windowFocusChanged(true);
         idle(1_100);
         assertNotNull(bannerSays("Dune: Part Two"));
+        // The center opened before 4 s (the open-cost run): the banner waits for Back instead of being lost for the start.
+        start();
+        bell().getView().requestFocus();
+        key(KeyEvent.KEYCODE_DPAD_CENTER);
+        assertTrue(center().getOpen());
+        idle(8_000);
+        assertNull(getField(NotifyMe.INSTANCE, "notice"));
+        key(KeyEvent.KEYCODE_BACK);
+        idle(1_100);
+        assertNotNull(bannerSays("Dune: Part Two"));
     }
 
     @Test public void aReleaseBuildHasNoPretendRowsAndNoBanner() throws Exception {
         version("1.4-chadflix.27");
+        start();
+        idle(8_000);
+        assertNull(getField(NotifyMe.INSTANCE, "notice"));
+        assertTrue(NotifyLog.INSTANCE.read(demoStore()).isEmpty());
+        version("1.4-chadflix.27-rc1-nc50"); // "-nc50" without "demo": still a real build
         start();
         idle(8_000);
         assertNull(getField(NotifyMe.INSTANCE, "notice"));

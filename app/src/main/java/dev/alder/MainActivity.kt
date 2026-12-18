@@ -4294,7 +4294,7 @@ class MainActivity : Screen() {
         notifyList = if (getSharedPreferences("settings", MODE_PRIVATE).contains(key)) NotifyMe.store(this, key).list else null
         notifyCount = notifyList?.unread ?: 0 // Home's Ready row
         val demo = NotifyDemo.isDemo(this) // pretend notifications: log rows only, never Notify Me or the Ready row
-        if (demo) NotifyMe.store(this, key).let { NotifyDemo.seed(it, true, rows = NotifyDemo.rows(this)); NotifyDemo.banner(this, it) }
+        if (demo) NotifyDemo.start(this, NotifyMe.store(this, key))
         bell?.show(if (notifyList == null && !demo) 0 else NotifyLog.unread(NotifyMe.store(this, key)))
         return notifyList
     }

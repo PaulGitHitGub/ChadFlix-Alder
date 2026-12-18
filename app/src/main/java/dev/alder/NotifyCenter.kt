@@ -136,31 +136,49 @@ internal object NotifyDemo {
         return base + (0 until rows - 8).flatMap { show(it % 4, 1, it / 4 + 1..it / 4 + 1, null, now - (10 + it) * day, false) }
     }
 
-    /** Fills an empty log, once per app start; false when not a demo build, already seeded this start, or the log has rows. */
+    /**
+     * Fills an empty log, once per app start; false when not a demo build, already seeded this start, or the log has rows.
+     * Rows kept from an earlier demo build get the current poster paths (The Bear's old one was a 404 on the TV).
+     */
     fun seed(store: NotifyStore, demo: Boolean, now: Long = System.currentTimeMillis(), rows: Int = 8): Boolean {
         if (!demo || seeded) return false
         seeded = true
-        if (NotifyLog.read(store).isNotEmpty()) return false
-        return NotifyLog.write(store, NotifyLog.merged(emptyList(), cards(now, rows)))
+        val log = NotifyLog.read(store)
+        if (log.isEmpty()) return NotifyLog.write(store, NotifyLog.merged(emptyList(), cards(now, rows)))
+        val paths = cards(now, NotifyLog.MAX).associate { (it.episode?.show ?: it.id) to it.path } // a show's episodes share one
+        val fixed = log.map { c ->
+            val p = paths[c.episode?.show ?: c.id]
+            if (p == null || p == c.path) c else c.copy(path = p, episode = c.episode?.copy(path = p))
+        }
+        if (fixed != log) NotifyLog.write(store, fixed)
+        return false
+    }
+
+    /** Home's start: the seed (its row count read only once per start), then the banner. */
+    fun start(s: Screen, store: NotifyStore) {
+        if (!seeded) seed(store, true, rows = rows(s))
+        banner(s, store)
     }
 
     /**
      * The top-right banner for the newest unread pretend film, once per app start, about 4 s after Home opens (so banner →
      * center can be tried). Not tied to the seed: the pretend rows outlive the process, so later starts seed nothing yet
-     * still show it. Home not in front then (a title page, the player) or a dialog over it (What's New, the crash report): it
-     * looks again each second until Home has the remote; Home closed first: the next Home tries.
+     * still show it. Home not in front then (a title page, the player), a dialog over it (What's New, the crash report) or the
+     * center open: it looks again each second until Home has the remote; Home closed first: the next Home tries. The film is
+     * read from the profile in use when it shows.
      */
     fun banner(s: Screen, store: NotifyStore, wait: Long = 4_000) {
-        if (bannered || waiting?.get() === s || NotifyLog.read(store).none { it.unread && it.episode == null }) return
+        if (bannered || waiting?.get() === s) return
+        if (NotifyLog.read(store).none { it.unread && it.episode == null }) { bannered = true; return } // nothing to show this start
         waiting = java.lang.ref.WeakReference(s)
         val host = s.findViewById<View>(android.R.id.content)
         val show = object : Runnable {
             override fun run() {
                 if (waiting?.get() !== s) return
                 if (s.isFinishing || s.isDestroyed) { waiting = null; return }
-                if (!s.resumedNow || !s.hasWindowFocus()) { host.postDelayed(this, 1_000); return }
+                if (!s.resumedNow || !s.hasWindowFocus() || s.center?.open == true) { host.postDelayed(this, 1_000); return }
                 waiting = null
-                val f = NotifyLog.read(store).firstOrNull { it.unread && it.episode == null } ?: return
+                val f = NotifyLog.read(NotifyMe.store(s)).firstOrNull { it.unread && it.episode == null } ?: return
                 bannered = true
                 s.nowWatchable(listOf(f))
             }
