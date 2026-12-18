@@ -1238,7 +1238,7 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertFalse(session.getClosed());
         assertFalse(playing);
         assertEquals(1,released);
-        assertEquals(List.of(new kotlin.Pair<>("😂", 2)), ui.getState().getFinished().getReactions());
+        assertEquals(List.of(new kotlin.Pair<>(2, 2)), ui.getState().getFinished().getReactions());
         Intent done = shadowOf(screen).getNextStartedActivity();
         assertEquals(MovieFinishedActivity.class.getName(), done.getComponent().getClassName());
         ActivityController<MovieFinishedActivity> page = Robolectric.buildActivity(MovieFinishedActivity.class, done).setup();

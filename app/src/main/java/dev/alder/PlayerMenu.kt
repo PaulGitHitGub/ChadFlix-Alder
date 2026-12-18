@@ -394,3 +394,10 @@ internal fun rowDetail(expanded: Boolean, role: String, format: String): String 
 
 internal const val SEEK_BAR_BOTTOM = 111 // dp from the screen's bottom to the seek bar
 internal const val SEEK_BAR_H = 24 // dp, the seek bar's height
+
+// The Watch Party dock (owner 2026-12-17, Option B): a shorter bar, so what sits on it comes down by the same formulas.
+internal const val DOCK_SEEK_BOTTOM = 66 // dp from the screen's bottom to the timeline row (y 904-948 at 1080)
+internal const val DOCK_SEEK_H = 22
+internal const val DOCK_PILL_H = 36 // dp: the dock's 72 px pills, 40 px over the bottom edge
+internal const val DOCK_MENU_BOTTOM = DOCK_SEEK_BOTTOM + DOCK_SEEK_H / 2 + 20 // 97: as MENU_BOTTOM, 20 over the line
+internal const val DOCK_INFO_BOTTOM = DOCK_SEEK_BOTTOM + DOCK_SEEK_H + 48 // 136: as INFO_BOTTOM, 48 over the row

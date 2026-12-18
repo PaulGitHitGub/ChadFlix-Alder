@@ -951,7 +951,6 @@
     <string name="rp_moved_here">%1$s यहाँ लाए</string>
     <string name="rp_only_host">केवल होस्ट फ़िल्म को आगे-पीछे कर सकते हैं।</string>
     <string name="rp_stale">प्लेबैक बदल गया। फिर से कोशिश करें।</string>
-    <string name="rp_is_buffering">%1$s बफ़र कर रहे हैं</string>
     <string name="rp_is_reconnecting">%1$s फिर से जुड़ रहे हैं</string>
     <string name="rp_alone">आप अकेले देख रहे हैं</string>
     <string name="rp_paused">रुका हुआ</string>
@@ -1092,7 +1091,7 @@
     <string name="room_in_progress">फ़िल्म चल रही है</string>
     <string name="room_join_at">%1$s पर जुड़ें</string>
     <string name="room_paused_at">%1$s पर रुका है</string>
-    <string name="room_catching_up">बराबर हो रहे हैं…</string>
+    <string name="room_catching_up">बराबर हो रहे हैं</string>
     <plurals name="room_closes_in">
         <item quantity="one">रूम %1$d मिनट में बंद होगा।</item>
         <item quantity="other">रूम %1$d मिनट में बंद होगा।</item>

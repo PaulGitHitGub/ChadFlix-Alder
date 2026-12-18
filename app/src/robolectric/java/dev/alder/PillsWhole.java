@@ -12,6 +12,7 @@ final class PillsWhole {
     private PillsWhole() {}
 
     static int check(View root) {
+        if (root.getVisibility() != View.VISIBLE) return 0;
         if (root instanceof RoomPill) {
             RoomPill pill = (RoomPill) root;
             Layout layout = pill.getLayout();
@@ -19,7 +20,7 @@ final class PillsWhole {
             assertEquals(label + ": one line", 1, layout.getLineCount());
             assertEquals(label + ": not cut", 0, layout.getEllipsisCount(0));
             float words = pill.getPaint().measureText(label);
-            assertTrue(label + ": room for every letter", words <= pill.getWidth() - pill.getPaddingLeft() - pill.getPaddingRight() + 1);
+            assertTrue(label + ": room for every letter", words <= pill.getWidth() - pill.getCompoundPaddingLeft() - pill.getCompoundPaddingRight() + 1); // an icon's room too
             return 1;
         }
         int pills = 0;

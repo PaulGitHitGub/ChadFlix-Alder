@@ -1035,7 +1035,6 @@
     <string name="rp_moved_here">%1$s نقله إلى هنا</string>
     <string name="rp_only_host">المضيف وحده يمكنه تحريك الفيلم.</string>
     <string name="rp_stale">تغيّر التشغيل. حاول مرة أخرى.</string>
-    <string name="rp_is_buffering">%1$s يحمّل</string>
     <string name="rp_is_reconnecting">%1$s يعيد الاتصال</string>
     <string name="rp_alone">تشاهد بمفردك</string>
     <string name="rp_paused">متوقف مؤقتًا</string>
@@ -1184,7 +1183,7 @@
     <string name="room_in_progress">الفيلم قيد العرض</string>
     <string name="room_join_at">الانضمام عند %1$s</string>
     <string name="room_paused_at">متوقف مؤقتًا عند %1$s</string>
-    <string name="room_catching_up">جارٍ اللحاق…</string>
+    <string name="room_catching_up">جارٍ اللحاق</string>
     <plurals name="room_closes_in">
         <item quantity="zero">تُغلق الغرفة الآن.</item>
         <item quantity="one">تُغلق الغرفة خلال دقيقة.</item>

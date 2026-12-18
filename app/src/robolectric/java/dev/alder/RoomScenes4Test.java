@@ -13,6 +13,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.io.File;
@@ -223,7 +224,7 @@ public class RoomScenes4Test {
     }
 
     private RoomFinished finished() {
-        return new RoomFinished(9, false, List.of(new kotlin.Pair<>("😂", 14), new kotlin.Pair<>("❤️", 9), new kotlin.Pair<>("👏", 6), new kotlin.Pair<>("😮", 4)));
+        return new RoomFinished(9, false, List.of(new kotlin.Pair<>(2, 14), new kotlin.Pair<>(1, 9), new kotlin.Pair<>(5, 6), new kotlin.Pair<>(3, 4)));
     }
 
     private Meta meta(String id, String name, String poster, String year) throws Exception {
@@ -267,7 +268,7 @@ public class RoomScenes4Test {
         Object[][] scenes = {
             {"G7-late", lateRoom("FILE_READY", false), "Join at 1:12:40", "Source Ready"},
             {"G7-late-paused", lateRoom("FILE_READY", true), "Paused at 1:12:40", "Source Ready"},
-            {"G7-late-ready", lateRoom("READY", false), "Join at 1:12:40", "Catching Up…"},
+            {"G7-late-ready", lateRoom("READY", false), "Join at 1:12:40", "Catching Up"},
         };
         for (Object[] scene : scenes) {
             LobbyActivity a = lobby((RoomState) scene[1], null);
@@ -419,7 +420,10 @@ public class RoomScenes4Test {
         assertNotNull(find(root, "Movie Finished"));
         assertNotNull(find(root, "You watched it together."));
         assertNotNull(find(root, "Host · You"));
-        assertNotNull(find(root, "😂 14"));
+        assertNotNull("the count beside Laugh's image", find(root, "14"));
+        ImageView laugh = (ImageView) ((ViewGroup) find(root, "14").getParent()).getChildAt(0);
+        assertEquals("Apple's artwork, not emoji text", "Laugh", laugh.getContentDescription());
+        assertEquals(R.drawable.emoji_laugh, shadowOf(laugh.getDrawable()).getCreatedFromResId());
         assertNotNull(find(root, "Room closes in 9 min."));
         assertTrue("Choose Another Movie has the remote", tagged(root, "again").isFocused());
         shot("H8-finish-host", root, null);

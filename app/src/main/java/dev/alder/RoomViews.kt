@@ -184,13 +184,23 @@ internal class RoomFace(context: Context, private val bold: Typeface, private va
  * is ringed rather than filled, so a button that does nothing never looks pressed.
  */
 internal class RoomPill(private val screen: Screen, label: String, private val heightDp: Int, sp: Float, sidePadDp: Int,
-                        first: Boolean = false) : TextView(screen) {
+                        first: Boolean = false, icon: Int = 0, private val onVideo: Boolean = false) : TextView(screen) {
     var off = false
         set(value) { field = value; look(isFocused && !behindCard()) }
     /** A card's first, safe button: lit while the remote is on another (Exit beside Continue Alone). */
     var first = first
         set(value) { field = value; look(isFocused) }
-    private val glassRest by lazy { screen.glass(heightDp / 2) }
+    /** The player's dock: the panel this button opened is up (the React tray) and has the remote: the row's lit fill. */
+    var held = false
+        set(value) { if (field != value) { field = value; look(isFocused) } }
+    // [onVideo]: the player's dock over the moving picture, its circles' recipe (the video base under the glass).
+    private val glassRest by lazy {
+        if (onVideo) android.graphics.drawable.LayerDrawable(arrayOf(screen.rounded(Screen.VIDEO_CONTROL_BASE, heightDp / 2), screen.glass(heightDp / 2)))
+        else screen.glass(heightDp / 2)
+    }
+    private val heldRest by lazy { screen.rounded(Screen.ROW_FOCUSED, heightDp / 2).apply { setStroke(screen.dp(1), Screen.GLASS_EDGE) } }
+    /** The icon before the words (the dock's), in the words' colour. */
+    private var mark: Drawable? = null
     private val litRest by lazy { lit() }
     private val dim by lazy { screen.rounded(0x730E0C0A, heightDp / 2).apply { setStroke(screen.dp(1), Screen.GLASS_EDGE) } }
     private val white by lazy { screen.rounded(HomeStyle.WHITE, heightDp / 2) }
@@ -207,7 +217,15 @@ internal class RoomPill(private val screen: Screen, label: String, private val h
         minHeight = screen.dp(heightDp)
         setPadding(screen.dp(sidePadDp), 0, screen.dp(sidePadDp), 0)
         onFocusChangeListener = View.OnFocusChangeListener { _, has -> look(has) }
+        if (icon != 0) icon(icon)
         look(false)
+    }
+
+    /** The icon before the words, 18 dp, 5 dp from them (the player's Pause becoming Play). */
+    fun icon(res: Int) {
+        mark = screen.getDrawable(res)?.mutate()?.apply { setBounds(0, 0, screen.dp(18), screen.dp(18)); setTint(currentTextColor) }
+        setCompoundDrawablesRelative(mark, null, null, null)
+        compoundDrawablePadding = screen.dp(5)
     }
 
     /** On the page while a card is over it (a card's own pills are in its window): drawn at rest whatever has focus. */
@@ -226,8 +244,9 @@ internal class RoomPill(private val screen: Screen, label: String, private val h
     }
 
     private fun look(has: Boolean) {
-        background = when { has && off -> ringed; has -> white; off -> dim; first -> litRest; else -> glassRest }
+        background = when { has && off -> ringed; has -> white; off -> dim; held -> heldRest; first -> litRest; else -> glassRest }
         setTextColor(when { off -> Screen.TEXT_2; has -> Screen.BASE; else -> HomeStyle.WHITE })
+        mark?.setTint(currentTextColor)
     }
 }
 

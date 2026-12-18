@@ -197,11 +197,14 @@
         typeof m.name === "string" && positive(m.member) && positive(m.seq)) {
       if (!$("waiting").hidden) return;
       if (m.type === "REACTION" && !Number.isInteger(m.emoji)) return fail();
-      const content = m.type === "MESSAGE" ? m.text : ["👍", "❤️", "😂", "😮", "😢", "👏"][m.emoji];
+      // A reaction is Apple's artwork, as on the TV: the picker's own image, its word for a screen reader.
+      const art = m.type === "REACTION" ? picker.children[m.emoji] : null;
+      const content = m.type === "MESSAGE" ? m.text : art?.getAttribute("aria-label");
       if (typeof content !== "string") return fail();
       // Seat 1 takes the first profile colour of the design's list, seat 5 the fifth, seat 6 the first again.
       const row = piece("div", "m c" + ((m.member - 1) % 5)), lines = piece("div");
-      const who = piece("span", "who", m.member === member ? "You" : m.name), said = piece("span", "said", content);
+      const who = piece("span", "who", m.member === member ? "You" : m.name), said = piece("span", "said", art ? "" : content);
+      if (art) said.append(Object.assign(document.createElement("img"), { src: art.firstElementChild.getAttribute("src"), alt: content, className: "emoji" }));
       who.dir = said.dir = "auto"; // A name can never reorder the text beside it.
       lines.append(who, said);
       const face = piece("span", "face", [...m.name][0]?.toUpperCase() ?? "");

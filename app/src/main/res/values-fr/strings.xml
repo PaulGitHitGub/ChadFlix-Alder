@@ -959,7 +959,6 @@
     <string name="rp_moved_here">%1$s a déplacé ici</string>
     <string name="rp_only_host">Seul l’hôte peut déplacer le film.</string>
     <string name="rp_stale">La lecture a changé. Réessayez.</string>
-    <string name="rp_is_buffering">%1$s charge</string>
     <string name="rp_is_reconnecting">%1$s se reconnecte</string>
     <string name="rp_alone">Vous regardez seul</string>
     <string name="rp_paused">En pause</string>
@@ -1100,7 +1099,7 @@
     <string name="room_in_progress">Film en Cours</string>
     <string name="room_join_at">Arrivée à %1$s</string>
     <string name="room_paused_at">En pause à %1$s</string>
-    <string name="room_catching_up">Rattrapage…</string>
+    <string name="room_catching_up">Rattrapage</string>
     <plurals name="room_closes_in">
         <item quantity="one">La salle ferme dans %1$d min.</item>
         <item quantity="other">La salle ferme dans %1$d min.</item>

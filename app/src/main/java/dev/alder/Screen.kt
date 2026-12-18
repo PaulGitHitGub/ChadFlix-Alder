@@ -572,8 +572,8 @@ abstract class Screen : Activity() {
 
     internal fun rounded(color: Int, radiusDp: Int) = GradientDrawable().apply { setColor(color); cornerRadius = dp(radiusDp).toFloat() }
 
-    internal fun pickerSurface(): Drawable = LayerDrawable(arrayOf(
-        rounded(0xF01E1A16.toInt(), 14).apply { setStroke(dp(1), GLASS_EDGE) }, Highlight(dp(14).toFloat())
+    internal fun pickerSurface(radiusDp: Int = 14): Drawable = LayerDrawable(arrayOf(
+        rounded(0xF01E1A16.toInt(), radiusDp).apply { setStroke(dp(1), GLASS_EDGE) }, Highlight(dp(radiusDp).toFloat())
     ))
 
     /** House Lights' single glass recipe; focus brightens the face (no rim: dots are the only indicator). */

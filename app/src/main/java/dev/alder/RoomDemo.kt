@@ -256,7 +256,7 @@ internal object RoomDemo : RoomActions {
             set("me", SeatStatus.FILE_READY)
             return
         }
-        if (late != null) { set("me", SeatStatus.READY); after(4000) { late = null; movieOver() }; return } // Catching Up…
+        if (late != null) { set("me", SeatStatus.READY); after(4000) { late = null; movieOver() }; return } // Catching Up
         val next = if (mine.status == SeatStatus.READY) SeatStatus.FILE_READY else SeatStatus.READY
         set("me", next)
         if (!host && next == SeatStatus.READY && seats.all { it.status == SeatStatus.READY }) after(3000) { if (seats.all { it.status == SeatStatus.READY }) countdown() }
@@ -289,7 +289,7 @@ internal object RoomDemo : RoomActions {
             .putExtra("background", movie.art).putExtra("logo", movie.logo)
 
     private fun movieOver() {
-        finished = RoomFinished(9, reactions = listOf("😂" to 14, "❤️" to 9, "👏" to 6, "😮" to 4))
+        finished = RoomFinished(9, reactions = listOf(2 to 14, 1 to 9, 5 to 6, 3 to 4)) // Laugh, Love, Applause, Surprised
         change = null
         seats = seats.map { it.copy(status = SeatStatus.JOINED) }.toMutableList()
         publish()

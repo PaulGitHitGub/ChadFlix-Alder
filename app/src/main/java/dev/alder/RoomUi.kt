@@ -83,7 +83,7 @@ internal data class RoomLate(val position: Long, val paused: Boolean)
  * Movie Finished: [minutes] until the room closes when nobody picks a movie; [tooLong], the host's pick doesn't fit the time
  * left; [reactions], each reaction and how often it showed on this TV during the movie, most first (none, no row).
  */
-internal data class RoomFinished(val minutes: Int, val tooLong: Boolean = false, val reactions: List<Pair<String, Int>> = emptyList())
+internal data class RoomFinished(val minutes: Int, val tooLong: Boolean = false, val reactions: List<Pair<Int, Int>> = emptyList()) // [REACTIONS] index to count
 
 internal enum class StartBlock { CHECKING_YOUR_FILE, NOBODY, WAITING }
 

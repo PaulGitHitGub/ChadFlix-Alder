@@ -152,6 +152,12 @@ async function exercise(mount) {
   $("react").click();
   $("picker").children[3].click();
   check(sent.at(-1).emoji === 3 && $("picker").hidden && expanded() === "false", "reaction");
+  // Apple's artwork, as on the TV: an image in each picker button and on a reaction row, never the emoji text.
+  check([...$("picker").querySelectorAll("img")].map(i => i.getAttribute("src")).join() ===
+    ["like", "love", "laugh", "surprised", "sad", "applause"].map(n => "emoji/" + n + ".png").join(), "picker art");
+  ws.receive("REACTION", { name: "Jo", member: 2, seq: 7, emoji: 1 });
+  const art = $("messages").lastElementChild.querySelector(".said img");
+  check(art && art.getAttribute("src") === "emoji/love.png" && art.alt === "Love" && !$("messages").lastElementChild.querySelector(".said").textContent.includes("❤"), "reaction art");
   $("draft").value = "new draft";
   document.hidden = true;
   document.dispatchEvent(new Event("visibilitychange"));

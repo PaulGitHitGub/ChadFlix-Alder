@@ -125,7 +125,7 @@ internal object RoomPlayDemo : RoomPlayActions {
         after(6_000) { other(2)?.let { react(it, 1) } }
         if (!s.canSeek) after(10_000) { notice(NoticeKind.MOVED, s.host, 4_263_000) }
         after(15_000) { other(2)?.let { say(it, lines[2]) }; other(0)?.let { react(it, 5) } }
-        after(20_000) { other(2)?.let { j -> presence(j, Presence.BUFFERING); notice(NoticeKind.BUFFERING, j) } }
+        after(20_000) { other(2)?.let { j -> presence(j, Presence.BUFFERING) } }
         after(23_000) { other(2)?.let { holdFor(it, 10) } }
         after(37_000) { other(0)?.let { say(it, lines[3]) } }
         val first = round++ == 0

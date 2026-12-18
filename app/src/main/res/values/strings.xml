@@ -956,7 +956,6 @@
     <string name="rp_moved_here">%1$s Moved Here</string>
     <string name="rp_only_host">Only the host can move the movie.</string>
     <string name="rp_stale">Playback changed. Try again.</string>
-    <string name="rp_is_buffering">%1$s Is Buffering</string>
     <string name="rp_is_reconnecting">%1$s Is Reconnecting</string>
     <string name="rp_alone">Watching on Your Own</string>
     <string name="rp_paused">Paused</string>
@@ -1097,7 +1096,7 @@
     <string name="room_in_progress">Movie in Progress</string>
     <string name="room_join_at">Join at %1$s</string>
     <string name="room_paused_at">Paused at %1$s</string>
-    <string name="room_catching_up">Catching Up…</string>
+    <string name="room_catching_up">Catching Up</string>
     <plurals name="room_closes_in">
         <item quantity="one">Room closes in %1$d min.</item>
         <item quantity="other">Room closes in %1$d min.</item>

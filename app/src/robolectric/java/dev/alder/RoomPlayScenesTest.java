@@ -49,7 +49,7 @@ public class RoomPlayScenesTest {
     public static class Host extends Screen {}
 
     private static final int MAYA = 0xFFD2692B, SAM = 0xFF3D76D6, PRIYA = 0xFF2E9A62, JORDAN = 0xFF8B5FD1, ALEX = 0xFFCE4C76;
-    private static final long DURATION = 169 * 60_000L, AT = (71 * 60 + 3) * 1000L; // 1:11:03 of 2:49:00
+    private static long DURATION = 169 * 60_000L, AT = (71 * 60 + 3) * 1000L; // 1:11:03 of 2:49:00 (14-long-film moves them)
     private final List<String> calls = new ArrayList<>();
     private final boolean[] playing = {true};
     private PlayerActivity player;
@@ -57,6 +57,7 @@ public class RoomPlayScenesTest {
     private View root;
 
     @Before public void setup() {
+        DURATION = 169 * 60_000L; AT = (71 * 60 + 3) * 1000L;
         java.util.Locale.setDefault(java.util.Locale.US);
         new android.app.Instrumentation().setInTouchMode(false);
         RuntimeEnvironment.getApplication().getSharedPreferences("settings", 0).edit().putString("appLanguage", "en-US").commit();
@@ -88,7 +89,7 @@ public class RoomPlayScenesTest {
     // ---------------------------------------------------------------- fixture
 
     private static Seat seat(String name, boolean host, boolean you) {
-        int color = name.equals("Maya") ? MAYA : name.equals("Sam") ? SAM : name.equals("Priya") ? PRIYA : name.equals("Jordan") ? JORDAN : ALEX;
+        int color = name.equals("Maya") ? MAYA : name.equals("Sam") || name.equals("Robin") ? SAM : name.equals("Priya") ? PRIYA : name.equals("Jordan") ? JORDAN : ALEX;
         return new Seat(name.toLowerCase(), name, color, SeatStatus.READY, host, you, null);
     }
 
@@ -190,7 +191,7 @@ public class RoomPlayScenesTest {
         screen.addView(controls, new FrameLayout.LayoutParams(-1, -1));
         screen.addView((View) getField(player, "skip"), new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END));
         setField(player, "screen", screen);
-        if (!((List<?>) getField(player, "roomCells")).isEmpty()) callInstanceMethod(player, "buildRoom");
+        if (!((List<?>) getField(player, "roomButtons")).isEmpty()) callInstanceMethod(player, "buildRoom");
         host = Robolectric.buildActivity(Host.class).setup().get();
         host.setContentView(screen);
         root = host.getWindow().getDecorView();
@@ -207,7 +208,7 @@ public class RoomPlayScenesTest {
     private View button(String field) { return getField(player, field); }
 
     /** The room's button [i] (0 React, 1 Chat, 2 People). */
-    private View roomButton(int i) { return ((ViewGroup) ((List<?>) getField(player, "roomCells")).get(i)).getChildAt(0); }
+    private View roomButton(int i) { return (View) ((List<?>) getField(player, "roomButtons")).get(i); }
 
     /** Subtitles on: they can reach [top] px (from the player's own placing, here the reference's band). */
     private void captionTop(Integer top) {
@@ -240,6 +241,12 @@ public class RoomPlayScenesTest {
     private void press(int code) {
         player.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, code));
         player.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, code));
+        idle(50);
+    }
+
+    /** Only the press of [code] to the player: its release would go on to the rig's empty window. */
+    private void down(int code) {
+        player.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, code));
         idle(50);
     }
 
@@ -359,14 +366,16 @@ public class RoomPlayScenesTest {
         controls(button("playPause"));
         View bar = getField(player, "bar");
         assertFalse("a guest cannot reach the timeline", bar.isFocusable());
-        assertEquals("Up from the buttons stops", button("playPause").getId(), button("playPause").getNextFocusUpId());
         shot("P1-controls-guest");
         callInstanceMethod(player, "hideControls", ClassParameter.from(boolean.class, true));
         idle(400);
-        press(KeyEvent.KEYCODE_DPAD_RIGHT);
         press(KeyEvent.KEYCODE_MEDIA_FAST_FORWARD);
+        assertFalse("Fast Forward leaves the controls down", (Boolean) getField(player, "shown"));
+        down(KeyEvent.KEYCODE_DPAD_RIGHT);
+        idle(700);
         assertFalse("no seek", calls.contains("seekTo"));
-        assertFalse("and the controls stay down", (Boolean) getField(player, "shown"));
+        assertTrue("Right brings the bar up, on Pause", (Boolean) getField(player, "shown"));
+        assertTrue(button("playPause").isFocused());
         assertNotNull(find(root, "Only the host can move the movie."));
         shot("P1-seek-blocked");
         idle(3200);
@@ -402,13 +411,16 @@ public class RoomPlayScenesTest {
             {"P2-playing", play(people(false, Presence.WATCHING), null, new RoomNotice(1, NoticeKind.PLAYING, SAM_S, null), null, List.of(), List.of(), false, false), false},
             {"P2-stale-seek", play(people(true, Presence.WATCHING), null, new RoomNotice(2, NoticeKind.STALE_SEEK, null, null), null, List.of(), List.of(), false, false), false},
             {"P2-catching", play(people(false, Presence.CATCHING_UP), null, new RoomNotice(3, NoticeKind.CATCHING_UP, SAM_S, (70 * 60 + 40) * 1000L), null, List.of(), List.of(), false, false), false},
-            {"P2-buffering-no-hold", play(people(false, Presence.BUFFERING), null, new RoomNotice(4, NoticeKind.BUFFERING, SAM_S, null), null, List.of(), List.of(), false, false), false},
+            {"P2-buffering-no-hold", play(people(false, Presence.BUFFERING), null, null, null, List.of(), List.of(), false, false), false},
             {"P2-peer-reconnecting", play(people(false, Presence.RECONNECTING), null, new RoomNotice(5, NoticeKind.RECONNECTING, SAM_S, null), null, List.of(), List.of(), false, false), false},
             {"P1-solo", play(List.of(), null, new RoomNotice(6, NoticeKind.ALONE, null, null), null, List.of(), List.of(), false, false), false},
         };
         animations(false);
         for (Object[] s : scenes) {
             open((RoomPlay) s[1], (Boolean) s[2]);
+            if (s[0].equals("P2-buffering-no-hold")) { // owner 2026-12-17: the wait alert says it; no pill in the middle
+                assertEquals("no middle pill while someone is buffering", 0, ((ViewGroup) getField(layer(), "pillBox")).getChildCount());
+            }
             shot((String) s[0]);
             done();
         }
@@ -440,7 +452,7 @@ public class RoomPlayScenesTest {
         // Playing alone from the start: none of it is built.
         open(null, false);
         assertNull(layer());
-        assertTrue(((List<?>) getField(player, "roomCells")).isEmpty());
+        assertTrue(((List<?>) getField(player, "roomButtons")).isEmpty());
         host.finish();
     }
 
@@ -456,20 +468,19 @@ public class RoomPlayScenesTest {
         idle(50);
         assertEquals("24 px over where they reach", 1080 - 700 + 8, ((FrameLayout.LayoutParams) chat.getLayoutParams()).bottomMargin);
         assertEquals(View.VISIBLE, chat.getVisibility());
-        View burst = ((ViewGroup) getField(layer(), "reactBox")).getChildAt(0);
-        assertTrue("the reaction ends above them", burst.getBottom() <= 700);
-        assertEquals("(the reaction is still up)", View.VISIBLE, burst.getVisibility());
+        assertEquals("the reaction is a line of the chat, above them with it", 2, ((ViewGroup) chat).getChildCount());
+        assertNotNull(find(root, "Priya"));
         // A new cue placed high (or by the file), with no room event: what is up moves off it at once.
         captionTop(300);
         layer().subtitlesMoved(); // what the player's onCues and placeCaptions call
         idle(50);
         assertEquals("chat hides rather than cover them (Q22)", View.INVISIBLE, chat.getVisibility());
-        assertEquals("and the reaction on its way goes", View.GONE, burst.getVisibility());
+        assertNull("and the reaction line goes", find(root, "Priya"));
         RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null,
             List.of(new ChatLine(1, SAM_S, "Look at that."), new ChatLine(3, SAM_S, "Again!")), List.of(new Reaction(2, PRIYA_S, 1), new Reaction(4, PRIYA_S, 2)), false, false));
         idle(50);
         assertEquals(View.INVISIBLE, chat.getVisibility());
-        assertEquals("no new reaction over them either", View.GONE, burst.getVisibility());
+        assertNull("no new reaction over them either", find(root, "Priya"));
         done();
     }
 
@@ -675,7 +686,7 @@ public class RoomPlayScenesTest {
         View pill = getField(layer, "waitPill");
         assertTrue("the host's Continue Without has the remote", pill.isFocused());
         assertFalse("nothing is over the picture", layer.getOpen());
-        assertFalse("the controls and Skip Intro can come", (Boolean) callInstanceMethod(player, "panelUp"));
+        assertFalse("the controls and Skip Intro can come", (Boolean) callInstanceMethod(player, "panelUp", ClassParameter.from(boolean.class, true)));
         assertNull("volume as ever", layer.key(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_VOLUME_UP), false));
         assertNull("Left is the player's", layer.key(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT), false));
         assertNull("Back is the player's (Leave Room?)", layer.key(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK), false));
@@ -702,14 +713,13 @@ public class RoomPlayScenesTest {
 
     @Test public void continueAloneGivesBackTheOrdinaryRow() throws Exception {
         open(plain(true), false);
-        View stream = getField(player, "streamCell");
-        assertEquals("React in its place", View.GONE, stream.getVisibility());
+        View stream = getField(player, "streamPill");
+        assertEquals("the room plays one file", View.GONE, stream.getVisibility());
         RoomPlayUi.INSTANCE.show(play(List.of(), null, new RoomNotice(9, NoticeKind.ALONE, null, null), null, List.of(), List.of(), false, false));
         idle(50);
-        assertEquals("Change Stream is back", View.VISIBLE, stream.getVisibility());
-        ViewGroup half = (ViewGroup) stream.getParent();
-        assertEquals("the row as it always is", 1f, ((android.widget.LinearLayout.LayoutParams) half.getLayoutParams()).weight, 0f);
-        for (int i = 0; i < 3; i++) assertEquals(View.GONE, ((View) ((List<?>) getField(player, "roomCells")).get(i)).getVisibility());
+        assertEquals("Change Source is back", View.VISIBLE, stream.getVisibility());
+        for (int i = 0; i < 3; i++) assertEquals(View.GONE, roomButton(i).getVisibility());
+        assertEquals("Info walks on to it", stream.getId(), button("infoButton").getNextFocusRightId());
         done();
     }
 
@@ -1005,41 +1015,367 @@ public class RoomPlayScenesTest {
         done();
     }
 
-    // ---------------------------------------------------------------- P3: reactions
+    // ---------------------------------------------------------------- P3: the dock, the React tray, reactions in the chat
 
-    @Test public void reactPickerAndReactions() throws Exception {
-        open(plain(false), false);
-        controls(roomButton(0));
-        ((View) roomButton(0)).performClick();
-        idle(300);
-        assertTrue("React opens on the first reaction", layer().getOpen());
-        shot("P3-react-picker");
-        pressFocused(KeyEvent.KEYCODE_DPAD_RIGHT);
-        pressFocused(KeyEvent.KEYCODE_DPAD_CENTER);
-        assertEquals(List.of("react 1"), calls);
-        assertFalse(layer().getOpen());
-        assertTrue("the remote is back on React", roomButton(0).isFocused());
-        // Back closes it the same way.
-        ((View) roomButton(0)).performClick();
-        idle(100);
-        press(KeyEvent.KEYCODE_BACK);
-        assertFalse(layer().getOpen());
-        assertTrue(roomButton(0).isFocused());
+    /** The design's room: Maya hosts with Sam, Priya and Jordan; this TV is Maya's (the host's) or Jordan's (a guest's). [six]: Alex
+     *  and Robin too. */
+    private static List<Viewer> room(boolean hostView, boolean six) {
+        List<Viewer> v = new ArrayList<>(List.of(new Viewer(seat("Maya", true, hostView), W), new Viewer(SAM_S, W), new Viewer(PRIYA_S, W),
+            new Viewer(seat("Jordan", false, !hostView), W)));
+        if (six) { v.add(new Viewer(seat("Alex", false, false), W)); v.add(new Viewer(seat("Robin", false, false), W)); }
+        return v;
+    }
+
+    private static RoomPlay roomPlay(boolean hostView, boolean six, Hold hold, List<ChatLine> chat, List<Reaction> reactions) {
+        return play(room(hostView, six), null, null, hold, chat, reactions, false, false);
+    }
+
+    /** A key through the window to the focused view (its own key listener first), as the remote's. */
+    private void keyFocused(int code) {
+        host.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, code));
+        host.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, code));
+        idle(50);
+    }
+
+    private View tile(int i) { return ((View[]) getField(layer(), "tiles"))[i]; }
+
+    private ViewGroup chatBox() { return getField(layer(), "chatBox"); }
+
+    /** The reaction lines up now, oldest first. */
+    private List<?> rx() { return getField(layer(), "rx"); }
+
+    private ReactionRun run(int i) { return getField(rx().get(i), "run"); }
+
+    @Test public void theDockWalksLeftAndRightAndUpToTheTimelineOrTheTray() throws Exception {
+        // A guest: Pause, Audio & Subtitles, Info, React, Chat, People; the host's chip between, never focusable; no timeline.
+        open(roomPlay(false, false, null, List.of(), List.of()), false);
+        controls(button("playPause"));
+        List<View> pills = getField(player, "dockPills");
+        View chip = getField(player, "hostChip");
+        assertEquals(View.VISIBLE, chip.getVisibility());
+        assertFalse(chip.isFocusable());
+        assertNotNull("the host's name and tag", find(chip, "Maya"));
+        assertNotNull(find(chip, "Host"));
+        View pause = button("playPause");
+        String[] order = {"playPause", "audioButton", "infoButton"};
+        View at = pause;
+        for (int i = 1; i < 3; i++) { at = root.findViewById(at.getNextFocusRightId()); assertSame(button(order[i]), at); }
+        for (int i = 0; i < 3; i++) { at = root.findViewById(at.getNextFocusRightId()); assertSame(roomButton(i), at); }
+        assertEquals("stops at People", at.getId(), at.getNextFocusRightId());
+        assertEquals("stops at Pause", pause.getId(), pause.getNextFocusLeftId());
+        assertFalse("no dot on a guest's timeline", (Boolean) getField(button("bar"), "dot"));
+        // Every word pure white but the design's gold: Ends at's time, "Host".
+        for (String f : new String[]{"elapsed", "length", "endsAt"})
+            assertEquals(f, HomeStyle.WHITE, ((TextView) getField(player, f)).getCurrentTextColor());
+        for (View p : pills) if (p != pause) assertEquals(HomeStyle.WHITE, ((TextView) p).getCurrentTextColor());
+        assertEquals(Screen.BASE, ((TextView) pause).getCurrentTextColor()); // focused: the white pill's dark words
+        assertEquals(Screen.TUNGSTEN, ((TextView) find(chip, "Host")).getCurrentTextColor());
+        CharSequence ends = ((TextView) getField(player, "endsAt")).getText();
+        assertTrue("Ends at's time in gold", ends instanceof android.text.Spanned
+            && ((android.text.Spanned) ends).getSpans(0, ends.length(), android.text.style.ForegroundColorSpan.class)[0].getForegroundColor() == Screen.TUNGSTEN);
+        keyFocused(KeyEvent.KEYCODE_DPAD_UP);
+        assertTrue("Up from the row: the tray", layer().getTrayUp());
+        assertTrue(tile(0).isFocused());
         done();
-        // With animations off a reaction is simply up for its 1.2 seconds (the rig's looper also runs a started animation to its
-        // end in one idle, so this is the way to catch one on screen here).
-        animations(false);
-        open(plain(false), false);
-        RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null, List.of(),
-            List.of(new Reaction(1, SAM_S, 2), new Reaction(2, PRIYA_S, 1)), false, false));
-        idle(300);
-        assertNotNull("a reaction shows who sent it", find(root, "Sam"));
-        shotNow("P3-react-shown");
-        idle(1500);
-        assertNull("gone after 1.2 seconds", find(root, "Sam"));
-        animations(true);
+        // The host: no chip; Up to the timeline, Up again to the tray; Down from the timeline to Pause.
+        open(roomPlay(true, false, null, List.of(), List.of()), false);
+        controls(roomButton(1));
+        assertEquals(View.GONE, ((View) getField(player, "hostChip")).getVisibility());
+        keyFocused(KeyEvent.KEYCODE_DPAD_UP);
+        assertTrue("Up from Chat: the timeline", button("bar").isFocused());
+        assertTrue((Boolean) getField(button("bar"), "dot"));
+        assertEquals(button("playPause").getId(), button("bar").getNextFocusDownId());
+        keyFocused(KeyEvent.KEYCODE_DPAD_UP);
+        assertTrue("Up again: the tray", layer().getTrayUp());
         done();
     }
+
+    @Test public void onlyTheHostMovesTheMovieFromThePicture() throws Exception {
+        open(roomPlay(true, false, null, List.of(), List.of()), false);
+        down(KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertTrue("the bar comes up on the timeline", button("bar").isFocused());
+        assertEquals("one step on", AT + 10_000L, (long) (Long) getField(player, "scrubTo"));
+        idle(2000);
+        assertTrue("and it is sought", calls.contains("seekTo"));
+        done();
+        calls.clear();
+        open(roomPlay(false, false, null, List.of(), List.of()), false);
+        down(KeyEvent.KEYCODE_DPAD_LEFT);
+        assertTrue("a guest's bar comes up on Pause", button("playPause").isFocused());
+        assertEquals(-1L, (long) (Long) getField(player, "scrubTo"));
+        assertNotNull(find(root, "Only the host can move the movie."));
+        idle(2000);
+        assertFalse(calls.contains("seekTo"));
+        done();
+    }
+
+    @Test public void theReactTrayOpensFromReactAndStaysForAnotherPress() throws Exception {
+        open(roomPlay(false, false, null, List.of(), List.of()), false);
+        controls(roomButton(0));
+        roomButton(0).performClick();
+        idle(300);
+        assertTrue("React opens the tray over the bar", layer().getTrayUp());
+        assertTrue("on the first reaction", tile(0).isFocused());
+        assertTrue("React shows it is open", (Boolean) getField(roomButton(0), "held"));
+        // Apple's artwork in every tile, 68 px; no words on the screen (owner 2026-12-17), only for TalkBack.
+        int[] art = {R.drawable.emoji_like, R.drawable.emoji_love, R.drawable.emoji_laugh, R.drawable.emoji_surprised, R.drawable.emoji_sad, R.drawable.emoji_applause};
+        for (int i = 0; i < 6; i++) {
+            ImageView image = (ImageView) ((ViewGroup) tile(i)).getChildAt(0);
+            assertEquals(art[i], shadowOf(image.getDrawable()).getCreatedFromResId());
+            assertEquals(68, image.getWidth());
+            assertEquals(84, tile(i).getWidth());
+        }
+        assertEquals("Like", tile(0).getContentDescription());
+        assertNull("no emoji text", find(root, "👍"));
+        assertNull("no word over the tile", find(root, "Like"));
+        pressFocused(KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertTrue(tile(1).isFocused());
+        assertNull(find(root, "Love"));
+        keyFocused(KeyEvent.KEYCODE_DPAD_CENTER);
+        keyFocused(KeyEvent.KEYCODE_DPAD_CENTER);
+        assertEquals("OK sends, again and again", List.of("react 1", "react 1"), calls);
+        assertTrue("and the tray stays", layer().getTrayUp());
+        keyFocused(KeyEvent.KEYCODE_DPAD_DOWN);
+        assertFalse("Down: back to React", layer().getOpen());
+        assertTrue(roomButton(0).isFocused());
+        assertFalse((Boolean) getField(roomButton(0), "held"));
+        roomButton(0).performClick();
+        idle(100);
+        assertTrue("it opens on the one sent last", tile(1).isFocused());
+        press(KeyEvent.KEYCODE_BACK);
+        assertFalse("Back closes it", layer().getOpen());
+        assertTrue("the remote back on React", roomButton(0).isFocused());
+        done();
+    }
+
+    @Test public void upOverThePictureOpensTheTrayAloneUntilFourQuietSeconds() throws Exception {
+        open(roomPlay(false, false, null, List.of(), List.of()), false);
+        down(KeyEvent.KEYCODE_DPAD_UP);
+        assertTrue("the tray alone", layer().getOpen());
+        assertFalse("no bar", (Boolean) getField(player, "shown"));
+        assertFalse(layer().getTrayUp());
+        assertTrue(tile(0).isFocused());
+        idle(3000);
+        assertNull("a key keeps it", layer().key(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT), false) == Boolean.FALSE ? null : "?");
+        idle(3000);
+        assertTrue("4 seconds from the last key", layer().getOpen());
+        idle(1100);
+        assertFalse("then it goes", layer().getOpen());
+        assertFalse((Boolean) getField(player, "shown"));
+        // Down closes it too, and Back; OK sends and it stays.
+        down(KeyEvent.KEYCODE_DPAD_UP);
+        keyFocused(KeyEvent.KEYCODE_DPAD_CENTER);
+        assertEquals(List.of("react 0"), calls);
+        assertTrue(layer().getOpen());
+        keyFocused(KeyEvent.KEYCODE_DPAD_DOWN);
+        assertFalse(layer().getOpen());
+        assertFalse("still no bar", (Boolean) getField(player, "shown"));
+        down(KeyEvent.KEYCODE_DPAD_UP);
+        press(KeyEvent.KEYCODE_BACK);
+        assertFalse(layer().getOpen());
+        done();
+        // Playing alone, Up wakes the bar as ever.
+        open(null, false);
+        down(KeyEvent.KEYCODE_DPAD_UP);
+        assertTrue((Boolean) getField(player, "shown"));
+        host.finish();
+    }
+
+    @Test public void reactionsAreLinesOfTheChat() throws Exception {
+        animations(false);
+        open(roomPlay(false, false, null, List.of(), List.of()), false);
+        long id = 1;
+        RoomPlayUi.INSTANCE.show(roomPlay(false, false, null, List.of(), List.of(new Reaction(id++, SAM_S, 2))));
+        idle(50);
+        assertEquals("one line, Sam's", 1, rx().size());
+        assertNotNull(find(chatBox(), "Sam"));
+        assertEquals(1, run(0).getCount());
+        for (int i = 0; i < 11; i++) { RoomPlayUi.INSTANCE.show(roomPlay(false, false, null, List.of(), List.of(new Reaction(id++, SAM_S, 2)))); idle(100); }
+        assertEquals("every press on the same line", 1, rx().size());
+        assertEquals(12, run(0).getCount());
+        RoomPlayUi.INSTANCE.show(roomPlay(false, false, null, List.of(), List.of(new Reaction(id++, PRIYA_S, 1))));
+        idle(50);
+        assertEquals("another person, another line", 2, rx().size());
+        assertEquals("not dimmed", 1f, chatBox().getChildAt(0).getAlpha(), 0f);
+        idle(2900);
+        assertEquals("3 seconds after the last press the line goes", 1, rx().size());
+        idle(200);
+        assertEquals(0, rx().size());
+        // The controls up: typed lines hide, reaction lines stay above the timeline row.
+        List<ChatLine> said = List.of(new ChatLine(50, SAM_S, "here we go"));
+        RoomPlayUi.INSTANCE.show(roomPlay(false, false, null, said, List.of(new Reaction(id++, PRIYA_S, 1))));
+        idle(50);
+        controls(button("playPause"));
+        assertEquals("204 px up", 204, ((FrameLayout.LayoutParams) chatBox().getLayoutParams()).bottomMargin);
+        assertNull("typed lines hide", find(chatBox(), "here we go"));
+        assertNotNull(find(chatBox(), "Priya"));
+        callInstanceMethod(player, "hideControls", ClassParameter.from(boolean.class, true));
+        idle(400);
+        assertNotNull(find(chatBox(), "here we go"));
+        assertEquals(96, ((FrameLayout.LayoutParams) chatBox().getLayoutParams()).bottomMargin);
+        // Hide Chat and Hide Reactions each hide only their own.
+        RoomPlayUi.INSTANCE.show(play(room(false, false), null, null, null, said, List.of(new Reaction(id++, PRIYA_S, 1)), true, false));
+        idle(50);
+        assertNull(find(chatBox(), "here we go"));
+        assertNotNull(find(chatBox(), "Priya"));
+        RoomPlayUi.INSTANCE.show(new RoomPlay(room(false, false), null, null, null, said, List.of(new Reaction(id++, PRIYA_S, 1)), false, true, false));
+        idle(50);
+        assertEquals("Hide Reactions: none", 0, rx().size());
+        assertNotNull(find(chatBox(), "here we go"));
+        done();
+    }
+
+    @Test public void typedWordsWinTheChatsSixLines() throws Exception {
+        animations(false);
+        open(roomPlay(false, true, null, List.of(), List.of()), false);
+        Seat[] who = {seat("Maya", true, false), SAM_S, PRIYA_S, seat("Alex", false, false), seat("Robin", false, false)};
+        long id = 1;
+        List<ChatLine> said = new ArrayList<>(List.of(new ChatLine(100, SAM_S, "lights off!")));
+        for (Seat s : who) { RoomPlayUi.INSTANCE.show(roomPlay(false, true, null, said, List.of(new Reaction(id++, s, 1)))); idle(10); }
+        assertEquals("one typed and five reaction lines: full", 5, rx().size());
+        assertEquals(6, chatBox().getChildCount());
+        idle(100);
+        said.add(new ChatLine(101, PRIYA_S, "did you see that??"));
+        RoomPlayUi.INSTANCE.show(roomPlay(false, true, null, said, List.of()));
+        idle(10);
+        assertEquals("a typed line pushes out the oldest reaction line", 4, rx().size());
+        assertNotNull(find(chatBox(), "did you see that??"));
+        // Full again, nobody quiet for long and no typed line old enough: a new person's press is dropped.
+        RoomPlayUi.INSTANCE.show(roomPlay(false, true, null, said, List.of(new Reaction(id++, JORDAN_S, 2))));
+        idle(10);
+        assertEquals("dropped", 4, rx().size());
+        assertNull(find(chatBox(), "Jordan"));
+        // A line quiet for 0.8 s makes way for it.
+        idle(900);
+        RoomPlayUi.INSTANCE.show(roomPlay(false, true, null, said, List.of(new Reaction(id++, JORDAN_S, 2))));
+        idle(10);
+        assertEquals(4, rx().size());
+        assertEquals(6, chatBox().getChildCount());
+        assertNotNull(find(chatBox(), "Jordan"));
+        done();
+    }
+
+    @Test public void theSoloPlayerKeepsItsCircles() throws Exception {
+        open(null, false);
+        controls(button("playPause"));
+        assertFalse("no dock", (Boolean) getField(player, "dock"));
+        assertFalse(button("playPause") instanceof RoomPill);
+        assertEquals("Play/Pause's 50 dp circle", 100, button("playPause").getWidth());
+        assertEquals(80, button("audioButton").getWidth());
+        // Its own colours: the off-white times, the dimmed Ends at (the dock's pure white is the room's only).
+        assertEquals(Screen.TEXT, ((TextView) getField(player, "elapsed")).getCurrentTextColor());
+        assertEquals(Screen.TEXT, ((TextView) getField(player, "length")).getCurrentTextColor());
+        assertEquals(0xB3FFFFFF, ((TextView) getField(player, "endsAt")).getCurrentTextColor());
+        assertEquals(Screen.TEXT_2, ((TextView) getField(player, "chapterPill")).getCurrentTextColor());
+        assertFalse((Boolean) getField(button("bar"), "thin"));
+        assertEquals("the seek bar where it was", 222, ((FrameLayout.LayoutParams) button("bar").getLayoutParams()).bottomMargin);
+        assertSame("its own row", getField(player, "controls"), button("bar").getParent());
+        View ends = getField(player, "endsAt");
+        assertEquals("Ends at up at the top left", Gravity.TOP | Gravity.START, ((FrameLayout.LayoutParams) ends.getLayoutParams()).gravity);
+        assertEquals(143, (int) (Integer) getField(player, "menuBottom"));
+        assertEquals(183, (int) (Integer) getField(player, "infoBottom"));
+        assertNull(find(root, "React"));
+        shot("P1-solo-controls");
+        host.finish();
+    }
+
+    // ---------------------------------------------------------------- the design gate: the final frames and option E
+
+    /** Presses at 8 a second from [start] ms for 2 s, as the design's mash: one person each, the given emoji. */
+    private static void mash(List<long[]> out, int who, int emoji, long start) {
+        for (long t = start; t < start + 2000; t += 125) out.add(new long[]{t, who, emoji});
+    }
+
+    /** [state] with [events] ({ms, who's index in [people], emoji}) sent at their times, the last at [until] ms; then held. */
+    private void play(java.util.function.Function<List<Reaction>, RoomPlay> state, List<Seat> people, List<long[]> events, long until) {
+        // Fed with animations off: a running animator makes the rig's looper step its clock in whole frames, far past the time
+        // asked. Each press keeps its time, so with them back on for the shot the run is drawn as at [until].
+        animations(false);
+        events.sort((x, y) -> Long.compare(x[0], y[0]));
+        long now = 0, id = 1000;
+        for (long[] e : events) {
+            if (e[0] > until) break;
+            if (e[0] > now) { idle(e[0] - now); now = e[0]; }
+            RoomPlayUi.INSTANCE.show(state.apply(List.of(new Reaction(id++, people.get((int) e[1]), (int) e[2]))));
+        }
+        if (until > now) idle(until - now);
+        animations(true);
+    }
+
+    @Test public void finalFramesFromTheBuild() throws Exception {
+        List<Seat> four = new ArrayList<>(); for (Viewer v : room(false, false)) four.add(v.getSeat());
+        // 01, 02: the bar up on Pause.
+        open(roomPlay(false, false, null, List.of(), List.of()), false); controls(button("playPause")); shot("01-guest-bar"); done();
+        open(roomPlay(true, false, null, List.of(), List.of()), false); controls(button("playPause")); shot("02-host-bar"); done();
+        // 03: the host scrubbing.
+        open(roomPlay(true, false, null, List.of(), List.of()), false); controls(button("bar"));
+        setField(player, "scrubTo", (76 * 60 + 33) * 1000L); callInstanceMethod(player, "updateProgress"); shot("03-host-scrub");
+        setField(player, "scrubTo", -1L); done();
+        // 04, 05: the tray, with the bar on Love; alone on Like.
+        open(roomPlay(false, false, null, List.of(), List.of()), false); setField(layer(), "lastSent", 1);
+        controls(roomButton(0)); roomButton(0).performClick(); shot("04-tray-with-bar"); done();
+        open(roomPlay(false, false, null, List.of(), List.of()), false); down(KeyEvent.KEYCODE_DPAD_UP); shot("05-tray-alone"); done();
+        // 06-15 as the build shows them with option E: the reactions are lines of the chat.
+        java.util.function.BiFunction<Boolean, Hold, java.util.function.Function<List<Reaction>, RoomPlay>> base =
+            (hostView, hold) -> r -> roomPlay(hostView, false, hold, List.of(), r);
+        open(roomPlay(false, false, null, List.of(), List.of()), false);
+        play(base.apply(false, null), four, new ArrayList<>(List.of(new long[]{0, 1, 2})), 900); shot0("06-react-one"); done();
+        List<long[]> burst = new ArrayList<>(List.of(new long[]{0, 3, 2}, new long[]{120, 2, 1}, new long[]{240, 1, 5}, new long[]{360, 0, 0}));
+        open(roomPlay(false, false, null, List.of(), List.of()), false); play(base.apply(false, null), four, new ArrayList<>(burst), 1000); shot0("07-react-burst-four"); done();
+        List<long[]> m = new ArrayList<>(); for (int i = 0; i < 4; i++) m.add(new long[]{i * 125, 2, 1}); m.add(new long[]{0, 3, 2});
+        open(roomPlay(false, false, null, List.of(), List.of()), false); play(base.apply(false, null), four, m, 1100); shot0("08-react-mash"); done();
+        List<long[]> three = new ArrayList<>(burst.subList(0, 3));
+        Hold wait = new Hold(JORDAN_S, 7, 10, false);
+        open(roomPlay(false, false, wait, List.of(), List.of()), false); play(base.apply(false, wait), four, new ArrayList<>(three), 1000); shot0("09-react-wait-guest"); done();
+        List<Seat> fourHost = new ArrayList<>(); for (Viewer v : room(true, false)) fourHost.add(v.getSeat());
+        open(roomPlay(true, false, wait, List.of(), List.of()), false); play(base.apply(true, wait), fourHost, new ArrayList<>(three), 1000); shot0("10-react-wait-host"); done();
+        open(roomPlay(false, false, null, List.of(), List.of()), false); controls(button("playPause"));
+        play(base.apply(false, null), four, new ArrayList<>(burst), 1000); shot0("11-react-note"); done();
+        List<ChatLine> chat4 = List.of(new ChatLine(1, JORDAN_S, "that score though"), new ChatLine(2, SAM_S, "here we go"),
+            new ChatLine(3, PRIYA_S, "lights off!"), new ChatLine(4, MAYA_HOST, "did you see that??"));
+        open(roomPlay(false, false, null, List.of(), List.of()), false); captions();
+        RoomPlayUi.INSTANCE.show(roomPlay(false, false, null, chat4, List.of())); idle(100);
+        play(r -> roomPlay(false, false, null, chat4, r), four, new ArrayList<>(List.of(new long[]{0, 3, 2}, new long[]{120, 2, 1}, new long[]{240, 1, 5}, new long[]{900, 0, 3})), 1640);
+        shot0("12-react-subs"); done();
+        open(roomPlay(false, false, null, List.of(), List.of()), false); controls(roomButton(0)); setField(layer(), "lastSent", 2);
+        roomButton(0).performClick(); idle(100);
+        play(base.apply(false, null), four, new ArrayList<>(List.of(new long[]{0, 3, 2}, new long[]{300, 1, 1})), 1000); shot0("13-react-tray-open"); done();
+        DURATION = (3 * 3600 + 48 * 60) * 1000L; AT = (3 * 3600 + 31 * 60 + 12) * 1000L;
+        open(roomPlay(true, false, null, List.of(), List.of()), false); controls(button("playPause"));
+        play(base.apply(true, null), fourHost, new ArrayList<>(List.of(new long[]{0, 1, 5})), 900); shot0("14-long-film"); done();
+        DURATION = 169 * 60_000L; AT = (71 * 60 + 3) * 1000L;
+        List<Seat> six = new ArrayList<>(); for (Viewer v : room(false, true)) six.add(v.getSeat());
+        open(roomPlay(false, true, null, List.of(), List.of()), false);
+        play(r -> roomPlay(false, true, null, List.of(), r), six, new ArrayList<>(List.of(new long[]{0, 5, 2}, new long[]{120, 4, 1}, new long[]{240, 3, 5}, new long[]{360, 2, 0})), 1000);
+        shot0("15-react-six"); done();
+    }
+
+    @Test public void optionEFramesFromTheBuild() throws Exception {
+        List<Seat> four = new ArrayList<>(); for (Viewer v : room(false, false)) four.add(v.getSeat());
+        java.util.function.Function<List<Reaction>, RoomPlay> plain = r -> roomPlay(false, false, null, List.of(), r);
+        open(plain.apply(List.of()), false);
+        play(plain, four, new ArrayList<>(List.of(new long[]{0, 1, 2})), 700); shot0("E-1-one"); done();
+        List<long[]> m4 = new ArrayList<>(); mash(m4, 0, 1, 0); mash(m4, 1, 2, 31); mash(m4, 2, 0, 62); mash(m4, 3, 5, 94);
+        open(plain.apply(List.of()), false); play(plain, four, new ArrayList<>(m4), 1950); shot0("E-3-mash4"); done();
+        // E-5: the four with subtitles and two typed lines from before.
+        List<ChatLine> typed = List.of(new ChatLine(1, PRIYA_S, "lights off!"), new ChatLine(2, MAYA_HOST, "did you see that??"));
+        open(plain.apply(List.of()), false); captions();
+        RoomPlayUi.INSTANCE.show(roomPlay(false, false, null, typed.subList(0, 1), List.of())); idle(1600);
+        RoomPlayUi.INSTANCE.show(roomPlay(false, false, null, typed, List.of())); idle(1000);
+        play(r -> roomPlay(false, false, null, typed, r), four, new ArrayList<>(m4), 1950);
+        shot0("E-5-subs"); done();
+        // E-6: the bar up and the tray open on Love.
+        open(plain.apply(List.of()), false); setField(layer(), "lastSent", 1); controls(roomButton(0)); roomButton(0).performClick(); idle(100);
+        play(plain, four, new ArrayList<>(m4), 1950); shot0("E-6-bar"); done();
+        List<Seat> six = new ArrayList<>(); for (Viewer v : room(false, true)) six.add(v.getSeat());
+        int[] def = {1, 2, 0, 5, 3, 4};
+        List<long[]> m6 = new ArrayList<>(); for (int i = 0; i < 6; i++) mash(m6, i, def[i], i * 21);
+        java.util.function.Function<List<Reaction>, RoomPlay> sixPlay = r -> roomPlay(false, true, null, List.of(), r);
+        open(sixPlay.apply(List.of()), false); play(sixPlay, six, m6, 1950); shot0("E-7-six"); done();
+    }
+
+    /** As [shotNow]: the moment asked for, not settled. */
+    private void shot0(String name) throws Exception { shotNow(name); }
 
     // ---------------------------------------------------------------- P4: chat
 
