@@ -4,11 +4,7 @@ import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.app.Dialog
-import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
 import android.os.SystemClock
@@ -444,19 +440,25 @@ internal class RoomPlayLayer(
     private fun hold(s: RoomPlay) {
         val h = s.hold
         if (h == null || s.alone || departed) { waitOff(); return }
-        // The setting is read as a wait begins; the Top Bar is the host's only, a guest always gets the card (owner 2026-12-17).
-        val bar = waitIn?.let { it === waitBar } ?: (s.canSeek && Settings.waitBar(screen))
+        // The setting is read as a wait begins; the Top Bar is the host's only, a guest always gets the card (owner 2026-12-17),
+        // also one who stops hosting mid-wait.
+        val bar = s.canSeek && (waitIn?.let { it === waitBar } ?: Settings.waitBar(screen))
         // Who is waited for: the room's one first, then anyone else buffering (not this TV).
         val who = listOf(h.who) + s.viewers.filter { it.presence == Presence.BUFFERING && !it.seat.you && it.seat.id != h.who.id }.map { it.seat }
         val host = s.canSeek && !h.paused && !h.who.you
         val key = "$bar/${who.joinToString { it.id + "=" + it.name }}/${h.paused}/$host"
-        if (h.seconds != waitSeconds || key != waitKey) { waitSeconds = h.seconds; waitTotal = h.total; waitAt = SystemClock.uptimeMillis() }
+        // Stamped on each new second (or a new wait) only: a rebuild mid-second must not step the fill back.
+        if (h.seconds != waitSeconds || waitKey == null) { waitSeconds = h.seconds; waitTotal = h.total; waitAt = SystemClock.uptimeMillis() }
         if (key != waitKey) { waitKey = key; buildWait(if (bar) waitBar else waitCard, h, who, host) }
         focusWait()
     }
 
     private fun buildWait(box: ViewGroup, h: Hold, who: List<Seat>, host: Boolean) {
         val bar = box === waitBar
+        waitIn?.takeIf { it !== box }?.let { // the host handed over mid-wait: the bar goes, the card comes
+            waitPill?.apply { running = false; isEnabled = false; isFocusable = false }
+            moveWait(it, false)
+        }
         if (waitIn !== box) box.animate().cancel() // leaving: it stays now (a rebuild mid-entrance lets the entrance finish)
         while (box.childCount > (if (bar) 1 else 0)) box.removeViewAt(box.childCount - 1) // the bar keeps its edge line
         val names = when (who.size) {
@@ -490,7 +492,9 @@ internal class RoomPlayLayer(
             screen.mediumFace, Screen.SMALL * 1.1f, Screen.BUTTON_H.toFloat(), 16f, 320f, waitClock).apply {
             focusRing = true // the white ring alone shows focus
             if (android.os.Build.VERSION.SDK_INT >= 26) defaultFocusHighlightEnabled = false
-            setOnClickListener { running = false; isEnabled = false; actions?.continueWithout() }
+            // Pressed once: the fill stops and it stays enabled, so it keeps the remote (a disabled view drops focus, and a second
+            // OK would then pause the movie) until the room answers.
+            setOnClickListener { if (running) { running = false; actions?.continueWithout() } }
         }
         waitPill = pill
         if (bar) box.addView(LinearLayout(screen).apply {
@@ -524,16 +528,17 @@ internal class RoomPlayLayer(
 
     private fun waitOff() {
         val box = waitIn ?: return
-        waitPill?.apply { isEnabled = false; isFocusable = false } // out of the remote's way at once, while it fades
-        waitPill = null; waitKey = null; waitSeconds = -1
+        waitPill?.apply { running = false; isEnabled = false; isFocusable = false } // held where it was, out of the remote's way, while it fades
+        waitPill = null; waitKey = null
         moveWait(box, false)
     }
 
     /** The host's Continue Without takes the remote whenever nothing else wants it: not under the controls, a panel, a card or
-     *  a question (there it is drawn at rest and the remote cannot land on it). */
+     *  a question (there it is drawn at rest and the remote cannot land on it). Pressed, it keeps the remote until the room
+     *  answers, so a second OK does nothing rather than pause the movie. */
     private fun focusWait() {
         val pill = waitPill ?: return
-        val free = pill.isEnabled && !controlsShown() && !open && !covered()
+        val free = !controlsShown() && !open && !covered()
         pill.isFocusable = free
         if (free && !pill.isFocused && pill.requestFocus()) waitFocusAt = SystemClock.uptimeMillis()
     }

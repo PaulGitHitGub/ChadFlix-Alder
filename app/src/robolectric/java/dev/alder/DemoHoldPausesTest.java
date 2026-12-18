@@ -37,16 +37,39 @@ public class DemoHoldPausesTest {
 
     @Test public void theWaitPausesTheMovieAndTheCountdownResumesIt() {
         open();
-        idle(19_000);
-        assertTrue("playing until a friend buffers", player.getPlayWhenReady());
-        idle(2_000);
-        assertFalse("the buffering friend pauses the movie", player.getPlayWhenReady());
-        idle(5_000);
-        assertNotNull("the wait card is up", RoomPlayUi.INSTANCE.getState().getHold());
+        idle(21_000);
+        assertTrue("playing while a friend's buffering is only a notice", player.getPlayWhenReady());
+        idle(2_100);
+        assertNotNull("the wait is up", RoomPlayUi.INSTANCE.getState().getHold());
+        assertFalse("and the movie paused for it", player.getPlayWhenReady());
+        idle(2_900);
         assertFalse(player.getPlayWhenReady());
         idle(8_000);
         assertNull(RoomPlayUi.INSTANCE.getState().getHold());
         assertTrue("the wait ran out: the movie plays on", player.getPlayWhenReady());
+    }
+
+    /** The wait is published before the pause, so the player can tell the room's pause from a viewer's. */
+    @Test public void theWaitIsUpBeforeTheMoviePauses() {
+        open();
+        Boolean[] holdAtPause = {null};
+        player.addListener(new androidx.media3.common.Player.Listener() {
+            @Override public void onPlayWhenReadyChanged(boolean play, int reason) {
+                if (!play) holdAtPause[0] = RoomPlayUi.INSTANCE.getState().getHold() != null;
+            }
+        });
+        idle(24_000);
+        assertEquals(Boolean.TRUE, holdAtPause[0]);
+    }
+
+    /** The friend is gone before the wait begins: no wait, and the movie never pauses. */
+    @Test public void aFriendRemovedBeforeTheWaitLeavesItPlaying() {
+        open();
+        idle(21_000);
+        for (Viewer v : RoomPlayUi.INSTANCE.getState().getViewers()) if (!v.getSeat().getYou()) RoomPlayDemo.INSTANCE.remove(v.getSeat());
+        idle(14_000);
+        assertNull(RoomPlayUi.INSTANCE.getState().getHold());
+        assertTrue("still playing", player.getPlayWhenReady());
     }
 
     @Test public void continueWithoutResumesIt() {
@@ -59,7 +82,7 @@ public class DemoHoldPausesTest {
 
     @Test public void aViewerWhoPausedKeepsItPaused() {
         open();
-        idle(21_000);
+        idle(24_000);
         player.setPlayWhenReady(true);
         player.setPlayWhenReady(false); // they pressed play, then pause
         idle(14_000);

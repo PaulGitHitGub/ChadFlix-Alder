@@ -7,20 +7,20 @@ import androidx.media3.common.Player
 
 /**
  * LOOK-ONLY DEMO of the movie's room screens, like slice 2's lobby demo: before the room server is online, any movie opened in
- * an experimental build plays as if three friends were watching too, so the faces, notices, wait card, chat, reactions and
+ * an experimental build plays as if three friends were watching too, so the faces, notices, wait alert, chat, reactions and
  * People can be walked through with the remote. Nothing here talks to a network. The movie is never moved, but a buffering friend
- * really holds it as in a real room: it pauses (the player's playWhenReady, as RoomPlayback's Deck.play does for a hold) when
- * the friend starts buffering and plays on from the same place when the wait ends (countdown 0 or Continue Without), unless you
- * paused or played it yourself meanwhile, or left.
+ * really holds it as in a real room: it pauses (the player's playWhenReady, as RoomPlayback's Deck.play does for a hold) as
+ * the wait begins, published first so the player knows the pause is the room's, and plays on from the same place when the wait
+ * ends (countdown 0 or Continue Without), unless you paused or played it yourself meanwhile, or left.
  *
  * It is on only while slice 2's lobby demo is (RoomDemo.install: the versionName contains "demo", which a release build never
  * has) and no real room session has set [RoomPlayUi.actions]; the player checks that before touching this object. TO REMOVE IT: delete this file and the two `RoomPlayDemo` lines in PlayerActivity (onCreate and
  * onDestroy). Nothing else refers to it.
  *
- * Movies take turns: the first one you open you are the host (Continue Without on the wait card, Remove in People, End for
+ * Movies take turns: the first one you open you are the host (Continue Without on the wait alert, Remove in People, End for
  * Everyone on Leave Room?, seek and skip as usual); the next you are a guest (the timeline is the host's: seeking says so). In each, a
  * script repeats every 40 seconds: chat lines and reactions arrive, the host moves the movie (as a guest), one friend buffers
- * and the 10-second wait card counts down. The first time round, as host: "Your preferred track isn't available." at 12 s and
+ * and the 10-second wait alert's Continue Without fills (a guest's alert has no button). The first time round, as host: "Your preferred track isn't available." at 12 s and
  * Connection Lost at 30 s (back 5 s later); as a guest: the host reconnects at 26 s and is back 8 s later; the second time
  * round the host leaves and you are the host after 12 seconds (the room counts 30). Pair Phone shows the QR, then the number
  * after 4 s (Pair pairs), or Pairing Expired after 20 s. Exit leaves; Continue Alone and End for Everyone leave the room and play on.
@@ -44,7 +44,7 @@ internal object RoomPlayDemo : RoomPlayActions {
 
     private fun setPlay(value: Boolean) { val p = player ?: return; own = true; p.playWhenReady = value; own = false }
 
-    /** A friend buffers: the movie pauses where it is, as a real hold pauses it. */
+    /** The wait begins: the movie pauses where it is, as a real hold pauses it. */
     private fun hold() {
         val p = player ?: return
         if (holding || !p.playWhenReady) return
@@ -125,7 +125,7 @@ internal object RoomPlayDemo : RoomPlayActions {
         after(6_000) { other(2)?.let { react(it, 1) } }
         if (!s.canSeek) after(10_000) { notice(NoticeKind.MOVED, s.host, 4_263_000) }
         after(15_000) { other(2)?.let { say(it, lines[2]) }; other(0)?.let { react(it, 5) } }
-        after(20_000) { other(2)?.let { j -> hold(); presence(j, Presence.BUFFERING); notice(NoticeKind.BUFFERING, j) } }
+        after(20_000) { other(2)?.let { j -> presence(j, Presence.BUFFERING); notice(NoticeKind.BUFFERING, j) } }
         after(23_000) { other(2)?.let { holdFor(it, 10) } }
         after(37_000) { other(0)?.let { say(it, lines[3]) } }
         val first = round++ == 0
@@ -151,11 +151,12 @@ internal object RoomPlayDemo : RoomPlayActions {
         notice(NoticeKind.NEW_HOST, s.you?.seat)
     }
 
-    /** The wait card for [who], one second at a time; at 0 the room goes on without them and they catch up. */
+    /** The wait for [who], one second at a time; at 0 the room goes on without them and they catch up. */
     private fun holdFor(who: Seat, seconds: Int) {
         if (seconds < 0 || (seconds < 10 && s.hold == null)) return // Continue Without ended it
         if (seconds == 0) { s = s.copy(hold = null); publish(); release(); catchUp(who); return }
         s = s.copy(hold = Hold(who, seconds)); publish()
+        if (seconds == 10) hold() // after the wait is published: the player then knows the pause is the room's
         after(1_000) { holdFor(who, seconds - 1) }
     }
 
@@ -181,7 +182,7 @@ internal object RoomPlayDemo : RoomPlayActions {
     override fun disconnectPhone() { s = s.copy(phonePaired = false); publish() }
     override fun mute(seat: Seat, on: Boolean) { s = s.copy(muted = if (on) s.muted + seat.id else s.muted - seat.id); publish() }
     override fun remove(seat: Seat) { s = s.copy(viewers = s.viewers.filter { it.seat.id != seat.id }); publish() }
-    override fun leave() { run++; pairRun++; RoomPlayUi.show(null) }
+    override fun leave() { run++; pairRun++; holding = false; RoomPlayUi.show(null) } // Exit: the movie stays paused
     override fun continueAlone() = alone()
     override fun endRoom() = alone()
 

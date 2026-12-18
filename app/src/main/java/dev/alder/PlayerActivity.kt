@@ -1136,21 +1136,7 @@ class PlayerActivity : Screen() {
                 if (state == Player.STATE_BUFFERING && started && player.playWhenReady && System.currentTimeMillis() - seekedAt > 2_000) stalled()
             }
 
-            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-                if (roomExit != null && roomPlayback?.controls == null) return
-                traceExit("playIntent $playWhenReady reason=$reason")
-                bufferNeed = START_BUFFER_MS // a play or pause clears ExoPlayer's rebuffer, with no new state to decide again
-                // Leaving (Next Episode, Lower Quality, Back): onPause's pause must not flip the button to Play, or put up the shade
-                // and controls, on the last frame while the next screen comes in.
-                if (isFinishing) return
-                showPlayIntent(playWhenReady)
-                // Before the picture the wait (LoadingType) stays alone: no shade, controls or scrub bar over it.
-                pausedShade.visibility = if (playWhenReady || !started || exitPanel != null) View.GONE else View.VISIBLE
-                (skip.getChildAt(0) as? DrainButton)?.running = playWhenReady
-                if (playWhenReady) { if (shown) showControls(null) }
-                else if (started && !panelUp() && upNextPanel.visibility != View.VISIBLE &&
-                    stallPanel.visibility != View.VISIBLE && stillPanel.visibility != View.VISIBLE) showControls(playPause)
-            }
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = playIntent(playWhenReady, reason)
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (roomExit != null) { roomPlayback?.mediaChanged(); return }
@@ -2557,6 +2543,34 @@ class PlayerActivity : Screen() {
             else -> return false
         }
         return true
+    }
+
+    /** The player's play intent changed (the remote, a room, a stall): the Play/Pause button, the shade and the controls follow. */
+    private fun playIntent(playWhenReady: Boolean, reason: Int) {
+        if (roomExit != null && roomPlayback?.controls == null) return
+        traceExit("playIntent $playWhenReady reason=$reason")
+        bufferNeed = START_BUFFER_MS // a play or pause clears ExoPlayer's rebuffer, with no new state to decide again
+        // Leaving (Next Episode, Lower Quality, Back): onPause's pause must not flip the button to Play, or put up the shade
+        // and controls, on the last frame while the next screen comes in.
+        if (isFinishing) return
+        showPlayIntent(playWhenReady)
+        // A room holding for a buffering friend paused it, not the viewer: the wait alert says so over the whole picture, and the
+        // host's Continue Without keeps the remote (no shade, no controls).
+        val wait = !playWhenReady && roomWaits()
+        // Before the picture the wait (LoadingType) stays alone: no shade, controls or scrub bar over it.
+        pausedShade.visibility = if (playWhenReady || !started || exitPanel != null || wait) View.GONE else View.VISIBLE
+        (skip.getChildAt(0) as? DrainButton)?.running = playWhenReady
+        if (playWhenReady) { if (shown) showControls(null) }
+        else if (started && !wait && !panelUp() && upNextPanel.visibility != View.VISIBLE &&
+            stallPanel.visibility != View.VISIBLE && stillPanel.visibility != View.VISIBLE) showControls(playPause)
+    }
+
+    /** The room is holding for a buffering viewer. A real room pauses the decoder as the hold arrives, before the layer hears of
+     *  it, so its own state says so first; the look-only demo publishes the wait before it pauses. */
+    private fun roomWaits(): Boolean {
+        val session = roomExit?.session
+        if (session != null) return session.lobby?.mode == "hold" && session.snapshot?.state?.optString("cause") == "buffer"
+        return RoomPlayUi.state?.hold?.paused == false
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
