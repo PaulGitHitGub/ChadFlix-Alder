@@ -360,10 +360,8 @@ public class ReleasesTest {
         key(KeyEvent.KEYCODE_DPAD_UP); // above the first line: the week before read (no films), and on to the tab bar
         await(() -> calendar.isFocused());
         key(KeyEvent.KEYCODE_DPAD_DOWN);
-        key(KeyEvent.KEYCODE_DPAD_LEFT); // Filters; Up from it: Upcoming, and Up again the tab bar
+        key(KeyEvent.KEYCODE_DPAD_LEFT); // Filters, the top line: Up from it the tab bar
         assertSame(getField(activity,"filter"),root.findFocus());
-        key(KeyEvent.KEYCODE_DPAD_UP);
-        assertSame(getField(activity,"week"),root.findFocus());
         key(KeyEvent.KEYCODE_DPAD_UP);
         assertSame(calendar,root.findFocus());
         key(KeyEvent.KEYCODE_DPAD_DOWN);

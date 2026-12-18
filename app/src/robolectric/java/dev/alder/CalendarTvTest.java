@@ -450,39 +450,51 @@ public class CalendarTvTest {
         TextView filter = getField(activity,"filter");
         TextView blur = getField(activity,"blur");
         View sw = getField(activity,"switch");
-        View week = getField(activity,"week");
+        TextView week = getField(activity,"week");
         assertEquals("Shows I'm Watching",filter.getText().toString()); // the scope on the Filters pill
         assertEquals(View.VISIBLE,blur.getVisibility());
         assertEquals("Blur Spoilers",blur.getText().toString());
         assertEquals("Blur Spoilers, Off",blur.getContentDescription().toString());
-        // Two lines of pills (owner, 2026-12-17): Upcoming and Blur Spoilers over Movies | TV and Filters.
-        assertArrayEquals(new int[]{96,880},at(week));
-        assertArrayEquals(new int[]{96 + week.getWidth() + 16,880},at(blur));
-        assertArrayEquals(new int[]{96,952},at(sw));
-        assertArrayEquals(new int[]{96 + 256 + 16,952},at(filter));
+        // The pills two by two (owner, 2026-12-17): Movies | TV and Filters over Blur Spoilers and Upcoming.
+        assertArrayEquals(new int[]{96,880},at(sw));
+        assertArrayEquals(new int[]{96 + 256 + 16,880},at(filter));
+        assertArrayEquals(new int[]{96,952},at(blur));
+        assertArrayEquals(new int[]{96 + blur.getWidth() + 16,952},at(week));
         // Each line ends 8 short of the agenda (784 px) however long its last words: "…" instead.
-        assertEquals(688 - 16 - week.getWidth(),blur.getMaxWidth());
+        assertEquals(688 - 16 - blur.getWidth(),week.getMaxWidth());
         assertEquals(688 - 16 - 256,filter.getMaxWidth());
-        blur.setText("Blur Spoilers Blur Spoilers Blur Spoilers");
+        week.setText("Upcoming Upcoming Upcoming Upcoming");
         filter.setText("Shows I'm Watching Shows I'm Watching");
         shadowOf(Looper.getMainLooper()).idle();
-        assertTrue(at(blur)[0] + blur.getWidth() <= 784);
+        assertTrue(at(week)[0] + week.getWidth() <= 784);
         assertTrue(at(filter)[0] + filter.getWidth() <= 784);
-        blur.setText("Blur Spoilers");
+        week.setText("Upcoming");
         filter.setText("Shows I'm Watching");
         shadowOf(Looper.getMainLooper()).idle();
-        // The switch: Down stays, Up to Upcoming (no empty-week pill), Down back; Right on TV to Filters, Left back, the mode kept;
-        // Upcoming: Right to Blur Spoilers, Left back.
-        key(KeyEvent.KEYCODE_DPAD_DOWN);
-        assertSame(sw,focus());
+        // The switch: Up stays (no tab bar), Down to Blur Spoilers under it (Down and Left stay there), Up back; Blur Spoilers'
+        // Right to Upcoming, its Left back; Upcoming's Up to Filters over it, Down back; the switch's Right on TV to Filters,
+        // Left back, the mode kept.
         key(KeyEvent.KEYCODE_DPAD_UP);
-        assertSame(week,focus());
-        key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertSame(sw,focus());
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        assertSame(blur,focus());
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
         assertSame(blur,focus());
         key(KeyEvent.KEYCODE_DPAD_LEFT);
-        assertSame(week,focus());
-        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        assertSame(blur,focus());
+        key(KeyEvent.KEYCODE_DPAD_UP);
         assertSame(sw,focus());
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertSame(week,focus());
+        key(KeyEvent.KEYCODE_DPAD_LEFT);
+        assertSame(blur,focus());
+        key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        key(KeyEvent.KEYCODE_DPAD_UP);
+        assertSame(filter,focus());
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        assertSame(week,focus());
+        sw.requestFocus();
         key(KeyEvent.KEYCODE_DPAD_RIGHT);
         assertSame(filter,focus());
         key(KeyEvent.KEYCODE_DPAD_LEFT);
@@ -522,24 +534,22 @@ public class CalendarTvTest {
         await(() -> !(boolean)getField(activity,"loading"));
         assertEquals("Severance",focused());
         noNotifyPill();
-        // Left from the first poster: Filters (s8). Up from Filters on TV: Blur Spoilers; Up there (no tab bar) stays.
+        // Left from the first poster: Filters (s8): Up (no tab bar) stays, Down to Upcoming; Right from Upcoming: the poster;
+        // Blur Spoilers under the switch.
         key(KeyEvent.KEYCODE_DPAD_LEFT);
         assertSame(filter,focus());
         shot("s8");
-        key(KeyEvent.KEYCODE_DPAD_DOWN); // the bottom line: stays
+        key(KeyEvent.KEYCODE_DPAD_UP); // the top line: stays
         assertSame(filter,focus());
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        assertSame(week,focus());
+        key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertEquals("Severance",focused());
+        key(KeyEvent.KEYCODE_DPAD_LEFT);
         key(KeyEvent.KEYCODE_DPAD_LEFT);
         assertSame(sw,focus());
-        key(KeyEvent.KEYCODE_DPAD_UP); // the switch: Up to Upcoming
-        assertSame(week,focus());
-        filter.requestFocus();
-        key(KeyEvent.KEYCODE_DPAD_UP);
-        assertSame(blur,focus());
-        key(KeyEvent.KEYCODE_DPAD_UP);
-        assertSame(blur,focus());
         key(KeyEvent.KEYCODE_DPAD_DOWN);
-        assertSame(filter,focus());
-        key(KeyEvent.KEYCODE_DPAD_UP);
+        assertSame(blur,focus());
         // OK flips the profile's Blur Episode Thumbnails: the story becomes two blank bars, the remote stays (top-4).
         TextView plot = getField(activity,"plot");
         int gen = getField(activity,"generation");
@@ -552,7 +562,8 @@ public class CalendarTvTest {
         assertEquals("Story hidden",plot.getContentDescription().toString());
         assertEquals("Blur Spoilers, On",blur.getContentDescription().toString());
         shot("top-4");
-        key(KeyEvent.KEYCODE_DPAD_RIGHT); // Right: the poster selected (top-3)
+        key(KeyEvent.KEYCODE_DPAD_RIGHT); // Right: Upcoming, and Right again the poster selected (top-3)
+        key(KeyEvent.KEYCODE_DPAD_RIGHT);
         assertEquals("Severance",focused());
         shot("top-3");
         key(KeyEvent.KEYCODE_DPAD_RIGHT); // no story at all: the words, never bars
@@ -796,7 +807,10 @@ public class CalendarTvTest {
         assertEquals("Severance",focused());
         await(() -> faces().getChildAt(8).getVisibility() == View.VISIBLE);
         key(KeyEvent.KEYCODE_DPAD_LEFT);
-        key(KeyEvent.KEYCODE_DPAD_UP); // Filters, Blur Spoilers, the tab bar
+        key(KeyEvent.KEYCODE_DPAD_DOWN); // Filters, Upcoming, Blur Spoilers, the switch, the tab bar
+        key(KeyEvent.KEYCODE_DPAD_LEFT);
+        assertSame(getField(activity,"blur"),focus());
+        key(KeyEvent.KEYCODE_DPAD_UP);
         key(KeyEvent.KEYCODE_DPAD_UP);
         assertSame(calendar,focus());
         assertEquals(0f,((View)getField(activity,"switch")).getTranslationY(),0.01f); // with the pills: never lowered
@@ -940,22 +954,21 @@ public class CalendarTvTest {
         key(KeyEvent.KEYCODE_DPAD_DOWN); // the pill: down to Filters
         View filter = getField(activity,"filter"), week = getField(activity,"week"), blur = getField(activity,"blur");
         assertSame(filter,focus());
-        // With the pill shown, every pill is still reached: Filters' Up to Blur Spoilers, its Left to Upcoming (Left there
-        // stays), Down to Movies | TV, Up back to Upcoming; Blur Spoilers' Down to Filters, and Right from it to the pill.
-        key(KeyEvent.KEYCODE_DPAD_UP);
+        // With the pill shown, every pill is still reached: Filters' Down to Upcoming, its Left to Blur Spoilers (Left there
+        // stays), Up to Movies | TV, Right to Filters; Right from Filters and from Upcoming: the pill.
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        assertSame(week,focus());
+        key(KeyEvent.KEYCODE_DPAD_LEFT);
         assertSame(blur,focus());
         key(KeyEvent.KEYCODE_DPAD_LEFT);
-        assertSame(week,focus());
-        key(KeyEvent.KEYCODE_DPAD_LEFT);
-        assertSame(week,focus());
-        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        assertSame(blur,focus());
+        key(KeyEvent.KEYCODE_DPAD_UP);
         assertSame(getField(activity,"switch"),focus());
-        key(KeyEvent.KEYCODE_DPAD_UP);
-        assertSame(week,focus());
         key(KeyEvent.KEYCODE_DPAD_RIGHT);
-        assertSame(blur,focus());
-        key(KeyEvent.KEYCODE_DPAD_DOWN);
         assertSame(filter,focus());
+        key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertSame(action,focus());
+        week.requestFocus();
         key(KeyEvent.KEYCODE_DPAD_RIGHT);
         assertSame(action,focus());
         action.requestFocus();
@@ -1411,9 +1424,7 @@ public class CalendarTvTest {
             assertSame(getField(activity,"switch"),focus());
             assertTrue(readingOn());
             int gen = getField(activity,"generation");
-            key(KeyEvent.KEYCODE_DPAD_UP); // the switch: Up to Upcoming, Up again to the bar
-            assertSame(getField(activity,"week"),focus());
-            key(KeyEvent.KEYCODE_DPAD_UP);
+            key(KeyEvent.KEYCODE_DPAD_UP); // the switch, the top line: Up to the bar
             assertSame(getField(activity,"calendarName"),focus());
             assertFalse((boolean)getField(activity,"loading"));
             assertTrue((int)getField(activity,"generation") > gen);
