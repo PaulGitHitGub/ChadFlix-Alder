@@ -68,6 +68,7 @@ private class RoomRangeTrace : TransferListener {
 internal class RoomRanges(private val link: Uri, private val http: DataSource.Factory) : DataSource.Factory {
     @Volatile private var pin: Uri? = null
     @Volatile private var size = C.LENGTH_UNSET.toLong()
+    private val born = RoomFault.drops
 
     private companion object { const val STALE = 20000L }
 
@@ -86,6 +87,7 @@ internal class RoomRanges(private val link: Uri, private val http: DataSource.Fa
             private var readAt = 0L
 
             override fun open(dataSpec: DataSpec): Long {
+                if (RoomFault.armed) RoomFault.gate(born)
                 asked = null
                 if (dataSpec.uri != link) return upstream.open(dataSpec)
                 left = try {
@@ -111,6 +113,7 @@ internal class RoomRanges(private val link: Uri, private val http: DataSource.Fa
             }
 
             override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                if (RoomFault.armed) RoomFault.gate(born)
                 val idle = SystemClock.elapsedRealtime() - readAt
                 // An answer read to its end has no next byte to ask for: the film's last range ends the file.
                 asked?.takeIf { idle > STALE && (left == C.LENGTH_UNSET.toLong() || got < left) }?.let {

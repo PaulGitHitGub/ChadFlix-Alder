@@ -12,6 +12,7 @@ class App : android.app.Application() {
         Crashes.install(this)
         Settings.removeLegacyHighlightLevel(this)
         RoomAdapter.install(this)
+        RoomFault.install(this) // staging builds only: adb can stall or drop the room copy
         installRoomDemo(this) // look-only Watch Together demo, experimental builds only: delete this line and RoomDemo.kt to remove
     }
 

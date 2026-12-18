@@ -2206,8 +2206,8 @@ internal fun showcaseHighlights(changes: List<Change>): List<Change> =
 internal fun changesFor(changelog: String, version: String): List<Change> {
     val lines = changelog.lines()
     fun heading(of: String) = lines.indexOfFirst { it.trim() == "## $of" }.takeIf { it >= 0 }
-    // A test build (1.4-chadflix.17-audit7, -rc1, -b15A) reads its release's section.
-    val start = heading(version) ?: heading(version.replace(Regex("""-(?:(?:rc|audit|tp\d|b\d|trailers\d)\w*|[a-z]+\d+[A-Z]?)$"""), "")) ?: return emptyList()
+    // A test build (1.4-chadflix.17-audit7, -rc1, -b15A, -wt-staging14) reads its release's section.
+    val start = heading(version) ?: heading(version.replace(Regex("""-(?:wt-staging\d*|(?:rc|audit|tp\d|b\d|trailers\d)\w*|[a-z]+\d+[A-Z]?)$"""), "")) ?: return emptyList()
     var group: String? = null
     var spotlight = false
     var image: String? = null

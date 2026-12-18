@@ -69,7 +69,10 @@ public class RoomAdapterTest extends RoomActivityFixture {
         ui.pick(null);
         RoomPlayUi.INSTANCE.show(null);
         RoomPlayUi.INSTANCE.setActions(null);
+        RoomFault.INSTANCE.remove(app);
     }
+
+    private Stream openingRowAfterPlay() { return session.getPlayback() == null ? openingRow : null; }
 
     private RoomFile prepared() {
         ExoPlayer decoder = getField(screen, "player");
@@ -1008,6 +1011,92 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertEquals(session.positionMs(), position);
         assertTrue(seeks.isEmpty());
         assertEquals("watching", lastPhase());
+    }
+
+    // Fix 17. What a tester's `am broadcast … WT_FAULT --es kind stall --ei seconds 8` does to a TV in
+    // the film: the copy gives no bytes for 8 s, the player runs dry, and the room waits for this TV.
+    // The fixture player has no loader of its own, so it is told it is buffering while a read is held.
+    @Test public void aStagingStallStarvesThePlayerSoTheRoomHoldsAndShowsTheWait() throws Exception {
+        RoomFaultTest.label(app, RoomFaultTest.STAGING);
+        RoomFault.INSTANCE.install(app);
+        playFilm();
+        tick(3000);
+        assertTrue(playing);
+        androidx.media3.datasource.DataSource copy = RoomFaultTest.copy();
+        RoomFault.INSTANCE.setClock(() -> now());
+        boolean[] asked = {false};
+        long[] began = {now()};
+        RoomFault.INSTANCE.setNap(ms -> {
+            if (!buffering) {
+                buffering = true;
+                runningFrom = 0; // a starved player stands where the fault's seek put it
+                session.getPlayback().mediaChanged();
+            }
+            pass(ms);
+            // The server's answer to this TV's buffering report: everyone waits for it.
+            if (!asked[0] && phases().contains("buffering")) {
+                asked[0] = true;
+                assertEquals("the report waits out a 1.5 s blip", 1500L, now() - began[0]);
+                ack();
+                timeline(6,"hold","buffer",session.positionMs(),1,1,1,now()+1000,"buffering",true);
+                assertFalse("the room's wait pauses the film", playing);
+                assertEquals("Jo", playUI.getState().getHold().getWho().getName());
+                assertEquals(10, playUI.getState().getHold().getSeconds());
+            }
+            return Unit.INSTANCE;
+        });
+        long room = session.positionMs();
+        runningFrom = now() - room; // the fixture player is where the room is
+        RoomFaultTest.adb(app, "stall", 8);
+        // The buffer is let go: one seek half a second back makes the player ask for a new range.
+        assertEquals(List.of(room - 500), seeks);
+        long before = now();
+        assertEquals(100, copy.read(new byte[100], 0, 100));
+        assertEquals(8000, now() - before);
+        assertTrue(asked[0]);
+        assertNotNull("no reopen: the stall ended inside the wait", session.getPlayback());
+        assertNull(openingRowAfterPlay());
+        // Bytes again: the player fills, lands on the frame the room held and this TV says so.
+        buffering = false;
+        session.getPlayback().mediaChanged();
+        tick(0);
+        assertEquals(List.of(room - 500, room + 1500), seeks);
+        tick(50);
+        assertEquals("buffered", lastPhase());
+    }
+
+    // `--es kind drop`: the open copy fails as a source failing mid-film does, the player gives the
+    // room the error, and the copy is reopened ahead of the room by fix 15's aim.
+    @Test public void aStagingDropFailsTheCopyAndItReopensAheadOfTheRoomByItsAim() throws Exception {
+        RoomFaultTest.label(app, RoomFaultTest.STAGING);
+        RoomFault.INSTANCE.install(app);
+        playFilm();
+        tick(3000);
+        RoomFile copy = getField(screen, "boundRoomFile");
+        androidx.media3.datasource.DataSource bytes = RoomFaultTest.copy();
+        openingRow = null;
+        long at = session.positionMs();
+        runningFrom = now() - at; // the fixture player is where the room is
+        RoomFaultTest.adb(app, "drop", 0);
+        assertEquals(List.of(at - 500), seeks);
+        java.io.IOException failure = assertThrows(java.io.IOException.class, () -> bytes.read(new byte[100], 0, 100));
+        // PlayerActivity's onPlayerError for a room film, with the error Media3 makes of that failure.
+        var error = androidx.media3.exoplayer.ExoPlaybackException.createForSource(failure,
+            androidx.media3.common.PlaybackException.ERROR_CODE_IO_UNSPECIFIED);
+        assertTrue(PlayerActivityKt.roomSourceError(error, at).startsWith("source class=ExoPlaybackException/IOException message=ERROR_CODE_IO_UNSPECIFIED"));
+        session.getPlayback().ended(true);
+        assertSame(copy.getSource().getStream(), openingRow);
+        assertEquals("loading", lastPhase());
+        back("loading");
+        RoomPreparation check = new RoomPreparation(app, film, openingRow, session, session.getSnapshot(), screen,
+            unused -> Unit.INSTANCE, unused -> Unit.INSTANCE);
+        assertEquals(session.positionMs() + 7000, check.reopenPosition()); // 6 s cold and a second
+        session.getLandings().record(11279, true);
+        session.getLandings().record(6236, true);
+        assertEquals(session.positionMs() + 7236, check.reopenPosition()); // the middle of its opens and a second
+        // The reopened copy is a new one: it reads, and the old one stays dead.
+        assertEquals(100, RoomFaultTest.copy().read(new byte[100], 0, 100));
+        assertThrows(java.io.IOException.class, () -> bytes.read(new byte[100], 0, 100));
     }
 
     @Test public void withNobodyElseInTheFilmTheRoomIsAskedToHoldItsPlace() {

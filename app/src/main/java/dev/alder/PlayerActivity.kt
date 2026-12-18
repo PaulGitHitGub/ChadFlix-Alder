@@ -679,6 +679,7 @@ class PlayerActivity : Screen() {
                 debridSource, asHls)) return null
         val exit = attachRoom(session) ?: return null
         roomPlayback?.detach()
+        RoomFault.watch(player)
         sources = listOf(source) // Continue Alone and stall recovery must use this film's verified source.
         at = 0
         main.removeCallbacks(tickTask)

@@ -96,6 +96,8 @@ class ScreenDesignTest {
         assertEquals(listOf(null), changesFor(log, "Unreleased").map { it.group })
         assertEquals(0, changesFor(log, "1.3").size)
         assertEquals(2, changesFor(log, "1.2-audit7").size)
+        assertEquals(2, changesFor(log, "1.2-wt-staging").size)
+        assertEquals(2, changesFor(log, "1.2-wt-staging14").size)
         assertEquals(2, changesFor(log, "1.2-rc1").size)
         assertEquals(2, changesFor(log, "1.2-tp4a").size)
         assertEquals(2, changesFor(log, "1.2-trailers4b").size)
