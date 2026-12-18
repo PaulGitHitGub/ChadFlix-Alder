@@ -971,6 +971,10 @@ public class CalendarTvTest {
         week.requestFocus();
         key(KeyEvent.KEYCODE_DPAD_RIGHT);
         assertSame(action,focus());
+        key(KeyEvent.KEYCODE_DPAD_LEFT); // Left: back to the pills, at Filters
+        assertSame(filter,focus());
+        key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertSame(action,focus());
         action.requestFocus();
         action.performClick();
         await(() -> !(boolean)getField(activity,"loading") && focus() instanceof MediaCardView);
@@ -1412,6 +1416,27 @@ public class CalendarTvTest {
         assertSame(calendar,focus());
         key(KeyEvent.KEYCODE_DPAD_DOWN);
         assertSame(action,focus());
+    }
+
+    /** The mode stays while the app runs (TV check, 2026-12-18): a tab change makes the page again on TV, then on Movies. */
+    @Test public void aTabChangeKeepsTheMode() throws Exception {
+        upcoming();
+        movies(new JSONArray());
+        launchTab(true);
+        toTv();
+        controller.pause().stop().destroy(); // another tab: this page goes, a new one comes back
+        launchTab(true);
+        await(() -> !(boolean)getField(activity,"loading"));
+        assertTrue((boolean)getField(activity,"tv"));
+        assertEquals(View.VISIBLE,((View)getField(activity,"blur")).getVisibility());
+        assertEquals("Shows I'm Watching",((TextView)getField(activity,"filter")).getText().toString());
+        assertNotNull(text(activity.getWindow().getDecorView(),"No Upcoming Episodes"));
+        ((View)getField(activity,"switch")).requestFocus();
+        key(KeyEvent.KEYCODE_DPAD_LEFT); // back to Movies, and so it stays
+        controller.pause().stop().destroy();
+        launchTab(true);
+        assertFalse((boolean)getField(activity,"tv"));
+        assertEquals(View.GONE,((View)getField(activity,"blur")).getVisibility());
     }
 
     /** Fix 2: Up to the tab's bar stops reading on (nothing chained after it); Down goes on. */
