@@ -799,7 +799,7 @@ internal class RoomPlayLayer(
         close()
         hideControls()
         val people = PeoplePanel(s)
-        show(RoomButton.PEOPLE, people, LayoutParams(screen.dp(320), -1, Gravity.END).apply {
+        show(RoomButton.PEOPLE, people, LayoutParams(screen.dp(270), -2, Gravity.END).apply { // 540 px; as tall as its rows, at most to the margin
             topMargin = screen.dp(26); bottomMargin = screen.dp(27); marginEnd = screen.dp(26) // flush with the faces' corner
         })
         people.firstFocus()?.requestFocus()
@@ -1172,6 +1172,13 @@ internal class RoomPlayLayer(
         private val list = LinearLayout(screen).apply { orientation = VERTICAL }
         private val scroll = android.widget.ScrollView(screen).apply { isVerticalScrollBarEnabled = false; isFocusable = false; addView(list) }
         private val title = label("", Screen.SERIF_NAME, bold = true)
+        // The host's code for late friends, right on the heading line: "Room Code 5163", on the title's baseline.
+        private val digits = label("", Screen.SMALL).apply { typeface = screen.semiBoldFace; fontFeatureSettings = "tnum" }
+        private val code = LinearLayout(screen).apply {
+            addView(label(screen.getString(R.string.room_code_label), Screen.SMALL))
+            addView(digits, LayoutParams(-2, -2).apply { marginStart = screen.dp(6) })
+            baselineAlignedChildIndex = 0
+        }
         private val note = label("", Screen.LABEL_SP).apply { visibility = GONE }
         private val foot = LinearLayout(screen).apply { orientation = VERTICAL }
         private var key = ""
@@ -1179,19 +1186,24 @@ internal class RoomPlayLayer(
         init {
             orientation = VERTICAL
             background = screen.pickerSurface()
-            setPadding(screen.dp(12), screen.dp(15), screen.dp(12), screen.dp(12))
-            addView(title, LayoutParams(-2, -2).apply { marginStart = screen.dp(6); bottomMargin = screen.dp(25) / 2 }) // the header as tall as drawn
+            setPadding(screen.dp(10), screen.dp(12), screen.dp(10), screen.dp(10))
+            addView(LinearLayout(screen).apply {
+                addView(title, LayoutParams(0, -2, 1f))
+                addView(code)
+            }, LayoutParams(-1, -2).apply { marginStart = screen.dp(6); marginEnd = screen.dp(6); bottomMargin = screen.dp(9) })
             addView(View(screen).apply { setBackgroundColor(Screen.GLASS_EDGE) }, LayoutParams(-1, screen.dp(1)))
-            addView(note, LayoutParams(-2, -2).apply { marginStart = screen.dp(6); topMargin = screen.dp(8) }) // under the line, as drawn
-            addView(scroll, LayoutParams(-1, 0, 1f).apply { topMargin = screen.dp(5) }) // taller than its room: it follows the remote
+            addView(note, LayoutParams(-2, -2).apply { marginStart = screen.dp(6); topMargin = screen.dp(4) }) // 8 px under the line, as drawn
+            addView(scroll, LayoutParams(-1, 0, 1f).apply { topMargin = screen.dp(4) }) // as tall as its rows; past the margin it scrolls with the remote
             addView(View(screen).apply { setBackgroundColor(Screen.GLASS_EDGE) }, LayoutParams(-1, screen.dp(1)))
-            addView(foot, LayoutParams(-1, -2).apply { topMargin = screen.dp(8) })
+            addView(foot, LayoutParams(-1, -2).apply { topMargin = screen.dp(6) })
             bind(s)
         }
 
         /** Rebuilt only when who is here, or the words of a button, change; otherwise bound in place, so the remote stays put. */
         fun bind(s: RoomPlay) {
             title.text = screen.getString(R.string.rp_people_n, s.viewers.size)
+            code.visibility = if (s.canSeek && s.code.isNotEmpty()) VISIBLE else GONE
+            digits.text = s.code
             val away = s.hostAway
             note.visibility = if (away == null) GONE else VISIBLE
             if (away != null) note.text = screen.resources.getQuantityString(R.plurals.rp_new_host_in, away.seconds, away.seconds)
@@ -1205,20 +1217,14 @@ internal class RoomPlayLayer(
             val before = (0 until list.childCount).map { list.getChildAt(it).tag as String }
             list.removeAllViews(); foot.removeAllViews()
             val rows = s.viewers.map { v -> PersonRow(v).apply { tag = "p-${v.seat.id}"; id = View.generateViewId() } }
-            rows.forEach { list.addView(it, LayoutParams(-1, screen.dp(46)).apply { bottomMargin = screen.dp(2) }) }
+            rows.forEach { list.addView(it, LayoutParams(-1, screen.dp(42)).apply { bottomMargin = screen.dp(2) }) }
             val host = s.canSeek
             val pills = listOf(
                 footPill("rx", if (s.hideReactions) R.string.rp_show_reactions else R.string.rp_hide_reactions) { actions?.hideReactions(!s.hideReactions) },
                 footPill("leave", R.string.room_leave) { askLeave() })
             // As many to a row as fit the panel in this language and size.
-            val lines = flow(pills, screen.dp(320 - 24))
+            val lines = flow(pills, screen.dp(270 - 20))
             lines.forEachIndexed { i, line -> foot.addView(row(line).apply { if (i > 0) (layoutParams as LayoutParams).topMargin = screen.dp(5) }) }
-            // The host's code for late friends, as the lobby shows it: "Room Code 5163".
-            if (host && s.code.isNotEmpty()) foot.addView(LinearLayout(screen).apply {
-                addView(label(screen.getString(R.string.room_code_label), Screen.SMALL))
-                addView(label(s.code, Screen.SMALL).apply { typeface = screen.semiBoldFace; fontFeatureSettings = "tnum" },
-                    LayoutParams(-2, -2).apply { marginStart = screen.dp(6) })
-            }, LayoutParams(-2, -2).apply { topMargin = screen.dp(8); marginStart = screen.dp(6) })
             // The remote's way, as drawn: rows stop at the sides; the last person goes down to Hide Reactions (the host) or Leave
             // Room (a guest); a row of buttons goes up to the row above (the first goes to the last person) and down to the next.
             val landing = (if (host) pills.firstOrNull { it.tag == "rx" } else pills.firstOrNull { it.tag == "leave" }) ?: pills.first()
@@ -1266,7 +1272,7 @@ internal class RoomPlayLayer(
 
     /** One person: face, name with You and Host after it, what they are doing, and "In Sync" on the right. */
     private inner class PersonRow(var viewer: Viewer) : LinearLayout(screen) {
-        private val name = label("", Screen.BODY, bold = true).apply { setSingleLine() }
+        private val name = label("", Screen.BODY, bold = true).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END }
         private val you = label(screen.getString(R.string.lbx_you), Screen.LABEL_SP, bold = true, color = Screen.TUNGSTEN)
         private val host = label(screen.getString(R.string.room_host), Screen.LABEL_SP, bold = true, color = Screen.TUNGSTEN)
         private val doing = label("", Screen.LABEL_SP).apply { setSingleLine() }
@@ -1284,13 +1290,13 @@ internal class RoomPlayLayer(
                 orientation = VERTICAL
                 addView(LinearLayout(screen).apply {
                     gravity = Gravity.BOTTOM
-                    addView(name)
+                    addView(name, LayoutParams(-2, -2, 1f)) // a long name gives way, ending in "…", before You and Host do
                     addView(you, LayoutParams(-2, -2).apply { marginStart = screen.dp(6) })
                     addView(host, LayoutParams(-2, -2).apply { marginStart = screen.dp(6) })
-                })
+                }, LayoutParams(-2, -2)) // as wide as its words: the tags stay right after the name
                 addView(doing, LayoutParams(-2, -2).apply { topMargin = screen.dp(1) })
-            }, LayoutParams(0, -2, 1f).apply { marginStart = screen.dp(10) })
-            addView(sync)
+            }, LayoutParams(0, -2, 1f).apply { marginStart = screen.dp(8) })
+            addView(sync, LayoutParams(-2, -2).apply { marginStart = screen.dp(8) })
             onFocusChangeListener = OnFocusChangeListener { _, has -> background = if (has) lit else null }
             setOnClickListener { if (!viewer.seat.you) openPerson(viewer) }
             show(viewer)

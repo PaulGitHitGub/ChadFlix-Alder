@@ -480,15 +480,15 @@ public class RoomPlayScenesTest {
         View panel = ((ViewGroup)getField(layer(),"panelBox")).getChildAt(0);
         assertEquals("flush with the faces' corner: top", 52, panel.getTop());
         assertEquals("and right", 1868, panel.getRight());
-        assertEquals(832,panel.getBottom());
-        captionTop(760);
+        assertEquals("four people hug their rows, clear of the band", 52 + 184 + 4 * 88, panel.getBottom(), 2);
+        captionTop(560);
         layer().subtitlesMoved();
         idle(50);
-        assertEquals(760,panel.getBottom());
+        assertEquals("cut at the band: the rows scroll", 560, panel.getBottom());
         captionTop(null);
         layer().subtitlesMoved();
         idle(50);
-        assertTrue(panel.getBottom() > 832);
+        assertEquals("back to its rows' height", 52 + 184 + 4 * 88, panel.getBottom(), 2);
         done();
     }
 
@@ -1134,6 +1134,70 @@ public class RoomPlayScenesTest {
         assertNull("no code for a guest", find(root, "Room Code"));
         shot("P7-people-guest");
         done();
+    }
+
+    /** People A + code: 540 px wide at the faces' corner, 184 + 88 px a person tall (host or guest); the host's code on the
+     *  heading's baseline, right-aligned with "In Sync"; a guest's heading is just "People (N)". */
+    @Test public void peopleHugsItsRowsWithTheCodeOnTheHeading() throws Exception {
+        animations(false);
+        long at = (45 * 60 + 12) * 1000L;
+        Seat theo = new Seat("theo", "Theo", MAYA, SeatStatus.READY, false, false, null);
+        List<Viewer> all = List.of(new Viewer(MAYA_HOST_YOU, W), new Viewer(SAM_S, W), new Viewer(PRIYA_S, W), new Viewer(JORDAN_S, W),
+            new Viewer(seat("Ava", false, false), Presence.BUFFERING, at), new Viewer(theo, Presence.CATCHING_UP, at));
+        Seat mayaHost = MAYA_HOST, samYou = seat("Sam", false, true);
+        Object[][] scenes = new Object[9][];
+        for (int n = 1; n <= 6; n++) scenes[n - 1] = new Object[]{"A2-" + n, all.subList(0, n), null, n};
+        scenes[6] = new Object[]{"A2-4-guest", List.of(new Viewer(mayaHost, W), new Viewer(samYou, W), new Viewer(PRIYA_S, W), new Viewer(JORDAN_S, W)), null, 4};
+        scenes[7] = new Object[]{"A2-4-long", List.of(new Viewer(new Seat("christopher", "Christopher", MAYA, SeatStatus.READY, true, true, null), W),
+            new Viewer(new Seat("bart", "Bartholomew-Maximilian Fitzgerald", SAM, SeatStatus.READY, false, false, null), W),
+            new Viewer(PRIYA_S, W), new Viewer(JORDAN_S, W)), null, 4};
+        scenes[8] = new Object[]{"A2-4-away", List.of(new Viewer(mayaHost, Presence.RECONNECTING, at), new Viewer(samYou, W), new Viewer(PRIYA_S, W),
+            new Viewer(JORDAN_S, W)), new HostAway(mayaHost, false, 25), 4};
+        for (Object[] sc : scenes) {
+            @SuppressWarnings("unchecked") List<Viewer> v = (List<Viewer>) sc[1];
+            RoomPlay state = new RoomPlay(v, null, null, null, List.of(), List.of(), false, false, false, java.util.Set.of(), null,
+                (HostAway) sc[2], null, false, true, false, false, "5163");
+            boolean host = state.getCanSeek();
+            open(state, false);
+            layer().openPeople();
+            idle(400);
+            View panel = ((ViewGroup) getField(layer(), "panelBox")).getChildAt(0);
+            int n = (Integer) sc[3];
+            assertEquals(sc[0] + ": 540 wide", 540, panel.getWidth());
+            assertEquals(52, panel.getTop());
+            assertEquals(1868, panel.getRight());
+            assertEquals(sc[0] + ": 184 + 88 a person", 184 + 88 * n + (sc[2] != null ? 35 : 0), panel.getHeight(), 3);
+            TextView title = (TextView) find(root, "People (" + n + ")");
+            View code = find(root, "5163");
+            if (host) {
+                assertNotNull(sc[0] + ": the host's code is on the heading", code);
+                int[] t = new int[2], c = new int[2];
+                title.getLocationOnScreen(t); code.getLocationOnScreen(c);
+                assertEquals("one baseline", t[1] + title.getBaseline(), c[1] + ((TextView) code).getBaseline(), 1);
+                assertEquals("right edge 32 px in, with In Sync", 1868 - 32, c[0] + code.getWidth(), 2);
+            } else {
+                assertNull(sc[0] + ": no code for a guest", find(root, "Room Code"));
+                View sam = root.findViewWithTag("p-sam");
+                if (sam != null) sam.requestFocus(); // as the reference draws it: the remote on the second row
+                idle(50);
+            }
+            if (sc[0].equals("A2-4-long")) {
+                TextView name = (TextView) find(root, "Bartholomew-Maximilian Fitzgerald");
+                assertNotNull("the long name ends in …", name.getLayout().getEllipsisCount(0) > 0 ? name : null);
+                View sync = ((ViewGroup) root.findViewWithTag("p-bart")).getChildAt(2);
+                int[] nm = new int[2], sy = new int[2];
+                name.getLocationOnScreen(nm); sync.getLocationOnScreen(sy);
+                assertTrue("and stops 16 px before In Sync", nm[0] + name.getWidth() + 16 <= sy[0]);
+                TextView chris = (TextView) find(root, "Christopher");
+                int[] c = new int[2], y = new int[2];
+                chris.getLocationOnScreen(c);
+                View you = ((ViewGroup) chris.getParent()).getChildAt(1);
+                you.getLocationOnScreen(y);
+                assertEquals("You follows the name, 12 px after it", c[0] + chris.getWidth() + 12, y[0], 1);
+            }
+            shot((String) sc[0]);
+            done();
+        }
     }
 
     // ---------------------------------------------------------------- slice 3b, P4: pairing a phone
