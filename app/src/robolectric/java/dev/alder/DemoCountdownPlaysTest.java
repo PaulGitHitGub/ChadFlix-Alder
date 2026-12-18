@@ -168,12 +168,10 @@ public class DemoCountdownPlaysTest {
             PlayerActivityKt.startPosition(false, true, started.getLongExtra("resumeAt", -1L), -1L));
     }
 
-    /** The demo's player keeps no progress, as a room's does not: backing out and picking another source (Always Show the Stream
-     *  List drops startOver after the first launch) still starts at the beginning, not at a place the demo saved. */
-    @Test public void theDemoPlayerKeepsNoProgress() throws Exception {
-        PlayerActivity player = org.robolectric.Robolectric.buildActivity(PlayerActivity.class, new Intent()
-            .putExtra("type", "movie").putExtra("id", "tt0816692").putExtra("videoId", "tt0816692")).get();
-        org.robolectric.util.ReflectionHelpers.setField(player, "player", java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
+    /** A player that has shown its picture and is ten minutes into a 169-minute film, made from [intent]. */
+    private static PlayerActivity tenMinutesIn(Intent intent) throws Exception {
+        PlayerActivity player = org.robolectric.Robolectric.buildActivity(PlayerActivity.class, intent).get();
+        org.robolectric.util.ReflectionHelpers.setField(player, "player", java.lang.reflect.Proxy.newProxyInstance(DemoCountdownPlaysTest.class.getClassLoader(),
             new Class[]{androidx.media3.exoplayer.ExoPlayer.class}, (proxy, m, args) -> {
                 switch (m.getName()) {
                     case "getDuration": return 169 * 60_000L;
@@ -187,9 +185,27 @@ public class DemoCountdownPlaysTest {
             }));
         org.robolectric.util.ReflectionHelpers.setField(player, "started", true);
         org.robolectric.util.ReflectionHelpers.setField(player, "item", new org.json.JSONObject().put("_id", "tt0816692").put("state", new org.json.JSONObject()));
-        assertNotNull("alone, the player keeps its place", callInstanceMethod(player, "record"));
-        RoomDemo.INSTANCE.enable(RuntimeEnvironment.getApplication());
-        assertNull("the demo's keeps none", callInstanceMethod(player, "record"));
+        return player;
+    }
+
+    /** The demo room's player keeps no progress, as a room's does not: backing out and picking another source (Always Show the
+     *  Stream List drops startOver after the first launch) still starts at the beginning, not at a place the demo saved. Any other
+     *  film on a demo build is ordinary and keeps its place (the owner watches real films on demo builds; lead, 2026-12-18). */
+    @Test public void theDemoRoomsPlayerKeepsNoProgressAndOrdinaryFilmsDo() throws Exception {
+        Application app = RuntimeEnvironment.getApplication();
+        PlayerActivity ordinary = tenMinutesIn(titlePage("tt0816692"));
+        assertNotNull("alone, the player keeps its place", callInstanceMethod(ordinary, "record"));
+        RoomDemo.INSTANCE.enable(app);
+        RoomPlayDemo.INSTANCE.start(ordinary, ordinary.getIntent(), null); // as its onCreate asks: Play on the title page
+        assertNotNull("a demo build's ordinary film keeps its place", callInstanceMethod(ordinary, "record"));
+        Intent started = countdownLaunch(app);
+        PlayerActivity room = tenMinutesIn(started);
+        RoomPlayDemo.INSTANCE.start(room, started, null); // the player the countdown opened
+        assertTrue(RoomPlayDemo.INSTANCE.owns(room));
+        assertNull("the demo room's player keeps none", callInstanceMethod(room, "record"));
+        assertNotNull("an ordinary film made while the room is up still does", callInstanceMethod(tenMinutesIn(titlePage("tt0111161")), "record"));
+        RoomPlayDemo.INSTANCE.continueAlone();
+        assertNull("nor after Continue Alone: it is still the demo room's movie", callInstanceMethod(room, "record"));
     }
 
     /** Play on a title page still resumes: the second it asks for, or (none asked) the saved place from the library. */
@@ -204,9 +220,11 @@ public class DemoCountdownPlaysTest {
         callInstanceMethod(RoomDemo.INSTANCE, "countdown");
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(10_100)); // the lobby demo opens the player
         assertNotNull(RoomUi.INSTANCE.getState());
+        Intent started = shadowOf(app).getNextStartedActivity(); // that launch carries the room's one-shot token
+        RoomPlayDemo.INSTANCE.setLobbyHost(true); // you made the room (Host Movie): the lobby's role is the player's
         RoomPlayScenesTest.Host screen = org.robolectric.Robolectric.buildActivity(RoomPlayScenesTest.Host.class).setup().get();
         player.setPlayWhenReady(true);
-        RoomPlayDemo.INSTANCE.start(screen, player);
+        RoomPlayDemo.INSTANCE.start(screen, started, player);
         assertTrue("you host the room's movie", RoomPlayUi.INSTANCE.getState().getCanSeek());
         return screen;
     }

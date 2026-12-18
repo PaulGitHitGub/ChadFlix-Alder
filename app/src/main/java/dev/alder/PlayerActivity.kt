@@ -2022,8 +2022,9 @@ class PlayerActivity : Screen() {
     }
 
     private fun record(): JSONObject? {
-        // A room keeps no progress, nor does the look-only demo's (RoomDemo): its rooms start at the beginning, every pick.
-        if (roomExit != null || RoomUi.actions is RoomDemo) return null
+        // A room keeps no progress, nor does the look-only demo room's own player (its rooms start at the beginning, every pick).
+        // Any other film on a demo build is an ordinary one and keeps its place (RoomPlayDemo.owns: only the launch the lobby made).
+        if (roomExit != null || (RoomPlayUi.actions is RoomPlayDemo && RoomPlayDemo.owns(this))) return null
         // Nothing is saved until a picture shows: a source that never starts would otherwise reset the resume point.
         // Live TV has no progress to keep, nor does a channel or event whose stream doesn't say it's live.
         if (isTrailer || !started || player.isCurrentMediaItemLive || isLiveType(type)) return null

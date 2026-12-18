@@ -664,7 +664,6 @@ public class RoomPlayScenesTest {
     /** A wait that ends in a pause leaves the movie paused as the wait had it, so the player hears of no new pause: the
      *  paused shade and the controls must still come, or the picture stands frozen with no Play button. */
     @Test public void aWaitThatEndsPausedBringsThePausedShadeAndTheControls() throws Exception {
-        build("1.4-chadflix.26-wtdemo", "card");
         open(play(people(true, W), null, null, null, List.of(), List.of(), false, false), false);
         RoomPlayUi.INSTANCE.show(waiting(true, false, 10, false));
         playing[0] = false;
@@ -3616,9 +3615,11 @@ public class RoomPlayScenesTest {
             ViewGroup menu = (ViewGroup) hint.getParent();
             assertEquals("as wide as its pills, 20 px each side", menu.getChildAt(1).getWidth() + 40, menu.getWidth());
             assertEquals("the pills match", menu.getChildAt(1).getWidth(), menu.getChildAt(2).getWidth());
-            assertEquals("no phone: the hint on two lines", paired ? 1 : 2, hint.getLineCount());
-            assertEquals("the pill's words on one line", 1, ((TextView) menu.getChildAt(1)).getLineCount());
-            assertEquals("as measured for the design", paired ? 344 : 245, menu.getWidth());
+            assertEquals("the pills match", menu.getChildAt(1).getWidth(), menu.getChildAt(3).getWidth());
+            // Chat Position (the third pill) is the widest when no phone is paired: the menu hugs it, and the hint then fits on one line.
+            assertEquals("the hint on one line", 1, hint.getLineCount());
+            for (int i = 1; i <= 3; i++) assertEquals("each pill's words on one line", 1, ((TextView) menu.getChildAt(i)).getLineCount());
+            assertEquals("as measured (245 before Chat Position)", paired ? 344 : 343, menu.getWidth());
             shot(paired ? "P4-chat-menu-paired" : "P4-chat-menu");
             pressFocused(KeyEvent.KEYCODE_DPAD_DOWN);
             pressFocused(KeyEvent.KEYCODE_DPAD_CENTER);
