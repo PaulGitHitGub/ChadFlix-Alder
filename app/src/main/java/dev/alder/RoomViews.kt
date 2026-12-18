@@ -193,10 +193,17 @@ internal class RoomPill(private val screen: Screen, label: String, private val h
     /** The player's dock: the panel this button opened is up (the React tray) and has the remote: the row's lit fill. */
     var held = false
         set(value) { if (field != value) { field = value; look(isFocused) } }
+    /** The player's Pause (owner 2026-12-18, design/playfocus Option B): a 2 dp ring round its glass at rest. */
+    var ring = false
+        set(value) { if (field != value) { field = value; look(isFocused) } }
     // [onVideo]: the player's dock over the moving picture, its circles' recipe (the video base under the glass).
     private val glassRest by lazy {
         if (onVideo) android.graphics.drawable.LayerDrawable(arrayOf(screen.rounded(Screen.VIDEO_CONTROL_BASE, heightDp / 2), screen.glass(heightDp / 2)))
         else screen.glass(heightDp / 2)
+    }
+    private val ringRest by lazy {
+        android.graphics.drawable.LayerDrawable(arrayOf(glassRest,
+            screen.rounded(0, heightDp / 2).apply { setStroke(screen.dp(2), Screen.TEXT and 0x8CFFFFFF.toInt()) }))
     }
     private val heldRest by lazy { screen.rounded(Screen.ROW_FOCUSED, heightDp / 2).apply { setStroke(screen.dp(1), Screen.GLASS_EDGE) } }
     /** The icon before the words (the dock's), in the words' colour. */
@@ -244,7 +251,7 @@ internal class RoomPill(private val screen: Screen, label: String, private val h
     }
 
     private fun look(has: Boolean) {
-        background = when { has && off -> ringed; has -> white; off -> dim; held -> heldRest; first -> litRest; else -> glassRest }
+        background = when { has && off -> ringed; has -> white; off -> dim; held -> heldRest; first -> litRest; ring -> ringRest; else -> glassRest }
         setTextColor(when { off -> Screen.TEXT_2; has -> Screen.BASE; else -> HomeStyle.WHITE })
         mark?.setTint(currentTextColor)
     }

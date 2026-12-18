@@ -320,8 +320,6 @@
     <string name="size_extra_large">Sehr groß</string>
     <string name="color">Farbe</string>
     <string name="subtitles_off">Untertitel aus</string>
-    <string name="subtitles_on">Untertitel an</string>
-    <string name="subtitles_in">Untertitel: %1$s</string>
     <string name="audio_mono">Mono</string>
     <string name="audio_stereo">Stereo</string>
     <string name="audio_channels">%1$d Kanäle</string>

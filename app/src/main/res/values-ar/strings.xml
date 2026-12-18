@@ -366,8 +366,6 @@
     <string name="size_extra_large">كبير جدًا</string>
     <string name="color">اللون</string>
     <string name="subtitles_off">إيقاف الترجمة</string>
-    <string name="subtitles_on">تشغيل الترجمة</string>
-    <string name="subtitles_in">ترجمة باللغة %1$s</string>
     <string name="audio_mono">أحادي</string>
     <string name="audio_stereo">ستيريو</string>
     <string name="audio_channels">%1$d قناة</string>

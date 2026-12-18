@@ -324,8 +324,6 @@
     <string name="size_extra_large">Très grande</string>
     <string name="color">Couleur</string>
     <string name="subtitles_off">Sous-titres désactivés</string>
-    <string name="subtitles_on">Sous-titres activés</string>
-    <string name="subtitles_in">Sous-titres en %1$s</string>
     <string name="audio_mono">Mono</string>
     <string name="audio_stereo">Stéréo</string>
     <string name="audio_channels">%1$d canaux</string>

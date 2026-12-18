@@ -50,6 +50,7 @@ public class RoomPlayScenesTest {
 
     private static final int MAYA = 0xFFD2692B, SAM = 0xFF3D76D6, PRIYA = 0xFF2E9A62, JORDAN = 0xFF8B5FD1, ALEX = 0xFFCE4C76;
     private static long DURATION = 169 * 60_000L, AT = (71 * 60 + 3) * 1000L; // 1:11:03 of 2:49:00 (14-long-film moves them)
+    private static long BUFFERED = -1; // where the buffer reaches (-1: where it plays)
     private final List<String> calls = new ArrayList<>();
     private final boolean[] playing = {true};
     private PlayerActivity player;
@@ -57,7 +58,7 @@ public class RoomPlayScenesTest {
     private View root;
 
     @Before public void setup() {
-        DURATION = 169 * 60_000L; AT = (71 * 60 + 3) * 1000L;
+        DURATION = 169 * 60_000L; AT = (71 * 60 + 3) * 1000L; BUFFERED = -1;
         java.util.Locale.setDefault(java.util.Locale.US);
         new android.app.Instrumentation().setInTouchMode(false);
         RuntimeEnvironment.getApplication().getSharedPreferences("settings", 0).edit().putString("appLanguage", "en-US").commit();
@@ -131,7 +132,8 @@ public class RoomPlayScenesTest {
         return (ExoPlayer) Proxy.newProxyInstance(getClass().getClassLoader(), new Class[]{ExoPlayer.class}, (proxy, m, args) -> {
             switch (m.getName()) {
                 case "getDuration": return DURATION;
-                case "getCurrentPosition": case "getBufferedPosition": case "getContentPosition": return AT;
+                case "getCurrentPosition": case "getContentPosition": return AT;
+                case "getBufferedPosition": return BUFFERED >= 0 ? BUFFERED : AT;
                 case "getPlayWhenReady": case "isPlaying": return playing[0];
                 case "isCurrentMediaItemSeekable": return true;
                 case "isCurrentMediaItemLive": return false;
@@ -1980,28 +1982,138 @@ public class RoomPlayScenesTest {
         for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) visibleLeaves(((ViewGroup) v).getChildAt(i), out);
     }
 
-    @Test public void theSoloPlayerKeepsItsCircles() throws Exception {
+    /** The player alone has the room's bar (owner 2026-12-18): Pause (ringed at rest), Audio & Subtitles and Info on the left,
+     *  Change Source last at the right edge, Next Episode left of it only on an episode with a next one; no room buttons. Focus
+     *  starts on Pause and runs left to right, stopping at the ends; Up from the row is the timeline, Down from it Pause. The
+     *  track keeps its buffered stretch (a room's does not), and the times are as wide as the film's longest. */
+    @Test public void theSoloPlayerHasTheRoomsBar() throws Exception {
         open(null, false);
         controls(button("playPause"));
-        assertFalse("no dock", (Boolean) getField(player, "dock"));
-        assertFalse(button("playPause") instanceof RoomPill);
-        assertEquals("Play/Pause's 50 dp circle", 100, button("playPause").getWidth());
-        assertEquals(80, button("audioButton").getWidth());
-        // Its own colours: the off-white times, the dimmed Ends at (the dock's pure white is the room's only).
-        assertEquals(Screen.TEXT, ((TextView) getField(player, "elapsed")).getCurrentTextColor());
-        assertEquals(Screen.TEXT, ((TextView) getField(player, "length")).getCurrentTextColor());
-        assertEquals(0xB3FFFFFF, ((TextView) getField(player, "endsAt")).getCurrentTextColor());
-        assertEquals(Screen.TEXT_2, ((TextView) getField(player, "chapterPill")).getCurrentTextColor());
-        assertFalse((Boolean) getField(button("bar"), "thin"));
-        assertEquals("the seek bar where it was", 222, ((FrameLayout.LayoutParams) button("bar").getLayoutParams()).bottomMargin);
-        assertSame("its own row", getField(player, "controls"), button("bar").getParent());
+        assertTrue("Pause first", button("playPause").isFocused());
+        assertTrue(button("playPause") instanceof RoomPill);
+        assertTrue("the Ring at rest", (Boolean) getField(button("playPause"), "ring"));
+        View stream = getField(player, "streamPill"), next = getField(player, "nextCell");
+        assertEquals("a film: no Next Episode", View.GONE, next.getVisibility());
+        assertEquals(View.VISIBLE, stream.getVisibility());
+        assertEquals("Change Source at the right edge", 1920 - 96, at(stream)[0] + stream.getWidth());
+        assertTrue(((List<?>) getField(player, "roomButtons")).isEmpty());
+        assertNull(find(root, "React"));
+        String[] order = {"playPause", "audioButton", "infoButton"};
+        View at = button("playPause");
+        for (int i = 1; i < 3; i++) { at = root.findViewById(at.getNextFocusRightId()); assertSame(button(order[i]), at); }
+        at = root.findViewById(at.getNextFocusRightId());
+        assertSame("Info, then Change Source", stream, at);
+        assertEquals("stops at Change Source", stream.getId(), stream.getNextFocusRightId());
+        assertEquals("stops at Pause", button("playPause").getId(), button("playPause").getNextFocusLeftId());
+        assertEquals("Down from the timeline: Pause", button("playPause").getId(), button("bar").getNextFocusDownId());
+        assertTrue("the buffered stretch", (Boolean) getField(button("bar"), "buffer"));
+        TextView elapsed = getField(player, "elapsed"), length = getField(player, "length");
+        assertEquals("1:11:03 as wide as 0:00:00", (int) Math.ceil(elapsed.getPaint().measureText("0:00:00")), Math.max(elapsed.getMinWidth(), 0), 1);
+        assertEquals((int) Math.ceil(length.getPaint().measureText("−0:00:00")), length.getMinWidth(), 1);
         View ends = getField(player, "endsAt");
         assertEquals("Ends at up at the top left", Gravity.TOP | Gravity.START, ((FrameLayout.LayoutParams) ends.getLayoutParams()).gravity);
-        assertEquals(143, (int) (Integer) getField(player, "menuBottom"));
-        assertEquals(183, (int) (Integer) getField(player, "infoBottom"));
-        assertNull(find(root, "React"));
+        assertEquals(97, (int) (Integer) getField(player, "menuBottom"));
+        assertEquals(136, (int) (Integer) getField(player, "infoBottom"));
         shot("P1-solo-controls");
-        host.finish();
+        // Right along the row, then Up to the timeline.
+        pressFocused(KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertTrue(button("audioButton").isFocused());
+        keyFocused(KeyEvent.KEYCODE_DPAD_UP);
+        assertTrue("Up: the timeline", button("bar").isFocused());
+        done();
+        // An episode with a next one: Next Episode left of Change Source, which does not move.
+        open(null, false);
+        org.json.JSONArray eps = new org.json.JSONArray().put(new org.json.JSONObject().put("id", "tt0816692").put("season", 1).put("episode", 1))
+            .put(new org.json.JSONObject().put("id", "tt0816692:1:2").put("season", 1).put("episode", 2).put("released", "2020-01-01T00:00:00.000Z"));
+        setField(player, "meta", new Meta(new org.json.JSONObject().put("id", "tt0816692").put("type", "series").put("videos", eps), null));
+        callInstanceMethod(player, "showNext");
+        controls(button("playPause"));
+        next = getField(player, "nextCell"); stream = getField(player, "streamPill");
+        assertEquals(View.VISIBLE, next.getVisibility());
+        assertSame("Info, then Next Episode", next, root.findViewById(button("infoButton").getNextFocusRightId()));
+        assertSame("then Change Source", stream, root.findViewById(next.getNextFocusRightId()));
+        assertEquals("Change Source still at the edge", 1920 - 96, at(stream)[0] + stream.getWidth());
+        shot("P1-solo-episode");
+        done();
+        // In a room: no buffered stretch; its Pause has the Ring too.
+        open(plain(true), false);
+        controls(button("playPause"));
+        assertFalse("a room's track: no buffered stretch", (Boolean) getField(button("bar"), "buffer"));
+        assertTrue("the room's Pause: the Ring", (Boolean) getField(button("playPause"), "ring"));
+        assertEquals("no Change Source in a room", View.GONE, ((View) getField(player, "streamPill")).getVisibility());
+        done();
+    }
+
+    /** The player bar's reference scenes (playerbar-20261218/frames 02 to 15) from the build, at the designer's moments: [len] and
+     *  [at] long, buffered to [buf] % of it. Saved as PB-<scene> for the side-by-side and overlay pictures. */
+    private void moment(long len, long at, double buf) { DURATION = len; AT = at; BUFFERED = (long) (len * buf / 100); }
+
+    /** Chapter marks at [ch] % of the length (the third, which holds 45.3 %, is "Wormhole"); an intro over [intro] %. */
+    private void marks(double[] ch, double[] intro) {
+        String[] names = {"Dust", "Launch", "Wormhole", "Miller", "Mann", "Tesseract", "Saturn"};
+        List<MkvChapter> chapters = new ArrayList<>();
+        if (ch.length > 0) chapters.add(new MkvChapter(0, "Cornfield"));
+        for (int i = 0; i < ch.length; i++) chapters.add(new MkvChapter((long) (DURATION * ch[i] / 100), names[i]));
+        setField(player, "mkvChapters", chapters);
+        setField(player, "introDbSegments", intro == null ? List.of()
+            : List.of(new IntroSegment("Skip intro", (long) (DURATION * intro[0] / 100), (long) (DURATION * intro[1] / 100))));
+        callInstanceMethod(player, "reconcileSegments");
+    }
+
+    /** As an episode with one after it: Next Episode shows. */
+    private void episode() throws Exception {
+        org.json.JSONArray eps = new org.json.JSONArray().put(new org.json.JSONObject().put("id", "tt0816692").put("season", 1).put("episode", 1))
+            .put(new org.json.JSONObject().put("id", "tt0816692:1:2").put("season", 1).put("episode", 2).put("released", "2020-01-01T00:00:00.000Z"));
+        setField(player, "meta", new Meta(new org.json.JSONObject().put("id", "tt0816692").put("type", "series").put("videos", eps), null));
+        callInstanceMethod(player, "showNext");
+    }
+
+    @Test public void playerBarReferenceScenes() throws Exception {
+        double[] ch = {10.5, 21, 30.5, 50, 62, 74.5, 86};
+        long film = 169 * 60_000L, at = (71 * 60 + 3) * 1000L, ep = 44 * 60_000L;
+        // 02: a film, the bar up on Pause.
+        moment(film, at, 47); open(null, false); marks(ch, null); controls(button("playPause")); shot("PB-02-movie"); done();
+        // 04: an episode, on Next Episode.
+        moment(ep, (21 * 60 + 30) * 1000L, 55); open(null, false); marks(new double[0], new double[]{.7, 4.5}); episode();
+        controls((View) getField(player, "nextCell")); shot("PB-04-episode"); done();
+        // 06: scrubbing a film, on the timeline, in the Wormhole chapter.
+        moment(film, at, 52); open(null, false); marks(ch, null); controls(button("bar"));
+        setField(player, "scrubTo", (76 * 60 + 33) * 1000L); callInstanceMethod(player, "updateProgress"); shot("PB-06-scrub");
+        setField(player, "scrubTo", -1L); done();
+        // 08: paused, on Play.
+        moment(film, at, 47); open(null, true); marks(ch, null); controls(button("playPause")); shot("PB-08-paused"); done();
+        // 10, 11: Skip Intro over the bar, then Up from the timeline on it.
+        for (boolean onSkip : new boolean[]{false, true}) {
+            moment(ep, 48_000L, 7); open(null, false); marks(new double[0], new double[]{1.14, 3.98}); episode();
+            controls(button("playPause"));
+            View skip = getField(player, "skip");
+            ((FrameLayout.LayoutParams) skip.getLayoutParams()).setMargins(0, 0, 96, 176);
+            skip.requestLayout();
+            callInstanceMethod(player, "checkSegments");
+            idle(400);
+            assertEquals("Skip Intro up", View.VISIBLE, skip.getVisibility());
+            if (onSkip) { button("bar").requestFocus(); pressFocused(KeyEvent.KEYCODE_DPAD_UP); assertTrue("Up: Skip Intro", skip.hasFocus()); }
+            shot(onSkip ? "PB-11-skip-focus" : "PB-10-skip"); done();
+        }
+        // 13: a long film near its end, over the bright zoom.
+        moment((3 * 3600 + 48 * 60) * 1000L, (3 * 3600 + 31 * 60 + 12) * 1000L, 95); open(null, false); marks(ch, null);
+        View picture = ((ViewGroup) getField(player, "screen")).getChildAt(1);
+        picture.setPivotX(960); picture.setPivotY(540); picture.setScaleX(1.9f); picture.setScaleY(1.9f);
+        picture.setTranslationX(-120); picture.setTranslationY(-140); // where the mock's zoom lands (matched to its frame)
+        controls(button("playPause")); shot("PB-13-long"); done();
+        // 14: the Info pop-up's place, on Info.
+        moment(film, at, 47); open(null, false); marks(ch, null);
+        setField(player, "meta", new Meta(new org.json.JSONObject().put("id", "tt0816692").put("type", "movie").put("name", "Interstellar")
+            .put("description", "A team of explorers travel through a wormhole in space in an attempt to ensure humanity's survival."), null));
+        controls(button("infoButton")); callInstanceMethod(player, "showInfo"); shot("PB-14-info"); done();
+        // 15: the stall card, the bar down under it.
+        moment(film, at, 47); open(null, false); marks(ch, null); controls(button("playPause"));
+        View stall = getField(player, "stallPanel");
+        ((ViewGroup) getField(player, "screen")).addView(stall, new FrameLayout.LayoutParams(-1, -1));
+        callInstanceMethod(player, "showStall", ClassParameter.from(int.class, 1080));
+        idle(1000);
+        assertFalse("the bar goes down under the card", (Boolean) getField(player, "shown"));
+        shot("PB-15-stall"); done();
     }
 
     @Test public void facesStandInForNamesWhereASentenceNamesSomeone() throws Exception {
@@ -2155,19 +2267,14 @@ public class RoomPlayScenesTest {
             assertTrue(bar.isFocused());
             String what = (dock ? "dock" : "player") + (at == 0 ? " at the start" : " at the end");
             float x = (Float) callInstanceMethod(bar, "xAt", ClassParameter.from(long.class, at));
-            float ball = dock ? (8 + 3) * dp : 9 * dp; // focused: the dock's dot and its shadow; the player's knob
+            float ball = (8 + 3) * dp; // focused: the dot and its shadow (the player's bar is the room's since 2026-12-18)
             assertTrue(what + ": room left of the ball", x - ball >= 0);
             assertTrue(what + ": room right of the ball", bar.getWidth() - x - ball >= 0);
             float start = at(bar)[0] + (Float) callInstanceMethod(bar, "xAt", ClassParameter.from(long.class, 0L));
             float end = at(bar)[0] + (Float) callInstanceMethod(bar, "xAt", ClassParameter.from(long.class, DURATION));
-            if (dock) {
-                View elapsed = button("elapsed"), length = button("length");
-                assertEquals(what + ": the track 24 px after the time", at(elapsed)[0] + elapsed.getWidth() + 24, start, 0.01f);
-                assertEquals(what + ": and 24 px before the time left", at(length)[0] - 24, end, 0.01f);
-            } else {
-                assertEquals(what + ": the track where it was, the knob's radius in from the margin", 96 + 18, start, 0.01f);
-                assertEquals(what, 1920 - 96 - 18, end, 0.01f);
-            }
+            View elapsed = button("elapsed"), length = button("length");
+            assertEquals(what + ": the track 24 px after the time", at(elapsed)[0] + elapsed.getWidth() + 24, start, 0.01f);
+            assertEquals(what + ": and 24 px before the time left", at(length)[0] - 24, end, 0.01f);
             shot("clip-seek-" + (dock ? "dock" : "player") + (at == 0 ? "-start" : "-end"));
             done();
         }
@@ -2530,7 +2637,7 @@ public class RoomPlayScenesTest {
         controls(button("playPause"));
         View skip = showSkip();
         int[] raised = box(skip);
-        assertEquals("raised over the bar", 1080 - 176 - 98 - skip.getHeight(), raised[1]);
+        assertEquals("raised over the bar", 1080 - 176 - 20 - skip.getHeight(), raised[1]);
         assertEquals(1824, raised[2]);
         shot("skip-left-0-closed");
         // The tray over the dock: at once with animations off.

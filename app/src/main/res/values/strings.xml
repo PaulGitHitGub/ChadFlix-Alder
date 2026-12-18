@@ -349,8 +349,6 @@
     <string name="size_extra_large">Extra Large</string>
     <string name="color">Color</string>
     <string name="subtitles_off">Subtitles Off</string>
-    <string name="subtitles_on">Subtitles On</string>
-    <string name="subtitles_in">%1$s Subtitles</string>
     <string name="audio_mono">Mono</string>
     <string name="audio_stereo">Stereo</string>
     <string name="audio_channels">%1$d ch</string>

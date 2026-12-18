@@ -320,8 +320,6 @@
     <string name="size_extra_large">बहुत बड़ा</string>
     <string name="color">रंग</string>
     <string name="subtitles_off">सबटाइटल बंद</string>
-    <string name="subtitles_on">सबटाइटल चालू</string>
-    <string name="subtitles_in">%1$s सबटाइटल</string>
     <string name="audio_mono">मोनो</string>
     <string name="audio_stereo">स्टीरियो</string>
     <string name="audio_channels">%1$d चैनल</string>
