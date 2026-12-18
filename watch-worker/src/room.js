@@ -3,7 +3,7 @@ import { directory } from "./directory.js";
 import { Pairs } from "./pair.js";
 import { canStart, COUNTDOWN, lobby, reduce, scheduleStart } from "./reduce.js";
 
-const IDLE = 600000, SILENT = 35000, GRACE = 30000;
+const IDLE = 600000, SILENT = 35000, GRACE = 30000, LATE_WITHDRAW = 3000; // a withdrawal sent just before the start still pauses
 const transport = new Set(["PAUSE", "PLAY", "SEEK", "SKIP", "CONTINUE"]);
 function send(ws, message) {
   try {
@@ -457,7 +457,7 @@ export class Room {
       if ((host && (s.mode === "lobby" || seat.included)) || (m.value && seat.phase !== "fileReady")) return "forbidden";
       if (seat.ready === m.value) return;
       if (!m.value && seat.included) {
-        if (s.cause !== "start" || now >= s.at + COUNTDOWN) return "stale";
+        if (s.cause !== "start" || now >= s.at + LATE_WITHDRAW) return "stale";
         if (now >= s.at) this.advance(now, seat, { ...m, type: "PAUSE" });
       }
       seat.ready = m.value;

@@ -301,7 +301,7 @@ class LobbyActivity : Screen() {
         (target ?: open ?: pills.getChildAt(0)).requestFocus()
     }
 
-    /** The 3, 2, 1 card over the lobby while a start is under way. A guest can still step back with Not Ready; the host, Cancel. */
+    /** The 10 … 1 card over the lobby while a start is under way. A guest can still step back with Not Ready; the host, Cancel. */
     private fun countdown(s: RoomState) {
         val card = counting
         if (s.seconds <= 0 || !s.isHost && s.you?.status != SeatStatus.READY) {

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { COUNTDOWN } from "../src/reduce.js";
 import { pair, world } from "../test-support/world.js";
 
 // Rehearse both rooms on one clock. Never put the room code, route or payload in diagnostics.
@@ -26,7 +27,7 @@ test("two full rooms and four phones echo all 80 rounds including round 53 after
     await send(host, "START", { ...ref(host), term: 1, seq: host.last("PEOPLE").seq, exclude: [] });
     rooms.push({ host, tvs, route, phones: [] });
   }
-  w.tick(3200);
+  w.tick(COUNTDOWN + 200);
   for (const { host, tvs, route, phones } of rooms) {
     for (const tv of tvs) await status(tv, "watching");
     for (const tv of tvs.slice(0, 2)) phones.push(await pair(w, route, tv, send));

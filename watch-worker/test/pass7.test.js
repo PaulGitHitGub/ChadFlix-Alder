@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { COUNTDOWN } from "../src/reduce.js";
 import { world } from "../test-support/world.js";
 
 // Replays of the seventh pass, the first with three TVs (twotv/report7.md). Every start was
@@ -32,7 +33,7 @@ async function three(t) {
         for (const ws of tvs) if (!ws.closed) await ws.sendFrame("PING", { a: Date.now(), rev: 1 });
     }
   };
-  await pass(3000);
+  await pass(COUNTDOWN);
   for (const tv of [1, 2, 3]) await status(tv, "watching");
   await pass(600000); // ten minutes in
   return { w, h, tvs, id, send, status, pass, state: () => tvs[0].last("STATE") };

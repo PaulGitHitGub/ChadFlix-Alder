@@ -271,9 +271,9 @@ internal object RoomDemo : RoomActions {
 
     private fun countdown() {
         val mine = ++tick
-        seconds = 3; cancelled = false; publish()
-        for (i in 1..3) after(i * 1000L) { if (mine == tick) { seconds = 3 - i; publish() } }
-        after(8000) { if (mine == tick) playMovie() }
+        val from = (ROOM_COUNTDOWN_MS / 1000).toInt()
+        seconds = from; cancelled = false; publish()
+        for (i in 1..from) after(i * 1000L) { if (mine == tick) { seconds = from - i; publish(); if (i == from) playMovie() } }
     }
 
     /** The countdown is over: the player opens as Play does, in the fake room; when it closes the room's movie is finished. */

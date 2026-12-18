@@ -6,6 +6,9 @@ internal data class RoomViewer(
     val host: Boolean, val you: Boolean
 )
 
+/** The lobby's start countdown, as the service's COUNTDOWN (watch-worker/src/reduce.js). */
+internal const val ROOM_COUNTDOWN_MS = 10_000L
+
 /** One confirmed roster and timeline. Keep this instance while confirming a named exclusion. */
 internal data class RoomLobby(
     val g: Long, val rev: Long, val term: Long, val seq: Long,

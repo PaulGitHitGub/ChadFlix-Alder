@@ -236,7 +236,7 @@ internal class RoomExit(
         val view = session.snapshot ?: return null
         if (!view.isHost || from.term != view.term || from.g != view.g || from.rev != view.rev) return null
         val now = view.clock.serverTime(session.loop.now())
-        if (view.clock.ready && now + timing.duration + 3000 > session.expiresAt) {
+        if (view.clock.ready && now + timing.duration + ROOM_COUNTDOWN_MS > session.expiresAt) {
             tooLong = true
             dropPicker()
             refresh()

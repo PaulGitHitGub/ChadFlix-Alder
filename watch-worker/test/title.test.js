@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { screening, title, world } from "../test-support/world.js";
 import { frame, LIFE, parse } from "../src/wire.js";
+import { COUNTDOWN } from "../src/reduce.js";
 
 const draft = (id, overrides) => ({ id, g: 1, rev: 1, term: 1, ...title(), ...overrides });
 
@@ -51,7 +52,7 @@ test("guest and stale revision, term or generation leave idle intact", async t =
 
 test("projected finish wins before picker command, new movie returns every seat to a fresh lobby", async t => {
   const { w, h, guest } = await screening(t, 12000);
-  w.tick(4000);
+  w.tick(COUNTDOWN + 1000);
   await h.ws.sendFrame("SET_TITLE", draft(2, { rev: 2 }));
   assert.equal(h.ws.last("ERROR").reason, "stale");
   await guest.sendFrame("STATUS", { id: 3, g: 1, rev: 2, phase: "finished", rtt: 10 });
@@ -90,7 +91,8 @@ test("projected finish wins before picker command, new movie returns every seat 
 
 test("hostless projected end keeps the same idle deadline through election and stale picker rejection", async t => {
   const { w, h, guest } = await screening(t, 10000);
-  w.tick(3000);
+  w.tick(COUNTDOWN);
+  await guest.sendFrame("PING", { a: Date.now(), rev: 2 }); // the heartbeat, after the longer countdown
   await h.ws.lose();
   const end = guest.last("STATE").until;
   w.tick(30000);
@@ -152,7 +154,7 @@ test("countdown cancels on withdrawal, stale roster cannot restart and duplicate
   await h.ws.sendFrame("START", { id: 2, g: 1, rev: 3, term: 1, seq, exclude: [] });
   assert.equal(h.ws.last("ERROR").reason, "stale");
   await h.ws.sendFrame("START", { id: 3, g: 1, rev: 3, term: 1, seq: h.ws.last("PEOPLE").seq, exclude: [] });
-  w.tick(3001);
+  w.tick(COUNTDOWN + 1);
   await guest.sendFrame("READY", { id: 6, g: 1, rev: 3, value: false });
   assert.equal(h.ws.last("STATE").mode, "paused");
   assert.equal(h.ws.last("STATE").media, 1);
@@ -166,7 +168,7 @@ test("new lobby must fit the countdown, and time spent waiting is checked again 
   const rejected = await w.attach(open, { name: "Jo", ...title(LIFE) });
   assert.equal(rejected.last("ERROR").reason, "tooLong");
   assert.equal(rejected.last("WELCOME"), undefined);
-  const h = await w.host(undefined, LIFE - 4000);
+  const h = await w.host(undefined, LIFE - COUNTDOWN - 1000);
   const guest = await w.attach(await w.join(h.code), { name: "Jo" });
   await guest.sendFrame("STATUS", { id: 1, g: 1, rev: 1, phase: "fileReady", rtt: 40 });
   await guest.sendFrame("READY", { id: 2, g: 1, rev: 1, value: true });
@@ -178,7 +180,8 @@ test("new lobby must fit the countdown, and time spent waiting is checked again 
 
 test("a paused movie has no lobby idle timeout, finished selection does and passive guests cannot extend it", async t => {
   const { h, guest, w } = await screening(t, 5000);
-  w.tick(4000);
+  w.tick(COUNTDOWN + 1000);
+  for (const ws of [guest, h.ws]) await ws.sendFrame("PING", { a: Date.now(), rev: 2 }); // the heartbeat, after the longer countdown
   await guest.sendFrame("PAUSE", { id: 3, g: 1, rev: 2 });
   assert.equal(h.ws.last("STATE").until, 0);
   async function keepAlive() {
@@ -203,7 +206,7 @@ test("host lost during selection, successor and between-film joiner start and fi
   const { w, h, guest } = await screening(t, 5000);
   const hardEnd = h.ws.last("WELCOME").until;
   const code = h.code;
-  w.tick(8000);
+  w.tick(COUNTDOWN + 5000);
   await guest.object.instance.alarm();
   const idle = guest.last("STATE").until;
   const late = await w.attach(await w.join(code), { name: "Late" });
@@ -231,9 +234,9 @@ test("host lost during selection, successor and between-film joiner start and fi
   await late.sendFrame("READY", { ...next, id: 3, value: true });
   w.tick(1000);
   await guest.sendFrame("START", { ...next, term: 2, id: 5, seq: guest.last("PEOPLE").seq, exclude: [] });
-  assert.equal(late.last("STATE").until, Date.now() + 8000);
+  assert.equal(late.last("STATE").until, Date.now() + COUNTDOWN + 5000);
   late.object.restart();
-  w.tick(8100);
+  w.tick(COUNTDOWN + 5100);
   const third = await w.attach(await w.join(code), { name: "Third" });
   assert.equal(third.last("WELCOME").until, hardEnd);
   assert.equal(third.last("STATE").mode, "finished");

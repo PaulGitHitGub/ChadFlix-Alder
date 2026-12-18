@@ -212,6 +212,18 @@ internal class RoomSessionTest : RoomFixture() {
         clean("left")
     }
 
+    @Test fun theCountdownRunsFromTen() {
+        join()
+        link.online()
+        roster("""[1,"Jo","fileReady",true,true],[2,"Jo","fileReady",true,true]""", 4, rev = 2, mode = "running", cause = "start",
+            at = time + 1000 + ROOM_COUNTDOWN_MS)
+        assertEquals(10, lobby.seconds)
+        tick(9000)
+        assertEquals(1, lobby.seconds)
+        tick(1000)
+        assertEquals(0, lobby.seconds)
+    }
+
     @Test fun lastSecondWithdrawalUsesTheScheduledRevisionAndGeneralWaitingState() {
         join()
         link.online()

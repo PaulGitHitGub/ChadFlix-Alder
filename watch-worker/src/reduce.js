@@ -2,7 +2,7 @@
 // current roster (including reserved seats). Only connected participants are active.
 // Route transport, buffering, buffered, finished and source rechecks here.
 // Actor zero is an automatic change. Omit "by" and the name for those pauses.
-export const COUNTDOWN = 3000;
+export const COUNTDOWN = 10000;
 
 export function lobby(duration, actor, previous) {
   const { state, nextStall = 0, lastId = {} } = previous ?? {};

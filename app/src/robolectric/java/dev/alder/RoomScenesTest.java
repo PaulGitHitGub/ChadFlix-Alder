@@ -162,7 +162,7 @@ public class RoomScenesTest {
         if (dialog != null && dialog.isShowing()) {
             c.drawColor(0x99000000);
             View card = ((ViewGroup) dialog.getWindow().getDecorView().findViewById(android.R.id.content)).getChildAt(0);
-            int fixed = dialog.getWindow().getAttributes().width; // a menu has its own width; a card is as wide as its words (at least its minimum)
+            int fixed = dialog.getWindow().getAttributes().width; // a menu has its own width; a card is as wide as its words
             card.measure(fixed > 0 ? View.MeasureSpec.makeMeasureSpec(fixed, View.MeasureSpec.EXACTLY) : View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.AT_MOST),
                 View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.AT_MOST));
             card.layout(0, 0, card.getMeasuredWidth(), card.getMeasuredHeight());
@@ -344,8 +344,9 @@ public class RoomScenesTest {
     }
 
     @Test public void countdownCardAndItsButtons() throws Exception {
-        LobbyActivity a = lobby(host(3, false, "sam:READY", "priya:READY", "jordan:READY"), null);
+        LobbyActivity a = lobby(host(10, false, "sam:READY", "priya:READY", "jordan:READY"), null);
         Dialog card = ShadowDialog.getLatestDialog();
+        assertNotNull("it starts at 10", find(card.getWindow().getDecorView(), "10"));
         assertTrue(card.isShowing());
         shot("H7-starting-host", a.getWindow().getDecorView(), card);
         View panel = ((ViewGroup)card.getWindow().getDecorView().findViewById(android.R.id.content)).getChildAt(0);
@@ -364,7 +365,7 @@ public class RoomScenesTest {
         controller.pause().stop().destroy();
         // A guest's card says Not Ready, and Back there steps back the same way.
         calls.clear();
-        LobbyActivity g = lobby(guest(3, false, "READY", "sam:READY", "priya:READY"), null);
+        LobbyActivity g = lobby(guest(10, false, "READY", "sam:READY", "priya:READY"), null);
         Dialog guestCard = ShadowDialog.getLatestDialog();
         shot("H7-starting-guest", g.getWindow().getDecorView(), guestCard);
         press(guestCard, KeyEvent.KEYCODE_BACK);
@@ -921,6 +922,8 @@ public class RoomScenesTest {
         Dialog only = ShadowDialog.getLatestDialog();
         assertNotNull(find(only.getWindow().getDecorView(), "Leave Room?"));
         assertNull(find(only.getWindow().getDecorView(), "After 30 seconds, the longest-joined guest still here will host."));
+        assertEquals("491 px as drawn, no minimum", 491, HostCardTest.hugs(only), 30);
+        shot("H6-leave-host-alone", alone.getWindow().getDecorView(), only);
         tap(only, "Leave Room");
         assertEquals(List.of("endRoom"), calls);
         controller.pause().stop().destroy();
@@ -1350,11 +1353,11 @@ public class RoomScenesTest {
         assertEquals(SeatStatus.FILE_READY, RoomUi.INSTANCE.getState().getYou().getStatus());
         idle(2500);
         assertFalse("the lobby after Source Ready", RoomUi.INSTANCE.getState().getMatching());
-        // Ready; the others are Ready already, so the host starts by itself: 3, 2, 1.
+        // Ready; the others are Ready already, so the host starts by itself: 10, 9 … 1.
         RoomDemo.INSTANCE.toggleReady(RoomUi.INSTANCE.getState());
         assertEquals(SeatStatus.READY, RoomUi.INSTANCE.getState().getYou().getStatus());
         idle(3100);
-        assertEquals(3, RoomUi.INSTANCE.getState().getSeconds());
+        assertEquals(10, RoomUi.INSTANCE.getState().getSeconds());
         RoomDemo.INSTANCE.toggleReady(RoomUi.INSTANCE.getState()); // Not Ready stops it
         assertEquals(0, RoomUi.INSTANCE.getState().getSeconds());
         assertTrue(RoomUi.INSTANCE.getState().getCancelled());
