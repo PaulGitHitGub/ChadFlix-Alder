@@ -79,9 +79,10 @@ public class RoomFaultTest {
     @Test public void aBuildThatIsNotStagingHasNoSwitchAndAFaultSentToItDoesNothing() throws IOException {
         int drops = fault.getDrops();
         for (String version : List.of("1.4-chadflix.26", "1.4-chadflix.26-demo3", "1.4-chadflix.26-exp7demo",
-                "1.4-chadflix.26-wt-staging-demo", "1.4-chadflix.26-rc1")) {
+                "1.4-chadflix.26-wt-staging-demo", "1.4-chadflix.26-rc1", "1.4-chadflix.26-exp7", "1.4-chadflix.26-wt-demo")) {
             label(app, version);
-            fault.install(app);
+            RoomAdapter.Companion.install(app); // what the app does as it starts
+            assertNull(version, RoomUi.INSTANCE.getActions());
             assertFalse(version, fault.armed);
             assertFalse(version, listening());
             DataSource playing = copy();
@@ -101,8 +102,7 @@ public class RoomFaultTest {
         RoomAdapter.Companion.install(app);
         assertTrue(RoomUi.INSTANCE.getActions() instanceof RoomAdapter);
         app.unregisterActivityLifecycleCallbacks((RoomAdapter) RoomUi.INSTANCE.getActions());
-        fault.install(app);
-        fault.install(app);
+        fault.install(app); // a second call adds no second receiver
         assertTrue(fault.armed);
         var receivers = shadowOf(app).getRegisteredReceivers().stream()
             .filter(it -> it.intentFilter.hasAction(RoomFault.ACTION)).toList();

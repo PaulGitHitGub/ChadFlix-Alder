@@ -22,6 +22,7 @@ internal class RoomAdapter(
 
         fun install(app: Application) {
             if (RoomUi.actions != null || !staging(Updates.mine(app))) return
+            RoomFault.install(app) // adb can stall or drop the room copy; this build's one version read was just above
             val adapter = RoomAdapter(app, { RoomSession.create(app, ORIGIN, it) }) { movie, row, room, view, player, metadata, done ->
                 RoomPreparation(app, movie, row, room, view, player, metadata, done).apply { begin() }
             }

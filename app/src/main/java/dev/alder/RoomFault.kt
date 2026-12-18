@@ -37,14 +37,16 @@ internal object RoomFault {
         private set
     @Volatile private var stallUntil = 0L
     private var player = WeakReference<Player>(null)
+    private var room = WeakReference<RoomSession>(null)
     private var receiver: BroadcastReceiver? = null
 
     // The tests run the loader's wait on their own clock.
     @Volatile var clock: () -> Long = SystemClock::elapsedRealtime
     @Volatile var nap: (Long) -> Unit = SystemClock::sleep
 
+    /** [RoomAdapter.install] calls this once it knows the build is a staging one. No other build gets here. */
     fun install(app: Application) {
-        if (armed || !RoomAdapter.staging(Updates.mine(app))) return
+        if (armed) return
         armed = true
         receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) =
@@ -63,13 +65,16 @@ internal object RoomFault {
         armed = false
         stallUntil = 0
         player.clear()
+        room.clear()
         clock = SystemClock::elapsedRealtime
         nap = SystemClock::sleep
     }
 
-    /** The player a fault's seek goes to: the one the room is playing on. */
-    fun watch(playing: Player) {
-        if (armed) player = WeakReference(playing)
+    /** The player a fault's seek goes to: the one [session]'s film plays on, for as long as it does. */
+    fun watch(playing: Player, session: RoomSession) {
+        if (!armed) return
+        player = WeakReference(playing)
+        room = WeakReference(session)
     }
 
     private fun fire(kind: String?, seconds: Int, drain: Boolean) {
@@ -85,7 +90,8 @@ internal object RoomFault {
             }
             else -> return say("ignored kind=${if (kind == null) "none" else "unknown"}")
         }
-        val film = player.get()?.takeIf { it.playbackState == Player.STATE_READY || it.playbackState == Player.STATE_BUFFERING }
+        // After the room, the same player may show a film watched alone: that one is left alone.
+        val film = player.get()?.takeIf { room.get()?.playback != null }?.takeIf { it.playbackState == Player.STATE_READY || it.playbackState == Player.STATE_BUFFERING }
         if (film == null) return say("no room film is open: the fault waits for the next read")
         if (!drain) return
         val to = (film.currentPosition - BACK).coerceAtLeast(0)

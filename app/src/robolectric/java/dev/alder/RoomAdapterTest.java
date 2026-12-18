@@ -1097,6 +1097,10 @@ public class RoomAdapterTest extends RoomActivityFixture {
         // The reopened copy is a new one: it reads, and the old one stays dead.
         assertEquals(100, RoomFaultTest.copy().read(new byte[100], 0, 100));
         assertThrows(java.io.IOException.class, () -> bytes.read(new byte[100], 0, 100));
+        // The room is not playing on this player now: a fault sent meanwhile moves nothing on it.
+        assertNull(session.getPlayback());
+        RoomFaultTest.adb(app, "stall", 1);
+        assertEquals(List.of(at - 500), seeks);
     }
 
     @Test public void withNobodyElseInTheFilmTheRoomIsAskedToHoldItsPlace() {
