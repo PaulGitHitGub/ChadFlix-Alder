@@ -31,7 +31,13 @@ import android.view.Window
  * People ([RoomPlayDemo.start], you the host); Movie Finished shows when the player closes (End for Everyone or Back). Choose Another Movie searches the app's own movie
  * search ("none" finds nothing, "fail" is Search Unavailable) and opens the real Sources list; the first file fails to load,
  * Try Again works, and Use This Movie brings everyone back to a lobby with the new movie.
+ * Demo as Guest (Quick Settings, a "demo" build's row only; owner, 2026-12-17): while On you are a guest all the way. Use Source
+ * opens a pretend host's room for that movie (Checking Source…, then the guest lobby as Join Room's 5163), and every movie plays
+ * with you as a guest ([demoAsGuest], [RoomPlayDemo.start]). A room joined by code is a guest's in the player too, On or Off.
  */
+/** Quick Settings › Demo as Guest. Only the demo reads it; the row is drawn in a "demo" build alone (SettingsActivity). */
+internal fun demoAsGuest(c: Context) = c.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("demoGuest", false)
+
 /**
  * App start: turns the demo on in a "demo" build, and Esc into Back there ([EscIsBack]). A top-level function (RoomDemoKt), and the version is checked first, so a
  * plain build touches neither the [RoomDemo] object nor [RoomUi].
@@ -139,6 +145,12 @@ internal object RoomDemo : RoomActions {
 
     override fun useFile(stream: Stream) {
         if (pick != null) return prepare()
+        if (demoAsGuest(app)) { // Host Movie as a guest: a pretend host made the room for this movie
+            reset(); host = false
+            RoomUi.step(RoomStep.CHECKING)
+            after(1500) { enter("5163", titled(stream)) }
+            return
+        }
         reset(); host = true; lastStream = stream
         val answer = attempts++ % 4 // 0 the room is made, then: unavailable, busy, update
         RoomUi.step(RoomStep.CHECKING)
@@ -163,11 +175,14 @@ internal object RoomDemo : RoomActions {
         after(1500) { if (stream != null) openRoom(stream) else RoomUi.step(null) }
     }
 
+    /** The title Watch Together was pressed on, with the picked source's quality. */
+    private fun titled(stream: Stream) = RoomUi.movie?.let { m ->
+        val quality = listOfNotNull(heightLabel(stream.height)?.let { "$it ${app.getString(stream.releaseType)}" }, stream.videoFormat)
+        RoomMovie(m.id, m.title, m.cert, m.facts + quality, m.logo, m.art)
+    } ?: title
+
     private fun openRoom(stream: Stream) {
-        title = RoomUi.movie?.let { m ->
-            val quality = listOfNotNull(heightLabel(stream.height)?.let { "$it ${app.getString(stream.releaseType)}" }, stream.videoFormat)
-            RoomMovie(m.id, m.title, m.cert, m.facts + quality, m.logo, m.art)
-        } ?: title
+        title = titled(stream)
         code = "5163"
         seats = mutableListOf(me(SeatStatus.READY, host = true))
         publish()
@@ -223,9 +238,9 @@ internal object RoomDemo : RoomActions {
 
     override fun cancelJoin() { reset(); RoomUi.step(null) }
 
-    private fun enter(joined: String) {
+    private fun enter(joined: String, movie: RoomMovie = RoomMovie("tt0816692", "Interstellar", "PG-13", listOf("2014", "Adventure", "2h 49m", "4K Blu-ray", "Dolby Vision"), null, null)) {
         this.code = joined
-        title = RoomMovie("tt0816692", "Interstellar", "PG-13", listOf("2014", "Adventure", "2h 49m", "4K Blu-ray", "Dolby Vision"), null, null)
+        title = movie
         seats = mutableListOf(person(0, SeatStatus.READY, host = true), me(SeatStatus.JOINED, host = false),
             person(1, SeatStatus.FILE_READY), person(2, SeatStatus.READY))
         matching = true; noMatch = false
@@ -276,9 +291,11 @@ internal object RoomDemo : RoomActions {
         for (i in 1..from) after(i * 1000L) { if (mine == tick) { seconds = from - i; publish(); if (i == from) playMovie() } }
     }
 
-    /** The countdown is over: the player opens as Play does, in the fake room; when it closes the room's movie is finished. */
+    /** The countdown is over: the player opens as Play does, in the fake room, in the lobby's role; when it closes the room's
+     *  movie is finished, or the room is gone if the pretend host ended it (Room Closed). */
     private fun playMovie() {
-        RoomPlayDemo.onClosed = { movieOver() }
+        RoomPlayDemo.lobbyHost = host
+        RoomPlayDemo.onClosed = { ended -> if (ended) leaveRoom() else movieOver() }
         app.startActivity(playIntent(app, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 

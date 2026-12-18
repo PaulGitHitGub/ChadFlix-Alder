@@ -1080,6 +1080,8 @@
         <item quantity="other">مضيف جديد بعد %1$d ثانية.</item>
     </plurals>
     <string name="room_join">الانضمام إلى الغرفة</string>
+    <string name="demo_guest">العرض التجريبي كضيف</string>
+    <string name="demo_guest_hint">يعرضك العرض التجريبي لحفلة المشاهدة كضيف، وصديق هو المضيف.</string>
     <string name="room_joining_as">تنضم باسم</string>
     <string name="room_code_label">رمز الغرفة</string>
     <string name="room_watch_together">حفلة المشاهدة</string>

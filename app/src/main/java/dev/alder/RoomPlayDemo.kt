@@ -24,6 +24,10 @@ import androidx.media3.common.Player
  * Connection Lost at 30 s (back 5 s later); as a guest: the host reconnects at 26 s and is back 8 s later; the second time
  * round the host leaves and you are the host after 12 seconds (the room counts 30). Pair Phone shows the QR, then the number
  * after 4 s (Pair pairs), or Pairing Expired after 20 s. Exit leaves; Continue Alone and End for Everyone leave the room and play on.
+ *
+ * A guest's loop is longer, 136 seconds, and shows each thing a guest can meet in turn ([guestScript] lists the times). With
+ * Quick Settings › Demo as Guest On ([demoAsGuest]) every movie is a guest's: a friend takes over when the host leaves, and the
+ * new host ends the room at the end of the second time round (Room Closed).
  */
 internal object RoomPlayDemo : RoomPlayActions {
     private val main = Handler(Looper.getMainLooper())
@@ -64,10 +68,15 @@ internal object RoomPlayDemo : RoomPlayActions {
     private var owner: Context? = null
 
     /** A movie opens in a demo build (the player asks only while slice 2's RoomDemo is on): it opens in the fake room. */
-    fun start(context: Context, player: Player? = null) = begin(context, if (onClosed != null) true else opens++ % 2 == 0, player)
+    fun start(context: Context, player: Player? = null) =
+        begin(context, if (demoAsGuest(context)) false else if (onClosed != null) lobbyHost else opens++ % 2 == 0, player)
 
-    /** Set by the lobby demo when its countdown opens the player: you host that movie, and when it closes this runs once. */
-    var onClosed: (() -> Unit)? = null
+    /** Set by the lobby demo when its countdown opens the player: you are what you were in the lobby ([lobbyHost]), and when it
+     *  closes this runs once (true: the pretend host ended the room). */
+    var onClosed: ((Boolean) -> Unit)? = null
+    var lobbyHost = true
+    private var always = false // Demo as Guest: never the host, whoever leaves
+    private var ended = false // the pretend host ended the room
 
     @JvmOverloads
     fun begin(context: Context, host: Boolean, player: Player? = null) {
@@ -78,6 +87,7 @@ internal object RoomPlayDemo : RoomPlayActions {
         this.player?.removeListener(touch)
         this.player = player?.also { it.addListener(touch) }
         run++
+        always = !host && demoAsGuest(context); ended = false
         val me = (if (host) RoomUi.host else null) ?: Profiles.active(context)
         val names = listOf("Maya", "Sam", "Priya", "Jordan").filter { !it.equals(me?.name, true) }
         val you = Seat("me", me?.name ?: context.getString(R.string.lbx_you), me?.color ?: seatColor(0), SeatStatus.READY, host = host, you = true)
@@ -97,7 +107,7 @@ internal object RoomPlayDemo : RoomPlayActions {
         player = null
         holding = false
         RoomPlayUi.show(null)
-        onClosed?.also { onClosed = null }?.invoke()
+        onClosed?.also { onClosed = null }?.invoke(ended)
     }
 
     private fun after(ms: Long, step: () -> Unit) {
@@ -123,32 +133,64 @@ internal object RoomPlayDemo : RoomPlayActions {
         after(4_000) { other(1)?.let { react(it, 2) } }
         after(5_000) { other(1)?.let { say(it, lines[1]) } }
         after(6_000) { other(2)?.let { react(it, 1) } }
-        if (!s.canSeek) after(10_000) { notice(NoticeKind.MOVED, s.host, 4_263_000) }
+        if (!s.canSeek) return guestScript()
         after(15_000) { other(2)?.let { say(it, lines[2]) }; other(0)?.let { react(it, 5) } }
         after(20_000) { other(2)?.let { j -> presence(j, Presence.BUFFERING) } }
         after(23_000) { other(2)?.let { holdFor(it, 10) } }
         after(37_000) { other(0)?.let { say(it, lines[3]) } }
-        val first = round++ == 0
-        if (s.canSeek && first) {
+        if (round++ == 0) {
             after(12_000) { notice(NoticeKind.TRACK_MISSING, null) }
             after(30_000) { s = s.copy(link = Link.LOST); publish() }
             after(35_000) { s = s.copy(link = null); publish(); notice(NoticeKind.BACK_IN_ROOM, s.you?.seat) }
-        } else if (!s.canSeek) {
-            val host = s.host
-            if (host != null) after(26_000) { presence(host, Presence.RECONNECTING); val from = if (first) 30 else 12; awayFor(host, !first, from, from) }
-            if (host != null && first) after(34_000) { s = s.copy(hostAway = null); presence(host, Presence.WATCHING); notice(NoticeKind.HOST_BACK, host) }
         }
         after(40_000) { script() }
     }
 
-    /** The host is away: the count to a new host, one second at a time; at 0 you (the longest-joined guest) are the host. */
+    /**
+     * A guest's loop, after [script]'s first chat lines and reactions (2 to 6 s). The host moves the movie at 10 s; chat and a
+     * reaction at 15 s; the host pauses at 20 s (the movie really pauses, as for a wait) and plays at 26 s; a friend buffers at
+     * 32 s and the room waits from 35 s (10 seconds, then they catch up); you buffer at 52 s and the room waits for you until
+     * 58 s; "Your preferred track isn't available." at 64 s; Connection Lost at 72 s, back at 77 s; the host reconnects at 84 s
+     * and is back at 92 s; chat at 98 s; the host leaves at 104 s and the room counts 25 to a new host, at 129 s: you, or with
+     * Demo as Guest On a friend. At 136 s it starts again (as the host's loop if you now host); with Demo as Guest On the second
+     * time round ends in Room Closed instead.
+     */
+    private fun guestScript() {
+        val last = round++ > 0 && always
+        val was = s.host ?: return
+        fun host() = s.host?.takeIf { it.id == was.id } // null once they are gone: their steps are skipped
+        after(10_000) { notice(NoticeKind.MOVED, host(), 4_263_000) }
+        after(15_000) { other(2)?.let { say(it, lines[2]) }; other(1)?.let { react(it, 5) } }
+        after(20_000) { host()?.let { s = s.copy(pausedBy = Pause(it, player?.currentPosition ?: 4_263_000)); publish(); hold() } }
+        after(26_000) { if (s.pausedBy != null) { s = s.copy(pausedBy = null); publish(); release(); notice(NoticeKind.PLAYING, host()) } }
+        after(32_000) { other(2)?.let { presence(it, Presence.BUFFERING) } }
+        after(35_000) { other(2)?.let { holdFor(it, 10) } }
+        after(52_000) { s.you?.seat?.let { presence(it, Presence.BUFFERING); holdFor(it, 10) } }
+        after(58_000) { s = s.copy(hold = null); publish(); release(); s.you?.seat?.let { presence(it, Presence.WATCHING) } }
+        after(64_000) { notice(NoticeKind.TRACK_MISSING, null) }
+        after(72_000) { s = s.copy(link = Link.LOST); publish() }
+        after(77_000) { s = s.copy(link = null); publish(); notice(NoticeKind.BACK_IN_ROOM, s.you?.seat) }
+        after(84_000) { host()?.let { presence(it, Presence.RECONNECTING); awayFor(it, false, 30, 30) } }
+        after(92_000) { host()?.let { s = s.copy(hostAway = null); presence(it, Presence.WATCHING); notice(NoticeKind.HOST_BACK, it) } }
+        after(98_000) { other(1)?.let { say(it, lines[3]) } }
+        after(104_000) { host()?.let { presence(it, Presence.RECONNECTING); awayFor(it, true, 25, 25) } }
+        after(136_000) {
+            if (!last) return@after script()
+            run++; ended = true // Room Closed: the new host ended it, and nothing more happens in it
+            s = s.copy(closed = true); publish()
+        }
+    }
+
+    /** The host is away: the count to a new host, one second at a time; at 0 you (the longest-joined guest) are the host, or
+     *  with Demo as Guest On the first friend still here. */
     private fun awayFor(who: Seat, left: Boolean, seconds: Int, from: Int) {
         if (seconds < from && s.hostAway == null) return // they came back
         if (seconds > 0) { s = s.copy(hostAway = HostAway(who, left, seconds)); publish(); after(1_000) { awayFor(who, left, seconds - 1, from) }; return }
-        s = s.copy(hostAway = null, viewers = s.viewers.filter { it.seat.id != who.id }
-            .map { if (it.seat.you) it.copy(seat = it.seat.copy(host = true)) else it })
+        val rest = s.viewers.filter { it.seat.id != who.id }
+        val heir = (if (always) rest.firstOrNull { !it.seat.you } else null) ?: rest.firstOrNull { it.seat.you }
+        s = s.copy(hostAway = null, viewers = rest.map { if (it === heir) it.copy(seat = it.seat.copy(host = true)) else it })
         publish()
-        notice(NoticeKind.NEW_HOST, s.you?.seat)
+        notice(NoticeKind.NEW_HOST, s.host)
     }
 
     /** The wait for [who], one second at a time; at 0 the room goes on without them and they catch up. */

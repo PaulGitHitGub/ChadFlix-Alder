@@ -992,6 +992,8 @@
         <item quantity="other">%1$d सेकंड में नए होस्ट।</item>
     </plurals>
     <string name="room_join">रूम से जुड़ें</string>
+    <string name="demo_guest">मेहमान के रूप में डेमो</string>
+    <string name="demo_guest_hint">वॉच पार्टी डेमो आपको मेहमान के रूप में दिखाता है, और एक दोस्त होस्ट होता है।</string>
     <string name="room_joining_as">इस रूप में जुड़ रहे हैं</string>
     <string name="room_code_label">रूम कोड</string>
     <string name="room_watch_together">वॉच पार्टी</string>

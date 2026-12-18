@@ -997,6 +997,8 @@
         <item quantity="other">New host in %1$d seconds.</item>
     </plurals>
     <string name="room_join">Join Room</string>
+    <string name="demo_guest">Demo as Guest</string>
+    <string name="demo_guest_hint">The Watch Party demo shows you as a guest, with a friend as the host.</string>
     <string name="room_joining_as">Joining as</string>
     <string name="room_code_label">Room Code</string>
     <string name="room_watch_together">Watch Party</string>

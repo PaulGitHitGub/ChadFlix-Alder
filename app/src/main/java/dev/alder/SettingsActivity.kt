@@ -856,6 +856,8 @@ class SettingsActivity : Screen() {
                     }
                 }
                 option(Choice("showFps", getString(R.string.show_fps), getString(R.string.show_fps_hint), listOf(false to off, true to on)))
+                if (Updates.mine(this).contains("demo")) // look-only demo builds only (RoomDemo.kt reads it); Quick Settings shows it first
+                    option(Choice("demoGuest", getString(R.string.demo_guest), getString(R.string.demo_guest_hint), listOf(false to off, true to on)))
             }
             Group.CUSTOMIZE -> {
                 option(Choice("startTab", getString(R.string.default_tab), getString(R.string.default_tab_hint),
