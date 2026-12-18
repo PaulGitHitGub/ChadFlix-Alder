@@ -992,15 +992,15 @@ public class RoomAdapterTest extends RoomActivityFixture {
         back("loading");
         RoomPreparation check = new RoomPreparation(app, film, openingRow, session, session.getSnapshot(), screen,
             unused -> Unit.INSTANCE, unused -> Unit.INSTANCE);
-        // No reopen measured yet on this TV: 12 s and a second ahead of where the room is now.
+        // No reopen measured yet on this TV: 6 s and a second ahead of where the room is now.
         position = check.reopenPosition();
-        assertEquals(session.positionMs() + 13000, position);
-        pass(9000);
+        assertEquals(session.positionMs() + 7000, position);
+        pass(6000);
         complete.invoke(prepared());
         assertEquals("fileReady", lastPhase());
         back("catching");
         assertNotNull(session.getPlayback());
-        tick(3999);
+        tick(999);
         assertFalse(playing);
         tick(1);
         assertTrue(playing);

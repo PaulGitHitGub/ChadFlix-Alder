@@ -13,12 +13,20 @@ internal class RoomLandings {
         recent.addLast(ms)
     }
 
-    /** How far ahead of a moving room this TV aims: its nearest-rank p90 plus a second. Before its
-     *  first landing, what a new range (5 s) and a reopen (12 s) cost in the three-TV pass. */
+    /** How far ahead of a moving room this TV aims, a second more than its landings take. For a
+     *  seek that is their nearest-rank p90, and before the first the 5 s a new range cost in the
+     *  three-TV pass.
+     *
+     *  For a reopen it is the fastest of its recent opens, and before the first the fastest of the
+     *  two-TV pass (6 s). Late, it finds the room in what it buffered meanwhile and is a second from
+     *  playing. Early, it can only wait: aimed 13 s ahead, pass 8's reopens stood still for 2 to 7 s. */
     fun lead(open: Boolean = false): Long {
-        val recent = if (open) opens else seeks
-        val p90 = if (recent.isEmpty()) (if (open) 12000L else 5000L) else recent.sorted()[(recent.size * 9 - 1) / 10]
-        return (p90 + 1000).coerceAtMost(FARTHEST)
+        val usual = when {
+            open -> opens.minOrNull() ?: 6000L
+            seeks.isEmpty() -> 5000L
+            else -> seeks.sorted()[(seeks.size * 9 - 1) / 10]
+        }
+        return (usual + 1000).coerceAtMost(FARTHEST)
     }
 
     companion object { const val FARTHEST = 25000L }
@@ -87,6 +95,7 @@ internal class RoomPlayback(
     private var aim = -1L
     private var aimRev = 0L
     private var aims = 0
+    private var fillBy = 0L
     private var newRange = false
     private var seekLead = session.landings.lead()
     private var stuckAt = 0L
@@ -513,6 +522,7 @@ internal class RoomPlayback(
         if (ahead in 1..seekLead) return wake(ahead)
         // What is buffered lands in a fraction of a second. A new range takes this TV's recent time.
         val near = target + 1000
+        if (filling(near, now)) return wake(100)
         val to = minOf(if (aims++ == 0 && buffered(near)) near else target + seekLead, v.title.getLong("duration") - 1)
         seek(to, now)
         aim = to
@@ -521,9 +531,19 @@ internal class RoomPlayback(
 
     private fun buffered(target: Long) = target >= deck.position && deck.buffered - target >= 2000
 
+    // A reopen that took longer than it aimed for is still loading toward the room. While its
+    // buffer closes on the room about as fast as the room moves, that lands sooner than a new range.
+    private fun filling(near: Long, now: Long): Boolean {
+        val short = near + 2000 - deck.buffered
+        if (aims > 0 || aim < 0 || abs(deck.position - aim) > 200 || short !in 1..seekLead) return false
+        if (fillBy == 0L) fillBy = now + short + 1000
+        return now + short <= fillBy
+    }
+
     private fun seek(target: Long, now: Long) {
         ignoreStallUntil = now + 2000
         stuckAt = 0
+        fillBy = 0
         aim = -1
         newRange = !buffered(target)
         seekingAt = now
