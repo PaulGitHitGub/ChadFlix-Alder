@@ -60,7 +60,11 @@ internal class RoomFace(context: Context, private val bold: Typeface, private va
     /** The Watch Party corner at rest ("Ash"): 1 is the grey of [color] at half opacity (rim, disc and letter), 0 today's look.
      *  The layer's one fade moves each face from [calmFrom] to [calmTo], so one face can wake alone. */
     var calm = 0f
-        set(value) { if (field == value) return; field = value; paints(); alpha = 1f - 0.5f * value; invalidate() }
+        set(value) {
+            if (field == value) return
+            if ((field >= 1f) != (value >= 1f)) (parent as? View)?.invalidate() // ash or not: the corner's draw order changes
+            field = value; paints(); alpha = 1f - 0.5f * value; invalidate()
+        }
     var calmFrom = 0f
     var calmTo = 0f
 

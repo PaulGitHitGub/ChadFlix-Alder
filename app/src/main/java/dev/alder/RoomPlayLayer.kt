@@ -276,7 +276,20 @@ internal class RoomPlayLayer @JvmOverloads constructor(
 
     // ------------------------------------------------------------------ the corner
 
-    private val faces = LinearLayout(screen).apply { clipChildren = false }
+    /** Draw order only (the layout keeps its order): fully ash faces first, then any face with colour in it, so a lit face's
+     *  edge and ring are never under a grey neighbour's rim. Each group keeps today's order (later on top). */
+    private val faces = object : LinearLayout(screen) {
+        init { clipChildren = false; isChildrenDrawingOrderEnabled = true }
+        private fun ash(j: Int) = (getChildAt(j) as RoomFace).calm >= 1f
+        override fun getChildDrawingOrder(childCount: Int, drawingPosition: Int): Int {
+            var ashes = 0
+            for (j in 0 until childCount) if (ash(j)) ashes++
+            val first = drawingPosition < ashes
+            var left = if (first) drawingPosition else drawingPosition - ashes
+            for (j in 0 until childCount) if (ash(j) == first && left-- == 0) return j
+            return drawingPosition
+        }
+    }
     private val together = note()
     private val offNote = note()
     /** A join or a leave, or the stack's first showing: every face is lit for [NOTICE_MS]. */
@@ -342,7 +355,6 @@ internal class RoomPlayLayer @JvmOverloads constructor(
                 screen.dp(if (at == false) 0 else 8), screen.dp(if (t is Spanned) 0 else 3))
             offNote.text = t
         }
-        wake(s)
     }
 
     /**
@@ -393,6 +405,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
             if (n.kind == NoticeKind.TRACK_MISSING) trackDue = true else arm(n) // the card waits its turn (cards)
         }
         showNotice()
+        wake(s) // after arm: the pill just armed may name someone
     }
 
     /** A notice this TV gives itself ("Only the host can move the movie."): pressed again, the same one just stays longer. */
