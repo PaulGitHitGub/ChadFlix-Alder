@@ -26,7 +26,7 @@ internal data class Seat(
  * [seconds]: the 3, 2, 1 of a start under way. [cancelled]: the last start was stopped, a general note shown
  * once (the room doesn't say who). [updating]: your Ready is on its way to the room, so the button waits.
  * [matching]: a guest's TV is still finding its own copy of the room's movie, so the lobby shows where that stands (Joined,
- * Checking File…, File Ready); [noMatch]: none of its copies match the host's, so it says so and the guest can only leave.
+ * Checking Source…, Source Ready); [noMatch]: none of its copies match the host's, so it says so and the guest can only leave.
  * [muted]: seat ids this TV has muted.
  */
 internal data class RoomState(
@@ -95,7 +95,7 @@ internal class RoomMovie(val id: String, val title: String, val cert: String?, v
  * say). The host's list and Join Room each handle the steps that are theirs.
  */
 internal enum class RoomStep {
-    CHECKING, CREATING, UNAVAILABLE, BUSY, UPDATE, // the host's: Use File on the list
+    CHECKING, CREATING, UNAVAILABLE, BUSY, UPDATE, // the host's: Use Source on the list
     JOINING, NO_ROOM, EXPIRED, FULL, REMOVED, CLOSED, TOO_MANY, SERVICE_DOWN, // the guest's: Join Room
 }
 
@@ -105,9 +105,9 @@ internal interface RoomActions {
     fun join(code: String)
     /** Cancel on Joining Room… (and Back there). */
     fun cancelJoin()
-    /** The host confirmed Use File on the list: check it on this TV, make the room ([RoomUi.movie] is the title). */
+    /** The host confirmed Use Source on the list: check it on this TV, make the room ([RoomUi.movie] is the title). */
     fun useFile(stream: Stream)
-    /** Cancel on Checking File… or Creating Room…: let the file go, back to the list. */
+    /** Cancel on Checking Source… or Creating Room…: let the file go, back to the list. */
     fun cancelCreate()
     /** Retry on Watch Together Is Unavailable, or Rooms Are Busy. */
     fun retryCreate()
@@ -132,7 +132,7 @@ internal interface RoomActions {
     fun chooseAnotherMovie()
     fun findMovie(query: String)
     fun pickMovie(shown: RoomMoviePicker.State, index: Int)
-    /** Choose a File on Choose {title}?: the Sources list opens for it; there [useFile] prepares the movie's file. */
+    /** Choose a Source on Choose {title}?: the Sources list opens for it; there [useFile] prepares the movie's file. */
     fun movieFiles(shown: RoomMoviePicker.State)
     /** Use This Movie on Bring Everyone Back to the Lobby?. */
     fun useMovie(shown: RoomMoviePicker.State)

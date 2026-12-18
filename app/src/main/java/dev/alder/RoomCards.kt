@@ -39,7 +39,7 @@ internal fun Screen.restBehind(card: Dialog) {
 }
 
 /**
- * The room's cards: a centred question or message with one to three buttons (Leave Room?, Use This File?, the join and
+ * The room's cards: a centred question or message with one to three buttons (Leave Room?, Use This Source?, the join and
  * create errors), and a person's menu. Each is a dialog on the app's own dialog surface; the first button starts focused,
  * and Back runs [back] (or only closes it). A button closes the card, then runs. The page behind a card is at rest ([restBehind]).
  */

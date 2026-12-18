@@ -265,8 +265,8 @@ public class RoomScenes4Test {
 
     @Test public void aLateGuestSeesWhereTheMovieIsAndReadyOnly() throws Exception {
         Object[][] scenes = {
-            {"G7-late", lateRoom("FILE_READY", false), "Join at 1:12:40", "File Ready"},
-            {"G7-late-paused", lateRoom("FILE_READY", true), "Paused at 1:12:40", "File Ready"},
+            {"G7-late", lateRoom("FILE_READY", false), "Join at 1:12:40", "Source Ready"},
+            {"G7-late-paused", lateRoom("FILE_READY", true), "Paused at 1:12:40", "Source Ready"},
             {"G7-late-ready", lateRoom("READY", false), "Join at 1:12:40", "Catching Up…"},
         };
         for (Object[] scene : scenes) {
@@ -493,7 +493,7 @@ public class RoomScenes4Test {
         Dialog ask = ShadowDialog.getLatestDialog();
         assertNotNull(find(ask.getWindow().getDecorView(), "Choose Inception?"));
         shot("H9-choose", root, ask);
-        tap(ask, "Choose a File");
+        tap(ask, "Choose a Source");
         assertEquals(List.of("movieFiles"), calls);
         calls.clear();
         // The release check, then the file list for the chosen movie.
@@ -550,7 +550,7 @@ public class RoomScenes4Test {
         calls.clear();
         RoomUi.INSTANCE.pick(pick(RoomMoviePicker.Step.MOVIE, movies, 0));
         idle(50);
-        tap(ShadowDialog.getLatestDialog(), "Choose a File");
+        tap(ShadowDialog.getLatestDialog(), "Choose a Source");
         RoomUi.INSTANCE.pick(pick(RoomMoviePicker.Step.SOURCES, movies, 0));
         idle(50);
         Intent again = shadowOf(a).getNextStartedActivity();
@@ -748,7 +748,7 @@ public class RoomScenes4Test {
         StreamsActivity a = files();
         View root = a.getWindow().getDecorView();
         LinearLayout rows = getField(a, "rowsShown");
-        // OK on a file: it opens on this TV first; no Use This File? card.
+        // OK on a file: it opens on this TV first; no Use This Source? card.
         rows.getChildAt(2).performClick();
         idle(50);
         assertEquals(List.of("useFile Inception.2010.2160p.UHD.BluRay.REMUX.DV.DDP5.1.mkv"), calls);
@@ -844,7 +844,7 @@ public class RoomScenes4Test {
         RoomUi.INSTANCE.show(lateRoom("FILE_READY", false));
         idle(50);
         assertTrue(tagged(a.getWindow().getDecorView(), "ready").isFocused());
-        // File Changed removes the buttons and recreates them on the same activity.
+        // Source Changed removes the buttons and recreates them on the same activity.
         RoomUi.INSTANCE.show(finding);
         idle(50);
         RoomUi.INSTANCE.show(lateRoom("FILE_READY", false));
@@ -876,7 +876,7 @@ public class RoomScenes4Test {
         return names;
     }
 
-    /** Cancel (or Back) on Checking File… forgets its card: the next Checking File… shows again, and its answer is the lobby. */
+    /** Cancel (or Back) on Checking Source… forgets its card: the next Checking Source… shows again, and its answer is the lobby. */
     @Test public void checkingAgainAfterCancelShowsItsCardAgain() throws Exception {
         for (boolean back : new boolean[]{false, true}) {
             StreamsActivity a = changeList();
@@ -893,7 +893,7 @@ public class RoomScenes4Test {
             Dialog again = ShadowDialog.getLatestDialog();
             assertNotSame(first, again);
             assertTrue("the same step shows its card again", again.isShowing());
-            assertNotNull(find(again.getWindow().getDecorView(), "Checking File…"));
+            assertNotNull(find(again.getWindow().getDecorView(), "Checking Source…"));
             RoomUi.INSTANCE.step(null);
             idle(50);
             assertTrue(a.isFinishing());
@@ -940,7 +940,7 @@ public class RoomScenes4Test {
         idle(50);
         assertFalse("a roster change doesn't close the list", a.isFinishing());
         assertNull(shadowOf(a).getNextStartedActivity());
-        // Cancel on Checking File… goes back to choosing, and the next roster change leaves the list open too.
+        // Cancel on Checking Source… goes back to choosing, and the next roster change leaves the list open too.
         RoomUi.INSTANCE.step(RoomStep.CHECKING);
         idle(50);
         tap(ShadowDialog.getLatestDialog(), "Cancel");
@@ -990,7 +990,7 @@ public class RoomScenes4Test {
         Object[][] scenes = {
             {"H10-new-movie-host", room("Inception", seats("maya", "sam:CHECKING", "priya:CHECKING", "jordan:CHECKING"), null, null, RoomLobby.Change.MOVIE), "1", "New Movie"},
             {"H10-new-movie-guest", room("Inception", seats("alex", "sam:FILE_READY", "priya:FILE_READY", "alex:CHECKING"), null, null, RoomLobby.Change.MOVIE), null, "New Movie"},
-            {"H10-file-changed", room("Interstellar", seats("maya", "sam:CHECKING", "priya:CHECKING", "jordan:CHECKING"), null, null, RoomLobby.Change.FILE), "1", "File Changed"},
+            {"H10-file-changed", room("Interstellar", seats("maya", "sam:CHECKING", "priya:CHECKING", "jordan:CHECKING"), null, null, RoomLobby.Change.FILE), "1", "Source Changed"},
         };
         for (Object[] scene : scenes) {
             LobbyActivity a = lobby((RoomState) scene[1], (String) scene[2]);
@@ -1003,7 +1003,7 @@ public class RoomScenes4Test {
         assertNotNull(find(a.getWindow().getDecorView(), "Everyone presses Ready again."));
         RoomUi.INSTANCE.show(room("Interstellar", seats("maya", "sam:READY"), null, null, null));
         idle(50);
-        View note = find(a.getWindow().getDecorView(), "File Changed");
+        View note = find(a.getWindow().getDecorView(), "Source Changed");
         assertTrue("the note goes with the change", note == null || !note.isShown());
         // The movie ending opens Movie Finished and the lobby goes.
         RoomUi.INSTANCE.show(room("Interstellar", seats("maya", "sam:JOINED"), null, finished(), null));

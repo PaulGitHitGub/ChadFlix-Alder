@@ -87,8 +87,8 @@ public class HostCardTest {
         LinearLayout chip = (LinearLayout) words.getParent();
         assertEquals("no chevron", 2, chip.getChildCount());
         assertFalse("nothing to pick", chip.isFocusable());
-        assertTrue("Choose a File starts focused", focusable(card, "Choose a File").isFocused());
-        press(card, "Choose a File");
+        assertTrue("Choose a Source starts focused", focusable(card, "Choose a Source").isFocused());
+        press(card, "Choose a Source");
         assertEquals(1, chosen);
         assertEquals("Justin", RoomUi.INSTANCE.getHost().getName());
     }
@@ -102,9 +102,9 @@ public class HostCardTest {
         LinearLayout chip = (LinearLayout) find(root, "Hosting as Justin").getParent();
         assertEquals("a chevron after the name", 3, chip.getChildCount());
         assertTrue(chip.isFocusable());
-        View choose = focusable(card, "Choose a File");
-        assertTrue("Choose a File still starts focused", choose.isFocused());
-        assertEquals("down from the chip is Choose a File", choose.getId(), chip.getNextFocusDownId());
+        View choose = focusable(card, "Choose a Source");
+        assertTrue("Choose a Source still starts focused", choose.isFocused());
+        assertEquals("down from the chip is Choose a Source", choose.getId(), chip.getNextFocusDownId());
         assertEquals("the chip stops Left and Right", chip.getId(), chip.getNextFocusRightId());
         chip.requestFocus();
         chip.performClick();
@@ -129,7 +129,7 @@ public class HostCardTest {
         assertFalse(list.isShowing());
         assertTrue(card.isShowing());
         assertNotNull(find(root, "Hosting as Katie"));
-        press(card, "Choose a File");
+        press(card, "Choose a Source");
         assertEquals(1, chosen);
         assertEquals("Katie", RoomUi.INSTANCE.getHost().getName());
         assertEquals("the app's own profile stays", justin.getId(), Profiles.INSTANCE.active(app).getId());

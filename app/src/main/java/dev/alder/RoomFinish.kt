@@ -326,7 +326,7 @@ class MovieFinishedActivity : Screen() {
         }
     }
 
-    /** Choose a File: the Sources list in pick mode for the chosen movie, over this page. */
+    /** Choose a Source: the Sources list in pick mode for the chosen movie, over this page. */
     private fun openFiles(p: RoomMoviePicker.State) {
         val m = p.movie ?: return
         if (filesOpen) return

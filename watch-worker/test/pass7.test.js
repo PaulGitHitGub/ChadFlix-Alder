@@ -61,7 +61,7 @@ test("late join: the two TVs watching are never stopped for the third", async t 
   for (const ws of tvs) assert.deepEqual(ws.last("STATE"), running);
 });
 
-// 21:12:10. TV3 was on its File Unavailable card. Retry paused the other two for 14.5 s.
+// 21:12:10. TV3 was on its Source Unavailable card. Retry paused the other two for 14.5 s.
 test("Retry on one TV's card leaves the film running for the others", async t => {
   const { tvs, status, pass, state } = await three(t);
   const running = state();

@@ -572,7 +572,7 @@ class StreamsActivity : Screen() {
         }
     }
 
-    /** The room's answer to Use File: its card over the list, then the lobby once the room is made. */
+    /** The room's answer to Use Source: its card over the list, then the lobby once the room is made. */
     private fun showStep() {
         if (isFinishing || isDestroyed) return
         // The picker closed (a new movie, or back to Movie Finished): the page under goes on.
@@ -613,7 +613,7 @@ class StreamsActivity : Screen() {
     }
 
     /**
-     * OK on a file. A new room asks Use This File? first. Another movie for the room opens the file on this TV straight away
+     * OK on a file. A new room asks Use This Source? first. Another movie for the room opens the file on this TV straight away
      * (Bring Everyone Back to the Lobby? asks after), except a torrent: it asks first, as it can share the network address.
      */
     private fun pickedTogether(s: Stream) {

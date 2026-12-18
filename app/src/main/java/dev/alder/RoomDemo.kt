@@ -18,11 +18,11 @@ import android.view.Window
  * while no real room session has set [RoomUi.actions]. TO REMOVE IT: delete this file and the one line `installRoomDemo(this)`
  * in `App.onCreate` (Crashes.kt). Nothing else refers to it.
  *
- * Host: Watch Together on a title, Choose a File, Use File: the first time the room is made (Checking File… then Creating
+ * Host: Watch Together on a title, Choose a Source, Use Source: the first time the room is made (Checking Source… then Creating
  * Room…) and people join, check their file and press Ready by themselves (one has a file ready but never presses Ready, so
- * Start with someone still getting ready can be tried). Each later Use File shows another answer in turn: Watch Together Is
+ * Start with someone still getting ready can be tried). Each later Use Source shows another answer in turn: Watch Together Is
  * Unavailable, Rooms Are Busy (Retry makes the room), Update Required, then the room again.
- * Guest: Join Room with 5163 joins (Joined, Checking File…, File Ready, then the lobby); 5164 Can't Play This Movie (Leave
+ * Guest: Join Room with 5163 joins (Joined, Checking Source…, Source Ready, then the lobby); 5164 Can't Play This Movie (Leave
  * Room); 0000 Room Unavailable, 1111 Invite Expired, 2222 Room Full, 3333 You Were Removed, 4444 Watch Together Is
  * Unavailable (Retry joins), 6666 Too Many Tries, 7777 joins while the movie plays (Join at, then Paused at; Ready catches up).
  * Any other code joins like 5163.
@@ -87,7 +87,7 @@ internal object RoomDemo : RoomActions {
     private var muted = emptySet<String>()
     private var seconds = 0
     private var cancelled = false
-    private var attempts = 0 // Use File presses, to give each its own answer
+    private var attempts = 0 // Use Source presses, to give each its own answer
     private var lastStream: Stream? = null
     private var downOnce = true // 4444: the service is down the first time and up on Retry
     private var codes = listOf("4829", "7305", "1642", "9058")
@@ -96,7 +96,7 @@ internal object RoomDemo : RoomActions {
     private var finished: RoomFinished? = null
     private var change: RoomLobby.Change? = null
     private var pick: RoomMoviePicker.State? = null
-    private var prepares = 0 // Use File on Choose Another Movie's list: the first fails, the rest load
+    private var prepares = 0 // Use Source on Choose Another Movie's list: the first fails, the rest load
 
     private fun after(ms: Long, step: () -> Unit) {
         val mine = run
@@ -237,7 +237,7 @@ internal object RoomDemo : RoomActions {
     }
 
     private fun matchWorks(lateJoin: Boolean = false) {
-        set("me", SeatStatus.FILE_READY) // File Ready
+        set("me", SeatStatus.FILE_READY) // Source Ready
         after(2500) { matching = false; if (lateJoin) playing(4_360_000L) else publish() } // then the lobby: press Ready
     }
 

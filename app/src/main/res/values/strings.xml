@@ -1013,16 +1013,16 @@
     <string name="room_watch_together">Watch Party</string>
     <string name="room_host_movie">Host a Watch Party!</string>
     <string name="room_hosting_as">Hosting as</string>
-    <string name="room_choose_file">Choose a File</string>
+    <string name="room_choose_file">Choose a Source</string>
     <string name="room_open_seat">Open Seat</string>
     <string name="room_ready_count">%1$d of %2$d Ready</string>
     <string name="room_waiting_join">Waiting for someone to join.</string>
     <string name="room_everyone_ready">Everyone is ready.</string>
-    <string name="room_checking_file">Checking File…</string>
+    <string name="room_checking_file">Checking Source…</string>
     <string name="room_wait_host">Waiting for the host to start.</string>
     <string name="room_press_ready">Press Ready when you’re set.</string>
     <string name="room_start_all">Start for Everyone</string>
-    <string name="room_choose_another">Choose Another File</string>
+    <string name="room_choose_another">Choose Another Source</string>
     <string name="room_leave">Leave Room</string>
     <string name="room_leave_keep_going">Leave, Keep It Going</string>
     <string name="room_end_everyone">End for Everyone</string>
@@ -1030,8 +1030,8 @@
     <string name="room_not_ready">Not Ready</string>
     <string name="room_host">Host</string>
     <string name="room_joined">Joined</string>
-    <string name="room_file_ready">File Ready</string>
-    <string name="room_file_unavailable">File Unavailable</string>
+    <string name="room_file_ready">Source Ready</string>
+    <string name="room_file_unavailable">Source Unavailable</string>
     <string name="room_reconnecting">Reconnecting</string>
     <string name="room_reconnecting_in">Reconnecting %1$s</string>
     <string name="room_starting">Starting Together…</string>
@@ -1041,7 +1041,7 @@
         <item quantity="one">Waiting for %1$d Person</item>
         <item quantity="other">Waiting for %1$d People</item>
     </plurals>
-    <!-- Watch Together: the person menu, confirmations, file list and join/create errors -->
+    <!-- Watch Together: the person menu, confirmations, source list and join/create errors -->
     <string name="room_retry">Retry</string>
     <string name="room_creating">Creating Room…</string>
     <string name="room_unavailable">Watch Party Is Unavailable</string>
@@ -1073,10 +1073,10 @@
     <string name="room_remove_sub">The room code will change</string>
     <string name="room_line_not_pressed">%1$s hasn’t pressed Ready.</string>
     <string name="room_joining">Joining Room…</string>
-    <string name="room_use_file_q">Use This File?</string>
+    <string name="room_use_file_q">Use This Source?</string>
     <string name="room_playback_start">Playback starts at the beginning.</string>
     <string name="room_p2p_note">This source can share your network address.</string>
-    <string name="room_use_file">Use File</string>
+    <string name="room_use_file">Use Source</string>
     <!-- Watch Together: invite, Movie Finished, Choose Another Movie, late arrival -->
     <string name="room_movie_finished">Movie Finished</string>
     <string name="room_watched_together">You watched it together.</string>
@@ -1096,7 +1096,7 @@
     <string name="room_stays">The room stays as it was.</string>
     <string name="room_back_to_movies">Back to Movies</string>
     <string name="room_new_movie">New Movie</string>
-    <string name="room_file_changed">File Changed</string>
+    <string name="room_file_changed">Source Changed</string>
     <string name="room_presses_ready">Everyone presses Ready again.</string>
     <string name="room_in_progress">Movie in Progress</string>
     <string name="room_join_at">Join at %1$s</string>

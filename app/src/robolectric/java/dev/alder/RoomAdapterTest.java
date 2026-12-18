@@ -1031,7 +1031,7 @@ public class RoomAdapterTest extends RoomActivityFixture {
         for (int i = 0; i < waits.length; i++) {
             Function1<? super RoomFile, Unit> open = complete;
             complete.invoke(null);
-            assertEquals("File Unavailable only after the three quick tries", i >= 2, playUI.getState().getRetry());
+            assertEquals("Source Unavailable only after the three quick tries", i >= 2, playUI.getState().getRetry());
             pass(waits[i] - 1);
             assertSame(open, complete);
             pass(1);

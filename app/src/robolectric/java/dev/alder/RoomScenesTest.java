@@ -763,7 +763,7 @@ public class RoomScenesTest {
         assertNotNull(find(card.getWindow().getDecorView(), "Host a Watch Party!"));
         assertNull(find(card.getWindow().getDecorView(), "Everyone needs a copy of this movie."));
         shot("H2-consent", root, card);
-        press(card, KeyEvent.KEYCODE_DPAD_CENTER); // Choose a File has the first focus
+        press(card, KeyEvent.KEYCODE_DPAD_CENTER); // Choose a Source has the first focus
         assertFalse(card.isShowing());
         // The file list opens in pick mode for this title (the room service is asked only once a file is chosen).
         Intent list = shadowOf(a).getNextStartedActivity();
@@ -811,11 +811,11 @@ public class RoomScenesTest {
         Dialog menu = openSeat(a, 3);
         View m = menu.getWindow().getDecorView();
         assertNotNull(find(m, "Jordan"));
-        assertNotNull(find(m, "Checking File…"));
+        assertNotNull(find(m, "Checking Source…"));
         assertNotNull(find(m, "Hide their messages and reactions on this TV"));
         assertNotNull(find(m, "The room code will change"));
         assertNull("nobody is started without", find(m, "Start Without Jordan"));
-        assertNull("no per-person file items", find(m, "Choose Another File"));
+        assertNull("no per-person file items", find(m, "Choose Another Source"));
         shot("H6-person-menu", a.getWindow().getDecorView(), menu);
         // Remove asks first, naming them, and Cancel is the safe first button.
         tap(menu, "Remove");
@@ -847,14 +847,14 @@ public class RoomScenesTest {
         View root = a.getWindow().getDecorView();
         assertNull("no Start Without pill", find(root, "Start Without Jordan"));
         assertNull(find(root, "Start Without Them"));
-        assertNull("no names line under the count", find(root, "Jordan · File Unavailable"));
+        assertNull("no names line under the count", find(root, "Jordan · Source Unavailable"));
         assertNotNull(find(root, "Waiting for 1 Person"));
         Dialog menu = openSeat(a, 3);
         View m = menu.getWindow().getDecorView();
         assertNotNull(find(m, "Jordan"));
         assertNull("no 'doesn’t have this file' line", find(m, "Jordan doesn’t have this file."));
         assertNull(find(m, "Start Without Jordan"));
-        assertNull(find(m, "Choose Another File"));
+        assertNull(find(m, "Choose Another Source"));
         assertNotNull(find(m, "Mute"));
         assertNotNull(find(m, "Remove"));
         menu.dismiss();
@@ -1164,7 +1164,7 @@ public class RoomScenesTest {
         assertTrue(ShadowDialog.getLatestDialog().isShowing());
     }
 
-    // ---- Choose a File (H3) and its cards (H4)
+    // ---- Choose a Source (H3) and its cards (H4)
 
     private Stream file(String name, double gb, boolean p2p) throws Exception {
         TorrentSource torrent = p2p ? TorrentSource.Companion.from(new JSONObject().put("infoHash", "0123456789abcdef0123456789abcdef01234567").put("fileIdx", "1")) : null;
@@ -1209,7 +1209,7 @@ public class RoomScenesTest {
         StreamsActivity a = list(files());
         View root = a.getWindow().getDecorView();
         LinearLayout rows = getField(a, "rowsShown");
-        assertNotNull(find(root, "Choose a File"));
+        assertNotNull(find(root, "Choose a Source"));
         assertNull("no line about matching", find(root, "Pick a file everyone can match."));
         assertEquals("no match tags", 0, count(root, "Can Match") + count(root, "Can’t Match"));
         assertEquals("BEST MATCH as in the normal list", 1, count(root, "BEST MATCH"));
@@ -1217,12 +1217,12 @@ public class RoomScenesTest {
         assertEquals(0, count(root, "Peer to Peer"));
         for (int i = 0; i < rows.getChildCount(); i++) assertEquals("row " + i + " is not dimmed", 1f, rows.getChildAt(i).getAlpha(), 0f);
         shot("H3-sources", root, null);
-        // OK on any file asks first; Use File is the first button.
+        // OK on any file asks first; Use Source is the first button.
         rows.getChildAt(2).requestFocus();
         press(a, KeyEvent.KEYCODE_DPAD_CENTER);
         Dialog ask = ShadowDialog.getLatestDialog();
         View c = ask.getWindow().getDecorView();
-        assertNotNull(find(c, "Use This File?"));
+        assertNotNull(find(c, "Use This Source?"));
         assertNotNull(find(c, "Playback starts at the beginning."));
         assertNull(find(c, "This source can share your network address."));
         shot("H3-confirm", root, ask);
@@ -1232,7 +1232,7 @@ public class RoomScenesTest {
         // A file no tag marked is asked about the same way (nothing here is refused beforehand).
         rows.getChildAt(4).requestFocus();
         press(a, KeyEvent.KEYCODE_DPAD_CENTER);
-        assertNotNull(find(ShadowDialog.getLatestDialog().getWindow().getDecorView(), "Use This File?"));
+        assertNotNull(find(ShadowDialog.getLatestDialog().getWindow().getDecorView(), "Use This Source?"));
         tap(ShadowDialog.getLatestDialog(), "Cancel");
         assertTrue(calls.isEmpty());
         // A peer-to-peer file also says it can share the network address; Cancel uses nothing.
@@ -1250,7 +1250,7 @@ public class RoomScenesTest {
         StreamsActivity a = list(files());
         View root = a.getWindow().getDecorView();
         Object[][] cases = {
-            {"H4-checking", RoomStep.CHECKING, "Checking File…", "Cancel"},
+            {"H4-checking", RoomStep.CHECKING, "Checking Source…", "Cancel"},
             {"H4-creating", RoomStep.CREATING, "Creating Room…", "Cancel"},
             {"H4-unavailable", RoomStep.UNAVAILABLE, "Watch Party Is Unavailable", "Retry"},
             {"H4-busy", RoomStep.BUSY, "Rooms Are Busy", "Retry"},
@@ -1349,7 +1349,7 @@ public class RoomScenesTest {
         assertFalse(RoomUi.INSTANCE.getState().getNoMatch());
         assertEquals(SeatStatus.FILE_READY, RoomUi.INSTANCE.getState().getYou().getStatus());
         idle(2500);
-        assertFalse("the lobby after File Ready", RoomUi.INSTANCE.getState().getMatching());
+        assertFalse("the lobby after Source Ready", RoomUi.INSTANCE.getState().getMatching());
         // Ready; the others are Ready already, so the host starts by itself: 3, 2, 1.
         RoomDemo.INSTANCE.toggleReady(RoomUi.INSTANCE.getState());
         assertEquals(SeatStatus.READY, RoomUi.INSTANCE.getState().getYou().getStatus());
@@ -1380,7 +1380,7 @@ public class RoomScenesTest {
         RoomDemo.INSTANCE.mute("p1", true);
         assertTrue(RoomUi.INSTANCE.getState().getMuted().contains("p1"));
         RoomDemo.INSTANCE.leaveRoom();
-        // The next Use File shows the service errors, Retry makes the room.
+        // The next Use Source shows the service errors, Retry makes the room.
         RoomDemo.INSTANCE.useFile(file);
         idle(3000);
         assertEquals(RoomStep.UNAVAILABLE, RoomUi.INSTANCE.getStep());

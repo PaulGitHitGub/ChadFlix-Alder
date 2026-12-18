@@ -386,7 +386,7 @@ internal fun Screen.at(x: Int, y: Int, w: Int = -2, h: Int = -2) =
 
 /**
  * Host a Watch Party!: the card the title page's Watch Together opens first. The chip's name goes on the room ([RoomUi.host]):
- * with more than one profile it is a drop-down of them, under it (the app's own profile stays as it is). Choose a File goes on
+ * with more than one profile it is a drop-down of them, under it (the app's own profile stays as it is). Choose a Source goes on
  * to the file list (each TV plays its own copy, matched by length); Cancel, or Back, closes it.
  */
 internal fun Screen.hostMovieCard(profile: Profile, chooseFile: () -> Unit) {

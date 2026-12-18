@@ -290,7 +290,7 @@ class LobbyActivity : Screen() {
     }
 
     /** First focus, as drawn: Start when it can go; else the first person still short of Ready, else the first button that
-     *  can be pressed (Choose Another File while alone; never a greyed one); a guest, Ready. */
+     *  can be pressed (Choose Another Source while alone; never a greyed one); a guest, Ready. */
     private fun startFocus(s: RoomState) {
         if (s.matching) return
         if (!s.isHost) { pills.getChildAt(0).requestFocus(); return }

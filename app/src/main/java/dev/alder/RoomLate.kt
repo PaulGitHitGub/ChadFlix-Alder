@@ -16,7 +16,7 @@ internal fun Screen.lateWhere(late: RoomLate): String =
     getString(if (late.paused) R.string.room_paused_at else R.string.room_join_at, clockText((late.position / 1000).toInt()))
 
 /**
- * The note at the lobby's top: Start Cancelled after a stopped start; New Movie {title} or File Changed once, when the room
+ * The note at the lobby's top: Start Cancelled after a stopped start; New Movie {title} or Source Changed once, when the room
  * comes back to the lobby with another movie or another file (H10).
  */
 internal fun Screen.lobbyNote(s: RoomState, note: View, words: TextView, sub: TextView) {

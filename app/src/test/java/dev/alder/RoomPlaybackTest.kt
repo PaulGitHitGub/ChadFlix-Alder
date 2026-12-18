@@ -816,7 +816,7 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         assertEquals(listOf(2L, 2L, 3L, 4L), sent("STATUS").map { it.getLong("rev") })
     }
 
-    // Pass 6, A Play 3: the host's late join took 5198 ms against 3309 and stopped on File Unavailable.
+    // Pass 6, A Play 3: the host's late join took 5198 ms against 3309 and stopped on Source Unavailable.
     @Test fun aMissedLandingAimsAgainWithWhatItLearnedAndFreezesNobody() {
         online()
         room.landings.record(2309)

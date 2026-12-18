@@ -1016,16 +1016,16 @@
     <string name="room_watch_together">Sessão em Grupo</string>
     <string name="room_host_movie">Organize uma Sessão em Grupo!</string>
     <string name="room_hosting_as">Organizando como</string>
-    <string name="room_choose_file">Escolher um Arquivo</string>
+    <string name="room_choose_file">Escolher uma Fonte</string>
     <string name="room_open_seat">Lugar Livre</string>
     <string name="room_ready_count">%1$d de %2$d Prontos</string>
     <string name="room_waiting_join">Esperando alguém entrar.</string>
     <string name="room_everyone_ready">Todos estão prontos.</string>
-    <string name="room_checking_file">Verificando arquivo…</string>
+    <string name="room_checking_file">Verificando fonte…</string>
     <string name="room_wait_host">Esperando o anfitrião começar.</string>
     <string name="room_press_ready">Toque em Pronto quando estiver preparado.</string>
     <string name="room_start_all">Começar para Todos</string>
-    <string name="room_choose_another">Escolher Outro Arquivo</string>
+    <string name="room_choose_another">Escolher Outra Fonte</string>
     <string name="room_leave">Sair da Sala</string>
     <string name="room_leave_keep_going">Sair, Deixar Continuar</string>
     <string name="room_end_everyone">Encerrar para Todos</string>
@@ -1033,8 +1033,8 @@
     <string name="room_not_ready">Não Pronto</string>
     <string name="room_host">Anfitrião</string>
     <string name="room_joined">Entrou</string>
-    <string name="room_file_ready">Arquivo Pronto</string>
-    <string name="room_file_unavailable">Arquivo Indisponível</string>
+    <string name="room_file_ready">Fonte Pronta</string>
+    <string name="room_file_unavailable">Fonte Indisponível</string>
     <string name="room_reconnecting">Reconectando</string>
     <string name="room_reconnecting_in">Reconectando %1$s</string>
     <string name="room_starting">Começando Juntos…</string>
@@ -1044,7 +1044,7 @@
         <item quantity="one">Esperando %1$d Pessoa</item>
         <item quantity="other">Esperando %1$d Pessoas</item>
     </plurals>
-    <!-- Watch Together: the person menu, confirmations, file list and join/create errors -->
+    <!-- Watch Together: the person menu, confirmations, source list and join/create errors -->
     <string name="room_retry">Tentar de Novo</string>
     <string name="room_creating">Criando sala…</string>
     <string name="room_unavailable">Sessão em Grupo Indisponível</string>
@@ -1076,10 +1076,10 @@
     <string name="room_remove_sub">O código da sala vai mudar</string>
     <string name="room_line_not_pressed">%1$s não tocou em Pronto.</string>
     <string name="room_joining">Entrando na sala…</string>
-    <string name="room_use_file_q">Usar Este Arquivo?</string>
+    <string name="room_use_file_q">Usar Esta Fonte?</string>
     <string name="room_playback_start">A reprodução começa do início.</string>
     <string name="room_p2p_note">Esta fonte pode compartilhar seu endereço de rede.</string>
-    <string name="room_use_file">Usar Arquivo</string>
+    <string name="room_use_file">Usar Fonte</string>
     <!-- Watch Together: invite, Movie Finished, Choose Another Movie, late arrival -->
     <string name="room_movie_finished">Filme Terminado</string>
     <string name="room_watched_together">Vocês assistiram juntos.</string>
@@ -1099,7 +1099,7 @@
     <string name="room_stays">A sala continua como estava.</string>
     <string name="room_back_to_movies">Voltar aos Filmes</string>
     <string name="room_new_movie">Novo Filme</string>
-    <string name="room_file_changed">Arquivo Alterado</string>
+    <string name="room_file_changed">Fonte Alterada</string>
     <string name="room_presses_ready">Todos apertam Pronto de novo.</string>
     <string name="room_in_progress">Filme em Andamento</string>
     <string name="room_join_at">Entrar em %1$s</string>
