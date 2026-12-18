@@ -1736,7 +1736,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         const val CHAT_SLIDE_MS = 200L
         const val CHAT_OVER_BAR = 102 // dp: with the controls up, reaction lines end 204 px from the bottom, above the timeline row
         const val CHAT_OVER_CORNER = 14 // dp: at Bottom Right the chat ends 28 px over Skip Intro or the open tray, as over the timeline row
-        const val SKIP_RAISE = 10 // dp: Skip Intro's rise with the controls up, as PlayerActivity's SKIP_RAISE (the rise test fails if they part)
+        const val SKIP_RAISE = 49 // dp: Skip Intro's rise with the controls up in a room, as PlayerActivity's ROOM_SKIP_RAISE (the rise test fails if they part)
         const val RUN_W = 280 // dp: a run of ten emoji and its count
         const val RUN_H = 23
         const val TRAY_IDLE_MS = 4_000L

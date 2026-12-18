@@ -51,6 +51,7 @@ public class RoomPlayScenesTest {
     private static final int MAYA = 0xFFD2692B, SAM = 0xFF3D76D6, PRIYA = 0xFF2E9A62, JORDAN = 0xFF8B5FD1, ALEX = 0xFFCE4C76;
     private static long DURATION = 169 * 60_000L, AT = (71 * 60 + 3) * 1000L; // 1:11:03 of 2:49:00 (14-long-film moves them)
     private static long BUFFERED = -1; // where the buffer reaches (-1: where it plays)
+    private static boolean TRAILER = false, LIVE = false; // the next player opened is a trailer's; its stream is live
     private final List<String> calls = new ArrayList<>();
     private final boolean[] playing = {true};
     private PlayerActivity player;
@@ -58,7 +59,7 @@ public class RoomPlayScenesTest {
     private View root;
 
     @Before public void setup() {
-        DURATION = 169 * 60_000L; AT = (71 * 60 + 3) * 1000L; BUFFERED = -1;
+        DURATION = 169 * 60_000L; AT = (71 * 60 + 3) * 1000L; BUFFERED = -1; TRAILER = false; LIVE = false;
         java.util.Locale.setDefault(java.util.Locale.US);
         new android.app.Instrumentation().setInTouchMode(false);
         RuntimeEnvironment.getApplication().getSharedPreferences("settings", 0).edit().putString("appLanguage", "en-US").commit();
@@ -136,12 +137,13 @@ public class RoomPlayScenesTest {
                 case "getBufferedPosition": return BUFFERED >= 0 ? BUFFERED : AT;
                 case "getPlayWhenReady": case "isPlaying": return playing[0];
                 case "isCurrentMediaItemSeekable": return true;
-                case "isCurrentMediaItemLive": return false;
+                case "isCurrentMediaItemLive": return LIVE;
                 case "getPlaybackState": return 3;
                 case "getPlaybackSuppressionReason": return 0;
                 case "getCurrentTracks": return Tracks.EMPTY;
                 case "getCurrentCues": return CueGroup.EMPTY_TIME_ZERO;
                 case "getPlaybackParameters": return PlaybackParameters.DEFAULT;
+                case "getTrackSelectionParameters": return androidx.media3.common.TrackSelectionParameters.DEFAULT_WITHOUT_CONTEXT;
                 case "pause": playing[0] = false; calls.add("pause"); return null;
                 case "play": playing[0] = true; calls.add("play"); return null;
                 case "seekTo": calls.add("seekTo"); return null;
@@ -168,7 +170,7 @@ public class RoomPlayScenesTest {
         RoomPlayUi.INSTANCE.show(state);
         playing[0] = !paused;
         player = Robolectric.buildActivity(PlayerActivity.class, new Intent().putExtra("type", "movie").putExtra("id", "tt0816692")
-            .putExtra("videoId", "tt0816692").putExtra("name", "Interstellar")).get();
+            .putExtra("videoId", "tt0816692").putExtra("name", "Interstellar").putExtra("isTrailer", TRAILER)).get();
         setField(player, "player", fakePlayer());
         setField(player, "view", new PlayerView(player));
         setField(player, "started", true);
@@ -2008,12 +2010,16 @@ public class RoomPlayScenesTest {
         assertEquals("Down from the timeline: Pause", button("playPause").getId(), button("bar").getNextFocusDownId());
         assertTrue("the buffered stretch", (Boolean) getField(button("bar"), "buffer"));
         TextView elapsed = getField(player, "elapsed"), length = getField(player, "length");
-        assertEquals("1:11:03 as wide as 0:00:00", (int) Math.ceil(elapsed.getPaint().measureText("0:00:00")), Math.max(elapsed.getMinWidth(), 0), 1);
-        assertEquals((int) Math.ceil(length.getPaint().measureText("−0:00:00")), length.getMinWidth(), 1);
+        assertEquals("1:11:03 as wide as 0:00:00, fixed", (int) Math.ceil(elapsed.getPaint().measureText("0:00:00")), elapsed.getLayoutParams().width, 1);
+        assertEquals((int) Math.ceil(length.getPaint().measureText("−0:00:00")), length.getLayoutParams().width, 1);
+        // A new second redraws the labels without a layout pass.
+        root.measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY));
+        root.layout(0, 0, 1920, 1080);
+        AT += 1000; callInstanceMethod(player, "updateProgress"); AT -= 1000;
+        assertEquals("1:11:04", elapsed.getText().toString());
+        assertFalse("no layout for a new second", elapsed.isLayoutRequested() || length.isLayoutRequested());
         View ends = getField(player, "endsAt");
         assertEquals("Ends at up at the top left", Gravity.TOP | Gravity.START, ((FrameLayout.LayoutParams) ends.getLayoutParams()).gravity);
-        assertEquals(97, (int) (Integer) getField(player, "menuBottom"));
-        assertEquals(136, (int) (Integer) getField(player, "infoBottom"));
         shot("P1-solo-controls");
         // Right along the row, then Up to the timeline.
         pressFocused(KeyEvent.KEYCODE_DPAD_RIGHT);
@@ -2114,6 +2120,107 @@ public class RoomPlayScenesTest {
         idle(1000);
         assertFalse("the bar goes down under the card", (Boolean) getField(player, "shown"));
         shot("PB-15-stall"); done();
+    }
+
+    /** A trailer's bar: Pause alone (no Audio & Subtitles, Info, Next Episode or Change Source), Left and Right staying on it, and
+     *  no Ends at. */
+    @Test public void aTrailerHasPauseAlone() throws Exception {
+        TRAILER = true;
+        open(null, false);
+        controls(button("playPause"));
+        for (String f : new String[]{"audioButton", "infoButton", "streamPill"}) assertEquals(f, View.GONE, button(f).getVisibility());
+        assertEquals(View.GONE, ((View) getField(player, "nextCell")).getVisibility());
+        View pause = button("playPause");
+        assertTrue(pause.isFocused());
+        assertEquals("Left stays", pause.getId(), pause.getNextFocusLeftId());
+        assertEquals("Right stays", pause.getId(), pause.getNextFocusRightId());
+        assertNotEquals("no Ends at", View.VISIBLE, ((View) getField(player, "endsAt")).getVisibility());
+        done();
+    }
+
+    /** Live TV: "Live" where the time so far goes, no time left (the track runs to the row's end), and a timeline the remote never
+     *  lands on: Up from Pause stays, rather than light a row that does nothing. */
+    @Test public void liveTvHasNoTimelineToLandOn() throws Exception {
+        LIVE = true;
+        open(null, false);
+        controls(button("playPause"));
+        TextView elapsed = getField(player, "elapsed");
+        assertEquals("Live", elapsed.getText().toString());
+        assertEquals("no time left", View.GONE, ((View) getField(player, "length")).getVisibility());
+        View bar = button("bar");
+        assertFalse("not focusable", bar.isFocusable());
+        assertEquals("the track to the row's end", 1920 - 96 + 8, at(bar)[0] + bar.getWidth(), 24);
+        keyFocused(KeyEvent.KEYCODE_DPAD_UP);
+        assertTrue("Up from Pause stays", button("playPause").isFocused());
+        done();
+    }
+
+    /** The stall card with the bar already down and Skip Intro up: nothing hides it (no blink out and back), and the card opens. */
+    @Test public void theStallCardLeavesSkipIntroWhenTheBarIsDown() throws Exception {
+        animations(false);
+        open(null, false);
+        View skip = showSkip();
+        View stall = getField(player, "stallPanel");
+        ((ViewGroup) getField(player, "screen")).addView(stall, new FrameLayout.LayoutParams(-1, -1));
+        callInstanceMethod(player, "showStall", ClassParameter.from(int.class, 1080));
+        assertEquals("Skip Intro stays up", View.VISIBLE, skip.getVisibility());
+        idle(1000);
+        assertEquals("and stays", View.VISIBLE, skip.getVisibility());
+        assertEquals(View.VISIBLE, stall.getVisibility());
+        done();
+    }
+
+    /** Up from Audio & Subtitles with its menu open goes into the menu, not to the timeline. */
+    @Test public void upFromAudioWithItsMenuOpenEntersTheMenu() throws Exception {
+        open(null, false);
+        controls(button("audioButton"));
+        callInstanceMethod(player, "openMenu");
+        idle(400);
+        assertTrue("the menu is open", (Boolean) getField(player, "menuOpen"));
+        keyFocused(KeyEvent.KEYCODE_DPAD_UP);
+        View focus = root.findFocus();
+        assertNotSame("not the timeline", button("bar"), focus);
+        assertTrue("in the menu", isInside(focus, getField(player, "menuLayer")));
+        done();
+    }
+
+    private static boolean isInside(View v, View group) {
+        for (View at = v; at != null; at = at.getParent() instanceof View ? (View) at.getParent() : null) if (at == group) return true;
+        return false;
+    }
+
+    /** The room ends mid-film: the player is its own again, Change Source back at the right edge and in the chain after Info. */
+    @Test public void whenTheRoomEndsChangeSourceIsBack() throws Exception {
+        open(plain(false), false);
+        controls(button("playPause"));
+        View stream = getField(player, "streamPill");
+        assertEquals(View.GONE, stream.getVisibility());
+        RoomPlayUi.INSTANCE.show(null);
+        idle(400);
+        assertEquals(View.VISIBLE, stream.getVisibility());
+        assertEquals("at the right edge", 1920 - 96, at(stream)[0] + stream.getWidth());
+        assertEquals("Info, then Change Source", stream.getId(), button("infoButton").getNextFocusRightId());
+        assertTrue("its buffered stretch back", (Boolean) getField(button("bar"), "buffer"));
+        done();
+    }
+
+    /** Pause's width is measured: its words (the wider of Pause and Play), its start padding, its icon and gap, and its end, so
+     *  words a quarter wider (a longer language, the TV's Inter) are never cut. */
+    @Test public void thePausePillFitsWiderWords() throws Exception {
+        Screen.textWiden = 1.25f;
+        open(null, false);
+        controls(button("playPause"));
+        TextView pause = (TextView) button("playPause");
+        float words = Math.max(pause.getPaint().measureText("Pause"), pause.getPaint().measureText("Play"));
+        assertEquals("words + 22 + 36 + 10 + 26", (int) Math.ceil(words) + 94, pause.getWidth());
+        List<String> cut = new ArrayList<>();
+        NoneCut.check("pause wider", pause, cut);
+        assertEquals("", String.join("\n", cut));
+        callInstanceMethod(player, "showPlayIntent", ClassParameter.from(boolean.class, false));
+        idle(100);
+        NoneCut.check("play wider", pause, cut);
+        assertEquals("", String.join("\n", cut));
+        done();
     }
 
     @Test public void facesStandInForNamesWhereASentenceNamesSomeone() throws Exception {
@@ -2838,7 +2945,7 @@ public class RoomPlayScenesTest {
         controls(button("playPause"));
         View skip = showSkip();
         int[] raised = box(skip);
-        assertEquals("raised over the bar", 1080 - 176 - 20 - skip.getHeight(), raised[1]);
+        assertEquals("raised over the bar, as the room's dock always had it", 1080 - 176 - 98 - skip.getHeight(), raised[1]);
         assertEquals(1824, raised[2]);
         shot("skip-left-0-closed");
         // The tray over the dock: at once with animations off.

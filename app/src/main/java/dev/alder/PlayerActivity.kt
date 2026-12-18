@@ -2034,12 +2034,13 @@ class PlayerActivity : Screen() {
         return item
     }
 
-    /** The episode after this one, or null for a film, the last episode, or before the episode list is in. */
     /** Next Episode on the bar only for an episode with a next one (none for a trailer, or in a room: it plays one film). */
     private fun showNext() {
-        nextCell.visibility = if (isTrailer || room != null || nextVideo() == null) View.GONE else View.VISIBLE
+        nextCell?.visibility = if (isTrailer || room != null || nextVideo() == null) View.GONE else View.VISIBLE
         chainDock()
     }
+
+    /** The episode after this one, or null for a film, the last episode, or before the episode list is in. */
 
     private fun nextVideo(onlyAired: Boolean = true): Video? {
         val videos = meta?.videos ?: return null
@@ -2068,7 +2069,7 @@ class PlayerActivity : Screen() {
         removeExitPanel()
         offeringLower = true
         closePanels()
-        hideControls(force = true) // the card takes the bar's right corner, as Next Episode's does
+        if (shown) hideControls(force = true) // the card takes the bar's right corner, as Next Episode's does
         stallPanel.removeAllViews()
         val card = column(Gravity.START).apply {
             setPadding(dp(16), dp(15), dp(16), dp(14))
@@ -2958,7 +2959,8 @@ class PlayerActivity : Screen() {
         room?.cornerMoved() // at Bottom Right the chat rises over it
         val beside = skip.visibility == View.VISIBLE && skip.width > 0 && room?.trayAt(trayBox) == true
         val toX = if (beside) (trayBox.left - dp(8) - skip.right).toFloat() else 0f
-        val toY = if (beside) (trayBox.centerY() - (skip.top + skip.bottom) / 2).toFloat() else if (shown) -dp(SKIP_RAISE).toFloat() else 0f
+        val toY = if (beside) (trayBox.centerY() - (skip.top + skip.bottom) / 2).toFloat()
+            else if (shown) -dp(if (room?.inRoom == true) ROOM_SKIP_RAISE else SKIP_RAISE).toFloat() else 0f
         skip.getChildAt(0)?.isFocusable = shown || beside
         if (if (skipSlide.isRunning) toX == skipToX && toY == skipToY else skip.translationX == toX && skip.translationY == toY) return
         skipSlide.cancel()
@@ -3011,7 +3013,7 @@ class PlayerActivity : Screen() {
     private lateinit var length: TextView
     private lateinit var playPause: TextView
     private lateinit var audioButton: TextView
-    private lateinit var nextCell: View // Next Episode
+    private var nextCell: View? = null // Next Episode (alone; not built in a room)
     private lateinit var infoButton: TextView
     // Watch Together: what the room draws over the movie, built only when the player opens in a room. The bar is the same alone or
     // in a room (owner 2026-12-18): a row of pills under a thin timeline ([buildDock]).
@@ -3021,8 +3023,6 @@ class PlayerActivity : Screen() {
     private var streamPill: View? = null // Change Source, back once the room is gone
     private var hostChip: LinearLayout? = null // a guest's: who hosts, between the two groups
     private var timeRow: View? = null
-    private val menuBottom = DOCK_MENU_BOTTOM
-    private val infoBottom = DOCK_INFO_BOTTOM
     private var roomShape = "" // what roomChanged last laid out
     private val dimmed = mutableListOf<View>() // the other buttons, dimmed while the menu is open
     private lateinit var endsAt: TextView
@@ -3089,7 +3089,7 @@ class PlayerActivity : Screen() {
         videoOver = loadingOver(name, intent.getStringExtra("episode")?.substringBefore("  ·  ")?.takeIf { parseEpisodeLabel(it) != null })
         refreshBadges()
 
-        chapterPill = text("", SMALL, color = TEXT_2).onArt().apply {
+        chapterPill = text("", SMALL, color = HomeStyle.WHITE).onArt().apply {
             setPadding(dp(10), dp(3), dp(10), dp(3))
             background = pillBackground(false)
             visibility = View.INVISIBLE
@@ -3238,46 +3238,48 @@ class PlayerActivity : Screen() {
         // Every word of the dock pure white (owner 2026-12-17), but the gold the design asks for: "Host".
         elapsed.apply { textSize = BODY; typeface = semiBoldFace; fontFeatureSettings = "tnum"; includeFontPadding = false; minWidth = dp(48); setTextColor(HomeStyle.WHITE) }
         length.apply { fontFeatureSettings = "tnum"; includeFontPadding = false; setTextColor(HomeStyle.WHITE); gravity = Gravity.END }
-        chapterPill.setTextColor(HomeStyle.WHITE)
         playPause = pill(R.string.player_pause, R.drawable.ic_pause) {
             if (roomExit != null) roomPlayback?.toggle()
             else if (player.playWhenReady) player.pause() else player.play()
-        }.apply { gravity = Gravity.START or Gravity.CENTER_VERTICAL; setPadding(dp(11), 0, 0, 0); ring = true } // fixed width: Play does not move the row
+        }.apply { gravity = Gravity.START or Gravity.CENTER_VERTICAL; setPaddingRelative(dp(11), 0, 0, 0); ring = true } // fixed width: Play does not move the row
         audioButton = pill(R.string.player_audio_subtitles, R.drawable.ic_subtitles) { enterMenu() }
         infoButton = pill(R.string.player_info, R.drawable.ic_info) {}.apply {
             text = ""; contentDescription = getString(R.string.player_info); setPadding(dp(9), 0, dp(9), 0)
         }
         dwells()
         // Next Episode only on an episode with a next video (none in a room: it plays one film); Change Source last, out of a room.
-        val next = pill(R.string.player_next_episode, R.drawable.ic_next_episode) { playNext() }.apply { visibility = View.GONE }
+        // Each bar builds only its own: the room's three pills and host chip in a room, Next Episode alone.
+        val next = if (inRoom) null else pill(R.string.player_next_episode, R.drawable.ic_next_episode) { playNext() }.apply { visibility = View.GONE }
         nextCell = next
         val stream = pill(R.string.player_change_stream, R.drawable.ic_sources) { changeStream() }.apply { visibility = if (inRoom || isTrailer) View.GONE else View.VISIBLE }
         streamPill = stream
         if (isTrailer) { audioButton.visibility = View.GONE; infoButton.visibility = View.GONE }
-        lateinit var chat: RoomPill
-        chat = pill(R.string.rp_chat, R.drawable.ic_room_chat) {
-            val layer = room ?: return@pill
-            val at = IntArray(2).also(chat::getLocationInWindow)[0] - IntArray(2).also(layer::getLocationInWindow)[0]
-            layer.chatX = at + chat.width / 2f
-            layer.openChatMenu()
+        if (inRoom) {
+            lateinit var chat: RoomPill
+            chat = pill(R.string.rp_chat, R.drawable.ic_room_chat) {
+                val layer = room ?: return@pill
+                val at = IntArray(2).also(chat::getLocationInWindow)[0] - IntArray(2).also(layer::getLocationInWindow)[0]
+                layer.chatX = at + chat.width / 2f
+                layer.openChatMenu()
+            }
+            val react = pill(R.string.rp_react, R.drawable.ic_room_react) { room?.openTray(alone = false) }
+            val people = RoomPill(this, getString(R.string.rp_people_n, 0), DOCK_PILL_H, SMALL, 0, icon = R.drawable.ic_room_people, onVideo = true).apply {
+                id = View.generateViewId(); setPadding(dp(11), 0, dp(13), 0); setOnClickListener { room?.openPeople() }
+            }
+            roomButtons = listOf(react, chat, people)
+            hostChip = LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(RoomFace(this@PlayerActivity, semiBoldFace, mediumFace), LinearLayout.LayoutParams(dp(22), dp(22)))
+                addView(text("", BODY, color = HomeStyle.WHITE).onArt().apply { typeface = heavyFace; includeFontPadding = false; setSingleLine() },
+                    LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6) })
+                addView(text(getString(R.string.room_host), LABEL_SP, color = TUNGSTEN).onArt().apply { typeface = heavyFace; includeFontPadding = false },
+                    LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6) })
+                visibility = View.GONE
+            }
         }
-        val react = pill(R.string.rp_react, R.drawable.ic_room_react) { room?.openTray(alone = false) }
-        val people = RoomPill(this, getString(R.string.rp_people_n, 0), DOCK_PILL_H, SMALL, 0, icon = R.drawable.ic_room_people, onVideo = true).apply {
-            id = View.generateViewId(); setPadding(dp(11), 0, dp(13), 0); setOnClickListener { room?.openPeople() }
-        }
-        if (inRoom) roomButtons = listOf(react, chat, people)
-        val chip = LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            addView(RoomFace(this@PlayerActivity, semiBoldFace, mediumFace), LinearLayout.LayoutParams(dp(22), dp(22)))
-            addView(text("", BODY, color = HomeStyle.WHITE).onArt().apply { typeface = heavyFace; includeFontPadding = false; setSingleLine() },
-                LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6) })
-            addView(text(getString(R.string.room_host), LABEL_SP, color = TUNGSTEN).onArt().apply { typeface = heavyFace; includeFontPadding = false },
-                LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6) })
-            visibility = View.GONE
-        }
-        hostChip = chip
+        val chip = hostChip
         dockPills = listOf(playPause as RoomPill, audioButton as RoomPill, infoButton as RoomPill) +
-            (if (inRoom) listOf(react, chat, people) else listOf(next)) + stream
+            roomButtons + listOfNotNull(next) + stream
         for (p in dockPills) {
             if (p !== audioButton) dimmed += p
             p.setOnKeyListener { _, code, event ->
@@ -3286,26 +3288,27 @@ class PlayerActivity : Screen() {
                 true // Down from the row stays; Up is the timeline's or the tray's
             }
         }
-        dimmed += chip
+        if (chip != null) dimmed += chip
+        bar.buffer = !inRoom // the player's own loaded stretch; a room's track has none, from its first frame
         chainDock()
         val row = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             clipChildren = false; clipToPadding = false
             val h = dp(DOCK_PILL_H)
-            // Fixed, so Play does not move the row: the design's 167 px, or wider if Pause or Play needs it in this TV's letters.
+            // Fixed, so Play does not move the row: the wider of Pause and Play in this TV's letters, with the pill's start padding,
+            // its icon and the icon's gap (read off the pill: before it is attached its start icon is not yet resolved into the
+            // padding), and the pills' 26 px end.
             val words = playPause.paint.let { maxOf(it.measureText(getString(R.string.player_pause)), it.measureText(getString(R.string.action_play))) }
-            addView(playPause, LinearLayout.LayoutParams(maxOf((167 * resources.displayMetrics.density / 2).roundToInt(),
-                kotlin.math.ceil(words).toInt() + playPause.compoundPaddingLeft + dp(13)), h)) // the icon's room in, the pills' 26 px end out
+            val icon = playPause.compoundDrawablesRelative[0]?.bounds?.width() ?: 0
+            addView(playPause, LinearLayout.LayoutParams(kotlin.math.ceil(words).toInt() + playPause.paddingStart + icon +
+                playPause.compoundDrawablePadding + dp(13), h))
             addView(audioButton, LinearLayout.LayoutParams(-2, h).apply { marginStart = dp(6) })
             addView(infoButton, LinearLayout.LayoutParams(h, h).apply { marginStart = dp(6) })
             addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
-            if (inRoom) addView(chip, LinearLayout.LayoutParams(-2, h).apply { marginStart = dp(6); marginEnd = dp(6) })
+            if (chip != null) addView(chip, LinearLayout.LayoutParams(-2, h).apply { marginStart = dp(6); marginEnd = dp(6) })
             addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
-            if (inRoom) {
-                addView(react, LinearLayout.LayoutParams(-2, h))
-                addView(chat, LinearLayout.LayoutParams(-2, h).apply { marginStart = dp(6) })
-                addView(people, LinearLayout.LayoutParams(-2, h).apply { marginStart = dp(6) })
-            } else addView(next, LinearLayout.LayoutParams(-2, h))
+            roomButtons.forEachIndexed { i, b -> addView(b, LinearLayout.LayoutParams(-2, h).apply { if (i > 0) marginStart = dp(6) }) }
+            if (next != null) addView(next, LinearLayout.LayoutParams(-2, h))
             addView(stream, LinearLayout.LayoutParams(-2, h).apply { marginStart = dp(6) })
         }
         // Elapsed, the track and time left on one line; lit as a row while the host's remote is on the track.
@@ -3594,15 +3597,22 @@ class PlayerActivity : Screen() {
 
     private var timesFor = -1
 
-    /** Elapsed and time left as wide as this film's longest of each ("0:00:00" for an hour or more, tabular figures), set once per
-     *  form: the track's ends never move while it plays (owner 2026-12-18). */
-    private fun fitTimes(duration: Long) {
-        val form = when { duration >= 3_600_000 -> 2; duration >= 600_000 -> 1; else -> 0 }
-        if (form == timesFor) return
+    /** Elapsed and time left as wide as this film's longest of each ("0:00:00" for an hour or more, tabular figures), fixed once
+     *  per form: the track's ends never move while it plays (owner 2026-12-18), and a new second only redraws the two labels (a
+     *  fixed width: no layout pass on each tick). Live, or a length not known: "Live" or the time so far, and no time left, the
+     *  track to the row's end. */
+    private fun fitTimes(duration: Long, live: Boolean) {
+        val form = when { live || duration <= 0 -> 3; duration >= 3_600_000 -> 2; duration >= 600_000 -> 1; else -> 0 }
+        if (form == timesFor || elapsed.layoutParams == null || length.layoutParams == null) return // not in the row yet: once they are
         timesFor = form
-        val widest = arrayOf("0:00", "00:00", "0:00:00")[form]
-        elapsed.minWidth = maxOf(dp(48), kotlin.math.ceil(elapsed.paint.measureText(widest)).toInt())
-        length.minWidth = kotlin.math.ceil(length.paint.measureText("−$widest")).toInt()
+        val widest = arrayOf("0:00", "00:00", "0:00:00", "0:00:00")[form]
+        fun fit(v: TextView, vararg words: String) {
+            val w = words.maxOf { v.paint.measureText(it) }
+            v.layoutParams = v.layoutParams.apply { width = maxOf(v.minWidth, kotlin.math.ceil(w).toInt() + v.paddingLeft + v.paddingRight) }
+        }
+        if (form == 3) fit(elapsed, widest, getString(R.string.player_live)) else fit(elapsed, widest)
+        length.visibility = if (form == 3) View.GONE else View.VISIBLE
+        if (form != 3) fit(length, "−$widest")
     }
 
     private fun updateProgress() {
@@ -3613,7 +3623,9 @@ class PlayerActivity : Screen() {
         val position = if (scrubTo >= 0) scrubTo else player.currentPosition
         if (shown) {
             if (!bar.isIndeterminate) {
-                fitTimes(if (live) 0L else duration)
+                fitTimes(duration, live)
+                val seekable = !live && room?.guest != true // live TV has nothing to move to: the remote never lands on its timeline
+                if (bar.isFocusable != seekable) { if (!seekable && bar.isFocused) playPause.requestFocus(); bar.isFocusable = seekable }
                 bar.set(position, player.bufferedPosition, if (live) 0L else duration)
                 elapsed.text = if (live) getString(R.string.player_live) else clock(position)
                 length.text = if (live || duration <= 0) "" else "−${clock((duration - position).coerceAtLeast(0))}"
@@ -4049,7 +4061,7 @@ class PlayerActivity : Screen() {
         subsColumn.checkedKey = subsColumn.items.firstOrNull { it.track.selected }?.track?.id
         fillColumn(audioColumn); fillColumn(subsColumn)
         menuLayer.addView(panel, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply {
-            bottomMargin = dp(menuBottom)
+            bottomMargin = dp(DOCK_MENU_BOTTOM)
         })
         positionMenuPanel()
         menuBusy = false
@@ -4073,7 +4085,7 @@ class PlayerActivity : Screen() {
         val rows = maxOf(audioColumn.rows.size, subsColumn.rows.size, appearanceRows.size).coerceAtMost(menuRows)
         val height = dp(menuHeightDp(rows))
         // An open More grows the panel downward, so its top and the rows above the one in use stay where they were (A-029)
-        val bottom = dp(menuBottom) - if (audioColumn.expanded || subsColumn.expanded) (height - dp(menuHeightDp(foldedRows))).coerceAtLeast(0) else 0
+        val bottom = dp(DOCK_MENU_BOTTOM) - if (audioColumn.expanded || subsColumn.expanded) (height - dp(menuHeightDp(foldedRows))).coerceAtLeast(0) else 0
         if (layout.marginStart == start && layout.width == width && layout.height == height && layout.bottomMargin == bottom) return
         layout.height = height
         layout.bottomMargin = bottom
@@ -4670,7 +4682,7 @@ class PlayerActivity : Screen() {
             place(InfoRow.BADGES, chips)
         }
         infoLayer.addView(stack, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply {
-            marginStart = dp(PAD); bottomMargin = dp(infoBottom)
+            marginStart = dp(PAD); bottomMargin = dp(DOCK_INFO_BOTTOM)
         })
         if (refresh) return
         infoLayer.alpha = 0f
@@ -4979,6 +4991,7 @@ class PlayerActivity : Screen() {
         const val SEEK_SETTLE = 600L // ms after the last skip before seeking
         const val SKIP_SLIDE_MS = 150L // Skip Intro to the React tray's side and back
         const val SKIP_RAISE = 10 // dp Skip Intro rises with the controls up: its foot 20 px over the timeline row
+        const val ROOM_SKIP_RAISE = 49 // dp in a room, as the room's dock has always had it (its look unchanged but the Ring)
         const val HIDE = 5_000L // ms the controls stay up while playing
         const val START_WAIT = 12_000L // ms for a source to show a picture before the next is tried (4K DV from debrid took 6 s)
         const val ADDON_SUB = "addon-subtitle" // the id an addon subtitle file is attached under
@@ -4991,7 +5004,7 @@ class PlayerActivity : Screen() {
     }
 }
 
-/** Tungsten playback progress over a dark track, with a warm-white knob on focus. */
+/** Tungsten playback progress over a dark track: the dock's thin timeline, its white dot larger on focus. */
 private class SeekBar(context: Context) : View(context) {
     private var position = 0L
     private var buffered = 0L
@@ -5050,7 +5063,7 @@ private class SeekBar(context: Context) : View(context) {
     }
 
     /** The timeline: a 6 px hairline end to end, its fill, and a dot (18 px, 32 focused) only for whoever can move the movie
-     *  ([dot]); no glow. [buffered]: what is loaded ahead, the player's own (owner 2026-12-18), not a room's. */
+     *  ([dot]); no glow. [buffer]: what is loaded ahead, the player's own (owner 2026-12-18), not a room's. */
     var buffer = true
         set(value) { if (field != value) { field = value; invalidate() } }
     var dot = true
