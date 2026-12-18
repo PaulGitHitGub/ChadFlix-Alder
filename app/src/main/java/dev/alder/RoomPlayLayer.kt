@@ -215,7 +215,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         if (s.link == null) departed = false // back in the room before it answered: all of it comes back
         if (departed) close()
         stillMeant(s) // a stale menu goes first, so the card owed next (the track) can take its place in this pass
-        if (panel == RoomButton.REACT && !panelBox.hasFocus()) close() // the controls came up over the tray alone and took the remote
+        if (panel == RoomButton.REACT && !panelBox.hasFocus() && beside?.hasFocus() != true) close() // the controls came up over the tray alone and took the remote
         stack(s); notice(s)
         reactions(s); chat(s); cards(s)
         // People says it (the new host's count) itself: the top centre hides under it.
@@ -945,6 +945,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
                         when (code) {
                             KeyEvent.KEYCODE_DPAD_DOWN -> { if (e.action == KeyEvent.ACTION_DOWN) { if (trayAlone) closeAlone() else back() }; true }
                             KeyEvent.KEYCODE_DPAD_UP -> true
+                            KeyEvent.KEYCODE_DPAD_LEFT -> i == 0 && (e.action != KeyEvent.ACTION_DOWN || beside?.let { it.isShown && it.requestFocus() } == true)
                             else -> false
                         }
                     }
@@ -957,6 +958,28 @@ internal class RoomPlayLayer @JvmOverloads constructor(
             }
         }
     }
+
+    /** Where the open React tray sits, in this layer's px (the player's screen's too), into [out]; false when it is closed.
+     *  Skip Intro moves beside it. Its place, not where its rise is now. */
+    fun trayAt(out: android.graphics.Rect): Boolean {
+        if (panel != RoomButton.REACT || width == 0) return false
+        if (tray.measuredWidth == 0) tray.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
+        out.right = width - screen.dp(Screen.PAD); out.left = out.right - tray.measuredWidth
+        out.bottom = height - screen.dp(if (trayAlone) TRAY_ALONE else TRAY_WITH_BAR); out.top = out.bottom - tray.measuredHeight
+        return true
+    }
+
+    /** The remote back on the open tray's first reaction (Right from Skip Intro beside it); false when it is closed. */
+    fun focusTray(): Boolean {
+        if (panel != RoomButton.REACT) return false
+        tiles[0]!!.requestFocus()
+        armIdle()
+        return true
+    }
+
+    /** What the player keeps beside the open tray (Skip Intro): Left from the first reaction reaches it, and it holds the remote
+     *  without closing the tray. */
+    var beside: View? = null
 
     private fun armIdle() {
         removeCallbacks(trayIdle)

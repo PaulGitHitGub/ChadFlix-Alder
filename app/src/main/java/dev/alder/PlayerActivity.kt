@@ -2897,9 +2897,9 @@ class PlayerActivity : Screen() {
         val now = TimelineMarkers.skippable(segments, position, skipped)
             ?.takeIf { scrubTo < 0 || TimelineMarkers.skippable(segments, scrubTo, skipped) === it }
         // An open menu, the Info pop-up, the exit panel or the chapter picker hides it for as long as it is up, the
-        // controls while they fade out, and the loading screen while it shows.
+        // controls while they fade out, and the loading screen while it shows. Not the React tray: it moves beside it.
         if (roomExit != null && roomPlayback?.controls?.canSeek != true || room?.guest == true || now == null ||
-            upNextPanel.visibility == View.VISIBLE || panelUp() || (!shown && controls.visibility == View.VISIBLE) ||
+            upNextPanel.visibility == View.VISIBLE || panelUp(tray = false) || (!shown && controls.visibility == View.VISIBLE) ||
             loading.visibility == View.VISIBLE || chapterSnapMode) {
             if (skip.visibility == View.VISIBLE) closeSkip(passOn = false)
         } else if (skip.tag !== now || skip.visibility != View.VISIBLE) {
@@ -2918,7 +2918,9 @@ class PlayerActivity : Screen() {
                 focusRing = true
                 setOnClickListener { closeSkip(passOn = false, jump = true) }
                 setOnKeyListener { _, code, event ->
-                    // Up from the bar lands here; Down goes back to it, Left and Right stay.
+                    // Up from the bar lands here; Down goes back to it, Left and Right stay. Beside the React tray, Right goes
+                    // back to its first reaction.
+                    if (code == KeyEvent.KEYCODE_DPAD_RIGHT && room?.trayAt(trayBox) == true) return@setOnKeyListener event.action != KeyEvent.ACTION_DOWN || room?.focusTray() == true
                     if (code == KeyEvent.KEYCODE_DPAD_DOWN && event.action == KeyEvent.ACTION_DOWN) bar.requestFocus()
                     code == KeyEvent.KEYCODE_DPAD_DOWN || code == KeyEvent.KEYCODE_DPAD_UP ||
                         code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT
@@ -2926,6 +2928,7 @@ class PlayerActivity : Screen() {
             })
             skip.visibility = View.VISIBLE
             placeSkip()
+            if (skip.width == 0 && room?.open == true) skip.post { placeSkip() } // beside the tray once it has its size
             if (!wasShown) riseIn(skip.getChildAt(0))
             if (hadFocus) skip.getChildAt(0)?.requestFocus()
             if (shown) updateProgress() // the chapter label makes way at once
@@ -2940,17 +2943,45 @@ class PlayerActivity : Screen() {
     }
 
     /** Skip Intro over the picture, or above the bar's right end while the controls are up (where Up from the bar
-     *  reaches it, clear of Next Episode's place); it takes focus only then: with the controls down OK goes to it directly. */
-    private fun placeSkip() {
-        skip.translationY = if (shown) -dp(SKIP_RAISE).toFloat() else 0f
-        skip.getChildAt(0)?.isFocusable = shown
+     *  reaches it, clear of Next Episode's place); it takes focus only then: with the controls down OK goes to it directly.
+     *  Beside the open React tray (owner 2026-12-17): 16 px left of it and centred on it, where Left from the first reaction
+     *  reaches it. [slide]: there over [SKIP_SLIDE_MS] from wherever it is (at once with animations off); nothing if already. */
+    private fun placeSkip(slide: Boolean = false) {
+        val beside = skip.visibility == View.VISIBLE && skip.width > 0 && room?.trayAt(trayBox) == true
+        val toX = if (beside) (trayBox.left - dp(8) - skip.right).toFloat() else 0f
+        val toY = if (beside) (trayBox.centerY() - (skip.top + skip.bottom) / 2).toFloat() else if (shown) -dp(SKIP_RAISE).toFloat() else 0f
+        skip.getChildAt(0)?.isFocusable = shown || beside
+        if (if (skipSlide.isRunning) toX == skipToX && toY == skipToY else skip.translationX == toX && skip.translationY == toY) return
+        skipSlide.cancel()
+        skipToX = toX; skipToY = toY
+        if (!slide || !animationsOn() || skip.visibility != View.VISIBLE) { skip.translationX = toX; skip.translationY = toY; return }
+        skipFromX = skip.translationX; skipFromY = skip.translationY
+        skipSlide.setCurrentFraction(0f) // from its start, wherever the last one was
+        skipSlide.start()
+    }
+
+    private val trayBox = android.graphics.Rect()
+    private var skipFromX = 0f
+    private var skipFromY = 0f
+    private var skipToX = 0f
+    private var skipToY = 0f
+    private val skipSlide by lazy {
+        android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = SKIP_SLIDE_MS
+            interpolator = android.view.animation.DecelerateInterpolator(1.5f)
+            addUpdateListener { a ->
+                val f = a.animatedFraction
+                skip.translationX = skipFromX + (skipToX - skipFromX) * f
+                skip.translationY = skipFromY + (skipToY - skipFromY) * f
+            }
+        }
     }
 
     /** Hides Skip Intro: [jump] past the intro (OK), or [passOn] it for the rest of this intro (Back). It fades out, or
      *  goes at once when [instant]: under an opening menu, the Info pop-up or the loading screen, which the fade would sit over. */
     private fun closeSkip(passOn: Boolean, jump: Boolean = false, instant: Boolean = false) {
         val segment = skip.tag as? IntroSegment
-        if (skip.hasFocus()) bar.requestFocus() // first: else focus lands on another control for a moment
+        if (skip.hasFocus() && room?.focusTray() != true) bar.requestFocus() // first: else focus lands on another control for a moment
         if (jump) segment?.takeIf { canSeek() }?.let {
             scrubTo = -1 // a pending scrub would drag it back into the intro
             main.removeCallbacks(seekTask)
@@ -3558,6 +3589,7 @@ class PlayerActivity : Screen() {
             exitPlayer = { player.pause(); roomExit?.exit() ?: actOnExit(ExitAction.LEAVE) }, // silent at once, not when the player has gone
             openAudio = { showControls(audioButton); enterMenu() },
             qr = { words, px -> qrBitmap(words, px, pairing = roomExit != null) })
+        layer.beside = skip
         room = layer
         screen.addView(layer, screen.indexOfChild(controls) + 1, FrameLayout.LayoutParams(-1, -1))
     }
@@ -3583,6 +3615,7 @@ class PlayerActivity : Screen() {
         val inRoom = s != null && !s.alone
         val seek = s?.guest != true // a guest's timeline is read-only: no dot, and the remote never lands on it
         roomButtons.firstOrNull()?.held = room?.trayUp == true
+        if (::skip.isInitialized) placeSkip(slide = true) // beside the React tray while it is open
         val host = s?.viewers?.firstOrNull { it.seat.host }?.seat
         val shape = "$inRoom/$seek/${s?.viewers?.size}/${host?.id}/${host?.name}"
         if (s == null) room = null
@@ -5021,6 +5054,7 @@ class PlayerActivity : Screen() {
         const val RESUME_SLACK = 10_000L // how far apart the saved and fresh resume points may be before it jumps
         const val SKIP = 10_000L // ms a Left/Right press on the bar moves
         const val SEEK_SETTLE = 600L // ms after the last skip before seeking
+        const val SKIP_SLIDE_MS = 150L // Skip Intro to the React tray's side and back
         const val SKIP_RAISE = 49 // dp Skip Intro rises with the controls up: its foot level with the chapter pill's, above the bar
         const val HIDE = 5_000L // ms the controls stay up while playing
         const val START_WAIT = 12_000L // ms for a source to show a picture before the next is tried (4K DV from debrid took 6 s)

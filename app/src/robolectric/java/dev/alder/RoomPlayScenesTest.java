@@ -1166,6 +1166,7 @@ public class RoomPlayScenesTest {
         idle(50);
     }
 
+
     private View tile(int i) { return ((View[]) getField(layer(), "tiles"))[i]; }
 
     private ViewGroup chatBox() { return getField(layer(), "chatBox"); }
@@ -1824,6 +1825,133 @@ public class RoomPlayScenesTest {
 
     /** As [shotNow]: the moment asked for, not settled. */
     private void shot0(String name) throws Exception { shotNow(name); }
+
+    // ---------------------------------------------------------------- Skip Intro beside the React tray (owner 2026-12-17)
+
+    /** Skip Intro up, in the player's own place (PAD, PAD + 40 dp from the bottom right): the host's, in the intro. */
+    private View showSkip() {
+        View skip = getField(player, "skip");
+        ((FrameLayout.LayoutParams) skip.getLayoutParams()).setMargins(0, 0, 96, 176);
+        skip.requestLayout();
+        setField(player, "segments", List.of(new IntroSegment("Intro", AT - 10_000, AT + 60_000)));
+        callInstanceMethod(player, "checkSegments");
+        idle(400);
+        assertEquals("Skip Intro up", View.VISIBLE, skip.getVisibility());
+        return skip;
+    }
+
+    private View tray() { return callInstanceMethod(layer(), "getTray"); }
+
+    /** Skip Intro's box on the screen: left, top, right, bottom. */
+    private int[] box(View v) { int[] a = at(v); return new int[]{a[0], a[1], a[0] + v.getWidth(), a[1] + v.getHeight()}; }
+
+    /** Where Skip Intro sits beside the tray: its right edge 16 px left of the tray's, centred on it. */
+    private void assertBesideTray(String what, View skip) {
+        int[] s = box(skip), t = box(tray());
+        assertEquals(what + ": 16 px left of the tray", t[0] - 16, s[2]);
+        assertEquals(what + ": centred on it", (t[1] + t[3]) / 2, (s[1] + s[3]) / 2, 1);
+        System.out.println("skip beside " + what + ": skip " + Arrays.toString(s) + ", tray " + Arrays.toString(t));
+    }
+
+    @Test public void skipIntroSitsLeftOfTheOpenTray() throws Exception {
+        animations(false);
+        open(plain(true), false);
+        controls(button("playPause"));
+        View skip = showSkip();
+        int[] raised = box(skip);
+        assertEquals("raised over the bar", 1080 - 176 - 98 - skip.getHeight(), raised[1]);
+        assertEquals(1824, raised[2]);
+        shot("skip-left-0-closed");
+        // The tray over the dock: at once with animations off.
+        layer().openTray(false);
+        int[] now = box(skip);
+        idle(1200); // the skip task's ticks: the tray no longer hides it
+        assertEquals("still up", View.VISIBLE, skip.getVisibility());
+        assertArrayEquals("there at once", now, box(skip));
+        assertBesideTray("with the bar", skip);
+        shot("skip-left-1-tray");
+        // Closed: back where it was.
+        layer().back();
+        assertArrayEquals("its usual place", raised, box(skip));
+        // The tray alone, the controls down.
+        callInstanceMethod(player, "hideControls", ClassParameter.from(boolean.class, true));
+        idle(400);
+        int[] rest = box(skip);
+        assertEquals("over the picture", 1080 - 176 - skip.getHeight(), rest[1]);
+        layer().openTray(true);
+        idle(50);
+        assertBesideTray("alone", skip);
+        shot("skip-left-2-tray-alone");
+        keyFocused(KeyEvent.KEYCODE_DPAD_DOWN); // the tray alone goes
+        assertArrayEquals("its usual place", rest, box(skip));
+        done();
+        animations(true);
+    }
+
+    /** Left from the first reaction reaches Skip Intro; Right from it goes back; OK on it skips as usual. */
+    @Test public void leftFromTheFirstReactionReachesSkipIntro() throws Exception {
+        animations(false);
+        for (boolean alone : new boolean[]{false, true}) {
+            open(plain(true), false);
+            if (!alone) controls(button("playPause"));
+            View skip = showSkip();
+            layer().openTray(alone);
+            idle(50);
+            assertTrue("on the first reaction", tile(0).isFocused());
+            keyFocused(KeyEvent.KEYCODE_DPAD_LEFT);
+            View button = ((ViewGroup) skip).getChildAt(0);
+            assertTrue((alone ? "alone" : "with the bar") + ": Left reaches Skip Intro", button.isFocused());
+            assertEquals("the tray stays open", tray(), ((ViewGroup) getField(layer(), "panelBox")).getChildAt(0));
+            keyFocused(KeyEvent.KEYCODE_DPAD_RIGHT);
+            assertTrue("Right goes back to the first reaction", tile(0).isFocused());
+            keyFocused(KeyEvent.KEYCODE_DPAD_LEFT);
+            assertTrue(button.isFocused());
+            calls.clear();
+            keyFocused(KeyEvent.KEYCODE_DPAD_CENTER);
+            assertTrue("OK skips as usual", calls.contains("seekTo"));
+            assertTrue("and the remote stays on the tray", tile(0).isFocused());
+            done();
+        }
+        animations(true);
+    }
+
+    /** The move is one 150 ms animation, decelerating, retargeted from where it is when the tray closes mid-way; first and last
+     *  frames for the report. */
+    @Test public void skipIntroSlidesBesideTheTray() throws Exception {
+        animations(false);
+        open(plain(true), false);
+        controls(button("playPause"));
+        View skip = showSkip();
+        int[] raised = box(skip);
+        animations(true);
+        layer().openTray(false);
+        android.animation.ValueAnimator slide = callInstanceMethod(player, "getSkipSlide");
+        assertTrue("sliding", slide.isRunning());
+        assertEquals(150, slide.getDuration());
+        slide.setCurrentPlayTime(0);
+        tray().animate().cancel(); tray().setAlpha(0f); tray().setTranslationY(18); // the tray's own rise, at its start
+        assertArrayEquals("first frame: where it was", raised, box(skip));
+        shotNow("skip-left-slide-first");
+        slide.setCurrentPlayTime(75);
+        float midX = skip.getTranslationX();
+        assertTrue("decelerating: past half way at half time, " + midX, midX < (16 + 1256 - 16 - 1824) / 2f && midX > 1256 - 16 - 1824);
+        assertFalse("no layout while it slides", skip.isLayoutRequested());
+        // The tray closes mid-slide: back from here.
+        layer().back();
+        assertTrue(slide.isRunning());
+        assertEquals("from where it was", midX, skip.getTranslationX(), 0.5f);
+        slide.setCurrentPlayTime(150);
+        assertArrayEquals("back in its place", raised, box(skip));
+        layer().openTray(false);
+        slide.setCurrentPlayTime(150);
+        idle(20);
+        tray().animate().cancel(); tray().setAlpha(1f); tray().setTranslationY(0);
+        assertBesideTray("last frame", skip);
+        shotNow("skip-left-slide-last");
+        idle(400);
+        assertFalse("nothing runs at rest", slide.isRunning());
+        done();
+    }
 
     // ---------------------------------------------------------------- P4: chat
 
