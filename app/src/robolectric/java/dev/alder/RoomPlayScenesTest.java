@@ -282,6 +282,23 @@ public class RoomPlayScenesTest {
         try (FileOutputStream out = new FileOutputStream(new File(dir, name + ".png"))) { b.compress(Bitmap.CompressFormat.PNG, 100, out); }
     }
 
+    /** A key to the card's own window, through the window's key handling (its arrows move the focus as the TV's do). */
+    private void keyToCard(Dialog d, int code) {
+        Object window = org.robolectric.util.ReflectionHelpers.callInstanceMethod(d.getWindow().getDecorView(), "getViewRootImpl");
+        if (!d.getWindow().getDecorView().hasWindowFocus()) { // a window without it drops every key
+            org.robolectric.util.ReflectionHelpers.callInstanceMethod(window, "windowFocusChanged",
+                org.robolectric.util.ReflectionHelpers.ClassParameter.from(boolean.class, true),
+                org.robolectric.util.ReflectionHelpers.ClassParameter.from(boolean.class, false));
+            idle(50);
+            assertTrue("the card's window has the remote", d.getWindow().getDecorView().hasWindowFocus());
+        }
+        for (int action : new int[]{KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP}) {
+            org.robolectric.util.ReflectionHelpers.callInstanceMethod(window, "dispatchInputEvent",
+                org.robolectric.util.ReflectionHelpers.ClassParameter.from(android.view.InputEvent.class, new KeyEvent(action, code)));
+        }
+        idle(50);
+    }
+
     /** The card the room has up (slice 2's room card or person menu, or the phone card), or null. */
     private Dialog card() { return getField(layer(), "card"); }
 
@@ -1347,6 +1364,27 @@ public class RoomPlayScenesTest {
 
     // ---------------------------------------------------------------- recovery: this TV's connection, a missing track
 
+    /** Connection Lost on the host's TV and on a guest's: the remote on neither way out of the room, and neither lit as if it
+     *  were chosen (pass 13, and its review: a lit Exit read as the selected button, and OK on it did nothing). */
+    @Test public void connectionLostOpensOnNeitherButtonForHostAndGuest() throws Exception {
+        animations(false);
+        List<String> wrong = new java.util.ArrayList<>(); // checked after both are drawn, so an earlier build's cards can be drawn too
+        for (String who : List.of("host", "guest")) {
+            boolean hostView = who.equals("host");
+            open(with(List.of(new Viewer(hostView ? MAYA_HOST_YOU : MAYA_HOST, hostView ? Presence.RECONNECTING : W), new Viewer(SAM_S, W),
+                new Viewer(PRIYA_S, W), new Viewer(hostView ? JORDAN_S : ALEX_YOU, hostView ? W : Presence.RECONNECTING)),
+                null, false, java.util.Set.of(), null, null, Link.LOST, false), true);
+            assertNotNull(inCard("Connection Lost"));
+            shotCard("conn-lost-" + who);
+            for (String words : List.of("Exit", "Continue Alone")) {
+                if (inCard(words).isFocused()) wrong.add(who + ": " + words + " has the remote");
+                if (((RoomPill) inCard(words)).getFirst()) wrong.add(who + ": " + words + " is lit");
+            }
+            done();
+        }
+        assertEquals(List.of(), wrong);
+    }
+
     @Test public void thisTvLosingTheRoomAndAMissingTrack() throws Exception {
         animations(false);
         List<Viewer> me = List.of(new Viewer(MAYA_HOST, W), new Viewer(SAM_S, W), new Viewer(PRIYA_S, W), new Viewer(ALEX_YOU, Presence.RECONNECTING));
@@ -1356,12 +1394,14 @@ public class RoomPlayScenesTest {
         assertNotNull(inCard("Reconnecting…"));
         assertNotNull(find(root, "Reconnecting"));
         assertFalse("still in the room: the remote on neither way out of it", inCard("Continue Alone").isFocused() || inCard("Exit").isFocused());
+        assertFalse("nor Exit lit as the safe one", ((RoomPill) inCard("Exit")).getFirst());
         shotCard("R-conn-lost");
         RoomPlayUi.INSTANCE.show(with(me, null, false, java.util.Set.of(), null, null, Link.FAILED, false));
         idle(50);
         assertNotNull(inCard("Couldn’t Reconnect"));
         assertNotNull(inCard("Exit, or keep watching on your own."));
         assertTrue("the room is gone: the remote on Continue Alone", inCard("Continue Alone").isFocused());
+        assertTrue("Exit lit beside it", ((RoomPill) inCard("Exit")).getFirst());
         shotCard("R-conn-failed");
         clickInCard("Exit");
         assertEquals(List.of("leave", "exitPlayer"), calls);
@@ -1745,10 +1785,15 @@ public class RoomPlayScenesTest {
                 idle(50);
                 assertEquals("OK with the remote on neither", List.of(), calls);
                 assertEquals(1, showing());
-                assertSame("Left", inCard("Exit"), start.focusSearch(View.FOCUS_LEFT));
-                assertSame("Down", inCard("Exit"), start.focusSearch(View.FOCUS_DOWN));
-                assertSame("Right", inCard("Continue Alone"), start.focusSearch(View.FOCUS_RIGHT));
-                inCard("Continue Alone").requestFocus();
+                // The remote's own arrows, through the card window's key handling as on the TV.
+                for (int arrow : new int[]{KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN}) {
+                    start.requestFocus();
+                    keyToCard(d, arrow);
+                    assertTrue(KeyEvent.keyCodeToString(arrow) + " is Exit", inCard("Exit").isFocused());
+                }
+                assertEquals("an arrow presses nothing", List.of(), calls);
+                start.requestFocus();
+                keyToCard(d, KeyEvent.KEYCODE_DPAD_RIGHT);
             }
             assertTrue(link + ": the remote on Continue Alone", inCard("Continue Alone").isFocused());
             d.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER));

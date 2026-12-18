@@ -944,9 +944,10 @@ internal class RoomPlayLayer(
     private fun goAlone() { departed = true; actions?.continueAlone() }
 
     /** Connection Lost (still trying) or Couldn't Reconnect: your face, then Exit or Continue Alone. Couldn't Reconnect opens
-     *  with the remote on Continue Alone. Connection Lost opens with it on neither: both leave a room this TV is still in, so
-     *  the card itself has it, where an OK meant for the film presses nothing; Right goes to Continue Alone, any other arrow
-     *  to Exit. Back asks Leave Room?, which stays on top; Stay brings this back while the room is still out of reach. */
+     *  with the remote on Continue Alone and Exit lit beside it. Connection Lost opens with it on neither and neither lit: both
+     *  leave a room this TV is still in, so the card itself has it, where an OK meant for the film presses nothing; Right
+     *  goes to Continue Alone, any other arrow to Exit. Back asks Leave Room?, which stays on top; Stay brings this back
+     *  while the room is still out of reach. */
     private fun linkCard(s: RoomPlay, link: Link): Dialog {
         val lost = link == Link.LOST
         val alone = screen.getString(R.string.rp_continue_alone)
@@ -959,9 +960,11 @@ internal class RoomPlayLayer(
             topMargin = half(6); bottomMargin = half(23) }) // the face 55 px under the card's top, the title 52 px under its ring
         d.window?.decorView?.let { v ->
             val out = withText(v, screen.getString(R.string.key_exit))
-            (out as? RoomPill)?.first = true // the safe one, lit, as drawn
             val on = withText(v, alone) ?: out
-            if (lost && box != null && out != null && on != null) {
+            if (!lost) {
+                (out as? RoomPill)?.first = true // the safe one, lit, as drawn
+                on?.requestFocus()
+            } else if (box != null && out != null && on != null) {
                 out.id = View.generateViewId()
                 if (on !== out) on.id = View.generateViewId()
                 box.isFocusable = true
@@ -969,7 +972,7 @@ internal class RoomPlayLayer(
                 box.nextFocusLeftId = out.id; box.nextFocusUpId = out.id; box.nextFocusDownId = out.id
                 box.nextFocusRightId = on.id
                 box.requestFocus()
-            } else on?.requestFocus()
+            }
         }
         return d
     }

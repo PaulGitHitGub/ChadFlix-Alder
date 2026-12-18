@@ -1415,12 +1415,15 @@ public class RoomAdapterTest extends RoomActivityFixture {
         return null;
     }
 
-    /** Back with Connection Lost said: to the card's own window, as on a TV, or to the player when no card has the remote. */
-    private void backOnLost() {
+    /** Back with Connection Lost said: to the card's own window, as on a TV ([onCard], and the card must be up), or to the
+     *  player when no card has the remote (and none may be up). */
+    private void backOnLost(boolean onCard) {
         android.os.Looper main = android.os.Looper.getMainLooper();
         shadowOf(main).idleFor(java.time.Duration.ofMillis(50)); // a card's window is up
         android.app.Dialog card = org.robolectric.shadows.ShadowDialog.getLatestDialog();
-        if (card != null && card.isShowing() && find(card.getWindow().getDecorView(),"Connection Lost") != null) {
+        assertEquals("Connection Lost's card is up",onCard,
+            card != null && card.isShowing() && find(card.getWindow().getDecorView(),"Connection Lost") != null);
+        if (onCard) {
             card.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_BACK));
             card.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,KeyEvent.KEYCODE_BACK));
         } else press(KeyEvent.KEYCODE_BACK,false);
@@ -1460,7 +1463,7 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertFalse(screen.isFinishing());
         // A Back right behind the card is not lost and does not leave: it asks again.
         assertNull(find(layer,"Leave Room?"));
-        backOnLost();
+        backOnLost(true);
         assertNotNull(find(layer,"Leave Room?"));
         assertFalse(session.getClosed());
     }
@@ -1519,7 +1522,7 @@ public class RoomAdapterTest extends RoomActivityFixture {
         if (ok) assertTrue(screen.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_CENTER)));
         else press(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,false);
         assertEquals(Link.LOST,playUI.getState().getLink());
-        backOnLost();
+        backOnLost(true);
         assertFalse("a Back right behind it does not leave",session.getClosed());
         assertNotNull("it asks",find(layer,"Leave Room?"));
         // Said once: the hold's own clock does not say it again or change the card.
@@ -1534,7 +1537,7 @@ public class RoomAdapterTest extends RoomActivityFixture {
         RoomPlayLayer layer = quietlyLost(false,3900);
         shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(200));
         assertEquals(Link.LOST,playUI.getState().getLink());
-        backOnLost();
+        backOnLost(true);
         for (String words : List.of("Leave Room?","Stay","Exit","Continue Alone")) assertNotNull(words,find(layer,words));
         assertTrue("the remote on Stay",find(layer,"Stay").isFocused());
         assertFalse(session.getClosed());
@@ -1547,7 +1550,7 @@ public class RoomAdapterTest extends RoomActivityFixture {
         tick(1000);
         getLink().lose();
         assertEquals("a playing film's lost link is said at once",Link.LOST,playUI.getState().getLink());
-        backOnLost();
+        backOnLost(true);
         for (String words : List.of("Leave Room?","Stay","Exit","Continue Alone","End for Everyone"))
             assertNotNull(words,find(layer,words));
         assertTrue(find(layer,"Stay").isFocused());
@@ -1568,7 +1571,7 @@ public class RoomAdapterTest extends RoomActivityFixture {
         shadowOf(main).idle();
         assertFalse("no card",layer.getOpen());
         assertEquals(Link.LOST,playUI.getState().getLink());
-        backOnLost();
+        backOnLost(false);
         for (String words : List.of("Leave Room?","Stay","Exit","Continue Alone","End for Everyone"))
             assertNotNull(words,find(layer,words));
         assertFalse(session.getClosed());

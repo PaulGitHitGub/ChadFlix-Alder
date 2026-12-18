@@ -249,13 +249,13 @@ test("fresh digests per reservation and JOIN budget survive restart and expire o
   w.tick(59000);
   await dir.instance.alarm();
   assert.equal(attempts().length, 3);
-  assert.ok(dir.db.has("joins"));
-  w.tick(600000); // ten minutes after the one-minute block
-  await dir.instance.alarm();
-  assert.ok(!dir.db.has("joins"));
-  w.tick(2940000);
+  w.tick(3540000);
   await dir.instance.alarm();
   assert.equal(attempts().length, 0);
+  assert.ok(dir.db.has("joins"));
+  w.tick(5 * 3600000 + 60000); // six hours after the one-minute block
+  await dir.instance.alarm();
+  assert.ok(!dir.db.has("joins"));
 });
 
 test("room recovers after eviction, no plaintext credentials in storage, no chat history", async t => {
