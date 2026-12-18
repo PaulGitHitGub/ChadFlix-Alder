@@ -127,8 +127,11 @@ internal object RoomDemo : RoomActions {
         return Seat("me", p?.name ?: "You", p?.color ?: seatColor(1), status, host = host, you = true)
     }
 
+    /** The palette without your colour, so nobody in the room wears it but you. */
+    private fun others(): List<Int> { val mine = me(SeatStatus.JOINED, host).color; return Profiles.COLORS.filter { it != mine } }
+
     private fun person(n: Int, status: SeatStatus, host: Boolean = false, hold: Int? = null) =
-        Seat("p$n", pool()[n], seatColor(n + 1L), status, host = host, holdSeconds = hold)
+        Seat("p$n", pool()[n], others().let { it[n % it.size] }, status, host = host, holdSeconds = hold)
 
     private fun publish() {
         RoomUi.show(RoomState(title.title, title.cert, title.facts, code, seats.toList(), title.logo, title.art, seconds, cancelled,
@@ -149,7 +152,7 @@ internal object RoomDemo : RoomActions {
     override fun useFile(stream: Stream) {
         if (pick != null) return prepare()
         if (demoAsGuest(app)) { // Host Movie as a guest: a pretend host made the room for this movie
-            reset(); host = false
+            reset(); host = false; lastStream = stream // the file picked here is the one this TV plays
             RoomUi.step(RoomStep.CHECKING)
             after(1500) { enter("5163", titled(stream)) }
             return

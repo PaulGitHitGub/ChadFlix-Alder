@@ -131,7 +131,10 @@ internal object RoomPlayDemo : RoomPlayActions {
         val me = (if (host) RoomUi.host else null) ?: Profiles.active(context)
         val names = listOf("Maya", "Sam", "Priya", "Jordan").filter { !it.equals(me?.name, true) }
         val you = Seat("me", me?.name ?: context.getString(R.string.lbx_you), me?.color ?: seatColor(0), SeatStatus.READY, host = host, you = true)
-        val others = (0 until 3).map { Seat("p$it", names[it], seatColor(it + 1L), SeatStatus.READY, host = !host && it == 0) }
+        val lobby = RoomUi.state?.seats?.filter { !it.you }.orEmpty() // the lobby's people, as named and coloured there
+        val others = (0 until 3).map { i ->
+            Seat("p$i", lobby.getOrNull(i)?.name ?: names[i], lobby.getOrNull(i)?.color ?: seatColor(i + 1L), SeatStatus.READY, host = !host && i == 0)
+        }
         s = RoomPlay((if (host) listOf(you) + others else others.take(1) + you + others.drop(1)).map { Viewer(it) }, code = if (host) "5163" else "")
         round = 0
         publish()
@@ -225,6 +228,7 @@ internal object RoomPlayDemo : RoomPlayActions {
             if (!last) return@after script()
             run++; ended = true // Room Closed: the new host ended it, and nothing more happens in it
             s = s.copy(closed = true); publish()
+            hold() // the film stops behind the card, as a closed room's does (its deck is silenced); Continue Alone plays it on
         }
     }
 
