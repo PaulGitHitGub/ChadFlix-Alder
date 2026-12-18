@@ -590,11 +590,12 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         val live = s.chat.filter { (chatSeen[it.id] ?: -1L).let { at -> at >= 0 && now - at < CHAT_MS } }.takeLast(CHAT_SHOWN)
         chatBox.visibility = if (chatHidden(s)) INVISIBLE else VISIBLE
         // Clear of the subtitles: with them on, the stack sits 24 px over a one-line cue, raised while a taller one is up.
-        // The shade never reaches the subtitles (this layer is drawn over them): with them on it ends where a one-line cue
-        // starts and moves up with the chat, its lower edge fading out over SHADE_LOW instead of a line.
+        // The shade never reaches the subtitles (this layer is drawn over them): with them on it ends where a one-line cue's
+        // words start (under the player's own gap) and moves up with the chat. Its lower edge fades in over SHADE_LOW, the room
+        // between the chat's last line and the words, so the newest line is on the full shade and there is still no line.
         chatBottom()?.let { bottom ->
             (chatBox.layoutParams as LayoutParams).let { if (it.bottomMargin != bottom) { it.bottomMargin = bottom; chatBox.layoutParams = it } }
-            val under = restTop?.let { maxOf(0, height - it) }
+            val under = restTop?.let { maxOf(0, height - it - screen.dp(CUE_GAP)) }
             val tall = screen.dp(SHADE_H) + if (under != null) screen.dp(SHADE_LOW) else 0
             (chatShade.layoutParams as LayoutParams).let { lp ->
                 if (lp.bottomMargin != (under ?: 0) || lp.height != tall) { lp.bottomMargin = under ?: 0; lp.height = tall; chatShade.layoutParams = lp }
@@ -651,6 +652,13 @@ internal class RoomPlayLayer @JvmOverloads constructor(
     }
 
     private fun liftChat() {
+        if (chatBottom() == null) { // hidden for subtitles high on the picture: no raise, and none left over for when it shows again
+            removeCallbacks(liftBack)
+            lift.cancel()
+            liftTo = 0; liftWant = 0; liftHeld = 0L
+            chatBox.translationY = 0f; chatShade.translationY = 0f
+            return
+        }
         val rest = restTop; val now = nowTop
         val want = if (rest != null && now != null) maxOf(0, rest - now) else 0
         val at = SystemClock.uptimeMillis()
@@ -1376,8 +1384,9 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         const val CHAT_FADE_MS = 400L
         const val SHADE_W = 490 // dp: the chat shade, 980 x 560 px from the bottom-left corner
         const val SHADE_H = 280
-        const val SHADE_LOW = 56 // dp: with subtitles on, the shade's lower edge fades out over this, ending above them
-        const val CHAT_ABOVE = 4 // dp: with the subtitles' own 8 dp gap, the chat ends 24 px over a one-line cue
+        const val CHAT_ABOVE = 4 // dp: with the subtitles' own gap, the chat ends 24 px over a one-line cue
+        const val CUE_GAP = 8 // dp: the gap PlayerActivity.captionTop keeps over the subtitles' first line (subtitlesTop's gap)
+        const val SHADE_LOW = CHAT_ABOVE + CUE_GAP // dp: with subtitles on, the shade's soft lower edge: from the words to the chat
         const val LIFT_MS = 200L
         const val LIFT_HOLD_MS = 2000L
         const val BURST_MS = 1200L

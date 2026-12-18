@@ -349,6 +349,7 @@ public class RoomScenesTest {
             {host(0, false), "Waiting for someone to join. • " + ends},
             {host(0, false, "sam:READY", "priya:READY", "jordan:CHECKING"), ends},
             {host(0, false, "sam:READY", "priya:READY", "jordan:READY"), "Everyone is ready. • " + ends},
+            {room(new ArrayList<>(List.of(s("maya", "CHECKING", true, true), s("sam", "READY", false, false))), 0, false), "Checking Source… • " + ends},
             {guest(0, false, "CHECKING", "sam:READY"), "Checking Source… • " + ends},
             {guest(0, false, "FILE_READY", "sam:READY"), "Press Ready when you’re set. • " + ends},
             {guest(0, false, "READY", "sam:READY"), "Waiting for the host to start. • " + ends},
@@ -406,26 +407,32 @@ public class RoomScenesTest {
     }
 
     @Test public void endsAtTurnsWithTheEndTimesMinuteAndStopsOffScreen() throws Exception {
-        // The app reads the wall clock (not Robolectric's): a runtime whose end time's minute turns 1 s from now.
+        // A clock on the test's own time: the end time's minute turns exactly 1 s from now.
         LobbyActivity a = lobby(host(0, false, "sam:READY", "jordan:CHECKING"), null);
-        long now = System.currentTimeMillis();
-        long left = 169 * 60_000L + (59_000 - now % 60_000 + 60_000) % 60_000;
+        long base = 59_000 - android.os.SystemClock.uptimeMillis();
+        long whole = 169 * 60_000L;
         int[] shown = {0};
         View host = a.getWindow().getDecorView();
-        EndsTick tick = new EndsTick(() -> host, () -> left, () -> { shown[0]++; return kotlin.Unit.INSTANCE; });
+        EndsTick tick = new EndsTick(() -> host, () -> whole, () -> base + android.os.SystemClock.uptimeMillis(),
+            () -> { shown[0]++; return kotlin.Unit.INSTANCE; });
         tick.run();
         assertEquals("shown at once", 1, shown[0]);
-        idle(900);
+        idle(999);
         assertEquals("not before the minute turns", 1, shown[0]);
-        idle(200);
+        idle(1);
         assertEquals("at the turn", 2, shown[0]);
         tick.run(); tick.run();
-        idle(1100);
-        assertEquals("one post at a time", 5, shown[0]);
+        assertEquals(4, shown[0]);
+        idle(59_999);
+        assertEquals("one post at a time, for the next turn", 4, shown[0]);
+        idle(1);
+        assertEquals(5, shown[0]);
         tick.stop();
-        idle(5_000);
+        idle(120_000);
         assertEquals("none after stop", 5, shown[0]);
-        // The lobby's own: stopped while it is off screen, drawn again on its return.
+        // The lobby's own, on the wall clock: stopped while it is off screen, drawn again on its return.
+        long now = System.currentTimeMillis();
+        long left = whole + (59_000 - now % 60_000 + 60_000) % 60_000;
         setField(a, "endsLeftMs", left);
         ((Runnable) getField(a, "endsTick")).run();
         String before = statusLine(a);

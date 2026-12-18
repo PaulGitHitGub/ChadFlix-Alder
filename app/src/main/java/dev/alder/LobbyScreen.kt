@@ -30,6 +30,7 @@ class LobbyActivity : Screen() {
     private lateinit var status: LinearLayout
     private var endsLeftMs = 0L // what the room plays, from where it starts; 0 = unknown, left out
     private var endsLead = ""
+    private var onScreen = false // resumed: the tick is running, and a new end time re-times it
     private val endsTick = EndsTick({ ends }, { endsLeftMs }) { showEnds() }
     private lateinit var lateAt: TextView
     private var lateHeader: Boolean? = null
@@ -135,10 +136,12 @@ class LobbyActivity : Screen() {
 
     override fun onResume() {
         super.onResume()
+        onScreen = true
         if (::ends.isInitialized) endsTick.run()
     }
 
     override fun onPause() {
+        onScreen = false
         if (::ends.isInitialized) endsTick.stop()
         super.onPause()
     }
@@ -195,7 +198,7 @@ class LobbyActivity : Screen() {
         val runtime = s.facts.maxOfOrNull { HomeStyle.runtimeMs(it) } ?: 0L
         endsLeftMs = if (s.matching) 0 else (runtime - (s.late?.position ?: 0L)).coerceAtLeast(0)
         endsLead = if (sub.text.isEmpty()) "" else " • "
-        showEnds()
+        if (onScreen) endsTick.run() else showEnds() // re-timed for a changed runtime, not a minute late once
         codeLine.visibility = if (s.isHost && !s.matching && s.code.isNotEmpty()) View.VISIBLE else View.GONE
         codeText.text = s.code
         buttons(s)

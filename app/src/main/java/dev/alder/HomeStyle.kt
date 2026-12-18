@@ -1150,12 +1150,13 @@ internal fun animeParams(movie: Boolean, list: String, genre: Int, today: String
 
 /** An "Ends at" kept current: [show] now, then again each time the end time's minute turns ([left] ms from now), one post at a
  *  time on [view]. [stop] when the page goes off screen. */
-internal class EndsTick(private val view: () -> View, private val left: () -> Long, private val show: () -> Unit) : Runnable {
+internal class EndsTick(private val view: () -> View, private val left: () -> Long,
+                        private val clock: () -> Long = System::currentTimeMillis, private val show: () -> Unit) : Runnable {
     override fun run() {
         val v = view()
         v.removeCallbacks(this)
         show()
-        v.postDelayed(this, 60_000 - (System.currentTimeMillis() + left()) % 60_000)
+        v.postDelayed(this, 60_000 - (clock() + left()) % 60_000)
     }
 
     fun stop() = view().removeCallbacks(this)

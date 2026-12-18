@@ -1138,16 +1138,17 @@ public class RoomPlayScenesTest {
         idle(500);
         assertEquals("24 px over a one-line cue", words - 24, chat.getBottom() + (int) chat.getTranslationY());
         assertEquals(View.VISIBLE, shade.getVisibility());
-        assertEquals("the shade ends above the words, never over them", rest, shade.getBottom());
-        assertEquals("560 px, plus 112 px of soft lower edge", 560 + 112, shade.getHeight());
+        assertEquals("the shade ends where the words start, never over them", words, shade.getBottom());
+        assertEquals("560 px, plus 24 px of soft lower edge (the chat's 24 px over the words)", 560 + 24, shade.getHeight());
         int[][] a = drawnShade(shade);
         int h = shade.getHeight();
         assertTrue("clear at its bottom edge", a[10][h - 1] < 6);
-        assertEquals("BASE 55% above the soft edge", 140, a[10][h - 113], 8);
+        int newest = chat.getBottom() - shade.getTop(); // the newest line's bottom, in the shade's own rows
+        assertEquals("the newest line on the full shade (BASE 55%), as without subtitles", 140, a[10][newest - 1], 6);
         int steepest = 0, side = 0;
-        for (int y = h - 112; y < h - 1; y++) steepest = Math.max(steepest, Math.abs(a[10][y] - a[10][y + 1]));
-        for (int x = 0; x < shade.getWidth() - 1; x++) side = Math.max(side, Math.abs(a[x][h - 113] - a[x + 1][h - 113]));
-        assertTrue("no line under the chat: at most " + steepest + " a row", steepest <= 4);
+        for (int y = h - 24; y < h - 1; y++) steepest = Math.max(steepest, Math.abs(a[10][y] - a[10][y + 1]));
+        for (int x = 0; x < shade.getWidth() - 1; x++) side = Math.max(side, Math.abs(a[x][h - 25] - a[x + 1][h - 25]));
+        assertTrue("a soft edge, not a line: at most " + steepest + " a row", steepest <= 9);
         assertTrue("no box edge on the right: at most " + side + " a column", side <= 2);
         shot("L4-over-picture-subs");
         // A two-line cue: the chat and its shade slide up by just the extra line, without a layout pass.
@@ -1160,7 +1161,7 @@ public class RoomPlayScenesTest {
         assertEquals("raised by the extra line", -(rest - two), chat.getTranslationY(), 1);
         assertEquals("the shade with it", chat.getTranslationY(), shade.getTranslationY(), 0);
         assertEquals("its bottom margin did not move", words - 24, chat.getBottom());
-        assertTrue("the shade still ends above the words", shade.getBottom() + shade.getTranslationY() <= topOf(cue) - 16 + 1);
+        assertEquals("the shade still ends where the words start", topOf(cue), shade.getBottom() + shade.getTranslationY(), 1);
         shot("L4-over-picture-subs2");
         // Back to one line: it holds for 2 s after the last tall cue, so a run of them does not bob it.
         cue.setText("We have to leave before the window closes.");
@@ -1181,6 +1182,45 @@ public class RoomPlayScenesTest {
         assertEquals(View.INVISIBLE, chat.getVisibility());
         assertEquals("gone at once with the chat", View.INVISIBLE, shade.getVisibility());
         done();
+    }
+
+    @Test public void aHighSubtitleNeverLeavesTheChatRaised() throws Exception {
+        List<ChatLine> lines = List.of(new ChatLine(1, JORDAN_S, "that score though"), new ChatLine(2, SAM_S, "here we go 🍿"));
+        for (boolean animated : new boolean[]{true, false}) {
+            animations(animated);
+            open(plain(false), false);
+            TextView cue = captions();
+            idle(50);
+            int rest = topOf(cue) - 16;
+            cueTop(rest, rest);
+            View chat = getField(layer(), "chatBox"), shade = getField(layer(), "chatShade");
+            RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null, lines, List.of(), false, false));
+            idle(300);
+            // A sign placed by the file near the top: the chat hides, as before, and takes no raise from it.
+            captionTop(80);
+            cueTop(rest, 80);
+            layer().subtitlesMoved();
+            idle(300);
+            assertEquals(View.INVISIBLE, chat.getVisibility());
+            assertEquals("no raise while hidden", 0f, chat.getTranslationY(), 0);
+            captionTop(832);
+            cueTop(rest, rest);
+            layer().subtitlesMoved();
+            idle(50);
+            assertEquals("shown again", View.VISIBLE, chat.getVisibility());
+            assertEquals("in its usual place, not at the top", 0f, chat.getTranslationY(), 0);
+            assertEquals(0f, shade.getTranslationY(), 0);
+            idle(2_500);
+            assertEquals("and no late slide", 0f, chat.getTranslationY(), 0);
+            // Animations off: a tall bottom cue raises it at once.
+            if (!animated) {
+                cueTop(rest, rest - 56);
+                layer().subtitlesMoved();
+                assertEquals(-56f, chat.getTranslationY(), 0);
+            }
+            done();
+        }
+        animations(true);
     }
 
     @Test public void chatMenu() throws Exception {
