@@ -82,12 +82,13 @@ internal class RoomRanges(private val link: Uri, private val http: DataSource.Fa
         return object : DataSource by upstream {
             private var asked: DataSpec? = null
             private var got = 0L
+            private var left = 0L
             private var readAt = 0L
 
             override fun open(dataSpec: DataSpec): Long {
                 asked = null
                 if (dataSpec.uri != link) return upstream.open(dataSpec)
-                val left = try {
+                left = try {
                     upstream.open(pin?.let(dataSpec::withUri) ?: dataSpec)
                 } catch (e: IOException) {
                     failed(e)
@@ -111,7 +112,8 @@ internal class RoomRanges(private val link: Uri, private val http: DataSource.Fa
 
             override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
                 val idle = SystemClock.elapsedRealtime() - readAt
-                asked?.takeIf { idle > STALE }?.let {
+                // An answer read to its end has no next byte to ask for: the film's last range ends the file.
+                asked?.takeIf { idle > STALE && (left == C.LENGTH_UNSET.toLong() || got < left) }?.let {
                     roomPhase { "reread idleMs=$idle" }
                     DataSourceUtil.closeQuietly(upstream)
                     open(it.subrange(got))

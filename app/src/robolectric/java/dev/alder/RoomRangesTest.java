@@ -3,6 +3,7 @@ package dev.alder;
 import android.app.Application;
 import android.net.Uri;
 import android.os.SystemClock;
+import androidx.media3.common.C;
 import androidx.media3.datasource.DataSource;
 import androidx.media3.datasource.DataSpec;
 import androidx.media3.datasource.TransferListener;
@@ -37,6 +38,7 @@ public class RoomRangesTest {
             asked.add(spec.uri);
             from.add(spec.position);
             if (openError != null) throw openError;
+            if (spec.position >= size) throw new IOException("416");
             at = spec.uri.equals(link) ? answer : spec.uri;
             next = spec.position;
             readAt = SystemClock.elapsedRealtime();
@@ -47,8 +49,10 @@ public class RoomRangesTest {
             // Pass 8: an answer nobody read for over a minute went on with bytes from somewhere else.
             if (SystemClock.elapsedRealtime() - readAt > 60000) next += 4096;
             readAt = SystemClock.elapsedRealtime();
-            for (int i = 0; i < length; i++) buffer[offset + i] = (byte) (next++ % 251);
-            return length;
+            int read = (int) Math.min(length, size - next);
+            if (read <= 0) return C.RESULT_END_OF_INPUT;
+            for (int i = 0; i < read; i++) buffer[offset + i] = (byte) (next++ % 251);
+            return read;
         }
         @Override public Uri getUri() { return at; }
         @Override public void close() { at = null; }
@@ -118,6 +122,17 @@ public class RoomRangesTest {
         for (int i = 0; i < film.length; i++) assertEquals((byte) ((1000 + i) % 251), film[i]);
         assertEquals(List.of(link, Uri.parse("https://one.fixture.invalid/film")), asked);
         assertEquals(List.of(1000L, 1200L), from);
+    }
+
+    // The film's last range is read to its end and then sits open: there is no byte after it to ask for.
+    @Test public void anAnswerReadToTheEndOfTheFilmIsNotAskedForAgain() throws IOException {
+        DataSource source = ranges.createDataSource();
+        source.open(new DataSpec.Builder().setUri(link).setPosition(SIZE - 100).build());
+        byte[] film = new byte[200];
+        assertEquals(100, source.read(film, 0, 200));
+        SystemClock.sleep(100000);
+        assertEquals(C.RESULT_END_OF_INPUT, source.read(film, 100, 100));
+        assertEquals(List.of(SIZE - 100), from);
     }
 
     @Test public void requestsForAnythingButTheRowsLinkAreLeftAlone() throws IOException {
