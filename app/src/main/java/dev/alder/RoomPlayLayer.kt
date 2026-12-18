@@ -1480,7 +1480,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
     private var askFrom: RoomButton? = null // asked from People: Stay puts the remote back on its button
     private var askArmed = false // Back was pressed on the question itself: its release answers it
     private var leaveAsked = -1 // the open Leave Room?'s [leaveShape]
-    private val asking get() = askKey != null
+    val asking get() = askKey != null
 
     /** Leave Room?'s three shapes: 0 a guest, 1 the host with guests, 2 the host on their own. */
     private fun leaveShape(s: RoomPlay) = if (!s.canSeek) 0 else if (s.viewers.size > 1) 1 else 2

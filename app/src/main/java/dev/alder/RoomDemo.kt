@@ -28,7 +28,7 @@ import android.view.Window
  * Any other code joins like 5163.
  * Slice 4: the room opens on the lobby (faces line up as people join; the host reads out the code). At the end of
  * the countdown the player opens for the room's movie as Play on the title page does, with RoomPlayDemo's friends, chat and
- * People ([RoomPlayDemo.start], you the host); Movie Finished shows when the player closes (End for Everyone or Back). Choose Another Movie searches the app's own movie
+ * People ([RoomPlayDemo.start], you the host); Movie Finished shows when the player closes (Exit or Back; End for Everyone ends the room instead). Choose Another Movie searches the app's own movie
  * search ("none" finds nothing, "fail" is Search Unavailable) and opens the real Sources list; the first file fails to load,
  * Try Again works, and Use This Movie brings everyone back to a lobby with the new movie.
  */

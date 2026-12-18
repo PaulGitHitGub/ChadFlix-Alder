@@ -1329,6 +1329,43 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertFalse(screen.isFinishing());
     }
 
+    /** Fix 18: the host's End for Everyone in the movie ends the room and closes the player, with nothing left playing. */
+    @Test public void endForEveryoneClosesTheHostsPlayerOnceTheRoomAnswers() {
+        RoomPlayerBridge actions = playFilm();
+        tick(1000);
+        actions.question();
+        actions.endRoom();
+        assertEquals(1,sent("END").size());
+        assertFalse(playing);
+        assertFalse(screen.isFinishing());
+        getLink().receive("CLOSED","\"reason\":\"ended\"");
+        assertTrue(screen.isFinishing());
+        assertFalse(playing);
+        assertNull(playUI.getState());
+        assertNull(ui.getState());
+        assertNull(session.getExit());
+        assertTrue(session.getClosed());
+    }
+
+    /** The guests' side of it: Room Closed ("The host ended the room."), the player still open, Continue Alone on offer. */
+    @Test public void aGuestInTheMovieGetsRoomClosedWhenTheHostEndsIt() {
+        RoomPlayerBridge actions = playFilm();
+        tick(1000);
+        getLink().receive("HOST","\"member\":2,\"term\":2,\"previous\":1,\"until\":0"); // Pat hosts now: this TV is a guest
+        getLink().receive("PEOPLE","\"g\":1,\"seq\":6,\"members\":[[1,\"Jo\",\"watching\",true,true],[2,\"Pat\",\"watching\",true,true]]");
+        getLink().receive("STATE","\"g\":1,\"rev\":5,\"mode\":\"running\",\"media\":0,\"at\":1000,\"until\":81000,\"actor\":1,\"cause\":\"play\"");
+        assertFalse(playUI.getState().getCanSeek());
+        getLink().receive("CLOSED","\"reason\":\"ended\"");
+        assertTrue(playUI.getState().getClosed());
+        assertNull("not a connection card", playUI.getState().getLink());
+        assertTrue(playUI.getState().getCanContinueAlone());
+        assertFalse(screen.isFinishing());
+        actions.continueAlone();
+        assertTrue(playUI.getState().getAlone());
+        assertTrue(playing);
+        assertFalse(screen.isFinishing());
+    }
+
     @Test public void endedRoomLeavesRecoveryOnScreenUntilExit() {
         RoomPlayerBridge actions = playFilm();
         getLink().receive("CLOSED","\"reason\":\"ended\"");

@@ -432,6 +432,10 @@ internal fun Screen.hostMovieCard(profile: Profile, chooseFile: () -> Unit) {
     val card = roomCard(getString(R.string.room_host_movie), under = chip,
         buttons = arrayOf(getString(R.string.room_choose_file) to { RoomUi.host = host; chooseFile() }, getString(R.string.action_cancel) to {}))
     if (profiles.size < 2) return
+    // The list covers the buttons but is narrower than their row: they go as it opens (before its first frame), so no ends
+    // show beside it, and are back when the card has the remote again.
+    val buttons = card.findViewById<View>(chip.nextFocusDownId).parent as View
+    chip.viewTreeObserver.addOnWindowFocusChangeListener { has -> if (has) buttons.visibility = View.VISIBLE }
     val rest = chip.background
     val white = rounded(HomeStyle.WHITE, Screen.BUTTON_H / 2)
     fun look(lit: Boolean) {
@@ -448,6 +452,7 @@ internal fun Screen.hostMovieCard(profile: Profile, chooseFile: () -> Unit) {
         setOnClickListener {
             val at = IntArray(2).also(::getLocationOnScreen)
             val density = resources.displayMetrics.density
+            buttons.visibility = View.INVISIBLE
             choose(label, profiles.map { it.name }, checked = profiles.indexOfFirst { it.id == host.id },
                 anchorStartDp = (at[0] / density).toInt(), anchorTopDp = ((at[1] + height) / density).toInt() + Screen.DROP,
                 shown = { rows -> dropRows(rows, profiles) }) { i ->

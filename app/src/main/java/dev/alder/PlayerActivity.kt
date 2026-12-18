@@ -3497,7 +3497,8 @@ class PlayerActivity : Screen() {
             qr = { words, px -> qrBitmap(words, px, pairing = roomExit != null) })
         layer.beside = skip
         room = layer
-        screen.addView(layer, screen.indexOfChild(controls) + 1, FrameLayout.LayoutParams(-1, -1))
+        // Over the loading words too: they drew on top of Leave Room? and the panels (a question also hides them: underQuestion).
+        screen.addView(layer, screen.indexOfChild(loading) + 1, FrameLayout.LayoutParams(-1, -1))
     }
 
     /**
@@ -3513,6 +3514,20 @@ class PlayerActivity : Screen() {
         val wrap = if (place.inBar) barTextWidth else 0.9f * (frame.width - 2 * (captionPaint.textSize * 0.125f + 0.5f).toInt())
         return subtitlesTop(cues, frame.top, frame.bottom, place.inBar, place.fraction, barLines,
             dp(CAPTION_BAR_MARGIN), m.bottom - m.top, m.descent - m.ascent, dp(8), { cue -> shownLinesAt(cue, wrap) }, keep)
+    }
+
+    private var underQuestion = false
+
+    /** A room's question (Leave Room?, Room Closed) dims the picture, and what the player has over it must not stay lit on its
+     *  scrim: the loading words with their shade, and the corner cards. They fade out as the scrim fades in (the same curve and
+     *  time, so the picture never brightens between the two shades) and are back at once when it goes, as it goes. */
+    private fun underQuestion(asking: Boolean) {
+        if (asking == underQuestion) return
+        underQuestion = asking
+        for (v in arrayOf(loading, stallPanel, upNextPanel, stillPanel, skip)) {
+            v.animate().cancel()
+            if (asking) v.enter(FOCUS_MS).alpha(0f).start() else v.alpha = 1f
+        }
     }
 
     /** The room moved on: its buttons, who may seek, the host's chip and People's count follow it; once it is gone the player is its
@@ -3532,6 +3547,7 @@ class PlayerActivity : Screen() {
         if (waitPause && !player.playWhenReady && !roomWaits() &&
             (roomExit?.session?.let { it.lobby?.mode == "paused" } ?: (s?.pausedBy != null || s?.hold?.paused == true)))
             playIntent(false, 0)
+        underQuestion(room?.asking == true)
         if (shape == roomShape) return // most events change nothing here: no new layout under the controls' fade
         roomShape = shape
         val lost = currentFocus.let { it == null || !it.isShown }
