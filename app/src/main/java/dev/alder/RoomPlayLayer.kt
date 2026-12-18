@@ -374,7 +374,10 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         interpolator = Screen.EASE_OUT
         addUpdateListener {
             val t = it.animatedFraction // the primitive fraction: no boxed Float a frame
-            for (i in 0 until faces.childCount) (faces.getChildAt(i) as RoomFace).run { calm = calmFrom + (calmTo - calmFrom) * t }
+            // The end lands exactly on calmTo, so a face can never stay a hair short of rest (lit, and out of order) for good.
+            for (i in 0 until faces.childCount) (faces.getChildAt(i) as RoomFace).run {
+                calm = if (t >= 1f) calmTo else calmFrom + (calmTo - calmFrom) * t
+            }
         }
     }
 

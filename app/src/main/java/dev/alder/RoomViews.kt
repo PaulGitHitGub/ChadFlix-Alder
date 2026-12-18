@@ -10,9 +10,9 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Region
-import android.os.Build
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
+import android.os.Build
 import android.app.Dialog
 import android.util.TypedValue
 import android.view.Gravity
@@ -87,7 +87,8 @@ internal class RoomFace(context: Context, private val bold: Typeface, private va
     }
     private val box = RectF()
     private val tick = Path()
-    /** The corner's cut ([cut]): the circles of the faces drawn over this one, so nothing of it lies under them. */
+    /** The corner's cut ([coverBy]; not the badge's [cut] paint): the circles of the faces drawn over this one, so nothing of it
+     *  lies under them. */
     private val hole = Path()
     private val holeAt = FloatArray(5)
     private var turn = 0f
@@ -100,7 +101,7 @@ internal class RoomFace(context: Context, private val bold: Typeface, private va
     /** Cut out the circles of the neighbours drawn over this face ([FaceStack]): one [dx] px from its centre with radius [r]
      *  (0: none) and one [dx2] with [r2]. Made only when they change (a layout, a fade crossing rest, a ring), never per frame;
      *  true if they did. */
-    fun cut(dx: Float, r: Float, dx2: Float, r2: Float): Boolean {
+    fun coverBy(dx: Float, r: Float, dx2: Float, r2: Float): Boolean {
         val w = width.toFloat()
         if (holeAt[0] == w && holeAt[1] == dx && holeAt[2] == r && holeAt[3] == dx2 && holeAt[4] == r2) return false
         holeAt[0] = w; holeAt[1] = dx; holeAt[2] = r; holeAt[3] = dx2; holeAt[4] = r2
@@ -251,18 +252,19 @@ internal class FaceStack(context: Context) : LinearLayout(context) {
     /** Each face's cuts from its two neighbours, after a layout, a fade crossing rest or a ring change: no work otherwise. */
     fun restack() {
         var moved = false
-        for (i in 0 until childCount) moved = face(i).cut(dx(i, i - 1), over(i, i - 1), dx(i, i + 1), over(i, i + 1)) or moved
+        for (i in 0 until childCount) moved = face(i).coverBy(dx(i, i - 1), over(i, i - 1), dx(i, i + 1), over(i, i + 1)) or moved
         if (moved) invalidate() // the order may have changed too
     }
 
     private fun dx(i: Int, j: Int) = if (j in 0 until childCount) (getChildAt(j).left - getChildAt(i).left).toFloat() else 0f
 
-    /** How far face [j] reaches over face [i] if it is drawn after it (0 if not): its rim (the background, inset 1 px), or the
-     *  whole view for an away face, which has no rim and whose dashed ring reaches its edge. */
+    /** How far face [j] reaches over face [i] if it is drawn after it (0 if not): its rim (the background, inset 1 px) less half a
+     *  pixel, so the two soft edges overlap and no hairline of the picture shows between them; or the whole view for an away
+     *  face, which has no rim and whose dashed ring reaches its edge. */
     private fun over(i: Int, j: Int): Float {
         if (j !in 0 until childCount || (if (ash(i) != ash(j)) !ash(i) else j < i)) return 0f
         val f = face(j)
-        return f.width / 2f - if (f.ring == Ring.AWAY) 0 else 1
+        return f.width / 2f - if (f.ring == Ring.AWAY) 0f else 1.5f
     }
 }
 

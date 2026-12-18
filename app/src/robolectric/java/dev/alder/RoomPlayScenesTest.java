@@ -1103,26 +1103,32 @@ public class RoomPlayScenesTest {
         return b;
     }
 
-    /** The sheet's measure. Where face [top] lies over its neighbour [under], the lens is [top]'s plain disc: every pixel of
-     *  [top] on that side (to 24 px from its centre, inside its rim's edge) is as it is with [under] not drawn at all. The
-     *  controls' top shade makes the picture a gradient, so the face is checked against itself in place, not against another spot;
-     *  and as the same unchanged screen drawn twice over that shade differs by up to 2 levels at the circles' edges, that much
-     *  is allowed (none at rest, where two draws are identical). */
-    private void assertLens(String scene, Bitmap b, int top, int under) {
+    /** The same unchanged screen drawn again: 0 at rest; over the controls' top shade (a gradient) up to 2 levels at the circles'
+     *  edges. Measured once per picture. */
+    private int redrawNoise(String scene, Bitmap b) {
         int noise = 0;
         for (int k = 0; k < 4; k++) { Bitmap again = frame(); for (int y = 0; y < 200; y++) for (int x = 1600; x < 1920; x++) noise = Math.max(noise, levels(again.getPixel(x, y), b.getPixel(x, y))); }
         assertTrue(scene + ": redraw noise " + noise, noise <= 2);
+        return noise;
+    }
+
+    /** The sheet's measure. Where face [top] lies over its neighbour [under], the lens is [top]'s plain disc: every pixel of
+     *  [top] on that side to 24 px from its centre, and 1 px clear of the cut's soft edge, is as it is with [under] not drawn at all, within the
+     *  [noise] of a redraw. The controls' top shade makes the picture a gradient, so the face is checked against itself in place,
+     *  not against another spot. */
+    private void assertLens(String scene, Bitmap b, int noise, int top, int under) {
         cornerFace(under).setVisibility(View.INVISIBLE); // the same layout and cuts, with nothing under [top]
         Bitmap alone = frame();
         cornerFace(under).setVisibility(View.VISIBLE);
         int[] at = at(cornerFace(top));
         int w = cornerFace(top).getWidth();
         float cx = at[0] + w / 2f, cy = at[1] + w / 2f;
+        float r = Math.min(24f, cut(top, under) - 1f);
         int side = under < top ? -1 : 1, checked = 0, seen = 0;
         for (int y = at[1]; y < at[1] + w; y++) for (int x = at[0] - w; x < at[0] + 2 * w; x++) {
             float dx = x + 0.5f - cx, dy = y + 0.5f - cy;
             int was = alone.getPixel(x, y), is = b.getPixel(x, y);
-            if (dx * side > 0 && dx * dx + dy * dy <= 24 * 24) {
+            if (dx * side > 0 && dx * dx + dy * dy <= r * r) {
                 checked++;
                 assertTrue(scene + ": the overlap is the plain disc at " + x + "," + y + ": " + Integer.toHexString(was) + " vs "
                     + Integer.toHexString(is), levels(was, is) <= noise);
@@ -1131,6 +1137,51 @@ public class RoomPlayScenesTest {
         assertTrue(scene + ": the lens was checked", checked > 800);
         assertTrue(scene + ": and the face under it is drawn beside it", seen > 100);
     }
+
+    /** The largest seam excess seen, for the report. */
+    private int seamMost = Integer.MIN_VALUE;
+
+    /** How far [top] cuts into [under]: its rim's edge less half a pixel (24.5 px), or an away face's whole circle (26 px). */
+    private float cut(int top, int under) {
+        float[] cuts = getField(cornerFace(under), "holeAt");
+        return under < top ? cuts[4] : cuts[2];
+    }
+
+    /** The seam, where [top]'s rim meets the cut in [under]: their two anti-aliased edges. Beyond the cut [under] is meant to
+     *  show, so the seam is not compared with the plain disc; a hairline of the picture would instead let more of it through
+     *  than on either side. So how much of the picture shows on each seam pixel (the same frame on [bright] less on [dark]) is
+     *  at most what shows 2 px inside or 2 px outside the cut, on the same line from [top]'s centre, plus [SEAM] levels. (An away
+     *  face has no rim: its cut leaves the picture between its dashed ring and the face behind, by design, so it has no seam.)
+     *  Cut at the rim's edge itself, 25 px, this was 17 levels; half a pixel in, 4. */
+    private void assertSeam(String scene, Bitmap bright, Bitmap dark, int top, int under) {
+        if (cornerFace(top).getRing() == Ring.AWAY) return;
+        int[] at = at(cornerFace(top));
+        int w = cornerFace(top).getWidth();
+        float rc = cut(top, under);
+        assertTrue(scene + ": cut", rc > 0f);
+        float cx = at[0] + w / 2f, cy = at[1] + w / 2f;
+        int side = under < top ? -1 : 1, checked = 0;
+        for (int y = at[1] - 1; y < at[1] + w + 1; y++) for (int x = at[0] - w; x < at[0] + 2 * w; x++) {
+            float dx = x + 0.5f - cx, dy = y + 0.5f - cy, d = (float) Math.sqrt(dx * dx + dy * dy);
+            if (dx * side < 4 || Math.abs(d - rc) > 0.75f) continue; // the lens's side, clear of where the two faces' edges cross
+            int in = shows(bright, dark, cx + dx * (rc - 2) / d, cy + dy * (rc - 2) / d);
+            int out = shows(bright, dark, cx + dx * (rc + 2) / d, cy + dy * (rc + 2) / d);
+            int excess = shows(bright, dark, x + 0.5f, y + 0.5f) - Math.max(in, out);
+            seamMost = Math.max(seamMost, excess);
+            checked++;
+            assertTrue(scene + ": no hairline of the picture on the seam at " + x + "," + y + ": " + excess + " levels more than beside it",
+                excess <= SEAM);
+        }
+        assertTrue(scene + ": the seam was checked", checked > 20);
+    }
+
+    /** How much of the picture shows at a point: the most one channel differs between the bright and the dark frame. */
+    private static int shows(Bitmap bright, Bitmap dark, float x, float y) {
+        return levels(bright.getPixel((int) x, (int) y), dark.getPixel((int) x, (int) y));
+    }
+
+    /** How many levels more of the picture a seam pixel may let through than the faces on either side of it. */
+    private static final int SEAM = 6;
 
     /** The largest difference of one colour channel between two pixels. */
     private static int levels(int a, int b) {
@@ -1144,25 +1195,26 @@ public class RoomPlayScenesTest {
         open(play(cutRoom(), null, null, null, List.of(), List.of(), false, false), false);
         idle(2_700); // NOTICE_MS: at rest; Sam (away) is lit, so drawn over his ash neighbours
         assertArrayEquals("Sam on top", new int[]{0, 2, 3, 1}, drawOrder());
-        for (int bg : new int[]{0xFFF0F0F0, 0xFF141414}) {
-            backdrop(new android.graphics.drawable.ColorDrawable(bg));
-            Bitmap b = frame();
-            String s = "at rest on " + Integer.toHexString(bg);
-            assertLens(s + ", Sam over Maya", b, 1, 0);
-            assertLens(s + ", Sam over Jordan", b, 1, 2);
-            assertLens(s + ", Priya over Jordan", b, 3, 2);
-        }
+        lenses("at rest", new int[][]{{1, 0}, {1, 2}, {3, 2}});
         controls(button("playPause"));
         assertArrayEquals("all lit: layout order", new int[]{0, 1, 2, 3}, drawOrder());
-        for (int bg : new int[]{0xFFF0F0F0, 0xFF141414}) {
-            backdrop(new android.graphics.drawable.ColorDrawable(bg));
-            Bitmap b = frame();
-            String s = "controls up on " + Integer.toHexString(bg);
-            assertLens(s + ", Sam over Maya", b, 1, 0);
-            assertLens(s + ", Jordan over Sam", b, 2, 1);
-            assertLens(s + ", Priya over Jordan", b, 3, 2);
-        }
+        lenses("controls up", new int[][]{{1, 0}, {2, 1}, {3, 2}});
+        System.out.println("faces seam: at most " + seamMost + " levels more of the picture than beside it");
         done();
+    }
+
+    /** Each {top, under} pair's lens on the bright and the dark flat picture, and its seam from the two. */
+    private void lenses(String when, int[][] pairs) {
+        Bitmap[] by = new Bitmap[2];
+        int[] bgs = {0xFFF0F0F0, 0xFF141414};
+        for (int k = 0; k < 2; k++) {
+            backdrop(new android.graphics.drawable.ColorDrawable(bgs[k]));
+            Bitmap b = by[k] = frame();
+            String s = when + " on " + Integer.toHexString(bgs[k]);
+            int noise = redrawNoise(s, b);
+            for (int[] p : pairs) assertLens(s + ", face " + p[0] + " over " + p[1], b, noise, p[0], p[1]);
+        }
+        for (int[] p : pairs) assertSeam(when + ", face " + p[0] + " over " + p[1], by[0], by[1], p[0], p[1]);
     }
 
     /** A face is cut only by the faces drawn over it, made again only when that changes: Sam back from away is ash again and
@@ -1176,18 +1228,80 @@ public class RoomPlayScenesTest {
         assertEquals("20 dp apart", 40, step);
         assertArrayEquals("Maya: Sam's whole circle (no rim)", new float[]{w, 0, 0, step, w / 2f}, maya, 0f);
         assertArrayEquals("Sam: on top, uncut", new float[]{w, -step, 0, step, 0}, sam, 0f);
-        assertArrayEquals("Jordan: Sam's circle and Priya's rim", new float[]{w, -step, w / 2f, step, w / 2f - 1}, jordan, 0f);
+        assertArrayEquals("Jordan: Sam's circle and Priya's rim", new float[]{w, -step, w / 2f, step, w / 2f - 1.5f}, jordan, 0f);
         RoomPlayUi.INSTANCE.show(play(people(true, W), null, null, null, List.of(), List.of(), false, false)); // all back, at rest
         idle(50);
-        assertArrayEquals("Maya: Sam's rim", new float[]{w, 0, 0, step, w / 2f - 1}, maya, 0f);
-        assertArrayEquals("Sam: under Priya's rim", new float[]{w, -step, 0, step, w / 2f - 1}, sam, 0f);
+        assertArrayEquals("Maya: Sam's rim", new float[]{w, 0, 0, step, w / 2f - 1.5f}, maya, 0f);
+        assertArrayEquals("Sam: under Priya's rim", new float[]{w, -step, 0, step, w / 2f - 1.5f}, sam, 0f);
         RoomPlayUi.INSTANCE.show(play(people(true, W).subList(0, 3), null, null, null, List.of(), List.of(), false, false));
         idle(50);
         assertArrayEquals("the last face is uncut", new float[]{w, -step, 0, 0, 0}, getField(cornerFace(2), "holeAt"), 0f);
         done();
     }
 
-    /** Design gate step 3: the four reference frames of the faces-overlap sheet (frames/option-1-*), from the build, over its
+    /** Each face of [n] cut only by its right neighbour's rim: the stack all ash or all lit (the layout's order). */
+    private void assertRowCuts(String when, int n) {
+        assertArrayEquals(when + ": the layout's order", java.util.stream.IntStream.range(0, n).toArray(), drawOrder());
+        int w = cornerFace(0).getWidth(), step = cornerFace(1).getLeft() - cornerFace(0).getLeft();
+        for (int i = 0; i < n; i++) assertArrayEquals(when + ": face " + i + " cut by its right neighbour's rim",
+            new float[]{w, i > 0 ? -step : 0, 0, i < n - 1 ? step : 0, i < n - 1 ? w / 2f - 1.5f : 0}, getField(cornerFace(i), "holeAt"), 0f);
+    }
+
+    /** With animations on: a fade ends exactly on rest (1.0), so no face stays lit; a face's draw order and its cuts change
+     *  together as its calm crosses 1.0 (0.5 and 0.999 are lit, 1.0 is ash); and a join and a leave mid-fade leave every cut right. */
+    @Test public void theCutsChangeWithTheOrderMidFade() throws Exception {
+        animations(true);
+        open(plain(true), false);
+        android.animation.ValueAnimator calmer = getField(layer(), "calmer");
+        RoomFace maya = cornerFace(0);
+        boolean[] joined = {false}, left = {false};
+        // Half-way through the first fade to rest, Ana joins.
+        calmer.addUpdateListener(new android.animation.ValueAnimator.AnimatorUpdateListener() {
+            @Override public void onAnimationUpdate(android.animation.ValueAnimator a) {
+                if (maya.getCalm() <= 0f || maya.getCalm() >= 1f) return;
+                a.removeUpdateListener(this);
+                joined[0] = calmer.isRunning();
+                List<Viewer> five = new ArrayList<>(people(true, W));
+                five.add(new Viewer(seat("Ana", false, false), W));
+                RoomPlayUi.INSTANCE.show(play(five, null, null, null, List.of(), List.of(), false, false));
+            }
+        });
+        idle(2_600 + 1_000);
+        assertTrue("Ana joined mid-fade", joined[0]);
+        for (int i = 0; i < 5; i++) assertEquals("lit on the join, exactly", 0f, cornerFace(i).getCalm(), 0f);
+        assertRowCuts("after the join", 5);
+        // Half-way through the fade back to rest, Ana leaves.
+        calmer.addUpdateListener(new android.animation.ValueAnimator.AnimatorUpdateListener() {
+            @Override public void onAnimationUpdate(android.animation.ValueAnimator a) {
+                if (maya.getCalm() <= 0f || maya.getCalm() >= 1f) return;
+                a.removeUpdateListener(this);
+                left[0] = calmer.isRunning();
+                RoomPlayUi.INSTANCE.show(plain(true));
+            }
+        });
+        idle(2_600 + 1_000);
+        assertTrue("Ana left mid-fade", left[0]);
+        idle(2_600 + 1_000);
+        assertFalse("nothing runs at rest", calmer.isRunning());
+        for (int i = 0; i < 4; i++) assertEquals("the fade lands exactly on rest", 1f, cornerFace(i).getCalm(), 0f);
+        assertRowCuts("at rest after the leave", 4);
+        // One face's calm by hand: its order and its cuts change together, at 1.0 and not before.
+        int w = maya.getWidth(), step = cornerFace(1).getLeft() - maya.getLeft();
+        float rim = w / 2f - 1.5f;
+        RoomFace sam = cornerFace(1);
+        float[] samCut = getField(sam, "holeAt"), priyaCut = getField(cornerFace(2), "holeAt");
+        for (float c : new float[]{0.5f, 0.999f}) {
+            sam.setCalm(c);
+            assertArrayEquals("Sam at " + c + ": lit, on top", new int[]{0, 2, 3, 1}, drawOrder());
+            assertArrayEquals("Sam at " + c + ": uncut", new float[]{w, -step, 0, step, 0}, samCut, 0f);
+            assertArrayEquals("Sam at " + c + ": Priya cut by his rim", new float[]{w, -step, rim, step, rim}, priyaCut, 0f);
+        }
+        sam.setCalm(1f);
+        assertRowCuts("Sam at 1.0: ash again", 4);
+        done();
+    }
+
+    /** Not a check: it only writes frames (asserts nothing). Design gate step 3: the four reference frames of the faces-overlap sheet (frames/option-1-*), from the build, over its
      *  stills (-PvoiceArt=<the sheet's src>), and over its flat measure colours. Saved with -PvoiceFrames. */
     @Test public void cutFrames() throws Exception {
         animations(false);
