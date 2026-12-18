@@ -127,7 +127,7 @@
     if ($("send").disabled) return;
     const text = draft.value.trim();
     const message = !text ? "Enter a message." :
-      [...text].length > 70 || encoder.encode(text).length > 224 ? "Keep it under 70 characters and 224 bytes." :
+      [...text].length > 70 || encoder.encode(text).length > 224 ? "Keep it to 70 characters and 224 bytes." :
       /[\p{Cc}\p{Cs}\p{Cf}\p{Zl}\p{Zp}]|:\/\/|www\.|[\p{L}\d-]+\.[a-z]{2,}\b|(?:token|password|secret)\s*[:=]/iu.test(text.normalize("NFKC"))
         ? "Remove links and private information." : "";
     $("error").textContent = message;

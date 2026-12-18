@@ -108,9 +108,12 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         // A little wider and lower than the words, so their shadows are not cut at the window's right and bottom edges.
         chatWindow.layoutParams = LayoutParams(screen.dp(CHAT_W + CHAT_PAD), screen.dp(CHAT_WINDOW + CHAT_PAD), Gravity.BOTTOM or Gravity.START)
             .apply { marginStart = half(CHAT_START) }
-        chatBox.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
-            val grew = (bottom - top) - (oldBottom - oldTop)
-            if (slideNext) { slideNext = false; if (grew > 0) slideBy(grew.toFloat()) }
+        chatBox.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            // Up by the rows that joined (each with its gap), whatever else left the stack in the same pass.
+            var dy = 0
+            for (v in joining) if (v.parent === chatBox && v.visibility != GONE) dy += v.height + (v.layoutParams as MarginLayoutParams).topMargin
+            joining.clear()
+            if (dy > 0) slideBy(dy.toFloat())
             if (!slide.isRunning) { removeCallbacks(pruneTask); post(pruneTask) }
         }
         chatShade.layoutParams = LayoutParams(screen.dp(SHADE_W), screen.dp(SHADE_H), Gravity.BOTTOM or Gravity.START)
@@ -129,6 +132,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         RoomPlayUi.unlisten(redraw)
         bridge?.safe(false, false)
         removeCallbacks(noticeOff); removeCallbacks(chatTick); removeCallbacks(liftBack); removeCallbacks(trayIdle); lift.cancel()
+        removeCallbacks(pruneTask); retarget = true; slide.cancel(); retarget = false
         dropCard()
         dropRx()
         super.onDetachedFromWindow()
@@ -714,9 +718,9 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         val subs = subTop != null
         if (subs != chatSubs) { chatSubs = subs; for (row in rows.values) chatLook(row); for (l in rx) chatLook(l.row) }
         for (id in rows.keys.toList()) if (live.none { it.id == id }) rows.remove(id)?.let { row ->
-            // Its 6 seconds are up: it fades. Pushed out by a newer line (or gone from the room's list): it goes at once.
-            val at = chatSeen[id]
-            if (at != null && now - at >= CHAT_MS) { fading += row; fadeOut(row) } else { row.animate().cancel(); chatBox.removeView(row) } // gone from the room's list
+            // Its 6 seconds are up, or the room's list (its newest three) has let it go: it fades out where it is, scrolling up with
+            // the stack meanwhile. Never removed at once: a row added in the same pass slides in by its own height.
+            fading += row; fadeOut(row)
         }
         // A reaction line goes 3 seconds after its last press, fading as a typed one does.
         for (i in rx.indices.reversed()) if (now - rx[i].last >= RX_MS) rx.removeAt(i).let { l -> rxFading += l; fadeOut(l.row) }
@@ -724,7 +728,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
             val row = rows.getOrPut(line.id) {
                 chatRow(line).also {
                     chatLook(it)
-                    slideNext = !typedOff // it joins at the bottom and the stack slides up by its height
+                    if (!typedOff) joining += it // it joins at the bottom and the stack slides up by its height
                     chatBox.addView(it, LinearLayout.LayoutParams(-1, -2).apply { topMargin = screen.dp(CHAT_GAP) })
                     it.alpha = 0f
                 }
@@ -748,7 +752,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
 
     // A new row joins at the bottom and the stack slides up by its height: one animator on one float, retargeted from wherever the
     // stack is; nothing runs at rest. Rows that have scrolled out of the window's top go once it is still.
-    private var slideNext = false
+    private val joining = ArrayList<View>(4) // rows added since the stack's last layout
     private var slideFrom = 0f
     private var retarget = false
     private val pruneTask = Runnable { prune() }
@@ -766,7 +770,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         slideFrom = chatBox.translationY + dy
         chatBox.translationY = slideFrom
         retarget = true; slide.cancel(); retarget = false
-        slide.setCurrentFraction(0f) // from its start, wherever the last one was
+        slide.setCurrentFraction(0f) // from its start: a seek left from before (setCurrentPlayTime) would carry over into start()
         slide.start()
     }
 
@@ -777,8 +781,12 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         for (i in chatBox.childCount - 1 downTo 0) {
             val v = chatBox.getChildAt(i)
             if (v.visibility == GONE || v.bottom > top) continue
-            val l = rx.firstOrNull { it.row === v } ?: rxFading.firstOrNull { it.row === v }
-            if (l != null) { rx -= l; rxFading -= l; release(l); continue }
+            // A reaction line whose person is still pressing stays, out of sight above the window, until 3 s after their last
+            // press: their presses go on its run rather than start a new line at the bottom each time (with four or more
+            // pressing, that would scroll lines in and out at every press, each run back to one emoji).
+            if (rx.any { it.row === v }) continue
+            val l = rxFading.firstOrNull { it.row === v }
+            if (l != null) { rxFading -= l; release(l); continue }
             val id = rows.entries.firstOrNull { it.value === v }?.key
             if (id != null) { rows.remove(id); chatSeen[id] = -1L }
             fading -= v
@@ -789,7 +797,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
 
     /** One line: the sender's small face, their name in white, and what they said (two lines at most), on the picture. */
     private fun chatRow(line: ChatLine) = lineRow(line.who, screen.text(line.text, Screen.BODY, color = HomeStyle.WHITE, view = ChatText(screen))
-        .apply { includeFontPadding = false; maxLines = 2; ellipsize = TextUtils.TruncateAt.END }) // CHAT_CHARS fit in 2; the ellipsis a safety net
+        .apply { includeFontPadding = false; maxLines = 2; ellipsize = TextUtils.TruncateAt.END }) // 70 characters fit in 2 (chatAtTheLimit); the ellipsis a safety net
 
     /** A chat line's frame: the face, then the name over [body] (the words, or a reaction line's run of emoji). */
     private fun lineRow(who: Seat?, body: View) = LinearLayout(screen).apply {
@@ -918,7 +926,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
                 rx += l
                 chatLook(l.row)
                 l.row.alpha = 0f
-                slideNext = true
+                joining += l.row
                 chatBox.addView(l.row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = screen.dp(CHAT_GAP) })
             }
         }
@@ -1628,14 +1636,8 @@ internal class RoomPlayLayer @JvmOverloads constructor(
 }
 
 /**
- * A reaction line's run: the last ten emoji the person pressed, 44 px apart, the newest popping in on the right (160 ms) while the
- * run slides left one place (100 ms) and the oldest fades off; from the eleventh press a "×N" count follows the run. Drawn here
- * from the press times on one animator that runs only just after a press; nothing is allocated per frame or per press.
- * Animations off: each emoji is simply there.
- */
-/**
  * The chat's window: its one child (the stack) bottom-aligned [pad] above its floor and free to grow past its top, where it fades out
- * through [fade] px (a gradient drawn once over a layer, only while a row reaches in) and is clipped. The paint is made once.
+ * through [fade] px (a gradient drawn over a layer, only while a row reaches in at rest) and is clipped. The paint is made once.
  */
 internal class ChatWindow(context: android.content.Context, private val fade: Float, private val pad: Int) : FrameLayout(context) {
     private val mask = android.graphics.Paint().apply {
@@ -1652,12 +1654,27 @@ internal class ChatWindow(context: android.content.Context, private val fade: Fl
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val c = getChildAt(0) ?: return
         val floor = height - pad
-        c.layout(0, floor - c.measuredHeight, c.measuredWidth, floor)
+        val x = if (layoutDirection == LAYOUT_DIRECTION_RTL) pad else 0 // the shadows' pad on the words' far side
+        c.layout(x, floor - c.measuredHeight, x + c.measuredWidth, floor)
+        invalidate() // the fade is decided again for the stack's new place
+    }
+
+    /**
+     * Whether a row reaches into the top fade, from where the stack rests (its first row's top, not the gap over it). Never from
+     * the slide's translation: on a TV this window is not redrawn for each frame of the slide, only when the stack's rows change,
+     * so a decision taken from the translation would go stale. The slide only ever starts lower, so at rest is the highest it gets.
+     */
+    fun fades(): Boolean {
+        val c = getChildAt(0) as? ViewGroup ?: return false
+        for (i in 0 until c.childCount) {
+            val v = c.getChildAt(i)
+            if (v.visibility != GONE) return c.top + v.top < fade
+        }
+        return false
     }
 
     override fun dispatchDraw(canvas: android.graphics.Canvas) {
-        val c = getChildAt(0)
-        if (c == null || c.top + c.translationY >= fade) { super.dispatchDraw(canvas); return }
+        if (!fades()) { super.dispatchDraw(canvas); return }
         val layer = canvas.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), null)
         super.dispatchDraw(canvas)
         canvas.drawRect(0f, 0f, width.toFloat(), fade, mask)
@@ -1665,6 +1682,12 @@ internal class ChatWindow(context: android.content.Context, private val fade: Fl
     }
 }
 
+/**
+ * A reaction line's run: the last ten emoji the person pressed, 44 px apart, the newest popping in on the right (160 ms) while the
+ * run slides left one place (100 ms) and the oldest fades off; from the eleventh press a "×N" count follows the run. Drawn here
+ * from the press times on one animator that runs only just after a press; nothing is allocated per frame or per press.
+ * Animations off: each emoji is simply there.
+ */
 internal class ReactionRun(context: android.content.Context, private val art: Array<android.graphics.drawable.Drawable>,
                            bold: android.graphics.Typeface) : View(context) {
     private val d = context.resources.displayMetrics.density

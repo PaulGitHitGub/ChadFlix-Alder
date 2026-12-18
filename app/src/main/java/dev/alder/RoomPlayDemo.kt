@@ -112,7 +112,7 @@ internal object RoomPlayDemo : RoomPlayActions {
 
     private fun notice(kind: NoticeKind, who: Seat?, atMs: Long? = null) { s = s.copy(notice = RoomNotice(++serial, kind, who, atMs)); publish() }
 
-    private fun say(who: Seat, text: String) { if (who.id in s.muted) return; s = s.copy(chat = (s.chat + ChatLine(++ids, who, text)).takeLast(CHAT_SHOWN)); publish() }
+    private fun say(who: Seat, text: String) { if (who.id in s.muted) return; s = s.copy(chat = (s.chat + ChatLine(++ids, who, text)).takeLast(DEMO_CHAT_KEPT)); publish() }
 
     private fun react(who: Seat, emoji: Int) { if (who.id in s.muted) return; s = s.copy(reactions = (s.reactions + Reaction(++ids, who, emoji)).takeLast(3)); publish() }
 

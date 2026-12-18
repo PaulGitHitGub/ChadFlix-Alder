@@ -1533,7 +1533,7 @@ public class RoomPlayScenesTest {
         assertEquals("and take no room", shownHeight(), chatBox().getHeight());
         assertWindowFull("reaction lines alone");
         int kept = rx().size();
-        assertTrue("the newest reaction lines, as many as reach in: " + kept, kept >= 3);
+        assertEquals("all four reaction lines kept, none dropped for the hidden words", 4, kept);
         System.out.println("chat window controls: top " + at(window())[1] + ", floor " + (1080 - floorOf()));
         shotNow("chat-window-controls");
         callInstanceMethod(player, "hideControls", ClassParameter.from(boolean.class, true));
@@ -1543,13 +1543,16 @@ public class RoomPlayScenesTest {
         done();
     }
 
-    /** Every row left in the chat reaches into its window: none wholly above its top. */
+    /** Every row left in the chat reaches into its window: none wholly above its top (but a reaction line whose person is
+     *  still pressing, which waits there). */
     private void assertWindowFull(String what) {
         ViewGroup box = chatBox();
         int top = at(window())[1];
+        java.util.Set<View> live = new java.util.HashSet<>();
+        for (Object l : rx()) live.add(getField(l, "row"));
         for (int i = 0; i < box.getChildCount(); i++) {
             View v = box.getChildAt(i);
-            if (v.getVisibility() == View.GONE) continue;
+            if (v.getVisibility() == View.GONE || live.contains(v)) continue;
             assertTrue(what + ": row " + i + " ends at " + (at(v)[1] + v.getHeight()) + ", over the window's top " + top, at(v)[1] + v.getHeight() > top);
         }
     }
@@ -1747,7 +1750,124 @@ public class RoomPlayScenesTest {
         animations(true);
     }
 
-    /** No allocation on a slide's frames: the animator's update and the window's faded draw allocate nothing. */
+    /** Chat window review M1: the room sends only its newest three lines (the demo four). A fourth pushes the first off the list;
+     *  the stack still slides up by the new row's own height, and the dropped row stays (fading) until after the slide. */
+    @Test public void aCappedListStillSlidesByTheNewRow() throws Exception {
+        String[] words = {"here we go", "lights off!", "no way", "wait, what?", "did you see that??"};
+        Seat[] who = {SAM_S, PRIYA_S, MAYA_HOST, JORDAN_S, SAM_S};
+        for (int cap : new int[]{3, 4}) {
+            animations(false);
+            open(plain(false), false);
+            List<ChatLine> all = new ArrayList<>();
+            for (int i = 0; i < cap; i++) {
+                all.add(new ChatLine(i + 1, who[i], words[i]));
+                RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null, new ArrayList<>(all), List.of(), false, false));
+                idle(50);
+            }
+            idle(700);
+            animations(true);
+            ViewGroup box = chatBox();
+            View first = box.getChildAt(0);
+            all.add(new ChatLine(cap + 1, who[cap], words[cap]));
+            List<ChatLine> sent = new ArrayList<>(all.subList(all.size() - cap, all.size())); // what the room sends: the newest only
+            RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null, sent, List.of(), false, false));
+            layOut();
+            View added = box.getChildAt(box.getChildCount() - 1);
+            int by = added.getHeight() + ((ViewGroup.MarginLayoutParams) added.getLayoutParams()).topMargin;
+            assertTrue(cap + ": sliding", slide().isRunning());
+            assertEquals(cap + ": by the new row and its gap", by, box.getTranslationY(), 0.01f);
+            assertSame(cap + ": the dropped row still there mid-slide", first, box.getChildAt(0));
+            idle(700);
+            assertNull(cap + ": gone after", first.getParent());
+            done();
+        }
+        animations(false);
+    }
+
+    /** Chat window review M2 and S3: the top fade is decided from where the stack rests, not from the slide's translation (a TV
+     *  does not redraw the window for each frame of the slide, so a decision from it went stale), and it is drawn: the top row's
+     *  face, 8 px under the window's top, is faded. Mixed lengths, as the review's sequence: a two-line, then two one-line. */
+    @Test public void theTopFadeIsDecidedAtRestAndDrawn() throws Exception {
+        animations(false);
+        open(plain(false), false);
+        List<ChatLine> said = List.of(new ChatLine(1, SAM_S, "Okay I need to pause for a second and grab some snacks, does anybody"),
+            new ChatLine(2, PRIYA_S, "lights off!"), new ChatLine(3, MAYA_HOST, "no way"));
+        RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null, said, List.of(), false, false));
+        idle(700);
+        ChatWindow window = (ChatWindow) window();
+        ViewGroup box = chatBox();
+        View top = box.getChildAt(0), face = ((ViewGroup) top).getChildAt(0);
+        int faceTop = at(face)[1] - at(window)[1];
+        assertTrue("the top row's face reaches into the fade: " + faceTop, faceTop < 8 && faceTop + face.getHeight() > 8);
+        assertTrue("faded at rest", window.fades());
+        box.setTranslationY(200); // where a slide starts: the old decision (its top plus this) said no fade
+        assertTrue("decided from the resting place", window.fades());
+        box.setTranslationY(0);
+        Bitmap b = Bitmap.createBitmap(window.getWidth(), window.getHeight(), Bitmap.Config.ARGB_8888);
+        window.draw(new Canvas(b));
+        int x = at(face)[0] - at(window)[0] + face.getWidth() / 2;
+        int faded = b.getPixel(x, 8) >>> 24;
+        // The same pixel with the stack drawn alone, no fade.
+        Bitmap plain = Bitmap.createBitmap(window.getWidth(), window.getHeight(), Bitmap.Config.ARGB_8888);
+        Canvas pc = new Canvas(plain);
+        pc.translate(box.getLeft(), box.getTop());
+        box.draw(pc);
+        int bare = plain.getPixel(x, 8) >>> 24;
+        System.out.println("fade: alpha at y 8 " + faded + " (unfaded " + bare + ")");
+        assertTrue("the disc is there: " + bare, bare > 120);
+        assertTrue("8 px down the 40 px fade: about a fifth, " + faded + " of " + bare, faded < bare * 0.35f);
+        done();
+    }
+
+    /** The review's mixed-length sequence, for the report: two-line, one-line, one-line, two-line, each at rest, and the last
+     *  one's slide at its middle. */
+    @Test public void mixedLengthFrames() throws Exception {
+        String[][] seq = {{"Okay I need to pause for a second and grab some snacks, does anybody"}, {"lights off!"}, {"no way"},
+            {"This soundtrack is honestly incredible, the organ in this scene gives"}};
+        Seat[] who = {SAM_S, PRIYA_S, MAYA_HOST, JORDAN_S};
+        animations(false);
+        open(plain(false), false);
+        List<ChatLine> said = new ArrayList<>();
+        for (int i = 0; i < seq.length; i++) {
+            said.add(new ChatLine(i + 1, who[i], seq[i][0]));
+            if (i == seq.length - 1) {
+                animations(true);
+                RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null, new ArrayList<>(said), List.of(), false, false));
+                layOut();
+                at(100);
+                assertTrue("the fade drawn mid-slide too", ((ChatWindow) window()).fades());
+                shotNow("chat-mixed-4-mid");
+                idle(700);
+                animations(false);
+            } else {
+                RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null, new ArrayList<>(said), List.of(), false, false));
+            }
+            idle(700);
+            System.out.println("mixed " + (i + 1) + ": fades " + ((ChatWindow) window()).fades());
+            shotNow("chat-mixed-" + (i + 1));
+        }
+        done();
+    }
+
+    /** Four people mashing: each keeps one line and its run (the line of one scrolled out above the window stays while they press),
+     *  rather than lines scrolling in and out at every press with their runs back to one emoji. */
+    @Test public void fourMashersKeepTheirLines() throws Exception {
+        List<Seat> four = new ArrayList<>(); for (Viewer v : room(false, false)) four.add(v.getSeat());
+        java.util.function.Function<List<Reaction>, RoomPlay> plain = r -> roomPlay(false, false, null, List.of(), r);
+        List<long[]> m4 = new ArrayList<>(); mash(m4, 0, 1, 0); mash(m4, 1, 2, 31); mash(m4, 2, 0, 62); mash(m4, 3, 5, 94);
+        open(plain.apply(List.of()), false);
+        play(plain, four, m4, 1950);
+        List<?> lines = rx();
+        assertEquals("one line each", 4, lines.size());
+        for (Object l : lines) {
+            ReactionRun run = getField(l, "run");
+            assertTrue("its run kept: " + run.getCount(), run.getCount() >= 15);
+        }
+        done();
+    }
+
+    /** No allocation on a slide's frames: the animator's update allocates nothing, and the window's faded draw adds nothing of its
+     *  own over the stack's. */
     @Test public void aSlideFrameAllocatesNothing() throws Exception {
         animations(false);
         open(plain(false), false);
@@ -1770,6 +1890,27 @@ public class RoomPlayScenesTest {
         long b = (Long) count.invoke(mx, me);
         System.out.println("slide frames: " + (b - a) + " bytes over 1000 frames");
         assertTrue("1000 slide frames allocated " + (b - a) + " bytes", b - a < 1000 * 8);
+        // The window's faded draw (its layer and gradient), on its own: the rig's canvas and the rows' text are not ours, so this
+        // counts only what the window's own draw adds over the stack drawn alone.
+        ChatWindow window = (ChatWindow) window();
+        assertTrue("a row in the fade", window.fades());
+        Canvas canvas = new Canvas(Bitmap.createBitmap(window.getWidth(), window.getHeight(), Bitmap.Config.ARGB_8888));
+        View box = chatBox();
+        android.graphics.Paint mask = getField(window, "mask");
+        int w = window.getWidth(), h = window.getHeight();
+        Runnable stack = () -> box.draw(canvas), whole = () -> window.draw(canvas), // the rig's own layer and rect, the window's two calls
+            rig = () -> { int l = canvas.saveLayer(0, 0, w, h, null); canvas.drawRect(0, 0, w, 40, mask); canvas.restoreToCount(l); };
+        for (int i = 0; i < 50; i++) { stack.run(); whole.run(); rig.run(); } // warm up
+        long[] least = {Long.MAX_VALUE, Long.MAX_VALUE, Long.MAX_VALUE}; // the least of five tries each: the JIT and the rig add noise
+        Runnable[] runs = {stack, whole, rig};
+        for (int k = 0; k < 5; k++) for (int j = 0; j < 3; j++) {
+            long before = (Long) count.invoke(mx, me);
+            for (int i = 0; i < 200; i++) runs[j].run();
+            least[j] = Math.min(least[j], (Long) count.invoke(mx, me) - before);
+        }
+        long own = least[1] - least[0] - least[2];
+        System.out.println("draws over 200: the stack alone " + least[0] + " bytes, the window " + least[1] + ", the rig's layer and rect " + least[2] + ": the window's own " + own);
+        assertTrue("the window's own draw adds " + own + " bytes over 200", own < 200 * 16);
         done();
     }
 

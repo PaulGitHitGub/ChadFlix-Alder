@@ -145,7 +145,7 @@ internal const val NOTICE_MS = 2_600L
 internal const val NOTICE_LONG_MS = 3_000L // "Only the host can move the movie." is read a little longer
 
 /** The demo room keeps only its newest few lines (the chat's window shows what fits). */
-internal const val CHAT_SHOWN = 4
+internal const val DEMO_CHAT_KEPT = 4
 
 /** How much of its colour a chat line keeps: the newest two in full, then 70%, then 40%. [age]: 0 is the newest. */
 internal fun chatAlpha(age: Int) = when (age) { 0, 1 -> 1f; 2 -> 0.7f; else -> 0.4f }
