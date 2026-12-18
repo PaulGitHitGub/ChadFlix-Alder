@@ -3651,7 +3651,7 @@ class MainActivity : Screen() {
                             slot.removeView(old.view)
                             return
                         }
-                        if (old != null && reused != null && old.pendingUpdate == null && results == kept && old.unhidden == CinemaOnly.unhidden) return
+                        if (old != null && reused != null && old.pendingUpdate == null && results == kept && old.turned == CinemaOnly.turned) return
                         if (old?.view?.hasFocus() == true) { old.pendingUpdate = ::add; return }
                         old?.let { it.cards.forEach { card -> card.unload() }; rows.remove(it); slot.removeAllViews() }
                         val restoreIndex = if (focusedTag != null && title == focusedRow?.title &&
@@ -4382,7 +4382,7 @@ class MainActivity : Screen() {
             f.day != null && f.day >= today -> (if (notifyInTheaters(f)) getString(R.string.in_cinemas) else getString(R.string.notify_upcoming)) to
                 getString(R.string.notify_digital, digitalDate(f.day, today))
             notifyInTheaters(f) -> getString(R.string.in_cinemas) to getString(R.string.notify_release_tbd)
-            else -> getString(R.string.notify_upcoming) to getString(R.string.notify_release_tbd)
+            else -> getString(R.string.notify_upcoming) to (opensLine(f.id, today) ?: getString(R.string.notify_release_tbd))
         }
         val line = factsLine(status, detail, f.year)
         // Design C 3 / t4: the status Tungsten, a confirmed tier or date too (a TBD date or a tier not reconfirmed muted), the dots quieter.
@@ -5226,7 +5226,7 @@ class MainActivity : Screen() {
         var friendsFeed: List<Meta>? = null // entire displayed answer, including cards the rail has yet to bind
         private var fetching = false
         var pendingUpdate: (() -> Unit)? = null
-        val unhidden = CinemaOnly.unhidden // ChadFlix: a film shown again since this row was built rebuilds it
+        val turned = CinemaOnly.turned // ChadFlix: a film hidden, or shown again, since this row was built rebuilds it
         var active = false
         var loaded = false
         private var posterBuffer = -1

@@ -47,9 +47,9 @@ internal class RoomMoviePicker(
             val year = LocalDate.now().year
             val ranked = TitleSearch.ranked(answers, query).filter {
                 RoomWire.movie.matches(it.id) && (it.year?.take(4)?.toIntOrNull() ?: year) <= year &&
-                    !CinemaOnly.slated(it.id)
+                    !CinemaOnly.slated(it.id) && !CinemaOnly.hides(it.id) // a room can't play a film still only in theaters
             }
-            return searchMovies(ranked, null, TitleSearch.PER_TYPE)
+            return searchMovies(ranked, TitleSearch.PER_TYPE)
         }
     }
 
