@@ -65,6 +65,7 @@ public class RoomPlayScenesTest {
     }
 
     @After public void close() {
+        Screen.textWiden = 1f;
         animations(true);
         RoomPlayUi.INSTANCE.show(null);
         RoomPlayUi.INSTANCE.setActions(null);
@@ -2076,6 +2077,156 @@ public class RoomPlayScenesTest {
     /** As [shotNow]: the moment asked for, not settled. */
     private void shot0(String name) throws Exception { shotNow(name); }
 
+    /** The seek bar's ball was cut at the start (owner, exp9 on the TV): it draws in its own layer, which cuts whatever passes the
+     *  view's ends, and the dock's track ran end to end. Now the view reaches past the track on both sides, by the ball's radius
+     *  and its shadow, and the track lies exactly where it did: the dock's 24 px from the times, the player's at the margins. */
+    @Test public void theSeekBallIsWholeAtBothEnds() throws Exception {
+        float dp = 2f;
+        for (boolean dock : new boolean[]{true, false}) for (long at : new long[]{0, DURATION}) {
+            AT = at;
+            open(dock ? plain(true) : null, false);
+            View bar = button("bar");
+            controls(bar);
+            assertTrue(bar.isFocused());
+            String what = (dock ? "dock" : "player") + (at == 0 ? " at the start" : " at the end");
+            float x = (Float) callInstanceMethod(bar, "xAt", ClassParameter.from(long.class, at));
+            float ball = dock ? (8 + 3) * dp : 9 * dp; // focused: the dock's dot and its shadow; the player's knob
+            assertTrue(what + ": room left of the ball", x - ball >= 0);
+            assertTrue(what + ": room right of the ball", bar.getWidth() - x - ball >= 0);
+            float start = at(bar)[0] + (Float) callInstanceMethod(bar, "xAt", ClassParameter.from(long.class, 0L));
+            float end = at(bar)[0] + (Float) callInstanceMethod(bar, "xAt", ClassParameter.from(long.class, DURATION));
+            if (dock) {
+                View elapsed = button("elapsed"), length = button("length");
+                assertEquals(what + ": the track 24 px after the time", at(elapsed)[0] + elapsed.getWidth() + 24, start, 0.01f);
+                assertEquals(what + ": and 24 px before the time left", at(length)[0] - 24, end, 0.01f);
+            } else {
+                assertEquals(what + ": the track where it was, the knob's radius in from the margin", 96 + 18, start, 0.01f);
+                assertEquals(what, 1920 - 96 - 18, end, 0.01f);
+            }
+            shot("clip-seek-" + (dock ? "dock" : "player") + (at == 0 ? "-start" : "-end"));
+            done();
+        }
+    }
+
+    // ---------------------------------------------------------------- nothing cut on the TV
+
+    /** The scene now, laid out, checked by [NoneCut]; a card up is checked in its own window as it draws (shotCard). */
+    private final List<String> cut = new ArrayList<>();
+
+    private void noneCut(String scene) {
+        idle(400);
+        NoneCut.check(scene, root, cut);
+        Dialog d = card();
+        if (d == null || !d.isShowing()) return;
+        View card = ((ViewGroup) d.getWindow().getDecorView().findViewById(android.R.id.content)).getChildAt(0);
+        int fixed = d.getWindow().getAttributes().width;
+        card.measure(fixed > 0 ? View.MeasureSpec.makeMeasureSpec(fixed, View.MeasureSpec.EXACTLY) : View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.AT_MOST),
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.AT_MOST));
+        card.layout(0, 0, card.getMeasuredWidth(), card.getMeasuredHeight());
+        NoneCut.check(scene + " (card)", card, cut);
+    }
+
+    /** A TV draws Inter 4 to 7% wider than the rig: with every word 8% wider, nothing in the top pill, its choices, the dock, the
+     *  corner, People, a question or a card ends in "…", outgrows its view, or is cut by its parent (owner, exp9 on the TV). */
+    @Test public void widerWordsCutNothing() throws Exception {
+        // The rig rounds each letter's advance, so one size can come out at 5 or 10%: over the room's sizes it is 8%.
+        float wider = 0;
+        for (int size = 22; size <= 40; size++) {
+            android.graphics.Paint probe = new TextView(RuntimeEnvironment.getApplication()).getPaint();
+            probe.setTextSize(size);
+            float narrow = probe.measureText("Continue Without");
+            probe.setTextScaleX(1.08f);
+            wider += probe.measureText("Continue Without") / narrow / 19;
+        }
+        assertEquals("the rig widens the words", 1.08f, wider, 0.005f);
+        Screen.textWiden = 1.08f;
+        animations(false);
+        // The dock: the host's, paused (Play), a guest's with the host's chip, and the React tray over it.
+        for (boolean hostView : new boolean[]{true, false}) for (boolean paused : new boolean[]{false, true}) {
+            open(plain(hostView), paused);
+            controls(button("playPause"));
+            noneCut("dock " + (hostView ? "host" : "guest") + (paused ? " paused" : ""));
+            done();
+        }
+        open(plain(true), false);
+        controls(roomButton(0));
+        roomButton(0).performClick();
+        noneCut("tray");
+        done();
+        // The top pill and its choices.
+        open(waitFor(true, List.of(W_PRIYA), List.of(), false, null, null), false);
+        noneCut("wait host");
+        done();
+        open(waitFor(true, List.of(W_PRIYA, W_SAM, W_JORDAN, W_ANA), List.of(W_ANA, W_LEO), false, null, null), false);
+        noneCut("wait host many");
+        done();
+        open(waitFor(false, List.of(W_PRIYA, W_SAM), List.of(), false, null, null), false);
+        noneCut("wait guest");
+        done();
+        open(waitFor(true, List.of(W_PRIYA), List.of(), true, null, null), false);
+        noneCut("wait paused");
+        done();
+        List<Viewer> me = List.of(new Viewer(MAYA_HOST, W), new Viewer(SAM_S, W), new Viewer(PRIYA_S, W), new Viewer(ALEX_YOU, Presence.RECONNECTING));
+        open(with(me, null, false, java.util.Set.of(), null, null, Link.LOST, false), false);
+        noneCut("reconnecting");
+        RoomPlayUi.INSTANCE.show(with(me, null, false, java.util.Set.of(), null, null, Link.FAILED, false));
+        noneCut("couldn't reconnect");
+        done();
+        List<Viewer> away = List.of(new Viewer(MAYA_HOST, Presence.RECONNECTING, AT), new Viewer(SAM_S, W), new Viewer(PRIYA_S, W), new Viewer(ALEX_YOU, W));
+        for (boolean left : new boolean[]{false, true}) {
+            open(with(away, null, false, java.util.Set.of(), null, new HostAway(MAYA_HOST, left, 24), null, false), false);
+            noneCut(left ? "host left" : "host reconnecting");
+            done();
+        }
+        Object[][] notices = {{NoticeKind.HOST_BACK, MAYA_HOST}, {NoticeKind.NEW_HOST, SAM_S}, {NoticeKind.ONLY_HOST, null},
+            {NoticeKind.STALE_SEEK, null}, {NoticeKind.CATCHING_UP, null}, {NoticeKind.BACK_IN_ROOM, null}, {NoticeKind.PLAYING, SAM_S}};
+        for (Object[] n : notices) {
+            open(with(people(false, W), new RoomNotice(20, (NoticeKind) n[0], (Seat) n[1], AT), false, java.util.Set.of(), null, null, null, false), false);
+            noneCut("notice " + n[0]);
+            done();
+        }
+        // People, the host's and a guest's; a person's menu and Remove Sam?
+        for (boolean hostView : new boolean[]{true, false}) {
+            open(coded(hostView), false);
+            controls(roomButton(2));
+            roomButton(2).performClick();
+            noneCut("people " + (hostView ? "host" : "guest"));
+            if (hostView) {
+                pressFocused(KeyEvent.KEYCODE_DPAD_CENTER);
+                noneCut("person menu");
+                clickInCard("Remove");
+                noneCut("remove sam");
+            }
+            done();
+        }
+        // The questions: Leave Room?, the host's and a guest's.
+        for (boolean hostView : new boolean[]{true, false}) {
+            open(plain(hostView), false);
+            press(KeyEvent.KEYCODE_BACK);
+            noneCut("leave " + (hostView ? "host" : "guest"));
+            done();
+        }
+        // Chat, paired or not, and the phone's cards.
+        for (boolean paired : new boolean[]{false, true}) {
+            open(play(people(false, Presence.WATCHING), null, null, null, List.of(), List.of(), false, paired), false);
+            controls(roomButton(1));
+            roomButton(1).performClick();
+            noneCut("chat menu" + (paired ? " paired" : ""));
+            done();
+        }
+        open(plain(false), false);
+        controls(roomButton(1));
+        roomButton(1).performClick();
+        idle(300);
+        pressFocused(KeyEvent.KEYCODE_DPAD_CENTER);
+        RoomPlayUi.INSTANCE.show(with(people(false, W), null, false, java.util.Set.of(), new Pairing(PairStep.SCAN, "chadflix-demo-pairing-0000-0000-0000-0000-0000-0000", ""), null, null, false));
+        noneCut("pair scan");
+        RoomPlayUi.INSTANCE.show(with(people(false, W), null, false, java.util.Set.of(), new Pairing(PairStep.CHECK, "", "4827"), null, null, false));
+        noneCut("pair check");
+        done();
+        assertEquals("nothing cut", "", String.join("\n", cut));
+    }
+
     // ---------------------------------------------------------------- Skip Intro beside the React tray (owner 2026-12-17)
 
     /** Skip Intro up, in the player's own place (PAD, PAD + 40 dp from the bottom right): the host's, in the intro. */
@@ -2217,24 +2368,27 @@ public class RoomPlayScenesTest {
         return out;
     }
 
+    /** Realistic sentences, each cut to the 70-character limit where it is used. */
+    private static final String[] SAID = {
+        "Wait, did anyone else notice the clock on the wall behind him? It was stopped at the exact same time as before, I swear.",
+        "Okay I need to pause for a second and grab some snacks, does anybody want me to wait or should I just catch up later on?",
+        "This soundtrack is honestly incredible, the organ in this scene gives me chills every single time I watch it with friends.",
+        "I still don't understand how the time dilation works on that planet, can someone explain it to me after the movie ends?",
+        "Matthew McConaughey crying while watching the messages from his kids is the saddest scene in the whole film, no question.",
+        "Remember when we saw this in the theater and the bass was so loud that the seats were shaking during the launch sequence?",
+        "My favorite character is definitely TARS, the robot with the adjustable humor setting, he steals every scene he's in here.",
+        "Who thought it was a good idea to send them through a wormhole with only a few months of supplies and a robot for company?",
+        "Hold on, my internet just dropped for a moment, did I miss anything important while the screen was frozen on my end here?",
+        "The docking scene is coming up soon and it's my favorite part of the movie, get ready everyone, it's absolutely incredible.",
+        "Honestly the visual effects still hold up today, which is wild considering how many years ago this movie came out in 2014.",
+        "Brand's speech about love being the one thing that transcends time and space always divides people, what do you all think?"};
+
     /** Chat at 70 characters, 2 lines (owner, 2026-12-17): realistic sentences cut to the limit all fit in the column's two
      *  lines (572 px of 29 px words) with no ellipsis; at 80 most did not (the measure, in the report). Three at the limit,
      *  with subtitles on, for the report's height. */
     @Test public void chatAtTheLimit() throws Exception {
         animations(false);
-        String[] said = {
-            "Wait, did anyone else notice the clock on the wall behind him? It was stopped at the exact same time as before, I swear.",
-            "Okay I need to pause for a second and grab some snacks, does anybody want me to wait or should I just catch up later on?",
-            "This soundtrack is honestly incredible, the organ in this scene gives me chills every single time I watch it with friends.",
-            "I still don't understand how the time dilation works on that planet, can someone explain it to me after the movie ends?",
-            "Matthew McConaughey crying while watching the messages from his kids is the saddest scene in the whole film, no question.",
-            "Remember when we saw this in the theater and the bass was so loud that the seats were shaking during the launch sequence?",
-            "My favorite character is definitely TARS, the robot with the adjustable humor setting, he steals every scene he's in here.",
-            "Who thought it was a good idea to send them through a wormhole with only a few months of supplies and a robot for company?",
-            "Hold on, my internet just dropped for a moment, did I miss anything important while the screen was frozen on my end here?",
-            "The docking scene is coming up soon and it's my favorite part of the movie, get ready everyone, it's absolutely incredible.",
-            "Honestly the visual effects still hold up today, which is wild considering how many years ago this movie came out in 2014.",
-            "Brand's speech about love being the one thing that transcends time and space always divides people, what do you all think?"};
+        String[] said = SAID;
         for (String full : said) {
             String t = full.substring(0, 70).trim();
             open(plain(false), false);

@@ -3251,7 +3251,7 @@ class PlayerActivity : Screen() {
                 leftMargin = dp(PAD); bottomMargin = dp(137)
             })
             addView(bar, FrameLayout.LayoutParams(-1, dp(SEEK_BAR_H), Gravity.BOTTOM).apply {
-                leftMargin = dp(PAD); rightMargin = dp(PAD); bottomMargin = dp(SEEK_BAR_BOTTOM)
+                leftMargin = dp(PAD - SEEK_ROOM); rightMargin = dp(PAD - SEEK_ROOM); bottomMargin = dp(SEEK_BAR_BOTTOM)
             })
             addView(elapsed, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply {
                 leftMargin = dp(PAD); bottomMargin = dp(91)
@@ -3353,7 +3353,10 @@ class PlayerActivity : Screen() {
             gravity = Gravity.CENTER_VERTICAL
             clipChildren = false; clipToPadding = false
             val h = dp(DOCK_PILL_H)
-            addView(playPause, LinearLayout.LayoutParams((167 * resources.displayMetrics.density / 2).roundToInt(), h))
+            // Fixed, so Play does not move the row: the design's 167 px, or wider if Pause or Play needs it in this TV's letters.
+            val words = playPause.paint.let { maxOf(it.measureText(getString(R.string.player_pause)), it.measureText(getString(R.string.action_play))) }
+            addView(playPause, LinearLayout.LayoutParams(maxOf((167 * resources.displayMetrics.density / 2).roundToInt(),
+                kotlin.math.ceil(words).toInt() + playPause.compoundPaddingLeft + dp(13)), h)) // the icon's room in, the pills' 26 px end out
             addView(audioButton, LinearLayout.LayoutParams(-2, h).apply { marginStart = dp(6) })
             addView(infoButton, LinearLayout.LayoutParams(h, h).apply { marginStart = dp(6) })
             addView(stream, LinearLayout.LayoutParams(-2, h).apply { marginStart = dp(6) })
@@ -3370,7 +3373,7 @@ class PlayerActivity : Screen() {
             clipChildren = false; clipToPadding = false
             setPadding(dp(8), 0, dp(8), 0)
             addView(elapsed, LinearLayout.LayoutParams(-2, -2))
-            addView(bar, LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = dp(12); marginEnd = dp(12) })
+            addView(bar, LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = dp(12 - DOCK_SEEK_ROOM); marginEnd = dp(12 - DOCK_SEEK_ROOM) })
             addView(length, LinearLayout.LayoutParams(-2, -2))
             addView(endsAt, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(11) })
         }
@@ -3725,10 +3728,9 @@ class PlayerActivity : Screen() {
                     else -> active.title
                 }
                 chapterPill.visibility = View.VISIBLE
-                val knob = dp(if (bar.isFocused) 9 else 6).toFloat()
-                val barWidth = if (dock) controls.width - 2 * dp(PAD) else bar.width.takeIf { it > 0 } ?: (controls.width - 2 * dp(PAD))
-                val knobX = if (dock) (timeRow?.left ?: 0) + bar.left - dp(PAD) + bar.xAt(position)
-                    else knob + (barWidth - 2 * knob) * (if (duration > 0) position.coerceIn(0, duration) / duration.toFloat() else 0f)
+                val barWidth = controls.width - 2 * dp(PAD)
+                val knobX = if (bar.width > 0) (timeRow?.left ?: 0) + bar.left - dp(PAD) + bar.xAt(position) // from the chapter pill's left
+                    else barWidth * (if (duration > 0) position.coerceIn(0, duration) / duration.toFloat() else 0f) // not laid out yet
                 chapterPill.post {
                     val pillWidth = chapterPill.width
                     val targetX = (knobX - pillWidth / 2f).coerceIn(0f, (barWidth - pillWidth).toFloat().coerceAtLeast(0f))
@@ -5134,8 +5136,9 @@ private class SeekBar(context: Context) : View(context) {
     var dot = true
         set(value) { if (field != value) { field = value; invalidate() } }
 
-    /** Where the track's ends are: the knob's radius in (the player's own), or the view's own ends (the dock's). */
-    private fun inset() = if (thin) 0f else (if (isFocused) 9 else 6) * d
+    /** Where the track's ends are: the knob's radius in and a little more (the player's own), or the dot's room with its shadow
+     *  (the dock's); the layouts place the view that much wider, so the track stays where it was. */
+    private fun inset() = if (thin) DOCK_SEEK_ROOM * d else ((if (isFocused) 9 else 6) + SEEK_ROOM) * d
 
     /** [t] of the movie as x in this view. */
     fun xAt(t: Long): Float {
@@ -5154,14 +5157,14 @@ private class SeekBar(context: Context) : View(context) {
             canvas.drawRoundRect(inset, y - line / 2, to, y + line / 2, line / 2, line / 2, paint)
         }
         if (isIndeterminate) {
-            stretch(width - knob, 0x33F3EEE6)
-            val trackW = width - 2 * knob
-            val centerX = knob + trackW * pulseFraction
+            stretch(width - inset, 0x33F3EEE6)
+            val trackW = width - 2 * inset
+            val centerX = inset + trackW * pulseFraction
             val halfSpan = trackW * 0.22f
             paint.color = Screen.TUNGSTEN
             paint.setShadowLayer(6 * d, 0f, 0f, Screen.TUNGSTEN_GLOW)
-            canvas.drawRoundRect((centerX - halfSpan).coerceAtLeast(knob), y - line / 2,
-                (centerX + halfSpan).coerceAtMost(width - knob), y + line / 2, line / 2, line / 2, paint)
+            canvas.drawRoundRect((centerX - halfSpan).coerceAtLeast(inset), y - line / 2,
+                (centerX + halfSpan).coerceAtMost(width - inset), y + line / 2, line / 2, line / 2, paint)
             paint.clearShadowLayer()
             return
         }

@@ -38,9 +38,9 @@ internal class DrainButton(
 
     @Suppress("DEPRECATION") // as LoadingType: text follows the font scale
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = bold; textSize = textSp * resources.displayMetrics.scaledDensity; shader = edge(BASE, TEXT)
+        typeface = bold; textSize = textSp * resources.displayMetrics.scaledDensity; shader = edge(BASE, TEXT); textScaleX = Screen.textWiden
     }
-    private val detailPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = medium; textSize = labelPaint.textSize; shader = edge(INK_DETAIL, TEXT_DETAIL) }
+    private val detailPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = medium; textSize = labelPaint.textSize; shader = edge(INK_DETAIL, TEXT_DETAIL); textScaleX = labelPaint.textScaleX }
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = edge(TEXT, DARK) }
     private val edgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = dp(1f); color = EDGE }
     private val radius = dp(12f)

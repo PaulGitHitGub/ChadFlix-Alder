@@ -394,6 +394,10 @@ internal fun rowDetail(expanded: Boolean, role: String, format: String): String 
 
 internal const val SEEK_BAR_BOTTOM = 111 // dp from the screen's bottom to the seek bar
 internal const val SEEK_BAR_H = 24 // dp, the seek bar's height
+// The seek bar draws in its own layer, which cuts whatever passes its ends: its track lies this far in from them, and the view
+// reaches as far past the track's place, so the knob (and the dock's dot with its shadow) is whole at the start and the end.
+internal const val SEEK_ROOM = 2 // dp past the player's knob
+internal const val DOCK_SEEK_ROOM = 11 // dp: the dock's dot, focused (8), and its shadow (3)
 
 // The Watch Party dock (owner 2026-12-17, Option B): a shorter bar, so what sits on it comes down by the same formulas.
 internal const val DOCK_SEEK_BOTTOM = 66 // dp from the screen's bottom to the timeline row (y 904-948 at 1080)

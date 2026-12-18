@@ -101,7 +101,10 @@ internal class RoomPlayLayer @JvmOverloads constructor(
     private val panelBox = FrameLayout(screen)
     private val askBox = FrameLayout(screen).apply { visibility = GONE; isClickable = true }
     // The top centre (see top): the one statement pill, and the choices beside it.
-    private val waitRow = LinearLayout(screen).apply { gravity = Gravity.CENTER_VERTICAL; clipChildren = false; visibility = GONE }
+    // 1 dp each side: the focused choice's white ring reaches half a dp past its edge, and the last one's was cut on the right.
+    private val waitRow = LinearLayout(screen).apply {
+        gravity = Gravity.CENTER_VERTICAL; clipChildren = false; clipToPadding = false; visibility = GONE; setPadding(screen.dp(1), 0, screen.dp(1), 0)
+    }
 
     init {
         for (box in listOf(chatShade, chatWindow, waitRow, stackBox, markBox, panelBox, askBox)) addView(box, LayoutParams(-1, -1))
@@ -1315,7 +1318,8 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         }
         d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
         d.setContentView(box)
-        d.window?.apply { setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0)); setLayout(-2, -2); setDimAmount(0.6f) }
+        d.window?.apply { setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0)); setDimAmount(0.6f) }
+        screen.fitCard(d, box) // as wide as its words measure: a wrap-width window starts at the TV's dialog width and broke them
         d.setOnCancelListener { actions?.pairCancel() }
         d.show()
         pills.firstOrNull()?.requestFocus()
