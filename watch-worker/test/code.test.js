@@ -34,6 +34,49 @@ test("uniform draw retries out-of-range, active, rotated and recently closed cod
   assert.equal((await w.host("different")).code, "0000");
 });
 
+// The twelfth two-TV pass: the code read in the first host's lobby was refused 22 minutes later, with the room
+// live. The host had changed: a guest made host has no code, asks for one, and that retired the one given out.
+test("a code given out before the host changed joins for as long as the room lives", async t => {
+  const w = world(t);
+  draws(t, 1, 2, 1, 2, 3, 4, 1, 2, 3, 4, 5, 5, 4, 2, 1, 6);
+  const h = await w.host(), first = h.code;
+  const guest = await w.attach(await w.join(first), { name: "Jo" });
+  await h.ws.lose();
+  w.tick(30000);
+  await guest.sendFrame("PING", { a: 1, rev: 1 });
+  assert.deepEqual([guest.last("HOST").member, guest.last("HOST").term], [2, 2]);
+  await guest.sendFrame("INVITE", { id: 1, term: 2, action: "new" });
+  const second = guest.last("INVITATION").code;
+  assert.deepEqual([first, second], ["0001", "0002"]);
+  // The first host, back by the code it read in its own lobby; and anyone with the new host's.
+  const back = await w.attach(await w.join(first), { name: "Alex" });
+  assert.equal(back.last("WELCOME").member, 3);
+  assert.equal((await w.join(second)).type, "OPEN");
+  // Neither is another room's to give while this one answers to it.
+  const other = await w.host("other");
+  assert.equal(other.code, "0003");
+  // And again when the host changes again.
+  await guest.lose();
+  w.tick(30000);
+  await back.sendFrame("PING", { a: 1, rev: 1 });
+  assert.deepEqual([back.last("HOST").member, back.last("HOST").term], [3, 3]);
+  await back.sendFrame("INVITE", { id: 1, term: 3, action: "new" });
+  assert.equal(back.last("INVITATION").code, "0004");
+  for (const code of [first, second, "0004"]) assert.equal((await w.join(code)).type, "OPEN", code);
+  // A removal is what ends a code: the removed TV knows every one of them.
+  const late = await w.attach(await w.join(first), { name: "Sam" });
+  w.tick(10000);
+  await back.sendFrame("PING", { a: 2, rev: 1 });
+  await back.sendFrame("REMOVE", { id: 2, term: 3, member: late.last("WELCOME").member });
+  assert.equal(late.last("CLOSED").reason, "removed");
+  assert.equal(back.last("INVITATION").code, "0005");
+  for (const code of [first, second, "0004"]) assert.equal((await w.join(code, code)).reason, "expired", code);
+  assert.equal((await w.join("0005")).type, "OPEN");
+  // Ended, none of its codes is given to another room within the hour.
+  await back.sendFrame("END", { id: 3, g: 1, term: 3 });
+  assert.equal((await w.host("third")).code, "0006");
+});
+
 test("hard expiry retires the previous code, including on the first access after expiry", async t => {
   const w = world(t);
   draws(t, 87, 87, 88);

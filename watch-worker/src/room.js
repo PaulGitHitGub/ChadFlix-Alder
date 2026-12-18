@@ -3,7 +3,7 @@ import { directory } from "./directory.js";
 import { Pairs } from "./pair.js";
 import { canStart, COUNTDOWN, lobby, reduce, scheduleStart } from "./reduce.js";
 
-const IDLE = 600000, SILENT = 35000, GRACE = 30000, LATE_WITHDRAW = 3000; // a withdrawal sent just before the start still pauses
+const IDLE = 600000, SILENT = 35000, GRACE = 30000, SHOWN = 10000, LATE_WITHDRAW = 3000; // a withdrawal sent just before the start still pauses
 const transport = new Set(["PAUSE", "PLAY", "SEEK", "SKIP", "CONTINUE"]);
 function send(ws, message) {
   try {
@@ -152,8 +152,10 @@ export class Room {
     for (const m of [...r.members]) {
       if (m.lost ? now >= m.lost : !this.seats.has(m.number) || now >= m.ping + SILENT) {
         outside &&= !m.included;
+        // A guest's link that only went silent has been gone since its last heartbeat, 35 s by now: its place is
+        // held 10 s more, enough for the others to see it reconnecting, not 30. A host keeps 30 s for its handover.
         if (m.lost) this.forget(m, m.number !== r.host);
-        else this.disconnect(m, now);
+        else this.disconnect(m, this.seats.has(m.number) && m.number !== r.host ? now - GRACE + SHOWN : now);
         changed = true;
       }
     }
@@ -290,14 +292,16 @@ export class Room {
     return frame("OPEN", { route, slot, proof, until });
   }
 
-  async replace() {
+  // A new code. For a host that has none (keep: a guest made host) the earlier ones stay good while the room lives,
+  // since guests still hold them; a removal voids them all.
+  async replace(keep) {
     const e = this.entry;
     if (e.version >= 31) return error("busy");
     if (Date.now() < e.rotateAt) return error("throttled", undefined, e.rotateAt - Date.now());
     // If the isolate is lost between the two objects' commits, never recover a
     // removed seat or an obsolete grant from a pre-rotation snapshot.
     if (e.version) await this.ctx.storage.put("entry", { ...e, rotating: true });
-    const result = await directory(this.env, "replace", { route: e.route, version: e.version });
+    const result = await directory(this.env, "replace", { route: e.route, version: e.version, keep });
     if (result.reason === "busy") {
       this.dirty = true; // Clear the rotation fence. No mapping or grant has changed.
       return result;
@@ -642,7 +646,7 @@ export class Room {
         }
         const removed = r.members.find(s => s.number === m.member);
         if (m.type === "REMOVE" && (!removed || removed === seat)) return send(ws, error("forbidden", m.id));
-        const invite = await this.replace();
+        const invite = await this.replace(m.type === "INVITE");
         if (invite.type === "ERROR") return send(ws, { ...invite, id: m.id });
         r.version = this.entry.version;
         if (r.idle) r.idle = Date.now() + IDLE;
