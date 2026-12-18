@@ -170,8 +170,8 @@ internal class RoomPlayerBridge(
         if (active) session.social.safeAreas(chat, reactions)
     }
 
-    /** [host]: the languages a guest's film started in ([RoomAdapter.hostLanguages]). One this copy has is what plays, so nothing is missing. */
-    fun checkTracks(tracks: Tracks, host: Pair<String, String>?) {
+    /** [host]: what a guest's film started in ([RoomAdapter.hostLanguages]). One this copy has, as the player counts it, is what plays, so nothing is missing. */
+    fun checkTracks(tracks: Tracks, host: RoomLanguages?) {
         fun missing(type: Int, wanted: String): Boolean {
             val groups = tracks.groups.filter { it.type == type }
             return groups.isNotEmpty() && groups.none { group -> (0 until group.length).any { i ->
@@ -180,9 +180,9 @@ internal class RoomPlayerBridge(
             } }
         }
         if (missing(C.TRACK_TYPE_AUDIO, Settings.preferredAudio(screen, screen.intent.getStringExtra("id"))) &&
-                (host == null || missing(C.TRACK_TYPE_AUDIO, host.first)) ||
+                (host == null || !tracks.has(C.TRACK_TYPE_AUDIO, host.audio)) ||
             Settings.subtitles(screen) && missing(C.TRACK_TYPE_TEXT, Settings.subtitleLanguage(screen)) &&
-                (host == null || host.second.isNotEmpty() && missing(C.TRACK_TYPE_TEXT, host.second))) say(NoticeKind.TRACK_MISSING)
+                (host == null || host.subs.isNotEmpty() && !tracks.has(C.TRACK_TYPE_TEXT, host.subs, full = !host.foreign))) say(NoticeKind.TRACK_MISSING)
     }
 
     val guardBack get() = exit.ignoreReconnectBack

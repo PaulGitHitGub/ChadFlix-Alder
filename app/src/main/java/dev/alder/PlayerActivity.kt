@@ -930,13 +930,20 @@ class PlayerActivity : Screen() {
         if (pickedSub != null) { subsOn = true; viewerAddonSub = pickedSub!!.startsWith("addon:") }
         // A Watch Party guest starts in the host's languages where this TV's copy has them, and in its own (above) where it
         // has not. Only the start: the menu's picks after it are this TV's alone.
-        adapter?.hostLanguages()?.let { (audio, subs) ->
-            fun has(type: Int, language: String) = player.currentTracks.groups.any {
-                it.type == type && it.isTrackSupported(0) && Languages.match(it.getTrackFormat(0).language, language) > 0
+        adapter?.hostLanguages()?.let { host ->
+            val tracks = player.currentTracks
+            if (tracks.has(C.TRACK_TYPE_AUDIO, host.audio)) wantAudio = host.audio
+            if (host.subs.isEmpty()) subsOn = false
+            // Full subtitles need a full track. The host's Foreign Only is followed with any track in the language: its
+            // forced lines when this TV's audio is in that language, the full lines when it is not, as on the host's TV.
+            else if (tracks.has(C.TRACK_TYPE_TEXT, host.subs, full = !host.foreign)) {
+                subsOn = true
+                wantSub = host.subs
+                subPref = if (host.foreign) "foreign" else "on"
+                rememberedSubtitles = null // this TV's own pick for the title, and the exact track with it, would stand over the host's
+                pickedSub = null
+                viewerAddonSub = false
             }
-            if (has(C.TRACK_TYPE_AUDIO, audio)) wantAudio = audio
-            if (subs.isEmpty()) subsOn = false
-            else if (has(C.TRACK_TYPE_TEXT, subs)) { subsOn = true; wantSub = subs; rememberedSubtitles = subs }
         }
         // Release files carry many dubs; start in the chosen language (the TV's unless Settings says) instead of the first.
         // A room's copy is open already: with subtitles off, one it has up by default would stay with no track change to drop it.

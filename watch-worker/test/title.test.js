@@ -273,20 +273,20 @@ test("the host's languages at Start reach each TV that takes them, and no older 
 
 test("a late joiner, a pause and a reconnect all hear the languages the film started in", async t => {
   const { w, open, host, guests: [guest], start } = await lobbyOf(t, [3, 3]);
-  await start(1, { audio: "pt-BR", subs: "en" });
+  await start(1, { audio: "pt-BR", subs: "en:foreign" });
   w.tick(COUNTDOWN + 1000);
   await guest.sendFrame("PAUSE", { id: 3, g: 1, rev: 2 });
   assert.equal(guest.last("STATE").mode, "paused");
-  assert.deepEqual(languages(guest), { audio: "pt-BR", subs: "en" });
+  assert.deepEqual(languages(guest), { audio: "pt-BR", subs: "en:foreign" });
   const late = await w.attach(await w.join(host.last("INVITATION").code), { name: "Sam", level: 3 });
-  assert.deepEqual(languages(late), { audio: "pt-BR", subs: "en" });
+  assert.deepEqual(languages(late), { audio: "pt-BR", subs: "en:foreign" });
   const older = await w.attach(await w.join(host.last("INVITATION").code), { name: "Kim" });
   assert.deepEqual(languages(older), none);
   // The same seat back on a TV that says nothing of its level (it cannot be older, but it is not assumed newer).
   const back = await w.attach(await w.resume(open, guest));
   assert.deepEqual(languages(back), none);
   const again = await w.attach(await w.resume(open, back), { level: 3 });
-  assert.deepEqual(languages(again), { audio: "pt-BR", subs: "en" });
+  assert.deepEqual(languages(again), { audio: "pt-BR", subs: "en:foreign" });
 });
 
 test("a host that sends no languages, a cancelled start and a new film carry none", async t => {

@@ -14,7 +14,8 @@ export const frame = (type, fields = {}) => ({ v: 1, type, ...fields });
 export const error = (reason, id, retryMs = 1000) => frame("ERROR", { reason, id, retryMs: reason === "throttled" ? retryMs : 0 });
 // What this service accepts, so a newer TV never sends an older one a frame it drops the seat
 // for. Level 2 takes the presser's frame on PAUSE. Level 3 takes the TV's own level on ATTACH
-// and the host's languages on START. A reply without the header is level 1.
+// and the host's languages on START (subtitles: a language, that language with ":foreign"
+// for the host's Foreign Only, or "" for off). A reply without the header is level 1.
 export const LEVEL = 3;
 export const json = data => Response.json(data, { headers: { "Cache-Control": "no-store", "Wire-Level": String(LEVEL) } });
 
@@ -25,7 +26,8 @@ const name = s => typeof s === "string" && s.trim() === s && [...s].length <= 24
 const social = { CHAT: "id text", REACT: "id emoji" };
 const language = s => typeof s === "string" && /^[a-z]{2,3}(-[A-Z]{2})?$/.test(s);
 const fields = {
-  level: positive, audio: language, subs: s => s === "" || language(s),
+  level: positive, audio: language,
+  subs: s => s === "" || (typeof s === "string" && language(s.replace(/:foreign$/, ""))),
   emoji: n => Number.isInteger(n) && n >= 0 && n < 6, text: s => typeof s === "string",
   route: validRoute, member: positive, proof: validRoute, g: positive, rev: positive, id: positive, term: positive,
   code: s => typeof s === "string" && /^[0-9]{4}$/.test(s),

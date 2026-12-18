@@ -18,10 +18,10 @@ class RoomWireTest {
     /** The languages the host's film starts in: two codes together ("" is subtitles off), on START and STATE alone. */
     @Test fun theHostsLanguagesComeAsAPairOnStartAndStateOnly() {
         val start = arrayOf<Pair<String, Any>>("id" to 1, "term" to 1, "g" to 1, "rev" to 1, "seq" to 1, "exclude" to JSONArray())
-        for ((audio, subs) in listOf("en" to "", "ja" to "en", "pt-BR" to "pt-BR", "fil" to "zh"))
+        for ((audio, subs) in listOf("en" to "", "ja" to "en", "pt-BR" to "pt-BR", "fil" to "zh", "en" to "en:foreign", "ja" to "pt-BR:foreign"))
             assertEquals(subs, JSONObject(RoomWire.encode("START", *start, "audio" to audio, "subs" to subs)).getString("subs"))
         for ((audio, subs) in listOf<Pair<Any, Any>>("" to "", "English" to "en", "EN" to "en", "en-us" to "", "en\n" to "", 7 to "",
-            "en" to "Spanish", "en" to "ES", "en" to " ", "en" to 0))
+            "en" to "Spanish", "en" to "ES", "en" to " ", "en" to 0, "en" to ":foreign", "en" to "en:forced", "en:foreign" to "en"))
             assertThrows(Exception::class.java) { RoomWire.encode("START", *start, "audio" to audio, "subs" to subs) }
         assertThrows(Exception::class.java) { RoomWire.encode("START", *start, "audio" to "en") }
         assertThrows(Exception::class.java) { RoomWire.encode("START", *start, "subs" to "en") }
@@ -31,11 +31,18 @@ class RoomWireTest {
         assertTrue(RoomWire.validLanguages("ja", ""))
         assertFalse(RoomWire.validLanguages("Japanese", ""))
         assertFalse(RoomWire.validLanguages("ja", "Off"))
+        assertTrue(RoomWire.validLanguages("ja", "ja:foreign"))
+        assertEquals(RoomLanguages("en", "pt-BR", foreign = true), RoomLanguages.wire("en", "pt-BR:foreign"))
+        assertEquals("pt-BR:foreign", RoomLanguages.wire("en", "pt-BR:foreign").wireSubs)
+        assertEquals(RoomLanguages("en", ""), RoomLanguages.wire("en", ""))
+        assertEquals("de", RoomLanguages("en", "de").wireSubs)
 
         val state = """{"v":1,"type":"STATE","g":1,"rev":2,"mode":"running","media":0,"at":5000,"until":90000,"cause":"start","actor":1"""
         assertNotNull(RoomWire.decode("$state}"))
         assertEquals("", RoomWire.decode("""$state,"audio":"ja","subs":""}""")!!.getString("subs"))
         assertEquals("pt-BR", RoomWire.decode("""$state,"audio":"pt-BR","subs":"en"}""")!!.getString("audio"))
+        assertEquals("en:foreign", RoomWire.decode("""$state,"audio":"en","subs":"en:foreign"}""")!!.getString("subs"))
+        assertNull(RoomWire.decode("""$state,"audio":"en","subs":":foreign"}"""))
         for (bad in listOf(""","audio":"ja"""", ""","subs":"en"""", ""","audio":"Japanese","subs":""""", ""","audio":"ja","subs":0""",
             ""","audio":"ja","subs":"English"""", ""","audio":"ja","subs":"","more":1"""))
             assertNull(bad, RoomWire.decode("$state$bad}"))

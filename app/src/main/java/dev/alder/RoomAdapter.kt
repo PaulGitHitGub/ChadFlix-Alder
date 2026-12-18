@@ -476,7 +476,7 @@ internal class RoomAdapter(
         bridge?.checkTracks(prepared.decoder.currentTracks, hostLanguages())
     }
 
-    /** The languages the host's film started in, which a guest's player starts in too. Null on the host's own TV, or when none came. */
+    /** What the host's film started in, which a guest's player starts in too. Null on the host's own TV, or when none came. */
     fun hostLanguages() = session?.snapshot?.takeIf { !it.isHost }?.languages
 
     private fun current(shown: RoomState) = session?.lobby?.takeIf { it === shown.ref }

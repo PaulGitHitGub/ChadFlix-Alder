@@ -173,15 +173,19 @@ object Settings {
         .orEmpty().ifEmpty { Languages.code(Locale.getDefault().toLanguageTag()) ?: "en" }
     fun preferredAudio(c: Context, metaId: String?): String = metaId?.let { titleChoice(c, it)?.audio } ?: audioLanguage(c)
     /**
-     * The audio and subtitle language ("" is off) [metaId] starts in on this TV, as the player works them out: picked in its
-     * menu for the title before, else Settings. Foreign Only with the audio in the subtitles' language shows next to nothing, so
-     * it counts as off. A Watch Party's host sends these with Start.
+     * The languages the film [metaId] starts in on this TV, as the player works them out: picked in its menu for the title
+     * before, else Settings (Foreign Only there is its own mode, never off). A Watch Party's host sends these with Start.
      */
-    fun startLanguages(c: Context, metaId: String): Pair<String, String> {
+    fun startLanguages(c: Context, metaId: String): RoomLanguages {
+        val choice = titleChoice(c, metaId)
+        // A subtitle picked for this very film plays, even one whose track names no language: no Off stands over it.
+        val exact = choice?.subtitle != null && choice.subtitleVideo == metaId
+        val remembered = choice?.subtitles?.takeUnless { it.isEmpty() && exact }
+        val pref = subPref(c)
+        val subs = remembered ?: if (pref == "off" && !exact) "" else subtitleLanguage(c)
         val audio = preferredAudio(c, metaId)
-        val subs = titleChoice(c, metaId)?.subtitles
-            ?: subtitleLanguage(c).takeUnless { subPref(c).let { p -> p == "off" || p == "foreign" && Languages.same(audio, it) } }.orEmpty()
-        return (Languages.code(audio) ?: audio) to (Languages.code(subs) ?: subs)
+        return RoomLanguages(Languages.code(audio) ?: audio, Languages.code(subs) ?: subs,
+            foreign = remembered == null && !exact && pref == "foreign")
     }
     fun fallbackAudio(c: Context): String = prefs(c).getString(profileKey(c, "audioFallback"), "en").orEmpty()
     /** Two-letter code of the subtitles to start with: the TV's language unless one is picked. */

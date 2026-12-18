@@ -36,11 +36,11 @@ test("START may carry the host's two languages, both or neither, and ATTACH the 
   const start = { v: 1, type: "START", id: 3, g: 1, rev: 2, term: 1, seq: 4, exclude: [] };
   const input = (m, phase = "command") => parse(JSON.stringify(m), phase).type;
   assert.equal(input(start), "START");
-  for (const subs of ["", "en", "pt-BR"]) assert.equal(input({ ...start, audio: "ja", subs }), "START");
+  for (const subs of ["", "en", "pt-BR", "en:foreign", "pt-BR:foreign"]) assert.equal(input({ ...start, audio: "ja", subs }), "START");
   assert.equal(input({ ...start, audio: "ja" }), "ERROR");
   assert.equal(input({ ...start, subs: "en" }), "ERROR");
-  for (const audio of ["", "English", "EN", "e", 7, null, "en-us", "en\n"]) assert.equal(input({ ...start, audio, subs: "" }), "ERROR");
-  for (const subs of ["Spanish", "EN", 0, null, " "]) assert.equal(input({ ...start, audio: "en", subs }), "ERROR");
+  for (const audio of ["", "English", "EN", "e", 7, null, "en-us", "en\n", "en:foreign"]) assert.equal(input({ ...start, audio, subs: "" }), "ERROR");
+  for (const subs of ["Spanish", "EN", 0, null, " ", ":foreign", "en:forced", "en:foreign:foreign", "en:foreign "]) assert.equal(input({ ...start, audio: "en", subs }), "ERROR");
   assert.equal(input({ ...start, type: "CANCEL_START", audio: "en", subs: "" }), "ERROR");
   const attach = { v: 1, type: "ATTACH", proof: "A".repeat(22) };
   for (const fields of [{}, { name: "Jo" }, { name: "Jo", movie: "tt1234567", duration: 5000, fpsMilli: 24000 }]) {

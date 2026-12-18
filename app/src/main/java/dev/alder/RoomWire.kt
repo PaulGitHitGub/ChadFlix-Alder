@@ -59,8 +59,9 @@ internal object RoomWire {
     fun validName(s: String) = s.trim() == s && displayName(s) && visible.containsMatchIn(s) &&
         !reserved.containsMatchIn(Normalizer.normalize(s, Normalizer.Form.NFKC))
 
-    /** A film's audio language and its subtitles' ("" is off), as [Languages.code] writes them. */
-    fun validLanguages(audio: String, subs: String) = language.matches(audio) && (subs.isEmpty() || language.matches(subs))
+    private val subtitles = Regex("(${language.pattern}(:foreign)?)?")
+    /** A film's audio language and its subtitles' ([RoomLanguages.wireSubs]), as [Languages.code] writes them. */
+    fun validLanguages(audio: String, subs: String) = language.matches(audio) && subtitles.matches(subs)
 
     fun validFile(id: String, timing: RoomTiming) =
         movie.matches(id) && timing.duration in 1..21600000 && timing.fpsMilli in 1..1000000
@@ -145,7 +146,7 @@ internal object RoomWire {
                 "movie" -> movie.matches(v as String)
                 "code" -> invite.matches(v as String)
                 "audio" -> language.matches(v as String)
-                "subs" -> v == "" || language.matches(v as String)
+                "subs" -> subtitles.matches(v as String)
                 "duration" -> number(v, 1, 21600000)
                 "action" -> if (type == "PHONE") v == "offer" || v == "cancel" || v == "revoke" else v == "new"
                 "challenge" -> handle.matches(v as String)
