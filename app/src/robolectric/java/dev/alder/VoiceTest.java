@@ -758,6 +758,36 @@ public class VoiceTest {
         assertEquals(nav.getChildCount(), next);
     }
 
+    /** Both circles one size, and one offset from their 18 dp mark's top-end corner (8 dp in, 9 dp above). */
+    private static void assertCornerAsTheBell(View tab, TextView circle, View bellView, TextView bellCircle) {
+        int mark = (int) (18 * tab.getResources().getDisplayMetrics().density);
+        int[] t = in(tab, (View) circle.getParent()), b = in(bellView, (View) bellCircle.getParent());
+        int tabEnd = t[0] + tab.getPaddingLeft() + mark, tabTop = t[1] + (tab.getHeight() - mark) / 2;
+        int bellEnd = b[0] + bellView.getPaddingLeft() + mark, bellTop = b[1] + bellView.getPaddingTop();
+        assertEquals(bellCircle.getHeight(), circle.getHeight());
+        assertEquals(bellCircle.getX() - bellEnd, circle.getX() - tabEnd, 0f);
+        assertEquals(bellCircle.getY() - bellTop, circle.getY() - tabTop, 0f);
+        assertEquals(-16f, circle.getX() - tabEnd, 0f);
+        assertEquals(-18f, circle.getY() - tabTop, 0f);
+    }
+
+    /** [v]'s left and top in [ancestor]. */
+    private static int[] in(View v, View ancestor) {
+        int x = 0, y = 0;
+        for (View cur = v; cur != ancestor; cur = (View) cur.getParent()) { x += (int) cur.getX(); y += (int) cur.getY(); }
+        return new int[]{x, y};
+    }
+
+    private static void saveBar(View bar, String name) throws Exception {
+        String dir = System.getProperty("voiceFrames");
+        if (dir == null) return;
+        var b = Bitmap.createBitmap(1920, 152, Bitmap.Config.ARGB_8888);
+        var c = new android.graphics.Canvas(b);
+        c.drawColor(0xFF000000);
+        bar.draw(c);
+        try (var out = new java.io.FileOutputStream(new File(dir, name + ".png"))) { b.compress(Bitmap.CompressFormat.PNG, 100, out); }
+    }
+
     private void enableSpeech() {
         var service = new android.content.pm.ResolveInfo();
         service.serviceInfo = new android.content.pm.ServiceInfo();
@@ -801,8 +831,18 @@ public class VoiceTest {
                         TextView original = badge == friends ? getField(home,"friendBadge") : getField(getField(home,"bell"),"badge");
                         assertEquals(badge == friends ? "9+" : "1",badge.getText().toString());
                         assertEquals(original.getX(),badge.getX(),0f);
+                        assertEquals(original.getY(),badge.getY(),0f);
                     }
                 }
+                // lbbadge-20261217: the friend circle sits on the Letterboxd mark's corner exactly as this bar's bell circle does.
+                if (counts) assertCornerAsTheBell(nav.findViewWithTag("letterboxd"), friends, getField(getField(screen,"bell"),"view"), bell);
+                saveBar(getField(screen, screen instanceof ReleasesActivity ? "bar" : "headerBar"), "lbbadge-bar-" + pass + "-"
+                    + (screen == regular.get() ? "search" : screen == ask.get() ? "askai" : "calendar"));
+            }
+            if (counts) {
+                assertCornerAsTheBell(((Map<?,TextView>)getField(home,"navItems")).get(getStaticField(Class.forName("dev.alder.MainActivity$Page"),"LETTERBOXD")),
+                    getField(home,"friendBadge"), getField(getField(home,"bell"),"view"), getField(getField(home,"bell"),"badge"));
+                saveBar(getField(home,"header"), "lbbadge-bar-" + pass + "-home");
             }
             ((View)getField(calendar.get(),"magnifier")).performClick();
             Intent back = shadowOf(calendar.get()).getNextStartedActivity();
