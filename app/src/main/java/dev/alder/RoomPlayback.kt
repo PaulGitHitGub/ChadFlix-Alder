@@ -245,6 +245,7 @@ internal class RoomPlayback(
         }
         if (id == stallId) {
             stallId = 0
+            report = "" // the room took no "buffering": the next stall asks again
             catching = true
             aligned = false
             mediaChanged()
@@ -436,8 +437,10 @@ internal class RoomPlayback(
             }
             var patience = maxOf(stuckAt - now, held)
             // Out of patience with bytes arriving again: a reopen would throw them away and take seven
-            // seconds over what they need. Look again in a second.
-            if (patience <= 0 && deck.buffered > fed) {
+            // seconds over what they need. Look again in a second, for as long as each second brings
+            // half a second of film: the player starts on two to four, and a link slower than that is
+            // the one a reopen is for.
+            if (patience <= 0 && deck.buffered - fed >= 500) {
                 fed = deck.buffered
                 stuckAt = now + 1000
                 patience = 1000

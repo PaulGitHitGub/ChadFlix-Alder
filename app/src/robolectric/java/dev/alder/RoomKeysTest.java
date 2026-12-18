@@ -3,6 +3,7 @@ package dev.alder;
 import android.app.Application;
 import android.content.Intent;
 import android.view.KeyEvent;
+import android.view.View;
 import android.widget.FrameLayout;
 import androidx.media3.common.Player;
 import androidx.media3.exoplayer.ExoPlayer;
@@ -16,6 +17,7 @@ import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
+import org.robolectric.util.ReflectionHelpers.ClassParameter;
 import static android.view.KeyEvent.*;
 import static org.junit.Assert.*;
 import static org.robolectric.util.ReflectionHelpers.*;
@@ -32,6 +34,14 @@ abstract class RoomActivityFixture extends RoomPlaybackFixture {
     protected int refused;
     protected long position, runningFrom, bufferedAhead;
     protected int stops;
+    protected boolean hears; // the player hears of each play intent, as from Media3's listener
+
+    private void intent(boolean play) {
+        boolean was = playing;
+        playing = play;
+        if (hears && was != play) callInstanceMethod(screen, "playIntent",
+            ClassParameter.from(boolean.class, play), ClassParameter.from(int.class, 1));
+    }
 
     @Before public void decoder() {
         screen = Robolectric.buildActivity(PlayerActivity.class, new Intent().putExtra("id", "tt1234567")
@@ -54,9 +64,9 @@ abstract class RoomActivityFixture extends RoomPlaybackFixture {
                     case "getPlaybackSuppressionReason": return Player.PLAYBACK_SUPPRESSION_REASON_NONE;
                     case "isCurrentMediaItemSeekable": return true;
                     case "getPlayWhenReady": case "isPlaying": return playing;
-                    case "setPlayWhenReady": playing = (Boolean) args[0]; break;
-                    case "play": playing = true; break;
-                    case "pause": playing = false; break;
+                    case "setPlayWhenReady": intent((Boolean) args[0]); break;
+                    case "play": intent(true); break;
+                    case "pause": intent(false); break;
                     case "seekTo": position = (Long) args[args.length - 1]; seeks.add(position); break;
                 }
                 return null;
@@ -140,6 +150,12 @@ public class RoomKeysTest extends RoomActivityFixture {
     /** Pass 10: the TV that runs dry pauses as it asks the room to wait, a moment before there is a wait. That pause got
      *  the paused shade and a Play button, which then stood under its own "Buffering" alert. */
     @Test public void theStalledTvsOwnPauseIsTheRoomsFromTheMomentItAsks() {
+        View shade = new View(screen);
+        shade.setVisibility(View.GONE);
+        setField(screen, "pausedShade", shade);
+        setField(screen, "view", new androidx.media3.ui.PlayerView(screen));
+        setField(screen, "controls", callInstanceMethod(screen, "buildControls"));
+        hears = true;
         RoomPlayback playback = bind(1);
         runningFrom = now();
         tick(2500);
@@ -155,10 +171,23 @@ public class RoomKeysTest extends RoomActivityFixture {
         assertFalse("it stopped on the frame it ran dry on", playing);
         assertEquals(List.of("buffering"), phases());
         assertTrue("before the room has answered", callInstanceMethod(screen, "roomWaits"));
+        // What the tester saw: the paused shade and a Play button under the alert.
+        assertEquals("no paused shade", View.GONE, shade.getVisibility());
+        assertFalse("no controls", (Boolean) getField(screen, "shown"));
         timeline(3, "hold", "buffer", position + 1600, 1, 1, 1, now() + 1000, "watching", true);
         assertTrue(callInstanceMethod(screen, "roomWaits"));
+        assertEquals(View.GONE, shade.getVisibility());
+        assertFalse((Boolean) getField(screen, "shown"));
         timeline(4, "running", "continue", position + 1600, 1, 1, 0, now() + 1500, "watching", true);
         assertFalse(callInstanceMethod(screen, "roomWaits"));
+        // The viewer's own pause still brings both.
+        buffering = false;
+        playback.mediaChanged();
+        tick(1500);
+        assertTrue(playing);
+        playback.pause();
+        assertEquals(View.VISIBLE, shade.getVisibility());
+        assertTrue((Boolean) getField(screen, "shown"));
     }
 
     @Test public void guestCannotSeekAndCanPauseAndResumeOncePerPress() {

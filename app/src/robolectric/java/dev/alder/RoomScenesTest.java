@@ -901,6 +901,15 @@ public class RoomScenesTest {
         RoomUi.INSTANCE.show(host(0, false, "sam:READY"));
         idle(100);
         assertTrue(tagged(theirs, "change").isFocused());
+        controller.pause().stop().destroy();
+        // Not a move: the OK that opened the lobby being let go, and the volume.
+        LobbyActivity c = lobby(host(0, false), null);
+        c.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER));
+        press(c, KeyEvent.KEYCODE_VOLUME_UP);
+        press(c, KeyEvent.KEYCODE_VOLUME_MUTE);
+        RoomUi.INSTANCE.show(host(0, false, "sam:READY"));
+        idle(100);
+        assertTrue(tagged(c.getWindow().getDecorView(), "start").isFocused());
     }
 
     @Test public void aGuestsMenuIsMuteOnly() throws Exception {

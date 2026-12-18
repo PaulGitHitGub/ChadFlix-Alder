@@ -45,7 +45,7 @@ class LobbyActivity : Screen() {
     private var logoShown: String? = null
     private var titleShown: String? = null
     private var pressed: String? = null // a button that acts once: off from its press until the room's state moves on
-    private var parked = false // Start could not go when the lobby opened, so the first focus is elsewhere: no key since
+    private var parked = false // Start could not take the first focus, so it is elsewhere: no key since
     private var drawn: RoomState? = null
     private var shown: List<String> = emptyList() // the buttons' keys and words, to rebuild the row only when they change
     private var counting: CountCard? = null
@@ -304,7 +304,7 @@ class LobbyActivity : Screen() {
         val target = if (s.startBlock == null) pills.findViewWithTag<View>("start")?.takeUnless { (it as RoomPill).off }
             else if (waiting != null) seats[s.seats.indexOf(waiting)] else null
         (target ?: open ?: pills.getChildAt(0)).requestFocus()
-        parked = s.startBlock != null
+        parked = s.startBlock != null || target == null
     }
 
     /** The 10 … 1 card over the lobby while a start is under way. A guest can still step back with Not Ready; the host, Cancel. */
@@ -424,7 +424,8 @@ class LobbyActivity : Screen() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        parked = false
+        // A press that moves or uses the remote. Not the release of the OK that opened the lobby, nor the volume.
+        if (event.action == KeyEvent.ACTION_DOWN && !event.isSystem) parked = false
         return super.dispatchKeyEvent(event)
     }
 
