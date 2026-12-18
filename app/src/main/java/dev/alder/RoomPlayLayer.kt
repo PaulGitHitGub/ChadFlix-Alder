@@ -251,6 +251,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         stillMeant(s) // a stale menu goes first, so the card owed next (the track) can take its place in this pass
         if (panel == RoomButton.REACT && !panelBox.hasFocus() && beside?.hasFocus() != true) close() // the controls came up over the tray alone and took the remote
         notice(s); stack(s) // the notice first: the Catching Up one takes the chip under the faces
+        wake(s) // after both: the pill just armed may name someone, and a join or leave (stack) lights every face
         reactions(s); chat(s); cards(s)
         // People says it (the new host's count) itself: the top centre hides under it.
         if (waitRow.visibility != GONE) waitRow.visibility = if (panel == RoomButton.PEOPLE) INVISIBLE else VISIBLE
@@ -501,7 +502,6 @@ internal class RoomPlayLayer @JvmOverloads constructor(
             if (n.kind == NoticeKind.TRACK_MISSING) trackDue = !trackSeen else arm(n) // the card waits its turn (cards), once
         }
         top(s)
-        wake(s) // after arm: the pill just armed may name someone
     }
 
     /** A notice this TV gives itself ("Only the host can move the movie."): pressed again, the same one just stays longer. */
