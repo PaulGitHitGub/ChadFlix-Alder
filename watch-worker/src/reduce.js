@@ -3,7 +3,7 @@
 // Route transport, buffering, buffered, finished and source rechecks here.
 // Actor zero is an automatic change. Omit "by" and the name for those pauses.
 export const COUNTDOWN = 10000;
-// The room stands still for one TV's buffering this often. After that the TV catches up alone.
+// The others stand still for one TV's buffering this often. After that the TV catches up alone.
 const WAITS = 3, WINDOW = 300000;
 
 export function lobby(duration, actor, previous) {
@@ -68,8 +68,9 @@ export function reduce(previous, { host, term, members, rosterChanged, rebind },
   function release(by = 0) {
     const { media, until, cause, actor: owner } = t.state;
     const landing = cause !== "buffer";
-    // A landing the room waited out to its cap counts as a wait for each TV that missed it.
-    if (landing && now >= until) for (const m of t.barrier) if (!m.ready) t.waits[m.member]?.push(now);
+    // A landing somebody waited out to its cap counts as a wait for each TV that missed it.
+    if (landing && now >= until && t.barrier.some(m => m.ready))
+      for (const m of t.barrier) if (!m.ready) t.waits[m.member]?.push(now);
     // An answer given more than one lead ago says nothing about that TV's link now: a TV
     // that has stood ready through a buffering wait can hear of the restart a second late.
     // Ask every seat again on a fresh revision, same target and deadline, so the
@@ -99,8 +100,11 @@ export function reduce(previous, { host, term, members, rosterChanged, rebind },
   // One TV returning or rechecking never stops the others. It lands ahead of the room on its
   // own and starts when the room arrives. Only when nobody else is in the film, as after a
   // deployment dropped every link, does it freeze the room so they restart together.
-  if (rebind && t.state.mode === "running" && included.every(m => m === rebind))
-    commit("hold", position(t, now), "continue", rebind);
+  // A room that paused itself (actor zero) had no TV left in the film, and nobody to press
+  // Play: the first TV back in the film, however it comes, restarts it the same way.
+  const parked = t.state.mode === "paused" && !t.state.actor;
+  if (parked ? included.length : rebind && t.state.mode === "running" && included.every(m => m === rebind))
+    commit("hold", position(t, now), "continue", rebind || included[0]);
   if (t.barrier) {
     if (t.state.cause === "buffer") t.barrier = t.barrier.filter(m => watching.includes(m.member));
     else {
@@ -165,8 +169,11 @@ export function reduce(previous, { host, term, members, rosterChanged, rebind },
     checkHold();
   } else if (type === "STATUS" && phase === "buffering") {
     // Reported only after 1.5 s continuous rebuffer. Explicit seeks have their own barrier.
-    if (!watching.includes(actor) || s.mode !== "running" || now < s.at || t.waits[actor].length >= WAITS) return fail("stale");
-    t.waits[actor].push(now);
+    // Alone in the film it stops nobody: every stall is waited for, and none is counted.
+    const others = watching.length > 1;
+    if (!watching.includes(actor) || s.mode !== "running" || now < s.at || (others && t.waits[actor].length >= WAITS))
+      return fail("stale");
+    if (others) t.waits[actor].push(now);
     commit("hold", target, "buffer", actor);
   } else if (type === "STATUS" && phase === "finished") {
     if (actor !== host) return fail("forbidden");

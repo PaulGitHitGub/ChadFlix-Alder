@@ -370,7 +370,7 @@ export class Room {
     // countdown, or the host started without it) changes nobody's start by arriving, leaving,
     // dropping its link or being removed: it joins the film late.
     if (outside && cause === "start" && now < at) return this.publish(newcomer);
-    if (mode === "hold" || mode === "running" || rebind) this.advance(now, null, null, true, rebind);
+    if (mode === "hold" || mode === "running" || mode === "paused" || rebind) this.advance(now, null, null, true, rebind);
     this.publish(newcomer);
   }
 
