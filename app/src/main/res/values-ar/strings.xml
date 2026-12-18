@@ -1124,14 +1124,6 @@
     <string name="room_starting">البدء معًا…</string>
     <string name="room_start_cancelled">أُلغي البدء</string>
     <string name="room_waiting_everyone">في انتظار أن يصبح الجميع جاهزين.</string>
-    <plurals name="room_waiting_for">
-        <item quantity="zero">في انتظار لا أحد</item>
-        <item quantity="one">في انتظار شخص واحد</item>
-        <item quantity="two">في انتظار شخصين</item>
-        <item quantity="few">في انتظار %1$d أشخاص</item>
-        <item quantity="many">في انتظار %1$d شخصًا</item>
-        <item quantity="other">في انتظار %1$d شخص</item>
-    </plurals>
     <!-- Watch Together: the person menu, confirmations, source list and join/create errors -->
     <string name="room_retry">إعادة المحاولة</string>
     <string name="room_creating">جارٍ إنشاء الغرفة…</string>

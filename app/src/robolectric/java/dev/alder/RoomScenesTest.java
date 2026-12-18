@@ -318,6 +318,8 @@ public class RoomScenesTest {
             {"H6-lobby-reconnecting", host(0, false, "sam:READY", "priya:READY", "jordan:RECONNECTING"), null},
             {"H6-lobby-full", host(0, false, "sam:READY", "priya:READY", "jordan:FILE_READY", "casey:CHECKING", "robin:JOINED"), null},
             {"H7-cancelled-host", host(0, true, "sam:FILE_READY", "priya:READY", "jordan:READY"), null},
+            {"H6-lobby-long-facts", withFacts(host(0, false, "sam:READY", "priya:READY", "jordan:CHECKING"), List.of("2014", "Adventure",
+                "Science Fiction", "2h 49m", "4K Blu-ray", "Dolby Vision", "Dolby Atmos", "IMAX Enhanced"), null), null},
         };
         for (Object[] scene : scenes) {
             LobbyActivity a = lobby((RoomState) scene[1], (String) scene[2]);
@@ -325,6 +327,115 @@ public class RoomScenesTest {
             controller.pause().stop().destroy();
             controller = null;
         }
+    }
+
+    /** The line under the count, as read: the status words, then " • Ends at …" (or Ends at alone); null when it's hidden. */
+    private String statusLine(LobbyActivity a) {
+        View status = getField(a, "status");
+        if (status.getVisibility() != View.VISIBLE) return null;
+        TextView sub = getField(a, "sub"), ends = getField(a, "ends");
+        return (sub.getVisibility() == View.VISIBLE ? sub.getText().toString() : "") + (ends.getVisibility() == View.VISIBLE ? ends.getText().toString() : "");
+    }
+
+    private RoomState withFacts(RoomState s, List<String> facts, RoomLate late) {
+        return new RoomState(s.getTitle(), s.getCert(), facts, s.getCode(), s.getSeats(), s.getLogo(), s.getArt(), s.getSeconds(),
+            s.getCancelled(), s.getUpdating(), s.getRef(), s.getMatching(), s.getNoMatch(), s.getMuted(), late, null, null);
+    }
+
+    @Test public void everyLobbyStateEndsItsLineWithEndsAt() throws Exception {
+        String ends = HomeStyle.INSTANCE.endsAt(RuntimeEnvironment.getApplication(), System.currentTimeMillis() + 169 * 60_000L);
+        RoomState late = withFacts(guest(0, false, "FILE_READY", "sam:READY"), List.of("2014", "Adventure", "2h 49m"), new RoomLate(4_360_000L, true));
+        Object[][] states = {
+            {host(0, false), "Waiting for someone to join. • " + ends},
+            {host(0, false, "sam:READY", "priya:READY", "jordan:CHECKING"), ends},
+            {host(0, false, "sam:READY", "priya:READY", "jordan:READY"), "Everyone is ready. • " + ends},
+            {guest(0, false, "CHECKING", "sam:READY"), "Checking Source… • " + ends},
+            {guest(0, false, "FILE_READY", "sam:READY"), "Press Ready when you’re set. • " + ends},
+            {guest(0, false, "READY", "sam:READY"), "Waiting for the host to start. • " + ends},
+            {late, null}, // checked below: its own words, from where the group is
+            {matching("CHECKING", false), null}, // finding the file: no status line
+        };
+        for (Object[] st : states) {
+            LobbyActivity a = lobby((RoomState) st[0], null);
+            if (st[0] == late) {
+                String line = statusLine(a);
+                String fromGroup = HomeStyle.INSTANCE.endsAt(a, System.currentTimeMillis() + 169 * 60_000L - 4_360_000L);
+                assertTrue(line, line.endsWith(" • " + fromGroup));
+                assertFalse(line.startsWith(" • "));
+            } else assertEquals(st[1], statusLine(a));
+            controller.pause().stop().destroy();
+            controller = null;
+        }
+    }
+
+    @Test public void endsAtSizesAndStyle() throws Exception {
+        LobbyActivity a = lobby(host(0, false, "sam:READY", "priya:READY", "jordan:READY"), null);
+        TextView count = getField(a, "count"), sub = getField(a, "sub"), ends = getField(a, "ends");
+        assertEquals(64, count.getTextSize(), .5);
+        assertEquals(29, sub.getTextSize(), .5);
+        assertEquals(36, ends.getTextSize(), .5);
+        assertEquals(Screen.TUNGSTEN & 0xCCFFFFFF, ends.getCurrentTextColor());
+        assertEquals("tnum", ends.getFontFeatureSettings());
+        android.text.Spanned line = (android.text.Spanned) ends.getText();
+        android.text.style.ForegroundColorSpan[] spans = line.getSpans(0, line.length(), android.text.style.ForegroundColorSpan.class);
+        assertEquals("the bullet white, the time gold", 2, spans.length);
+        assertEquals(HomeStyle.WHITE, spans[0].getForegroundColor());
+        assertEquals(" • ", line.subSequence(line.getSpanStart(spans[0]), line.getSpanEnd(spans[0])).toString());
+        assertEquals(Screen.TUNGSTEN, spans[1].getForegroundColor());
+        assertEquals(line.length(), line.getSpanEnd(spans[1]));
+        assertEquals("one baseline", sub.getTop() + sub.getBaseline(), ends.getTop() + ends.getBaseline());
+        // The title page's Play and Trailer: 68 px tall, 8 dp apart; the seats and the code line moved down by the 12 px.
+        LinearLayout pills = getField(a, "pills");
+        assertEquals(68, pills.getChildAt(0).getHeight());
+        assertEquals(16, pills.getChildAt(1).getLeft() - pills.getChildAt(0).getRight());
+        assertEquals(27.5, ((TextView) pills.getChildAt(0)).getTextSize(), .5);
+        assertEquals(500, pills.getTop());
+        assertEquals(LobbyActivity.SEATS_TOP_PX, ((View) ((List<RoomSeat>) getField(a, "seats")).get(0).getParent()).getTop());
+    }
+
+    @Test public void endsAtIsLeftOutWhenTheRuntimeIsUnknown() throws Exception {
+        LobbyActivity a = lobby(withFacts(host(0, false, "sam:READY", "jordan:CHECKING"), List.of("2014", "Adventure"), null), null);
+        assertNull("nothing under the count: no Ends at with nothing after it", statusLine(a));
+        controller.pause().stop().destroy();
+        LobbyActivity b = lobby(withFacts(host(0, false), List.of("2014"), null), null);
+        assertEquals("the status alone, no bullet", "Waiting for someone to join.", statusLine(b));
+        controller.pause().stop().destroy();
+        // A late guest past the runtime: unknown too.
+        LobbyActivity c = lobby(withFacts(guest(0, false, "FILE_READY", "sam:READY"), List.of("1h 10m"), new RoomLate(4_360_000L, true)), null);
+        assertFalse(statusLine(c).contains("Ends at"));
+    }
+
+    @Test public void endsAtTurnsWithTheEndTimesMinuteAndStopsOffScreen() throws Exception {
+        // The app reads the wall clock (not Robolectric's): a runtime whose end time's minute turns 1 s from now.
+        LobbyActivity a = lobby(host(0, false, "sam:READY", "jordan:CHECKING"), null);
+        long now = System.currentTimeMillis();
+        long left = 169 * 60_000L + (59_000 - now % 60_000 + 60_000) % 60_000;
+        int[] shown = {0};
+        View host = a.getWindow().getDecorView();
+        EndsTick tick = new EndsTick(() -> host, () -> left, () -> { shown[0]++; return kotlin.Unit.INSTANCE; });
+        tick.run();
+        assertEquals("shown at once", 1, shown[0]);
+        idle(900);
+        assertEquals("not before the minute turns", 1, shown[0]);
+        idle(200);
+        assertEquals("at the turn", 2, shown[0]);
+        tick.run(); tick.run();
+        idle(1100);
+        assertEquals("one post at a time", 5, shown[0]);
+        tick.stop();
+        idle(5_000);
+        assertEquals("none after stop", 5, shown[0]);
+        // The lobby's own: stopped while it is off screen, drawn again on its return.
+        setField(a, "endsLeftMs", left);
+        ((Runnable) getField(a, "endsTick")).run();
+        String before = statusLine(a);
+        setField(a, "endsLeftMs", left + 3_600_000L);
+        controller.pause();
+        idle(1_500);
+        assertEquals("no tick while off screen", before, statusLine(a));
+        controller.resume();
+        idle(10);
+        assertEquals(HomeStyle.INSTANCE.endsAt(a, System.currentTimeMillis() + left + 3_600_000L), statusLine(a));
     }
 
     @Test public void guestLobbyScenes() throws Exception {
@@ -850,7 +961,7 @@ public class RoomScenesTest {
         assertNull("no Start Without pill", find(root, "Start Without Jordan"));
         assertNull(find(root, "Start Without Them"));
         assertNull("no names line under the count", find(root, "Jordan · Source Unavailable"));
-        assertNotNull(find(root, "Waiting for 1 Person"));
+        assertNull("the count says it: no Waiting for", find(root, "Waiting for 1 Person"));
         Dialog menu = openSeat(a, 3);
         View m = menu.getWindow().getDecorView();
         assertNotNull(find(m, "Jordan"));
@@ -866,7 +977,7 @@ public class RoomScenesTest {
         LobbyActivity a = lobby(host(0, false, "sam:READY", "priya:CHECKING", "jordan:FILE_READY"), null);
         View start = tagged(a.getWindow().getDecorView(), "start");
         assertTrue("Start has the first focus when it can go", start.isFocused());
-        assertNotNull(find(a.getWindow().getDecorView(), "Waiting for 2 People"));
+        assertEquals("Ends at", statusLine(a).substring(0, 7));
         start.performClick();
         assertEquals(List.of("start"), calls);
         controller.pause().stop().destroy();

@@ -26,6 +26,11 @@ class LobbyActivity : Screen() {
     private val scene by lazy { ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP } }
     private lateinit var count: TextView
     private lateinit var sub: TextView
+    private lateinit var ends: TextView // "Ends at 9:42 PM", after the status words on their line
+    private lateinit var status: LinearLayout
+    private var endsLeftMs = 0L // what the room plays, from where it starts; 0 = unknown, left out
+    private var endsLead = ""
+    private val endsTick = EndsTick({ ends }, { endsLeftMs }) { showEnds() }
     private lateinit var lateAt: TextView
     private var lateHeader: Boolean? = null
     private lateinit var facts: LinearLayout
@@ -77,12 +82,14 @@ class LobbyActivity : Screen() {
             addView(cert); addView(factsText)
         }
         root.addView(facts, at(96, 235))
-        count = text("", CODE, bold = true, color = HomeStyle.WHITE).apply { includeFontPadding = false }
+        count = text("", READY_SP, bold = true, color = HomeStyle.WHITE).apply { includeFontPadding = false }
         sub = text("", BODY, color = HomeStyle.WHITE).apply { includeFontPadding = false }
+        ends = text("", ENDS_SP).apply { includeFontPadding = false }
+        status = LinearLayout(this).apply { addView(sub); addView(ends) } // one baseline
         lateAt = text("", BODY, color = HomeStyle.WHITE).apply { includeFontPadding = false }
-        root.addView(column(Gravity.START, count, sub.marginTop(3), lateAt.marginTop(4)), at(96, 298))
+        root.addView(column(Gravity.START, count, status.marginTop(STATUS_GAP), lateAt.marginTop(4)), at(96, 298))
         pills = LinearLayout(this).apply { clipChildren = false }
-        root.addView(pills, at(96, 500, -2, 56))
+        root.addView(pills, at(96, 500))
         // The host's code, to read out: label and digits on one baseline, centred between the buttons and the seats.
         codeLabel = text(R.string.room_code_label, CODE_LABEL_SP, color = HomeStyle.WHITE).apply { includeFontPadding = false }
         codeText = text("", CODE_DIGITS_SP, bold = true, color = HomeStyle.WHITE).apply {
@@ -103,7 +110,7 @@ class LobbyActivity : Screen() {
                 it.setOnClickListener { RoomUi.state?.let { s -> seatClicked(s, i) } }
             }
         }
-        root.addView(row, at(78, 650))
+        root.addView(row, at(78, SEATS_TOP_PX))
         noteWords = text(R.string.room_start_cancelled, SERIF_NAME, bold = true, color = HomeStyle.WHITE).apply { includeFontPadding = false }
         noteSub = text(R.string.room_waiting_everyone, SMALL, color = HomeStyle.WHITE).apply { includeFontPadding = false }
         note = LinearLayout(this).apply {
@@ -126,7 +133,18 @@ class LobbyActivity : Screen() {
         if (intent.getBooleanExtra(ASK_LEAVE, false)) askLeave() // still open from Movie Finished when the new movie came
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (::ends.isInitialized) endsTick.run()
+    }
+
+    override fun onPause() {
+        if (::ends.isInitialized) endsTick.stop()
+        super.onPause()
+    }
+
     override fun onDestroy() {
+        if (::ends.isInitialized) endsTick.stop()
         RoomUi.unlisten(redraw)
         counting?.dialog?.dismiss()
         card?.dismiss()
@@ -145,18 +163,18 @@ class LobbyActivity : Screen() {
         cert.text = s.cert ?: ""; cert.visibility = if (s.cert == null) View.GONE else View.VISIBLE
         factsText.text = (if (s.cert == null) "" else HomeStyle.SEP) + s.facts.joinToString(HomeStyle.SEP)
         // Finding the room's file (a guest, before the lobby): where that stands, in the headline's place.
-        count.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, if (s.matching || s.late != null) SERIF_TITLE else CODE)
+        count.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, if (s.matching || s.late != null) SERIF_TITLE else READY_SP)
         count.text = if (s.matching) matchHeadline(s) else if (s.late != null) getString(R.string.room_in_progress)
             else getString(R.string.room_ready_count, s.readyCount, s.seats.size)
-        val waiting = s.notReady.size
+        // The status words, and after them when the movie ends; "Waiting for 2 People" is the headline's count again: just Ends at.
         sub.text = when {
             s.matching -> ""
             s.late != null -> lateLine(s)
             s.isHost -> when {
                 s.startBlock == StartBlock.NOBODY -> getString(R.string.room_waiting_join)
                 s.startBlock == StartBlock.CHECKING_YOUR_FILE -> getString(R.string.room_checking_file)
-                waiting == 0 -> getString(R.string.room_everyone_ready)
-                else -> resources.getQuantityString(R.plurals.room_waiting_for, waiting, waiting)
+                s.notReady.isEmpty() -> getString(R.string.room_everyone_ready)
+                else -> ""
             }
             me?.status == SeatStatus.READY -> getString(R.string.room_wait_host)
             me?.status == SeatStatus.FILE_READY -> getString(R.string.room_press_ready)
@@ -168,11 +186,16 @@ class LobbyActivity : Screen() {
             lateHeader = s.late != null
             val header = count.parent as View
             header.layoutParams = (header.layoutParams as FrameLayout.LayoutParams).apply { topMargin = dp(if (s.late != null) 150 else 149) }
-            sub.layoutParams = (sub.layoutParams as LinearLayout.LayoutParams).apply { topMargin = dp(if (s.late != null) 5 else 3) }
+            status.layoutParams = (status.layoutParams as LinearLayout.LayoutParams).apply { topMargin = dp(if (s.late != null) 5 else STATUS_GAP) }
         }
         lateAt.text = if (s.matching) "" else s.late?.let { lateWhere(it) } ?: ""
         lateAt.visibility = if (lateAt.text.isEmpty()) View.GONE else View.VISIBLE
         sub.visibility = if (sub.text.isEmpty()) View.GONE else View.VISIBLE
+        // Now plus what the room plays from its start; a late guest, from where the group is. Finding the file: no status line.
+        val runtime = s.facts.maxOfOrNull { HomeStyle.runtimeMs(it) } ?: 0L
+        endsLeftMs = if (s.matching) 0 else (runtime - (s.late?.position ?: 0L)).coerceAtLeast(0)
+        endsLead = if (sub.text.isEmpty()) "" else " • "
+        showEnds()
         codeLine.visibility = if (s.isHost && !s.matching && s.code.isNotEmpty()) View.VISIBLE else View.GONE
         codeText.text = s.code
         buttons(s)
@@ -192,6 +215,11 @@ class LobbyActivity : Screen() {
         if (matched || first && !s.matching) { first = false; startFocus(s) }
         countdown(s)
         noMatch(s)
+    }
+
+    private fun showEnds() {
+        ends.visibility = if (HomeStyle.showEndsAt(ends, endsLeftMs, mediumFace, semiBoldFace, endsLead)) View.VISIBLE else View.GONE
+        status.visibility = if (sub.visibility == View.GONE && ends.visibility == View.GONE) View.GONE else View.VISIBLE
     }
 
     private fun matchHeadline(s: RoomState) = getString(when (s.you?.status) {
@@ -272,8 +300,9 @@ class LobbyActivity : Screen() {
             val keepAt = pills.indexOfChild(pills.findFocus())
             pills.removeAllViews()
             for (spec in want) {
-                val pill = RoomPill(this, spec.label, 28, SMALL, 13, spec.first).apply { tag = spec.key }
-                pills.addView(pill, LinearLayout.LayoutParams(-2, dp(28)).apply { if (pills.childCount > 0) marginStart = dp(8) })
+                // The title page's Play and Trailer: their height, words, padding and gap.
+                val pill = RoomPill(this, spec.label, BUTTON_H, SMALL * 1.1f, 16, spec.first).apply { tag = spec.key }
+                pills.addView(pill, LinearLayout.LayoutParams(-2, -2).apply { if (pills.childCount > 0) marginStart = dp(8) })
                 if (spec.key == keep) pill.requestFocus()
             }
             // The remote was on a button that is gone (Jordan turned Ready): the one now in its place, else the main one.
@@ -428,6 +457,10 @@ class LobbyActivity : Screen() {
         const val CODE_DIGITS_SP = 20f // 40 px, bold
         const val CODE_SPACING = .12f // em
         const val CODE_GAP_PX = 22 // label to digits
-        const val CODE_TOP_PX = 590 // the line's top: its digits centred between the buttons (bottom 556) and the first ring (671)
+        const val CODE_TOP_PX = 602 // the line's top: its digits centred between the buttons (bottom 568) and the first ring (683)
+        const val SEATS_TOP_PX = 662
+        const val READY_SP = 32f // "3 of 4 Ready", 64 px
+        const val ENDS_SP = 18f // "Ends at 9:42 PM", 36 px
+        const val STATUS_GAP = 3 // dp, the headline to the status line
     }
 }

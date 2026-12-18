@@ -1032,10 +1032,6 @@
     <string name="room_starting">साथ शुरू हो रहा है…</string>
     <string name="room_start_cancelled">शुरू रद्द हुआ</string>
     <string name="room_waiting_everyone">सबके तैयार होने का इंतज़ार है।</string>
-    <plurals name="room_waiting_for">
-        <item quantity="one">%1$d व्यक्ति का इंतज़ार</item>
-        <item quantity="other">%1$d लोगों का इंतज़ार</item>
-    </plurals>
     <!-- Watch Together: the person menu, confirmations, source list and join/create errors -->
     <string name="room_retry">फिर कोशिश करें</string>
     <string name="room_creating">रूम बनाया जा रहा है…</string>

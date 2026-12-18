@@ -1032,10 +1032,6 @@
     <string name="room_starting">Gemeinsamer Start…</string>
     <string name="room_start_cancelled">Start Abgebrochen</string>
     <string name="room_waiting_everyone">Warte darauf, dass alle bereit sind.</string>
-    <plurals name="room_waiting_for">
-        <item quantity="one">Warte auf %1$d Person</item>
-        <item quantity="other">Warte auf %1$d Personen</item>
-    </plurals>
     <!-- Watch Together: the person menu, confirmations, source list and join/create errors -->
     <string name="room_retry">Erneut Versuchen</string>
     <string name="room_creating">Raum wird erstellt…</string>
