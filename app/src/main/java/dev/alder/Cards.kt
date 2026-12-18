@@ -285,7 +285,8 @@ internal class MediaCardView(
     private val leftView by leftMade
     private val timeStackMade = lazy { cornerTime(88, showEnd = true) }
     private val timeStack by timeStackMade
-    private val linesView by lazy { cornerTime(88, showEnd = true) } // [cornerLines]
+    private val linesMade = lazy { cornerTime(88, showEnd = true) }
+    private val linesView by linesMade // [cornerLines]
     private val endsTick = Runnable { stampEnds() }
 
     /** The title [CinemaOnly.mark] looks up again when watch state changes. */
@@ -293,6 +294,7 @@ internal class MediaCardView(
     var cinemaType = "movie"
     private var cinemaLabel: String? = null // "In Cinemas" while marked ([markCinema])
     private var cinemaDate: String? = null // "Streaming in 5 Days" or "Streaming 12 Jan", on the widened card
+    private var cinemaBright = false // a playable film's label: "In Theaters" over "Stream Available" ([cornerLines]), in colour, no veil
     // Over the picture (and the logo), under the corner, the title, pills and ring: CARD_DIM at rest, GRID_DIM focused.
     private val veilMade: Lazy<View> = lazy {
         object : View(screen) { override fun hasOverlappingRendering() = false }.apply { setBackgroundColor(Color.BLACK) }
@@ -304,8 +306,8 @@ internal class MediaCardView(
     var markWord: Int? = null
     var cinemaDay = CinemaOnly.NO_DAY
     private var notifyWaiting = false
-    private val dimmed get() = cinemaLabel != null || notifyWaiting
-    val look get() = if (notifyWaiting) Images.CardLook.GREY else cardLook(cinemaLabel)
+    private val dimmed get() = cinemaLabel != null && !cinemaBright || notifyWaiting
+    val look get() = if (notifyWaiting) Images.CardLook.GREY else cardLook(cinemaLabel?.takeUnless { cinemaBright })
     /**
      * Finished as this card knows it: where the tick stood (a grid card, or one whose watch state is bound, [updateWatchState]),
      * so a film finished from a watchlist grid says "Watched" at once.
@@ -318,14 +320,17 @@ internal class MediaCardView(
      * black veil, and [label] ("In Cinemas", "Watched") in the corner time's own view ("1h 25m Left"). The widened card
      * crossfades it to the two-line corner with [date] under it, when there is one. A trailer plays in colour: the veil and
      * words fade out with the picture ([previewArtAlpha]). [fade]: a new mark on a card showing its picture eases in over
-     * [Screen.FOCUS_MS], as focus does. null clears it all.
+     * [Screen.FOCUS_MS], as focus does. null clears it all. [bright]: a playable film in theaters (owner's option 2, 2026-12-18):
+     * "In Theaters" over "Stream Available" in tungsten, two fixed lines in the corner's two-line stack, the picture in colour.
      */
-    fun markCinema(label: String?, date: String?, fade: Boolean = false) {
-        if (label == cinemaLabel && date == cinemaDate) return
+    fun markCinema(label: String?, date: String?, fade: Boolean = false, bright: Boolean = false) {
+        if (label == cinemaLabel && date == cinemaDate && bright == cinemaBright) return
         val easeIn = fade && cinemaLabel == null && label != null && isShown && face.alpha == 1f && animationsOn()
-        val changeLook = dimmed != (label != null)
+        val changeLook = dimmed != (label != null && !bright)
+        val wasBright = cinemaBright
         cinemaLabel = label
         cinemaDate = date
+        cinemaBright = bright
         // Reissue even an unfinished load. A late colour poster or logo must never cover a grey one (or vice versa).
         if (changeLook) shownUrl?.let {
             if (logoMade.isInitialized()) logoView.tag = null
@@ -334,14 +339,31 @@ internal class MediaCardView(
         if (dimmed) veil.run { animate().cancel(); visibility = View.VISIBLE; alpha = veilAlpha }
         else if (veilMade.isInitialized()) veil.run { animate().cancel(); visibility = View.GONE }
         if (leftMade.isInitialized()) leftView.animate().cancel()
-        if (label != null || leftMade.isInitialized()) cinemaLines(leftView, label, null)
+        if (bright) brightLines()
+        else {
+            if (wasBright) linesView.run { animate().cancel(); visibility = View.INVISIBLE; for (i in 0..1) (getChildAt(i) as TextView).textSize = Screen.SMALL }
+            if (label != null || leftMade.isInitialized()) cinemaLines(leftView, label, null)
+        }
         if ((label != null && date != null && wideW > 0) || timeStackMade.isInitialized()) cinemaLines(timeStack, label, date)
         describeProgress()
         placeTime()
-        if (easeIn) for (view in listOf(veil, leftView)) view.run {
+        if (easeIn) for (view in if (bright) listOf(linesView) else listOf(veil, leftView)) view.run {
             val to = alpha
             alpha = 0f
             animate().alpha(to).setDuration(Screen.FOCUS_MS).start()
+        }
+    }
+
+    /**
+     * The playable label's two lines ([markCinema], bright): each one line, its words at the end, shrunk to fit at a larger
+     * text size (Home too), as Large lists fit "In Theaters Only". Only when the mark changes.
+     */
+    private fun brightLines() {
+        cornerLines(screen.getString(R.string.notify_in_theaters), screen.getString(R.string.stream_available))
+        for (i in 0..1) (linesView.getChildAt(i) as TextView).run {
+            textSize = Screen.SMALL
+            val needed = paint.measureText(text.toString())
+            if (needed > layoutParams.width) setTextSize(TypedValue.COMPLEX_UNIT_PX, textSize * layoutParams.width / needed * 0.98f)
         }
     }
 
@@ -676,9 +698,12 @@ internal class MediaCardView(
             val dated = cinemaDate != null && timeStackMade.isInitialized()
             // One after the other, never both: the block's label is centred over its date, not where the poster's sits, so
             // the poster's fades out over the first half of the widen and the block fades in over the second.
-            val out = if (dated) (1f - 2f * fraction).coerceAtLeast(0f) else 1f
-            leftView.alpha = out * previewArtAlpha
-            leftView.visibility = if (out > 0f) View.VISIBLE else View.INVISIBLE
+            val out = if (cinemaBright) 0f else if (dated) (1f - 2f * fraction).coerceAtLeast(0f) else 1f
+            if (out > 0f || leftMade.isInitialized()) {
+                leftView.alpha = out * previewArtAlpha
+                leftView.visibility = if (out > 0f) View.VISIBLE else View.INVISIBLE
+            }
+            if (cinemaBright) linesView.alpha = previewArtAlpha // the playable label's own stack, faded with a trailer
             if (dated) {
                 val into = (2f * fraction - 1f).coerceAtLeast(0f)
                 timeStack.alpha = into * previewArtAlpha
@@ -1360,6 +1385,14 @@ internal class HorizontalCardRail(
 
     fun selectIndex(index: Int) {
         if (index in cards.indices) selected = index
+    }
+
+    /** ChadFlix: card [index] leaves the rail (its film turned hidden): the ones after it close up. The caller moves the focus first. */
+    fun removeCard(index: Int) {
+        val card = cards.removeAt(index)
+        strip.removeView(if (card.parent === strip) card else card.parent as View)
+        if (index == 0) (strip.getChildAt(0)?.layoutParams as? LinearLayout.LayoutParams)?.marginStart = 0
+        if (index < selected || selected > cards.lastIndex) selected = (selected - 1).coerceAtLeast(0)
     }
 
     fun focusSelected() = cards.getOrNull(selected)?.requestFocus() ?: false

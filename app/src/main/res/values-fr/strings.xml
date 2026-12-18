@@ -362,6 +362,8 @@
     <string name="max_size">Fichier le plus lourd</string>
     <string name="max_size_hint">Pour les connexions lentes : les gros fichiers mettent plus de temps à démarrer.</string>
     <string name="in_cinemas">Uniquement au cinéma</string>
+    <string name="in_theaters_stream">En salles · Stream disponible</string>
+    <string name="stream_available">Stream disponible</string>
     <string name="streaming_from">En streaming dès le %s</string>
     <string name="streaming_today">En streaming dès aujourd\'hui</string>
     <string name="streaming_tomorrow">En streaming dès demain</string>

@@ -392,6 +392,8 @@
     <string name="max_size">Largest File</string>
     <string name="max_size_hint">For slow connections: big files take longer to start.</string>
     <string name="in_cinemas">In Theaters Only</string>
+    <string name="in_theaters_stream">In Theaters · Stream Available</string>
+    <string name="stream_available">Stream Available</string>
     <string name="streaming_from">Streaming %s</string>
     <string name="streaming_today">Streaming Today</string>
     <string name="streaming_tomorrow">Streaming Tomorrow</string>

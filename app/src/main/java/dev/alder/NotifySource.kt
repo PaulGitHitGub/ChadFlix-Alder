@@ -45,6 +45,8 @@ internal fun notifyAnswer(body: String, tv: Device, torrents: Boolean): NotifyAn
             complete = false
             continue
         }
+        // Owner 2026-12-18: only a Web, Blu-ray or Remux copy counts ([Stream.goodCopy]); an untagged "(other)" file is a miss.
+        if (!s.goodCopy) continue
         return NotifyAnswer(s, true)
     }
     return NotifyAnswer(complete = complete)
