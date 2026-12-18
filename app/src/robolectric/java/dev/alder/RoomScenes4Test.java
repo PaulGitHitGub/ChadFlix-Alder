@@ -405,6 +405,33 @@ public class RoomScenes4Test {
         assertTrue(calls.isEmpty());
     }
 
+    /** "Checking Source…" is one line under each face, even with a TV's wider glyphs, and side-by-side seats' words never meet. */
+    @Test public void checkingSourceIsOneLineUnderEverySeat() throws Exception {
+        Screen.textWiden = 1.07f;
+        try {
+            LobbyActivity a = lobby(hostRoom("sam:CHECKING", "priya:CHECKING", "jordan:CHECKING"), null);
+            List<RoomSeat> seats = getField(a, "seats");
+            int lastRight = Integer.MIN_VALUE;
+            for (int i = 1; i <= 3; i++) {
+                TextView status = getField(seats.get(i), "status");
+                assertEquals("Checking Source…", status.getText().toString());
+                assertEquals("seat " + i + " on one line", 1, status.getLineCount());
+                int[] at = new int[2];
+                status.getLocationInWindow(at);
+                float words = status.getLayout().getLineWidth(0);
+                int left = at[0] + (int) Math.floor((status.getWidth() - words) / 2), right = at[0] + (int) Math.ceil((status.getWidth() + words) / 2);
+                assertTrue("seat " + i + " words clear of the last", left > lastRight);
+                lastRight = right;
+            }
+            List<String> cut = new ArrayList<>();
+            NoneCut.check("lobby-checking-source", a.getWindow().getDecorView(), cut);
+            assertTrue(cut.toString(), cut.isEmpty());
+            shot("lobby-checking-source", a.getWindow().getDecorView(), null);
+        } finally {
+            Screen.textWiden = 1f;
+        }
+    }
+
     // ---------------------------------------------------------------- H8: Movie Finished
 
     private MovieFinishedActivity finishedFor(String you) {

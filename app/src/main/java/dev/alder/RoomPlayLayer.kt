@@ -405,11 +405,13 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         val shown = controlsShown()
         val off = s.off
         // The wait alert, this TV's connection pill or the Catching Up notice says it: no note under the faces meanwhile (a paused
-        // wait has none). Any Catching Up notice will do: the pill then says "Catching Up" whoever it names.
+        // wait has none). Any Catching Up notice will do: the pill then says "Catching Up" whoever it names; until that pill has
+        // wholly faded, so the chip never shows for a moment under it.
         val waiting = (s.hold != null && !s.hold.paused) || s.link != null ||
-            (off?.presence == Presence.CATCHING_UP && timed?.kind == NoticeKind.CATCHING_UP)
-        // "Watch Party · 4" with the controls; whoever is held up in their place, controls or not.
-        together.visibility = if (shown && off == null && !waiting) VISIBLE else GONE
+            (off?.presence == Presence.CATCHING_UP && (timed?.kind == NoticeKind.CATCHING_UP || pillCatching))
+        // "Watch Party · 4" with the controls, whenever no chip is under the faces (a wait's included); whoever is held up in its
+        // place, controls or not.
+        together.visibility = if (shown && (off == null || waiting)) VISIBLE else GONE
         together.text = screen.getString(R.string.rp_watching_n, s.viewers.size)
         offNote.visibility = if (off == null || waiting) GONE else VISIBLE
         // Built only when the chip changes: its face is a view of its own, and a render runs on every press and tick.
@@ -446,6 +448,8 @@ internal class RoomPlayLayer @JvmOverloads constructor(
     // notice takes the pill for its time and the ongoing state comes back after it; the choices stay throughout.
 
     private var noticeSerial = Long.MIN_VALUE
+    /** The pill says (or, fading out, still shows) "Catching Up": the chip under the faces waits for it to go. */
+    private var pillCatching = false
     private var localSerial = 0L
     private var timed: RoomNotice? = null
     private val noticeOff = Runnable { timed = null; showNotice() }
@@ -561,7 +565,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
                 host -> waitButton()
             }
         }
-        if (next != null) tell(next)
+        if (next != null) { tell(next); pillCatching = shown?.kind == NoticeKind.CATCHING_UP }
         if (up != waitUp) moveWait(up)
         focusTop()
     }
@@ -740,6 +744,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
                 waitRow.visibility = GONE
                 while (waitRow.childCount > 1) waitRow.removeViewAt(waitRow.childCount - 1)
                 content.removeAllViews(); saidKey = null; said = null; saidSub = null
+                if (pillCatching) { pillCatching = false; drawn?.let { stack(it); changed(it) } } // the Catching Up chip, if still meant, now
             }
         }
     }
@@ -1289,6 +1294,9 @@ internal class RoomPlayLayer @JvmOverloads constructor(
      *  long as this player screen (and so this layer) lasts; a new player screen (Lower Quality, a reopened source) starts afresh. */
     private var trackSeen = false
     private val trackKept = Runnable { if (cardKey == TRACK) card?.dismiss() }
+    /** Its [TRACK_CARD_MS] are time on screen: what is left of them while something else (Reconnecting) hides it, and when it last came. */
+    private var trackLeft = TRACK_CARD_MS
+    private var trackUpAt = 0L
     private var pairingUp = false
     /** Exit or Continue Alone was chosen on Leave Room? while the connection was lost: until the room answers (or the connection
      *  comes back) nothing of the room's shows: no card, wait, line at the top, chat, reaction, corner or panel. */
@@ -1332,6 +1340,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
 
     private fun dropCard() {
         val d = card ?: return
+        if (cardKey == TRACK) { trackLeft -= SystemClock.uptimeMillis() - trackUpAt; removeCallbacks(trackKept) } // hidden, not answered
         card = null; cardKey = null
         d.dismiss()
     }
@@ -1365,6 +1374,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         pairingUp = pairing != null
         if (wasPairing && pairing == null && s.phonePaired && panel == RoomButton.CHAT) back() // paired: the Chat card has said its piece
         if (now == null || now == cardKey || (now == TRACK && card != null)) return
+        if (now == TRACK && trackLeft < TRACK_CARD_MIN_MS) { trackDue = false; trackSeen = true; return } // its time was all but up: kept
         showCard(now) {
             when {
                 now == RETRY -> screen.roomCard(screen.getString(R.string.room_file_unavailable), back = ::askLeave,
@@ -1374,7 +1384,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
                 else -> trackCard()
             }
         }
-        if (now == TRACK) { removeCallbacks(trackKept); postDelayed(trackKept, TRACK_CARD_MS) } // the room plays on behind it
+        if (now == TRACK) { trackUpAt = SystemClock.uptimeMillis(); removeCallbacks(trackKept); postDelayed(trackKept, trackLeft) } // the room plays on
     }
 
     /** Room Closed: Exit (also Back) or Continue Alone, over the whole picture. */
@@ -1761,7 +1771,8 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         const val RUN_W = 280 // dp: a run of ten emoji and its count
         const val RUN_H = 23
         const val TRAY_IDLE_MS = 4_000L
-        const val TRACK_CARD_MS = 8_000L // "Your preferred track isn't available." answers itself (Keep Current) after this
+        const val TRACK_CARD_MS = 8_000L // "Your preferred track isn't available." answers itself (Keep Current) after this, on screen
+        const val TRACK_CARD_MIN_MS = 1_000L // less than this left when it could come back: it doesn't
         const val TRAY_ALONE = 20 // dp: the tray's bottom edge alone (where the buttons' is), and over the timeline row
         const val TRAY_WITH_BAR = 100
         const val CHAT_MENU_W = 230 // dp: 460 px

@@ -394,7 +394,7 @@ public class RoomScenesTest {
         assertEquals(LobbyActivity.SEATS_TOP_PX, ((View) ((List<RoomSeat>) getField(a, "seats")).get(0).getParent()).getTop());
     }
 
-    @Test public void aLongSeatStatusWrapsToTwoLinesInsteadOfBeingCut() throws Exception {
+    @Test public void aLongSeatStatusIsOneLineAndNeverCut() throws Exception {
         LobbyActivity a = lobby(host(0, false, "sam:READY", "priya:FILE_READY", "jordan:CHECKING", "casey:RECONNECTING"), null);
         List<RoomSeat> seats = getField(a, "seats");
         for (int i = 0; i < 6; i++) {
@@ -403,8 +403,9 @@ public class RoomScenesTest {
             android.text.Layout l = status.getLayout();
             assertEquals(words + ": never cut", 0, l.getEllipsisCount(0));
             for (int n = 0; n < l.getLineCount(); n++) assertTrue(words + " fits its seat", l.getLineWidth(n) <= status.getWidth() + 0.5f);
-            // Two words wider than the seat stack ("Checking" over "Source…", "Reconnecting" over "0:24"); the rest are one line.
-            assertEquals(words, words.equals("Checking Source…") || words.startsWith("Reconnecting ") ? 2 : 1, l.getLineCount());
+            // One line each (exp11 TV check), "Checking Source…" and "Reconnecting 0:24" set a touch smaller to fit the seat;
+            // only a word far wider than the seat would stack, first word over the rest.
+            assertEquals(words, 1, l.getLineCount());
             if (l.getLineCount() == 2) {
                 assertEquals(words.split(" ")[0], words.substring(l.getLineStart(0), l.getLineEnd(0)).trim());
                 assertEquals("centred", l.getLineLeft(0) + l.getLineRight(0), l.getLineLeft(1) + l.getLineRight(1), 2);

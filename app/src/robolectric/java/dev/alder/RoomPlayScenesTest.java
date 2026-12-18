@@ -4488,4 +4488,132 @@ public class RoomPlayScenesTest {
         shot("watch-party-count");
         done();
     }
+
+    /** The track card's 8 s are time on screen: Reconnecting hides it at 3 s, and it comes back for the 5 s left, not 8. */
+    @Test public void theTrackCardComesBackOnlyForItsTimeLeft() throws Exception {
+        animations(false);
+        open(plain(true), false);
+        RoomNotice track = new RoomNotice(20, NoticeKind.TRACK_MISSING, null, null);
+        RoomPlayUi.INSTANCE.show(with(people(true, W), track, false, java.util.Set.of(), null, null, null, false));
+        idle(3_000);
+        assertEquals(1, showing());
+        RoomPlayUi.INSTANCE.show(with(people(true, W), track, false, java.util.Set.of(), null, null, Link.LOST, false));
+        idle(5_000);
+        assertEquals("Reconnecting… has the screen", 0, showing());
+        RoomPlayUi.INSTANCE.show(with(people(true, W), track, false, java.util.Set.of(), null, null, null, false));
+        idle(50);
+        assertNotNull("back", inCard("Your preferred track isn’t available."));
+        idle(4_800);
+        assertEquals("up for what was left", 1, showing());
+        idle(300);
+        assertEquals("gone at 8 s on screen", 0, showing());
+        done();
+        // Hidden at 7.5 s: under 1 s left, so it does not come back (the current track is kept).
+        open(plain(true), false);
+        RoomPlayUi.INSTANCE.show(with(people(true, W), track, false, java.util.Set.of(), null, null, null, false));
+        idle(7_500);
+        RoomPlayUi.INSTANCE.show(with(people(true, W), track, false, java.util.Set.of(), null, null, Link.LOST, false));
+        idle(2_000);
+        RoomPlayUi.INSTANCE.show(with(people(true, W), track, false, java.util.Set.of(), null, null, null, false));
+        idle(50);
+        assertEquals("not back for half a second", 0, showing());
+        assertFalse("the current track kept: no menu", (Boolean) getField(player, "menuOpen"));
+        done();
+    }
+
+    /** The Catching Up chip under the faces never shows while the Catching Up pill is still on screen, fading included; and
+     *  once the pill is gone, only if catching up still is. */
+    @Test public void theCatchingUpChipWaitsForThePillToGo() throws Exception {
+        animations(false);
+        RoomPlay catching = play(people(false, Presence.CATCHING_UP), null, new RoomNotice(3, NoticeKind.CATCHING_UP, SAM_S, 4_263_000L), null, List.of(), List.of(), false, false);
+        open(catching, false);
+        View chip = getField(layer(), "offNote");
+        View row = getField(layer(), "waitRow");
+        assertEquals("the pill says it: no chip", View.GONE, chip.getVisibility());
+        // The notice's time is up and its pill fades out (150 ms on the TV; this rig ends a fade in one frame, so it is held
+        // here at its midpoint): the pill is still on screen, so still no chip.
+        setField(layer(), "timed", null);
+        row.setAlpha(0.5f);
+        callInstanceMethod(layer(), "stack", ClassParameter.from(RoomPlay.class, catching));
+        assertEquals("no chip while the pill fades", View.GONE, chip.getVisibility());
+        shot("catching-up-pill-fading");
+        callInstanceMethod(layer(), "showNotice"); // the fade runs, and ends
+        idle(50);
+        assertEquals("the pill gone", View.GONE, row.getVisibility());
+        assertEquals("then the chip", View.VISIBLE, chip.getVisibility());
+        shot("catching-up-chip-after-pill");
+        done();
+        // Caught up before the pill has gone: no chip at all.
+        open(catching, false);
+        chip = getField(layer(), "offNote");
+        RoomPlayUi.INSTANCE.show(play(people(false, W), null, null, null, List.of(), List.of(), false, false));
+        idle(4_000);
+        assertEquals(View.GONE, chip.getVisibility());
+        done();
+    }
+
+    /** "Watch Party · 4" stays under the faces with the bar up while the wait alert shows (waitcard Round 3: only the chip goes). */
+    @Test public void thePeopleCountStaysThroughAWait() throws Exception {
+        animations(false);
+        open(waiting(false, false, 10, false), false);
+        controls(button("playPause"));
+        idle(400);
+        View note = getField(layer(), "together");
+        assertEquals(View.VISIBLE, note.getVisibility());
+        assertNotNull(find(root, "Watch Party · 4"));
+        done();
+    }
+
+    /** Info's words never run under the subtitles: with it open the subtitles end over it, as over an open menu, and go back
+     *  where they were when it closes. */
+    @Test public void subtitlesClearTheInfoPopUp() throws Exception {
+        animations(false);
+        open(plain(false), false);
+        setField(player, "meta", new Meta(new org.json.JSONObject().put("id", "tt0816692").put("type", "movie").put("name", "Interstellar")
+            .put("description", "A team of explorers travel through a wormhole in space in an attempt to ensure humanity's survival."), null));
+        androidx.media3.ui.SubtitleView sv = subs("Cooper, this is no time for caution.", "We have to leave now.");
+        controls(button("playPause"));
+        idle(50);
+        float before = getField(sv, "bottomPaddingFraction");
+        callInstanceMethod(player, "showInfo");
+        idle(400);
+        View stack = ((ViewGroup) getField(player, "infoLayer")).getChildAt(0);
+        float fraction = getField(sv, "bottomPaddingFraction");
+        int cuesBottom = at(sv)[1] + sv.getHeight() - Math.round(fraction * sv.getHeight());
+        assertTrue("the subtitles end over Info (" + cuesBottom + " vs " + at(stack)[1] + ")", cuesBottom <= at(stack)[1]);
+        shot("info-under-subtitles");
+        callInstanceMethod(player, "hideInfo", ClassParameter.from(boolean.class, true));
+        idle(400);
+        assertEquals("back where they were", before, (Float) getField(sv, "bottomPaddingFraction"), 0.001f);
+        done();
+    }
+
+    /** In a room an open Audio & Subtitles menu or Info goes with the bar after 5 s with no key (a key keeps it up); the player
+     *  alone keeps it up until a key, as .26 does. */
+    @Test public void aMenuInARoomGoesWithTheBarsTimer() throws Exception {
+        animations(false);
+        open(plain(true), false);
+        controls(button("audioButton"));
+        callInstanceMethod(player, "openMenu");
+        idle(4_000);
+        assertTrue((Boolean) getField(player, "menuOpen"));
+        // A key in the menu, as the player first sees it (the rest of its way ends in the rig's empty window).
+        try { player.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)); } catch (NullPointerException rigWindow) { }
+        idle(4_500);
+        assertTrue("a key keeps it up", (Boolean) getField(player, "menuOpen"));
+        idle(700);
+        assertFalse("5 s with no key: gone", (Boolean) getField(player, "menuOpen"));
+        assertFalse("with the bar", (Boolean) getField(player, "shown"));
+        controls(button("infoButton"));
+        callInstanceMethod(player, "showInfo");
+        idle(5_200);
+        assertFalse("Info too", (Boolean) getField(player, "infoOpen"));
+        done();
+        open(null, false);
+        controls(button("audioButton"));
+        callInstanceMethod(player, "openMenu");
+        idle(12_000);
+        assertTrue("the player alone: up until a key", (Boolean) getField(player, "menuOpen"));
+        done();
+    }
 }

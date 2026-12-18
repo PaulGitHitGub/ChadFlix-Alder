@@ -206,7 +206,7 @@ internal object RoomDemo : RoomActions {
     // ---------------------------------------------------------------- guest
 
     override fun join(code: String) {
-        reset(); host = false
+        reset(); host = false; lastStream = null // a guest by code picked no file
         RoomUi.step(RoomStep.JOINING)
         after(1400) {
             when (code) {
@@ -283,11 +283,11 @@ internal object RoomDemo : RoomActions {
     }
 
     /** The intent Play on the title page starts (DetailsActivity.openSources), for the room's [movie], from the beginning as a new
-     *  room plays ("Playback starts at the beginning."), never the viewer's own saved place. The host's picked file plays, alone
+     *  room plays ("Playback starts at the beginning."), never the viewer's own saved place. The file picked on this TV plays, alone
      *  (the TV played its own Best Match, 2026-12-18): if it fails the player offers the list, with no next source to move to. A
-     *  guest's TV, or a movie chosen later (Choose Another Movie's pick is not kept), finds its own. */
+     *  guest who joined by code, or a movie chosen later (Choose Another Movie's pick is not kept), finds its own. */
     private fun playIntent(context: Context, movie: RoomMovie): Intent {
-        val file = lastStream?.takeIf { host }
+        val file = lastStream
         return Intent(context, if (file != null) PlayerActivity::class.java else newPlayerScreen(Settings.alwaysList(context)))
             .putExtra("type", "movie").putExtra("id", movie.id).putExtra("videoId", movie.id).putExtra("name", movie.title)
             .putExtra("background", movie.art).putExtra("logo", movie.logo).putExtra("startOver", true)
