@@ -104,7 +104,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
 
     init {
         for (box in listOf(chatShade, chatBox, waitRow, stackBox, pillBox, markBox, panelBox, askBox)) addView(box, LayoutParams(-1, -1))
-        chatBox.layoutParams = LayoutParams(screen.dp(CHAT_W), -2, Gravity.BOTTOM or Gravity.START).apply { marginStart = screen.dp(Screen.PAD) }
+        chatBox.layoutParams = LayoutParams(screen.dp(CHAT_W), -2, Gravity.BOTTOM or Gravity.START).apply { marginStart = half(CHAT_START) }
         chatShade.layoutParams = LayoutParams(screen.dp(SHADE_W), screen.dp(SHADE_H), Gravity.BOTTOM or Gravity.START)
         stackBox.layoutParams = LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { topMargin = screen.dp(26); marginEnd = screen.dp(26) } // the faces' discs 56 px from the top and the right
         pillBox.layoutParams = LayoutParams(-1, -2, Gravity.TOP)
@@ -629,9 +629,9 @@ internal class RoomPlayLayer @JvmOverloads constructor(
 
     /** The chat stack's distance from the bottom: its usual place, or above the subtitles; null when they leave no room for it. */
     private fun chatBottom(): Int? {
-        val top = subTop ?: return screen.dp(Screen.PAD)
+        val top = subTop ?: return screen.dp(CHAT_FLOOR)
         if (top < height / 2) return null // subtitles high on the picture, or placed by the file: Q22, hidden rather than over them
-        return maxOf(screen.dp(Screen.PAD), height - (restTop ?: top) + screen.dp(CHAT_ABOVE))
+        return maxOf(screen.dp(CHAT_FLOOR), height - (restTop ?: top) + screen.dp(CHAT_ABOVE))
     }
 
     private fun shownTyped(s: RoomPlay, now: Long) = if (chatHidden(s)) 0 else liveTyped(s, now).size
@@ -1508,6 +1508,10 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         const val SHADE = 0xD10E0C0A.toInt() // BASE @ 82%: the small notes on the picture
         const val CHAT_W = 310 // dp: 620 px
         const val CHAT_GAP = 6
+        // The chat mirrors the corner faces (owner 2026-12-17): its discs' ink 56 px from the left (53 px and the disc's own
+        // 3 px inset; in half dp, for [half]) and its lowest ink 56 px over the bottom (the row's box ends on it).
+        const val CHAT_START = 53
+        const val CHAT_FLOOR = 28
         const val CHAT_FADE_MS = 400L
         const val SHADE_W = 490 // dp: the chat shade, 980 x 560 px from the bottom-left corner
         const val SHADE_H = 280

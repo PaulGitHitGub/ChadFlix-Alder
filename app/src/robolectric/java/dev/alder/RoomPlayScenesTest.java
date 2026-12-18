@@ -1251,7 +1251,7 @@ public class RoomPlayScenesTest {
         callInstanceMethod(player, "hideControls", ClassParameter.from(boolean.class, true));
         idle(400);
         assertNotNull(find(chatBox(), "here we go"));
-        assertEquals(96, ((FrameLayout.LayoutParams) chatBox().getLayoutParams()).bottomMargin);
+        assertEquals("its own place, 56 px up", 56, ((FrameLayout.LayoutParams) chatBox().getLayoutParams()).bottomMargin);
         // Hide Chat and Hide Reactions each hide only their own.
         RoomPlayUi.INSTANCE.show(play(room(false, false), null, null, null, said, List.of(new Reaction(id++, PRIYA_S, 1)), true, false));
         idle(50);
@@ -1545,6 +1545,11 @@ public class RoomPlayScenesTest {
             if (!subs.isEmpty()) captions();
             RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null, lines(n), List.of(), false, false));
             shot("P4-chat-A-" + (n == 6 ? "burst" : String.valueOf(n)) + subs);
+            // The chat mirrors the corner faces: its discs 56 px from the left (the 36 px face, 53 px in, has a 3 px inset), and
+            // with no subtitles the last line's box (its ink) ends 56 px over the bottom.
+            ViewGroup last = (ViewGroup) chatBox().getChildAt(chatBox().getChildCount() - 1);
+            assertEquals("53 px in", 53, at(last.getChildAt(0))[0]);
+            if (subs.isEmpty()) assertEquals("56 px up", 1080 - 56, at(last)[1] + last.getHeight());
             if (n == 6) {
                 assertNull("only the newest four", find(root, "lights off!"));
                 assertNotNull(find(root, "again!!"));
