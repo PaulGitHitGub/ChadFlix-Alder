@@ -1804,18 +1804,16 @@ public class RoomAdapterTest extends RoomActivityFixture {
         return null;
     }
 
-    /** Back with Connection Lost said: to the card's own window, as on a TV ([onCard], and the card must be up), or to the
-     *  player when no card has the remote (and none may be up). */
-    private void backOnLost(boolean onCard) {
+    /** Back with Connection Lost said. This build says a lost link in the "Reconnecting…" pill at the top, which has nothing to
+     *  press, so Back always reaches the player ([saidInPill]: the pill must be up). No Connection Lost card is ever up. */
+    private void backOnLost(boolean saidInPill) {
         android.os.Looper main = android.os.Looper.getMainLooper();
-        shadowOf(main).idleFor(java.time.Duration.ofMillis(50)); // a card's window is up
+        shadowOf(main).idleFor(java.time.Duration.ofMillis(50)); // a card's window would be up
         android.app.Dialog card = org.robolectric.shadows.ShadowDialog.getLatestDialog();
-        assertEquals("Connection Lost's card is up",onCard,
+        assertFalse("no Connection Lost card",
             card != null && card.isShowing() && find(card.getWindow().getDecorView(),"Connection Lost") != null);
-        if (onCard) {
-            card.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_BACK));
-            card.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,KeyEvent.KEYCODE_BACK));
-        } else press(KeyEvent.KEYCODE_BACK,false);
+        if (saidInPill) assertNotNull("the Reconnecting… pill is up",find(mounted.get().getWindow().getDecorView(),"Reconnecting…"));
+        press(KeyEvent.KEYCODE_BACK,false);
         shadowOf(main).idle();
     }
 
@@ -1956,7 +1954,8 @@ public class RoomAdapterTest extends RoomActivityFixture {
         getLink().lose();
         android.os.Looper main = android.os.Looper.getMainLooper();
         shadowOf(main).idleFor(java.time.Duration.ofMillis(50));
-        org.robolectric.shadows.ShadowDialog.getLatestDialog().dismiss();
+        android.app.Dialog card = org.robolectric.shadows.ShadowDialog.getLatestDialog();
+        if (card != null) card.dismiss(); // this build has no card here: the pill says it
         shadowOf(main).idle();
         assertFalse("no card",layer.getOpen());
         assertEquals(Link.LOST,playUI.getState().getLink());
