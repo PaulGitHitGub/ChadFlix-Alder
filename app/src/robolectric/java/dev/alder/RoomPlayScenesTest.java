@@ -825,6 +825,118 @@ public class RoomPlayScenesTest {
         done();
     }
 
+    // ---------------------------------------------------------------- idle faces: Ash
+
+    private RoomFace cornerFace(int i) { return (RoomFace) ((ViewGroup) getField(layer(), "faces")).getChildAt(i); }
+
+    private int disc(int i) { return ((android.graphics.Paint) getField(cornerFace(i), "disc")).getColor(); }
+
+    /** Lit: today's look. Ash: the seat colour's grey, (77r + 150g + 29b) >> 8, and the face at half opacity. */
+    private void assertLit(String who, int i, int color) {
+        assertEquals(who + " lit", 0f, cornerFace(i).getCalm(), 0f);
+        assertEquals(who + " lit", 1f, cornerFace(i).getAlpha(), 0f);
+        assertEquals(who + " in colour", color, disc(i));
+    }
+
+    private void assertAsh(String who, int i, int grey) {
+        assertEquals(who + " at rest", 1f, cornerFace(i).getCalm(), 0f);
+        assertEquals(who + " half see-through", 0.5f, cornerFace(i).getAlpha(), 0f);
+        assertEquals(who + " grey", grey, disc(i));
+    }
+
+    private static final int MAYA_ASH = 0xFF818181, SAM_ASH = 0xFF6F6F6F, PRIYA_ASH = 0xFF737373, JORDAN_ASH = 0xFF797979;
+
+    @Test public void idleFacesGoAshAndABufferingFaceStaysLit() throws Exception {
+        animations(false);
+        open(play(people(true, Presence.BUFFERING), null, null, null, List.of(), List.of(), false, false), false);
+        View stack = getField(layer(), "stackBox");
+        assertLit("Maya, on first showing", 0, MAYA);
+        assertLit("Priya, on first showing", 2, PRIYA);
+        idle(2_700); // NOTICE_MS
+        assertAsh("Maya", 0, MAYA_ASH);
+        assertLit("Sam, buffering", 1, SAM);
+        assertEquals("his ring still turns", Ring.CHECKING, cornerFace(1).getRing());
+        assertAsh("Priya", 2, PRIYA_ASH);
+        assertAsh("Jordan", 3, JORDAN_ASH);
+        assertEquals("the stack itself is never dimmed", 1f, stack.getAlpha(), 0f);
+        RoomPlayUi.INSTANCE.show(play(people(true, Presence.RECONNECTING), null, null, null, List.of(), List.of(), false, false));
+        idle(50);
+        assertEquals("Sam away", Ring.AWAY, cornerFace(1).getRing());
+        assertEquals("away keeps its own look", 1f, cornerFace(1).getAlpha(), 0f);
+        assertAsh("Priya, while Sam is away", 2, PRIYA_ASH);
+        RoomPlayUi.INSTANCE.show(plain(true));
+        idle(50);
+        assertAsh("Sam, back", 1, SAM_ASH);
+        done();
+    }
+
+    @Test public void theFacesWakeWithTheControlsAJoinAndTheirPillButNotChat() throws Exception {
+        animations(false);
+        open(plain(true), false);
+        idle(2_700);
+        assertAsh("Maya", 0, MAYA_ASH);
+        controls(button("playPause"));
+        for (int i = 0; i < 4; i++) assertEquals("all lit with the controls", 0f, cornerFace(i).getCalm(), 0f);
+        callInstanceMethod(player, "hideControls", ClassParameter.from(boolean.class, true));
+        idle(50);
+        assertAsh("Maya, controls gone", 0, MAYA_ASH);
+        // A chat line or a reaction: nothing in the corner.
+        RoomPlayUi.INSTANCE.show(play(people(true, W), null, null, null, List.of(new ChatLine(1, SAM_S, "Look at that.")),
+            List.of(new Reaction(2, PRIYA_S, 1)), false, false));
+        idle(50);
+        for (int i = 0; i < 4; i++) assertEquals("chat wakes no face", 1f, cornerFace(i).getCalm(), 0f);
+        // Paused by Sam: only Sam, while the pill is up.
+        RoomPlayUi.INSTANCE.show(play(people(true, W), new Pause(SAM_S, AT), null, null, List.of(), List.of(), false, false));
+        idle(50);
+        assertLit("Sam, named by the pill", 1, SAM);
+        assertAsh("Maya", 0, MAYA_ASH);
+        RoomPlayUi.INSTANCE.show(plain(true));
+        idle(50);
+        assertAsh("Sam, after play", 1, SAM_ASH);
+        // Ana joins: everyone for NOTICE_MS, then rest.
+        List<Viewer> five = new ArrayList<>(people(true, W));
+        five.add(new Viewer(seat("Ana", false, false), W));
+        RoomPlayUi.INSTANCE.show(play(five, null, null, null, List.of(), List.of(), false, false));
+        idle(50);
+        for (int i = 0; i < 5; i++) assertEquals("all lit on a join", 0f, cornerFace(i).getCalm(), 0f);
+        idle(2_700);
+        for (int i = 0; i < 5; i++) assertEquals("rest again", 1f, cornerFace(i).getCalm(), 0f);
+        done();
+    }
+
+    @Test public void theAshFadeIsOneAnimatorThatStopsAtRest() throws Exception {
+        animations(true);
+        open(plain(true), false);
+        android.animation.ValueAnimator calmer = getField(layer(), "calmer");
+        assertEquals(Screen.IDLE_MS, calmer.getDuration());
+        assertSame(Screen.Companion.getEASE_OUT(), calmer.getInterpolator());
+        List<Float> seen = new ArrayList<>();
+        RoomFace maya = cornerFace(0);
+        calmer.addUpdateListener(a -> seen.add(maya.getCalm()));
+        idle(2_600 + 1_000); // the rig's looper may run the whole fade in one go: its frames are recorded instead
+        assertTrue("faded through in-between steps: " + seen, seen.stream().anyMatch(c -> c > 0f && c < 1f));
+        assertAsh("Maya", 0, MAYA_ASH);
+        assertFalse("nothing runs at rest", calmer.isRunning());
+        done();
+    }
+
+    /** The design's frames (fd/frames, a-*): idle, Paused by Sam, Priya buffering, controls up. Saved with -PvoiceFrames. */
+    @Test public void ashFrames() throws Exception {
+        animations(false);
+        List<Viewer> buffer = List.of(new Viewer(MAYA_HOST, W), new Viewer(SAM_S, W), new Viewer(PRIYA_S, Presence.BUFFERING), new Viewer(ALEX_YOU, W));
+        open(play(people(false, W), null, null, null, List.of(), List.of(), false, false), false);
+        idle(2_700);
+        shot("ash-idle");
+        RoomPlayUi.INSTANCE.show(play(people(false, W), new Pause(SAM_S, AT), null, null, List.of(), List.of(), false, false));
+        shot("ash-active");
+        RoomPlayUi.INSTANCE.show(play(buffer, null, null, null, List.of(), List.of(), false, false));
+        shot("ash-buffer");
+        RoomPlayUi.INSTANCE.show(play(people(false, W), null, null, null, List.of(), List.of(), false, false));
+        controls(button("playPause"));
+        shot("ash-controls");
+        done();
+    }
+
     // ---------------------------------------------------------------- the look-only demo
 
     @Test public void theDemoRoomRunsItsScriptAndLeaves() throws Exception {
