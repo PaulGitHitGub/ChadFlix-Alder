@@ -23,7 +23,8 @@ import androidx.media3.common.Player
  * and the 10-second wait alert's Continue Without fills (a guest's alert has no button). The first time round, as host: "Your preferred track isn't available." at 12 s and
  * Connection Lost at 30 s (back 5 s later); as a guest: the host reconnects at 26 s and is back 8 s later; the second time
  * round the host leaves and you are the host after 12 seconds (the room counts 30). Pair Phone shows the QR, then the number
- * after 4 s (Pair pairs), or Pairing Expired after 20 s. Exit leaves; Continue Alone and End for Everyone leave the room and play on.
+ * after 4 s (Pair pairs), or Pairing Expired after 20 s. Exit leaves; Continue Alone leaves the room and plays on; End for
+ * Everyone closes the player, and the lobby demo's room with it (no Movie Finished).
  */
 internal object RoomPlayDemo : RoomPlayActions {
     private val main = Handler(Looper.getMainLooper())
@@ -184,7 +185,14 @@ internal object RoomPlayDemo : RoomPlayActions {
     override fun remove(seat: Seat) { s = s.copy(viewers = s.viewers.filter { it.seat.id != seat.id }); publish() }
     override fun leave() { run++; pairRun++; holding = false; RoomPlayUi.show(null) } // Exit: the movie stays paused
     override fun continueAlone() = alone()
-    override fun endRoom() = alone()
+    /** End for Everyone: the room is over, so the player closes as a real host's does, and the lobby demo's room goes too. */
+    override fun endRoom() {
+        val screen = owner as? android.app.Activity
+        if (onClosed != null) { onClosed = null; RoomUi.actions?.endRoom() }
+        player?.pause() // silent at once, as Exit is
+        leave()
+        screen?.finish()
+    }
 
     private fun alone() {
         run++; pairRun++

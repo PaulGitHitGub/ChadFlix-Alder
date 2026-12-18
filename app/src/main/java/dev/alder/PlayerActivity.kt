@@ -3416,7 +3416,8 @@ class PlayerActivity : Screen() {
             openAudio = { showControls(audioButton); enterMenu() },
             qr = { words, px -> qrBitmap(words, px, pairing = roomExit != null) })
         room = layer
-        screen.addView(layer, screen.indexOfChild(controls) + 1, FrameLayout.LayoutParams(-1, -1))
+        // Over the loading words too: they drew on top of Leave Room? and the panels (a question also hides them: roomChanged).
+        screen.addView(layer, screen.indexOfChild(loading) + 1, FrameLayout.LayoutParams(-1, -1))
     }
 
     /**
@@ -3440,6 +3441,7 @@ class PlayerActivity : Screen() {
         val seek = s?.guest != true // a guest's timeline is read-only: Up from the buttons stops
         val shape = "$inRoom/$seek/${s?.viewers?.size}"
         if (s == null) room = null
+        loading.alpha = if (room?.asking == true) 0f else 1f // a question dims the picture, not the loading words: they wait under it
         if (shape == roomShape) return // most events change nothing here: no new layout under the controls' fade
         roomShape = shape
         val lost = currentFocus.let { it == null || !it.isShown }

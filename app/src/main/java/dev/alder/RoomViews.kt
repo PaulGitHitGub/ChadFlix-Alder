@@ -406,6 +406,9 @@ internal fun Screen.hostMovieCard(profile: Profile, chooseFile: () -> Unit) {
     val card = roomCard(getString(R.string.room_host_movie), under = chip,
         buttons = arrayOf(getString(R.string.room_choose_file) to { RoomUi.host = host; chooseFile() }, getString(R.string.action_cancel) to {}))
     if (profiles.size < 2) return
+    // The list covers the buttons but is narrower than their row: they go while it has the remote, so no ends show beside it.
+    val buttons = (chip.parent as ViewGroup).let { it.getChildAt(it.childCount - 1) }
+    chip.viewTreeObserver.addOnWindowFocusChangeListener { has -> buttons.visibility = if (has) View.VISIBLE else View.INVISIBLE }
     val rest = chip.background
     val white = rounded(HomeStyle.WHITE, Screen.BUTTON_H / 2)
     fun look(lit: Boolean) {

@@ -188,6 +188,7 @@ public class RoomPlayScenesTest {
         screen.addView(picture, new FrameLayout.LayoutParams(-1, -1)); // and the mock's still in its place
         screen.addView(shade, new FrameLayout.LayoutParams(-1, -1));
         screen.addView(controls, new FrameLayout.LayoutParams(-1, -1));
+        screen.addView((View) getField(player, "loading"), new FrameLayout.LayoutParams(-1, -1)); // the room's layer goes over it
         screen.addView((View) getField(player, "skip"), new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END));
         setField(player, "screen", screen);
         if (!((List<?>) getField(player, "roomCells")).isEmpty()) callInstanceMethod(player, "buildRoom");
@@ -1586,6 +1587,56 @@ public class RoomPlayScenesTest {
         done();
     }
 
+    /** The player's own Loading, as it shows while the movie buffers mid-play, in the rig's screen where its stand-in was. */
+    private View loading() {
+        ViewGroup screen = getField(player, "screen");
+        int at = screen.indexOfChild((View) getField(player, "loading"));
+        screen.removeViewAt(at);
+        View loading = callInstanceMethod(player, "buildLoading");
+        setField(player, "loading", loading);
+        screen.addView(loading, at, new FrameLayout.LayoutParams(-1, -1));
+        LoadingType type = getField(player, "loadingType");
+        loading.setVisibility(View.VISIBLE);
+        type.show(true, "Interstellar", "", "", "1:11:03", null, "");
+        idle(50);
+        return loading;
+    }
+
+    /** Fix 18: "LOADING 29 %" drew over Leave Room? on the TV. The room's layer is over the player's loading words, so its
+     *  panels are never under them, and they are not drawn at all while a question is up (its scrim would let them through). */
+    @Test public void theRoomsQuestionAndPanelsAreOverThePlayersLoading() throws Exception {
+        animations(false);
+        open(plain(true), false);
+        View loading = loading();
+        ViewGroup screen = getField(player, "screen");
+        press(KeyEvent.KEYCODE_BACK);
+        assertNotNull(find(root, "Leave Room?"));
+        assertTrue("still loading under it", loading.isShown());
+        assertEquals("but not drawn while the question is up", 0f, loading.getAlpha(), 0f);
+        if (System.getProperty("voiceFrames") != null) { // as it was: the layer just over the controls, under the loading words
+            screen.removeView(layer());
+            screen.addView(layer(), screen.indexOfChild(loading), new FrameLayout.LayoutParams(-1, -1));
+            loading.setAlpha(1f);
+            shot("fix18-leave-over-loading-before");
+            loading.setAlpha(0f);
+            screen.removeView(layer());
+            screen.addView(layer(), screen.indexOfChild(loading) + 1, new FrameLayout.LayoutParams(-1, -1));
+        }
+        assertTrue("the room's layer is over the loading words", screen.indexOfChild(layer()) > screen.indexOfChild(loading));
+        shot("fix18-leave-over-loading");
+        find(root, "Stay").performClick();
+        idle(50);
+        assertNull(find(root, "Leave Room?"));
+        assertEquals("the loading words are back with the picture", 1f, loading.getAlpha(), 0f);
+        // People over the loading words: the panel is drawn on top of them.
+        controls(roomButton(2));
+        roomButton(2).performClick();
+        idle(400);
+        assertEquals(1, ((ViewGroup) getField(layer(), "panelBox")).getChildCount());
+        assertEquals(1f, loading.getAlpha(), 0f);
+        done();
+    }
+
     // ---------------------------------------------------------------- P9: losing the host
 
     @Test public void losingTheHost() throws Exception {
@@ -1774,7 +1825,8 @@ public class RoomPlayScenesTest {
         idle(50);
         assertEquals(0, showing());
         assertTrue(find(root, "Stay").isFocused());
-        pressFocused(KeyEvent.KEYCODE_DPAD_CENTER); // Stay
+        find(root, "Stay").performClick();
+        idle(50);
         assertNull(find(root, "Leave Room?"));
         assertEquals("still out of reach: the card is back", 1, showing());
         assertNotNull(inCard("Connection Lost"));
@@ -1812,6 +1864,7 @@ public class RoomPlayScenesTest {
         open(closed, false);
         recordPlayer();
         assertNotNull(find(root, "Room Closed"));
+        assertNotNull("what a guest reads after the host's End for Everyone", find(root, "The host ended the room."));
         assertEquals("Room Closed owns the screen: no pairing or connection card", 0, showing());
         player.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK)); // a release whose press was elsewhere
         player.dispatchKeyEvent(KeyEvent.changeFlags(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK), 0));

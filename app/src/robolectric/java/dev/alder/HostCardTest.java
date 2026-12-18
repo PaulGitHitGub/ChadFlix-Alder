@@ -73,6 +73,11 @@ public class HostCardTest {
         return card.getMeasuredWidth();
     }
 
+    private static void windowFocus(View in, boolean has) {
+        org.robolectric.util.ReflectionHelpers.callInstanceMethod(in.getViewTreeObserver(), "dispatchOnWindowFocusChange",
+            org.robolectric.util.ReflectionHelpers.ClassParameter.from(boolean.class, has));
+    }
+
     private static View focusable(Dialog d, String words) {
         View v = find(d.getWindow().getDecorView(), words);
         assertNotNull(words, v);
@@ -144,10 +149,21 @@ public class HostCardTest {
         assertEquals(HomeStyle.BLACK, mine.getCurrentTextColor());
         View drop = ((ViewGroup) list.getWindow().getDecorView().findViewById(android.R.id.content)).getChildAt(0);
         assertTrue("the drop-down fits inside the narrower card", drop.getWidth() < wide);
+        // Fix 18: the list is narrower than the button row, so the buttons go while it is open ("C" and "el" showed beside it).
+        View buttons = (View) choose.getParent();
+        windowFocus(chip, false); // the list's window has the remote (the rig's windows don't pass focus on themselves)
+        assertEquals("no ends of the buttons beside the list", View.INVISIBLE, buttons.getVisibility());
+        if (System.getProperty("voiceFrames") != null) { // as it was: the buttons' ends beside the list
+            buttons.setVisibility(View.VISIBLE);
+            shot("H-host-card-dropdown-before", card, list);
+            buttons.setVisibility(View.INVISIBLE);
+        }
         shot("H-host-card-dropdown", card, list);
         press(list, "Katie");
         assertFalse(list.isShowing());
         assertTrue(card.isShowing());
+        windowFocus(chip, true);
+        assertEquals("the buttons are back with the remote", View.VISIBLE, buttons.getVisibility());
         assertNotNull(find(root, "Hosting as Katie"));
         press(card, "Choose a Source");
         assertEquals(1, chosen);
