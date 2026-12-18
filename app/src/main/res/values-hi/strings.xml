@@ -979,10 +979,8 @@
     <string name="rp_you_host">अब आप होस्ट हैं</string>
     <string name="rp_room_closed">रूम बंद हो गया</string>
     <string name="rp_host_ended">होस्ट ने रूम बंद कर दिया।</string>
-    <string name="rp_conn_lost">कनेक्शन टूट गया</string>
     <string name="rp_reconnecting_dots">फिर से जुड़ रहा है…</string>
     <string name="rp_conn_failed">फिर से नहीं जुड़ सका</string>
-    <string name="rp_conn_failed_body">बाहर निकलें, या अकेले देखते रहें।</string>
     <string name="rp_back_in_room">आप रूम में वापस आ गए।</string>
     <string name="rp_track_missing">आपका पसंदीदा ट्रैक उपलब्ध नहीं है।</string>
     <string name="rp_track_other">इस टीवी पर दूसरा ट्रैक चुनें।</string>

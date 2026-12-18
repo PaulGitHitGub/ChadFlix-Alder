@@ -21,8 +21,8 @@ import androidx.media3.common.Player
  * Everyone on Leave Room?, seek and skip as usual); the next you are a guest (the timeline is the host's: seeking says so). In each, a
  * script repeats every 40 seconds: chat lines and reactions arrive, the host moves the movie (as a guest), one friend buffers
  * and the 10-second wait alert's Continue Without fills (a guest's alert has no button). The first time round, as host: "Your preferred track isn't available." at 12 s and
- * Connection Lost at 30 s (back 5 s later); as a guest: the host reconnects at 26 s and is back 8 s later; the second time
- * round the host leaves and you are the host after 12 seconds (the room counts 30). Pair Phone shows the QR, then the number
+ * Reconnecting… at 30 s (back 5 s later), the second time Couldn't Reconnect 3 s after it (back at 39 s); as a guest: the host
+ * reconnects at 26 s and is back 8 s later; the second time round the host leaves and you are the host after 12 seconds (the room counts 30). Pair Phone shows the QR, then the number
  * after 4 s (Pair pairs), or Pairing Expired after 20 s. Exit leaves; Continue Alone and End for Everyone leave the room and play on.
  *
  * A guest's loop is longer, 136 seconds, and shows each thing a guest can meet in turn ([guestScript] lists the times). With
@@ -142,6 +142,10 @@ internal object RoomPlayDemo : RoomPlayActions {
             after(12_000) { notice(NoticeKind.TRACK_MISSING, null) }
             after(30_000) { s = s.copy(link = Link.LOST); publish() }
             after(35_000) { s = s.copy(link = null); publish(); notice(NoticeKind.BACK_IN_ROOM, s.you?.seat) }
+        } else if (round == 2) { // the second time round it gives up: Couldn't Reconnect, then back after all
+            after(30_000) { s = s.copy(link = Link.LOST); publish() }
+            after(33_000) { s = s.copy(link = Link.FAILED); publish() }
+            after(39_000) { s = s.copy(link = null); publish(); notice(NoticeKind.BACK_IN_ROOM, s.you?.seat) }
         }
         after(40_000) { script() }
     }
@@ -150,13 +154,14 @@ internal object RoomPlayDemo : RoomPlayActions {
      * A guest's loop, after [script]'s first chat lines and reactions (2 to 6 s). The host moves the movie at 10 s; chat and a
      * reaction at 15 s; the host pauses at 20 s (the movie really pauses, as for a wait) and plays at 26 s; a friend buffers at
      * 32 s and the room waits from 35 s (10 seconds, then they catch up); you buffer at 52 s and the room waits for you until
-     * 58 s; "Your preferred track isn't available." at 64 s; Connection Lost at 72 s, back at 77 s; the host reconnects at 84 s
+     * 58 s; "Your preferred track isn't available." at 64 s; Reconnecting… at 72 s, back at 77 s (the second time round Couldn't
+     * Reconnect at 75 s, back at 81 s); the host reconnects at 84 s
      * and is back at 92 s; chat at 98 s; the host leaves at 104 s and the room counts 25 to a new host, at 129 s: you, or with
      * Demo as Guest On a friend. At 136 s it starts again (as the host's loop if you now host); with Demo as Guest On the second
      * time round ends in Room Closed instead.
      */
     private fun guestScript() {
-        val last = round++ > 0 && always
+        val last = round++ > 0 // only with Demo as Guest On: Off, you host after the first
         val was = s.host ?: return
         fun host() = s.host?.takeIf { it.id == was.id } // null once they are gone: their steps are skipped
         after(10_000) { notice(NoticeKind.MOVED, host(), 4_263_000) }
@@ -169,7 +174,8 @@ internal object RoomPlayDemo : RoomPlayActions {
         after(58_000) { s = s.copy(hold = null); publish(); release(); s.you?.seat?.let { presence(it, Presence.WATCHING) } }
         after(64_000) { notice(NoticeKind.TRACK_MISSING, null) }
         after(72_000) { s = s.copy(link = Link.LOST); publish() }
-        after(77_000) { s = s.copy(link = null); publish(); notice(NoticeKind.BACK_IN_ROOM, s.you?.seat) }
+        if (last) after(75_000) { s = s.copy(link = Link.FAILED); publish() }
+        after(if (last) 81_000 else 77_000) { s = s.copy(link = null); publish(); notice(NoticeKind.BACK_IN_ROOM, s.you?.seat) }
         after(84_000) { host()?.let { presence(it, Presence.RECONNECTING); awayFor(it, false, 30, 30) } }
         after(92_000) { host()?.let { s = s.copy(hostAway = null); presence(it, Presence.WATCHING); notice(NoticeKind.HOST_BACK, it) } }
         after(98_000) { other(1)?.let { say(it, lines[3]) } }

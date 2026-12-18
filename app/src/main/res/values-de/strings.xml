@@ -979,10 +979,8 @@
     <string name="rp_you_host">Sie sind jetzt Gastgeber</string>
     <string name="rp_room_closed">Raum geschlossen</string>
     <string name="rp_host_ended">Der Gastgeber hat den Raum beendet.</string>
-    <string name="rp_conn_lost">Verbindung verloren</string>
     <string name="rp_reconnecting_dots">Verbindet neu…</string>
     <string name="rp_conn_failed">Neu verbinden fehlgeschlagen</string>
-    <string name="rp_conn_failed_body">Beenden oder allein weiterschauen.</string>
     <string name="rp_back_in_room">Sie sind wieder im Raum.</string>
     <string name="rp_track_missing">Ihre bevorzugte Spur ist nicht verfügbar.</string>
     <string name="rp_track_other">Wählen Sie auf diesem Fernseher eine andere Spur.</string>

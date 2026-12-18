@@ -987,10 +987,8 @@
     <string name="rp_you_host">Ora sei l’host</string>
     <string name="rp_room_closed">Stanza chiusa</string>
     <string name="rp_host_ended">L’host ha chiuso la stanza.</string>
-    <string name="rp_conn_lost">Connessione persa</string>
     <string name="rp_reconnecting_dots">Riconnessione…</string>
     <string name="rp_conn_failed">Impossibile riconnettersi</string>
-    <string name="rp_conn_failed_body">Esci o continua a guardare da solo.</string>
     <string name="rp_back_in_room">Sei di nuovo nella stanza.</string>
     <string name="rp_track_missing">La traccia preferita non è disponibile.</string>
     <string name="rp_track_other">Scegli un’altra traccia su questa TV.</string>

@@ -984,10 +984,8 @@
     <string name="rp_you_host">You’re Now the Host</string>
     <string name="rp_room_closed">Room Closed</string>
     <string name="rp_host_ended">The host ended the room.</string>
-    <string name="rp_conn_lost">Connection Lost</string>
     <string name="rp_reconnecting_dots">Reconnecting…</string>
     <string name="rp_conn_failed">Couldn’t Reconnect</string>
-    <string name="rp_conn_failed_body">Exit, or keep watching on your own.</string>
     <string name="rp_back_in_room">You’re back in the room.</string>
     <string name="rp_track_missing">Your preferred track isn’t available.</string>
     <string name="rp_track_other">Choose another track on this TV.</string>

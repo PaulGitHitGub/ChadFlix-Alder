@@ -1063,10 +1063,8 @@
     <string name="rp_you_host">أنت المضيف الآن</string>
     <string name="rp_room_closed">أُغلقت الغرفة</string>
     <string name="rp_host_ended">أنهى المضيف الغرفة.</string>
-    <string name="rp_conn_lost">انقطع الاتصال</string>
     <string name="rp_reconnecting_dots">جارٍ إعادة الاتصال…</string>
     <string name="rp_conn_failed">تعذّرت إعادة الاتصال</string>
-    <string name="rp_conn_failed_body">اخرج أو تابع المشاهدة وحدك.</string>
     <string name="rp_back_in_room">عدت إلى الغرفة.</string>
     <string name="rp_track_missing">مسارك المفضل غير متاح.</string>
     <string name="rp_track_other">اختر مسارًا آخر على هذا التلفزيون.</string>

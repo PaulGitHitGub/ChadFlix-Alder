@@ -210,7 +210,9 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         if (departed) close()
         stillMeant(s) // a stale menu goes first, so the card owed next (the track) can take its place in this pass
         if (panel == RoomButton.REACT && !panelBox.hasFocus()) close() // the controls came up over the tray alone and took the remote
-        stack(s); notice(s); hold(s); reactions(s); chat(s); cards(s)
+        stack(s); notice(s)
+        if (s.link != null && !s.alone && !s.closed && !departed) link(s) else hold(s)
+        reactions(s); chat(s); cards(s)
         pillBox.visibility = if (panel == RoomButton.PEOPLE) INVISIBLE else VISIBLE // People says it (the new host's count) itself
         if (waitRow.visibility != GONE) waitRow.visibility = pillBox.visibility
         (panelBox.getChildAt(0) as? PeoplePanel)?.bind(s)
@@ -251,7 +253,11 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         }
         // The host's Continue Without has the remote: OK presses it, unless that OK went down before it came (every other key
         // is the player's, as with nothing up).
-        if ((code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER) && waitPill?.isFocused == true) return e.downTime < waitFocusAt
+        if ((code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER) && (waitPill?.isFocused == true || linkFocused()))
+            return e.downTime < waitFocusAt
+        // Exit and Continue Alone have the remote: Left and Right between them, Up and Down stay on them.
+        if ((code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT || code == KeyEvent.KEYCODE_DPAD_UP ||
+                code == KeyEvent.KEYCODE_DPAD_DOWN) && linkFocused()) return false
         if (open) {
             if (panel == RoomButton.REACT) armIdle() // any key keeps the tray alone up a while longer
             if (code != KeyEvent.KEYCODE_BACK) return false
@@ -310,7 +316,8 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         }
         val shown = controlsShown()
         val off = s.off
-        val waiting = s.hold != null && !s.hold.paused // the wait alert says it: no note under the faces meanwhile (paused: there is none)
+        // The wait alert or this TV's connection pill says it: no note under the faces meanwhile (a paused wait has none).
+        val waiting = (s.hold != null && !s.hold.paused) || s.link != null
         // "Watching Together · 4" with the controls; whoever is held up in their place, controls or not.
         together.visibility = if (shown && off == null && !waiting) VISIBLE else GONE
         together.text = screen.getString(R.string.rp_watching_n, s.viewers.size)
@@ -405,7 +412,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
             shown.kind == NoticeKind.ONLY_HOST -> screen.getString(R.string.rp_only_host)
             shown.kind == NoticeKind.STALE_SEEK -> screen.getString(R.string.rp_stale)
             shown.kind == NoticeKind.CATCHING_UP -> screen.getString(R.string.room_catching_up)
-            shown.kind == NoticeKind.RECONNECTING -> if (who == null || who.you) screen.getString(R.string.room_reconnecting) else faces(R.string.rp_is_reconnecting, listOf(who))
+            shown.kind == NoticeKind.RECONNECTING -> faces(R.string.rp_is_reconnecting, listOf(who!!)) // the host's TV away (this TV's own: the row)
             shown.kind == NoticeKind.HOST_BACK -> if (who == null) screen.getString(R.string.rp_host_back, "") else faces(R.string.rp_host_back, listOf(who))
             shown.kind == NoticeKind.NEW_HOST -> if (who == null || who.you) screen.getString(R.string.rp_you_host) else screen.getString(R.string.rp_now_host, who.name)
             shown.kind == NoticeKind.BACK_IN_ROOM -> screen.getString(R.string.rp_back_in_room)
@@ -487,18 +494,16 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         // Stamped on each new second (or a new wait) only: a rebuild mid-second must not step the fill back.
         if (h.seconds != waitSeconds || waitKey == null) { waitSeconds = h.seconds; waitTotal = h.total; waitAt = SystemClock.uptimeMillis() }
         if (key != waitKey) { waitKey = key; buildWait(h, who, host) }
-        focusWait()
+        focusTop()
     }
 
     /** The row's content, swapped in place within one wait (someone more, the host changing): no second entrance. */
     private fun buildWait(h: Hold, who: List<Seat>, host: Boolean) {
         waitRow.removeAllViews()
+        dropLinkButtons()
         val words: CharSequence = if (h.who.you) screen.getString(R.string.rp_buffering) else faces(R.string.rp_waiting_for, who)
         val at = facesAt(words) // 7 dp on the side the faces end, 17 dp where words do
-        waitRow.addView(label("", Screen.SERIF_NAME, bold = true).apply {
-            maxLines = 1; gravity = Gravity.CENTER_VERTICAL; text = words; background = pillSurface()
-            setPaddingRelative(screen.dp(if (at == true) 7 else 17), 0, screen.dp(if (at == false) 7 else 17), 0)
-        }, LinearLayout.LayoutParams(-2, -1))
+        rowPill(words, if (at == true) 7 else 17, if (at == false) 7 else 17)
         val pill = if (!host) null else DrainButton(screen, screen.getString(R.string.rp_continue_without), null, screen.semiBoldFace,
             screen.mediumFace, Screen.SERIF_NAME, 40f, 20f, 20f, waitClock).apply {
             focusRing = true // the white ring alone shows focus
@@ -525,21 +530,85 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         }
     }
 
+    /** One pill of the top-centre row (the wait's words, this TV's connection): the notices' glass, [lead] (a spinner) before
+     *  the words, [startDp] and [endDp] inside its ends. */
+    private fun rowPill(words: CharSequence, startDp: Int, endDp: Int, lead: View? = null) = waitRow.addView(LinearLayout(screen).apply {
+        gravity = Gravity.CENTER_VERTICAL; background = pillSurface()
+        setPaddingRelative(screen.dp(startDp), 0, screen.dp(endDp), 0)
+        if (lead != null) addView(lead)
+        addView(label("", Screen.SERIF_NAME, bold = true).apply { maxLines = 1; text = words })
+    }, LinearLayout.LayoutParams(-2, -1))
+
+    // This TV's own connection (round 7), in the wait's row (the room's state is cleared meanwhile, so never both): a spinner
+    // and "Reconnecting…" while it tries; "Couldn't Reconnect" with Exit and Continue Alone once it has given up.
+    private val linkButtons = ArrayList<RoomPill>(2)
+
+    private fun link(s: RoomPlay) {
+        val key = "link/${s.link}/${s.canContinueAlone}"
+        if (key != waitKey) { waitKey = key; buildLink(s) }
+        focusTop()
+    }
+
+    /** The row's content for [RoomPlay.link], swapped in place (from a wait, or Reconnecting to Couldn't Reconnect). */
+    private fun buildLink(s: RoomPlay) {
+        waitRow.removeAllViews()
+        dropLinkButtons()
+        waitPill?.apply { running = false }
+        waitPill = null
+        val lost = s.link == Link.LOST
+        // The spinner: the cards' own (a turning tungsten arc on a faint track), its ring 44 px across in a 26 dp place.
+        val spinner = if (!lost) null else RoomFace(screen, bold, plain).apply { ringOnly = true; ring = Ring.CHECKING }.also {
+            it.layoutParams = LinearLayout.LayoutParams(screen.dp(23), screen.dp(23)).apply { marginStart = half(3); marginEnd = half(3 + 9) }
+        }
+        rowPill(screen.getString(if (lost) R.string.rp_reconnecting_dots else R.string.rp_conn_failed), if (lost) 7 else 17, 17, spinner)
+        if (!lost) {
+            linkButton(R.string.key_exit, ::exit)
+            if (s.canContinueAlone) linkButton(R.string.rp_continue_alone, ::goAlone)
+            for (b in linkButtons) b.apply { // Left and Right between them, stopping at the ends; Up and Down stay
+                nextFocusLeftId = linkButtons.first().id; nextFocusRightId = linkButtons.last().id; nextFocusUpId = id; nextFocusDownId = id
+            }
+        }
+        if (!waitUp) moveWait(true)
+    }
+
+    private fun linkButton(words: Int, then: () -> Unit) {
+        val b = RoomPill(screen, screen.getString(words), 40, Screen.SERIF_NAME, 20, onVideo = true).apply {
+            id = View.generateViewId()
+            // Pressed: both go still at once, so a second OK does nothing; leaving takes the row down.
+            setOnClickListener { if (isEnabled) { for (o in linkButtons) o.isEnabled = false; then(); sync() } }
+        }
+        linkButtons += b
+        waitRow.addView(b, LinearLayout.LayoutParams(-2, -1).apply { marginStart = screen.dp(8) })
+    }
+
+    private fun dropLinkButtons() {
+        for (b in linkButtons) { b.isEnabled = false; b.isFocusable = false }
+        linkButtons.clear()
+    }
+
+    private fun linkFocused(): Boolean {
+        for (b in linkButtons) if (b.isFocused) return true
+        return false
+    }
+
     private fun waitOff() {
         if (!waitUp) return
         waitPill?.apply { running = false; isEnabled = false; isFocusable = false } // held where it was, out of the remote's way, while it fades
+        dropLinkButtons()
         waitPill = null; waitKey = null
         moveWait(false)
     }
 
-    /** The host's Continue Without takes the remote whenever nothing else wants it: not under the controls, a panel, a card or
-     *  a question (there it is drawn at rest and the remote cannot land on it). Pressed, it keeps the remote until the room
-     *  answers, so a second OK does nothing rather than pause the movie. */
-    private fun focusWait() {
-        val pill = waitPill ?: return
+    /** The host's Continue Without (or, Couldn't Reconnect, Continue Alone: Exit when it is the only one) takes the remote whenever
+     *  nothing else wants it: not under the controls, a panel, a card or a question (there they are drawn at rest and the remote
+     *  cannot land on them). Pressed, Continue Without keeps the remote until the room answers, so a second OK does nothing
+     *  rather than pause the movie. */
+    private fun focusTop() {
+        val target = waitPill ?: linkButtons.lastOrNull() ?: return
         val free = !controlsShown() && !open && !covered()
-        pill.isFocusable = free
-        if (free && !pill.isFocused && pill.requestFocus()) waitFocusAt = SystemClock.uptimeMillis()
+        waitPill?.isFocusable = free
+        for (b in linkButtons) b.isFocusable = free
+        if (free && !waitRow.hasFocus() && target.requestFocus()) waitFocusAt = SystemClock.uptimeMillis()
     }
 
     // ------------------------------------------------------------------ chat
@@ -1006,7 +1075,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         d.setOnDismissListener {
             if (card !== d) return@setOnDismissListener // the room took it down; nobody answered it
             card = null; cardKey = null
-            if (key.startsWith(LINK) || key.startsWith(PAIR)) answered = key
+            if (key.startsWith(PAIR)) answered = key
             if (key == TRACK) trackDue = false
             sync()
         }
@@ -1030,8 +1099,8 @@ internal class RoomPlayLayer @JvmOverloads constructor(
     }
 
     /**
-     * The cards the room's state holds up, most pressing first: Room Closed (over everything), this TV's lost connection, pairing
-     * a phone, then a missing track (which also waits for a card the viewer opened). A question this TV asked (Leave Room?, End
+     * The cards the room's state holds up, most pressing first: Room Closed (over everything), pairing a phone, then a missing
+     * track (which also waits for a card the viewer opened). A question this TV asked (Leave Room?, End
      * Room) stays on top until it is answered; the card comes back after Stay if it is still meant.
      */
     private fun cards(s: RoomPlay) {
@@ -1041,12 +1110,10 @@ internal class RoomPlayLayer @JvmOverloads constructor(
             if (askKey == ASK_CLOSED) closeAsk()
             if (answered == ASK_CLOSED) answered = null
         }
-        val link = s.link
         val pairing = s.pairing
         if (pairing != null) pairSent = false // the room answered Pair Phone
         val want = when {
-            s.alone || s.closed || departed -> null // leaving: no card of the room's comes up while it answers
-            link != null -> "$LINK$link/${s.canContinueAlone}"
+            s.alone || s.closed || departed || s.link != null -> null // leaving, or out of the room (its pill says so): no card of the room's
             s.retry -> RETRY
             pairing != null -> "$PAIR${pairing.step}/${pairing.link}/${pairing.number}"
             trackDue -> TRACK
@@ -1054,7 +1121,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         }
         if (answered != null && answered != ASK_CLOSED && answered != want) answered = null // the room moved on
         val now = if (asking || want == answered) null else want
-        val held = cardKey?.let { it.startsWith(LINK) || it.startsWith(PAIR) || it == TRACK || it == RETRY } == true
+        val held = cardKey?.let { it.startsWith(PAIR) || it == TRACK || it == RETRY } == true
         if (held && now != cardKey) { dropCard(); sync() } // no longer meant, or a more pressing one is; what it covered comes back
         val wasPairing = pairingUp
         pairingUp = pairing != null
@@ -1062,7 +1129,6 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         if (now == null || now == cardKey || (now == TRACK && card != null)) return
         showCard(now) {
             when {
-                link != null && now.startsWith(LINK) -> linkCard(s, link)
                 now == RETRY -> screen.roomCard(screen.getString(R.string.room_file_unavailable), back = ::askLeave,
                     buttons = arrayOf(screen.getString(R.string.room_retry) to { bridge?.retry() },
                         screen.getString(R.string.room_leave) to ::askLeave))
@@ -1090,36 +1156,11 @@ internal class RoomPlayLayer @JvmOverloads constructor(
 
     private fun here(seat: Seat) = drawn?.viewers?.any { it.seat.id == seat.id } == true
 
-    /** The two ways out of the room this TV chooses (Leave Room?, the connection cards, Room Closed): from here until the room
+    /** The two ways out of the room this TV chooses (Leave Room?, Couldn't Reconnect, Room Closed): from here until the room
      *  answers or the connection comes back, nothing of the room's shows ([departed]). */
     private fun exit() { departed = true; actions?.leave(); exitPlayer() }
 
     private fun goAlone() { departed = true; actions?.continueAlone() }
-
-    /** Connection Lost (still trying) or Couldn't Reconnect: your face, then Exit or Continue Alone (the remote on the second).
-     *  Back asks Leave Room?, which stays on top; Stay brings this back while the room is still out of reach. */
-    private fun linkCard(s: RoomPlay, link: Link): Dialog {
-        val lost = link == Link.LOST
-        val alone = screen.getString(R.string.rp_continue_alone)
-        val d = screen.roomCard(screen.getString(if (lost) R.string.rp_conn_lost else R.string.rp_conn_failed),
-            screen.getString(if (lost) R.string.rp_reconnecting_dots else R.string.rp_conn_failed_body), back = ::askLeave,
-            buttons = if (s.canContinueAlone) arrayOf(screen.getString(R.string.key_exit) to ::exit, alone to ::goAlone)
-                else arrayOf(screen.getString(R.string.key_exit) to ::exit))
-        (d.findViewById<ViewGroup>(android.R.id.content)?.getChildAt(0) as? LinearLayout)?.addView(
-            face(s.you?.seat, Ring.CHECKING), 0, LinearLayout.LayoutParams(screen.dp(84), screen.dp(84)).apply {
-                topMargin = half(6); bottomMargin = half(23) }) // the face 55 px under the card's top, the title 52 px under its ring
-        d.window?.decorView?.let { v ->
-            (withText(v, screen.getString(R.string.key_exit)) as? RoomPill)?.first = true // the safe one, lit, as drawn
-            withText(v, alone)?.requestFocus()
-        }
-        return d
-    }
-
-    private fun withText(v: View, words: String): View? {
-        if (v is TextView && v.isFocusable && v.text.toString() == words) return v
-        if (v is ViewGroup) for (i in 0 until v.childCount) withText(v.getChildAt(i), words)?.let { return it }
-        return null
-    }
 
     /** Scan to Pair, Check the Number, Pairing Expired: the phone card over the Chat card. Back is Cancel. A link the QR can't
      *  hold shows Pairing Expired, so Try Again asks the room for a new one. */
@@ -1476,7 +1517,6 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         const val ASK_TITLE_SP = 28f // the player's own "Exit?"
         const val ASK_LEAVE = "leave"
         const val ASK_CLOSED = "closed"
-        const val LINK = "link/"
         const val PAIR = "pair/"
         const val TRACK = "track"
         const val RETRY = "retry"
