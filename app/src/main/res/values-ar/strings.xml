@@ -1096,7 +1096,6 @@
     <string name="room_file_unavailable">المصدر غير متاح</string>
     <string name="room_reconnecting">إعادة الاتصال</string>
     <string name="room_reconnecting_in">إعادة الاتصال %1$s</string>
-    <string name="room_starting">البدء معًا…</string>
     <string name="room_start_cancelled">أُلغي البدء</string>
     <string name="room_waiting_everyone">في انتظار أن يصبح الجميع جاهزين.</string>
     <!-- Watch Together: the person menu, confirmations, source list and join/create errors -->

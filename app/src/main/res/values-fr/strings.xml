@@ -1020,7 +1020,6 @@
     <string name="room_file_unavailable">Source Indisponible</string>
     <string name="room_reconnecting">Reconnexion</string>
     <string name="room_reconnecting_in">Reconnexion %1$s</string>
-    <string name="room_starting">Démarrage Ensemble…</string>
     <string name="room_start_cancelled">Lancement Annulé</string>
     <string name="room_waiting_everyone">En attente que tout le monde soit prêt.</string>
     <!-- Watch Together: the person menu, confirmations, source list and join/create errors -->

@@ -1020,7 +1020,6 @@
     <string name="room_file_unavailable">Fuente No Disponible</string>
     <string name="room_reconnecting">Reconectando</string>
     <string name="room_reconnecting_in">Reconectando %1$s</string>
-    <string name="room_starting">Empezando Juntos…</string>
     <string name="room_start_cancelled">Inicio Cancelado</string>
     <string name="room_waiting_everyone">Esperando a que todos estén listos.</string>
     <!-- Watch Together: the person menu, confirmations, source list and join/create errors -->

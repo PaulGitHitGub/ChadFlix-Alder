@@ -5,12 +5,16 @@ import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.DefaultTrackNameProvider
 
+import android.animation.ObjectAnimator
+import android.animation.TimeInterpolator
 import android.app.Dialog
 import android.os.Bundle
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
-import android.view.Window
+import android.view.ViewGroup
+import android.view.animation.AccelerateDecelerateInterpolator
+import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -19,11 +23,33 @@ import android.widget.TextView
 /**
  * The lobby, host's and guest's: the title, how many are Ready, the buttons that fit who you are, and the six places. A guest
  * still finding the room's file sees where that stands in the headline's place; a circle opens that person's menu.
- * Everything here is drawn from [RoomUi.state]; a start under way adds the countdown card over it.
+ * Everything here is drawn from [RoomUi.state]. A start under way fades all of it to the film's blurred art with 10 … 1 over it
+ * ([countdown]), and the last second hands off to the player's own first frame.
  */
 class LobbyActivity : Screen() {
     private val redraw = { render() }
     private val scene by lazy { ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP } }
+    // The countdown's layers, over the art and under the page, at rest invisible: the art frosted once ([Images.blurred], 120 px,
+    // the GPU scales it up smooth), a flat veil of the window's ink, and the player's loading shade for the hand-off.
+    private lateinit var blur: ImageView
+    private lateinit var scrimView: View
+    private lateinit var veil: View
+    private lateinit var shade: View
+    private lateinit var page: FrameLayout // every lobby word, button and seat: one layer to fade
+    private lateinit var digits: List<TextView> // two, used in turn: one leaves as the next arrives
+    private var digitOn = 0
+    private lateinit var hint: RoomPill // Cancel / Not Ready: asleep (invisible, holding the remote) until a key wakes it
+    private var phase = Phase.LOBBY
+    private var second = 0 // the digit on screen; 0: none yet
+    private var lastSecond = false // the picture is clearing to the player's shade
+    private var stopSent = false // Cancel, Not Ready or Back went to the room: the start stops when it answers
+    private var hintUp = false
+    private var swallow = 0 // the key that woke the pill: its release must not press it
+    private var handedOff = false // the player came up over the held picture
+    private var opened = false // the lobby has drawn once: a count found already running starts without the fade
+    private var refocus = false // a stopped start: the remote goes where the lobby's first focus would
+    private var askAfter = false
+    private val sleepHint = Runnable { hintUp = false; fade(hint, 0f, PAGE_MS, ease = EASE_IN) }
     private lateinit var count: TextView
     private lateinit var sub: TextView
     private lateinit var ends: TextView // "Ends at 9:42 PM", after the status words on their line
@@ -54,19 +80,19 @@ class LobbyActivity : Screen() {
     private var parked = false // Start could not take the first focus, so it is elsewhere: no key since
     private var drawn: RoomState? = null
     private var shown: List<String> = emptyList() // the buttons' keys and words, to rebuild the row only when they change
-    private var counting: CountCard? = null
-    private var leaveAfterStop = false // Back on the countdown stopped the start: Leave Room? is asked once the card has gone
+    private var leaveAfterStop = false // Back on the countdown stopped the start: Leave Room? is asked once the lobby is back
     private var card: Dialog? = null // the question or menu open over the lobby, if any
     private var cantPlay: Dialog? = null // Can't Play This Movie, while the state says so
     private var cardSeat: String? = null // whose menu or question the open card is, so it goes when they do
     private var first = true
 
-    private class CountCard(val dialog: Dialog, val digit: TextView, val host: Boolean)
+    private enum class Phase { LOBBY, COUNTING, HANDOFF }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (RoomUi.state == null) return finish()
         val root = FrameLayout(this).apply { clipChildren = false }
+        page = root
         titleText = text("", SERIF_HERO, bold = true, color = HomeStyle.WHITE).apply { includeFontPadding = false; visibility = View.GONE }
         root.addView(titleText, at(96, 120, 1100))
         logo = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER; visibility = View.GONE }
@@ -126,10 +152,34 @@ class LobbyActivity : Screen() {
         }
         root.addView(note, FrameLayout.LayoutParams(-2, dp(40), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(26) })
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(BASE))
+        blur = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0f }
+        scrimView = View(this).apply { background = scrim() }
+        veil = View(this).apply { setBackgroundColor(BASE); alpha = 0f }
+        shade = loadingShade().apply { alpha = 0f }
+        for (v in listOf(scrimView, veil, shade)) if (android.os.Build.VERSION.SDK_INT >= 24) v.forceHasOverlappingRendering(false)
+        // The digit: centred, its glyph's centre 520 px down; a box taller than the line so its words centre in it.
+        digits = List(2) {
+            text("", DIGIT_SP, bold = true, color = HomeStyle.WHITE).apply {
+                includeFontPadding = false; fontFeatureSettings = "tnum"; letterSpacing = -.01f
+                gravity = Gravity.CENTER; alpha = 0f
+                setShadowLayer(dp(12).toFloat(), 0f, 0f, 0x730E0C0A)
+            }
+        }
+        hint = RoomPill(this, getString(R.string.action_cancel), BUTTON_H, SMALL * 1.1f, 16).apply {
+            alpha = 0f; isFocusable = false
+            setOnClickListener { pressStop() }
+        }
         setContentView(FrameLayout(this).apply {
             addView(scene, FrameLayout.LayoutParams(-1, -1))
-            addView(View(context).apply { background = scrim() }, FrameLayout.LayoutParams(-1, -1))
+            addView(blur, FrameLayout.LayoutParams(-1, -1))
+            addView(scrimView, FrameLayout.LayoutParams(-1, -1))
+            addView(veil, FrameLayout.LayoutParams(-1, -1))
+            addView(shade, FrameLayout.LayoutParams(-1, -1))
             addView(root, FrameLayout.LayoutParams(-1, -1))
+            for (d in digits) addView(d, FrameLayout.LayoutParams(dp(DIGIT_W_PX / 2), dp(DIGIT_H_PX / 2), Gravity.TOP or Gravity.CENTER_HORIZONTAL)
+                .apply { topMargin = ((DIGIT_CENTRE_PX - DIGIT_H_PX / 2f) / 2 * resources.displayMetrics.density).toInt() })
+            // The room's note slot: the top centre, 58 px down.
+            addView(hint, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(29) })
         })
         RoomUi.listen(redraw)
         render()
@@ -140,10 +190,13 @@ class LobbyActivity : Screen() {
         super.onResume()
         onScreen = true
         if (::ends.isInitialized) endsTick.run()
+        // Back from the movie the count handed off to: the lobby as it is, at once.
+        if (phase == Phase.HANDOFF && handedOff) { restore(smooth = false, cancelled = false); render() }
     }
 
     override fun onPause() {
         onScreen = false
+        if (phase == Phase.HANDOFF) handedOff = true
         if (::ends.isInitialized) endsTick.stop()
         super.onPause()
     }
@@ -151,7 +204,7 @@ class LobbyActivity : Screen() {
     override fun onDestroy() {
         if (::ends.isInitialized) endsTick.stop()
         RoomUi.unlisten(redraw)
-        counting?.dialog?.dismiss()
+        if (::hint.isInitialized) hint.removeCallbacks(sleepHint)
         card?.dismiss()
         super.onDestroy()
     }
@@ -160,8 +213,25 @@ class LobbyActivity : Screen() {
         if (isFinishing || isDestroyed) return
         val s = RoomUi.state ?: return finish()
         if (s.finished != null) { openFinished(); return finish() } // the movie is over: Movie Finished, then a new lobby
+        if (s.art != artShown) {
+            artShown = s.art
+            Images.load(s.art, scene, resources.displayMetrics.widthPixels, urgent = true)
+            // Frosted once, minutes before a start. One that lands during the count cross-fades in.
+            Images.load(s.art, blur, resources.displayMetrics.widthPixels, look = Images.blurred) {
+                if (phase == Phase.COUNTING && blur.alpha > 0f && animationsOn())
+                    ObjectAnimator.ofInt(blur, "imageAlpha", 0, 255).setDuration(PAGE_MS).start()
+            }
+        }
+        // While the count holds the screen the page under it is not touched: nothing lays out under the moving picture.
+        if (!countdown(s)) drawPage(s)
+        noMatch(s)
+        opened = true
+        if (askAfter) { askAfter = false; askLeave() }
+    }
+
+    /** The lobby's words, buttons and seats for [s]. */
+    private fun drawPage(s: RoomState) {
         val me = s.you
-        if (s.art != artShown) { artShown = s.art; Images.load(s.art, scene, resources.displayMetrics.widthPixels, urgent = true) }
         if (s.logo != logoShown || s.title != titleShown || first) showTitle(s)
         val matched = drawn?.matching == true && !s.matching
         if (s != drawn) { drawn = s; pressed = null }
@@ -222,12 +292,10 @@ class LobbyActivity : Screen() {
         lobbyNote(s, note, noteWords, noteSub)
         cardSeat?.let { id -> if (s.seats.none { it.id == id }) { card?.dismiss(); card = null; cardSeat = null } } // they left: their menu goes
         // After the TV finds its copy (the lobby's first focus then), and before a card opens over the page, which then draws it at rest.
-        if (matched || first && !s.matching) { first = false; startFocus(s) }
+        if (matched || first && !s.matching || refocus) { first = false; refocus = false; startFocus(s) }
         // The host has not touched the remote since: OK should start the film now, not open the sources.
         else if (parked && s.isHost && s.startBlock == null)
             (pills.findViewWithTag<View>("start") as? RoomPill)?.takeUnless { it.off }?.let { parked = false; it.requestFocus() }
-        countdown(s)
-        noMatch(s)
     }
 
     private fun showEnds() {
@@ -344,53 +412,160 @@ class LobbyActivity : Screen() {
         parked = s.startBlock != null || target == null
     }
 
-    /** The 10 … 1 card over the lobby while a start is under way. A guest can still step back with Not Ready; the host, Cancel. */
-    private fun countdown(s: RoomState) {
-        val card = counting
-        if (s.seconds <= 0 || !s.isHost && s.you?.status != SeatStatus.READY) {
-            counting = null; card?.dialog?.dismiss()
-            // Leave Room? follows a Back that stopped the start; a start that went ahead anyway (the stop came too late) just goes.
-            val stopped = s.cancelled || (!s.isHost && s.you?.status != SeatStatus.READY)
-            val ask = card != null && leaveAfterStop && stopped
-            leaveAfterStop = false
-            if (ask) askLeave()
+    /**
+     * A start under way ("Held Breath", design/countdown option 1): the page fades to the film's blurred art, 10 … 1 counts over
+     * it with nothing else on screen, and the last second clears the picture to the player's loading shade, so 0 opens on the
+     * player's first frame. The way out, Cancel (Not Ready for a guest), sleeps until a key wakes it; Back stops the start too.
+     * A start the room stops runs it all back. Returns true while the picture holds the screen.
+     */
+    private fun countdown(s: RoomState): Boolean {
+        val going = s.seconds > 0 && (s.isHost || s.you?.status == SeatStatus.READY)
+        if (going) {
+            val label = getString(if (s.isHost) R.string.action_cancel else R.string.room_not_ready)
+            if (hint.text.toString() != label) hint.text = label
+            if (phase != Phase.COUNTING) begin(s, instant = !opened)
+            tick(s.seconds, if (second == 0) START_DIGIT_MS else TICK_GAP_MS, instant = false)
+            return true
+        }
+        if (phase == Phase.LOBBY) { leaveAfterStop = false; return false }
+        // Leave Room? follows a Back that stopped the start; a start that went ahead anyway (the stop came too late) just goes.
+        val stopped = s.cancelled || (!s.isHost && s.you?.status != SeatStatus.READY)
+        val off = stopped || s.late != null || s.matching || s.noMatch || (s.ref as? RoomLobby)?.mode == "lobby"
+        if (!off) { handOff(); return true } // 0: the player opens on this picture; no lobby word comes back
+        askAfter = leaveAfterStop && stopped
+        leaveAfterStop = false
+        restore(smooth = true, cancelled = s.cancelled)
+        return false
+    }
+
+    /** The count starts: everything on the page goes as one layer, the art frosts under the scrim, then the scrim lifts to a veil. */
+    private fun begin(s: RoomState, instant: Boolean) {
+        card?.dismiss(); card = null; cardSeat = null // a menu or question open under the countdown goes when it starts
+        phase = Phase.COUNTING
+        stopSent = false; lastSecond = false; second = 0; handedOff = false
+        hint.removeCallbacks(sleepHint); hintUp = false
+        hint.animate().cancel(); hint.alpha = 0f; hint.scaleX = 1f; hint.scaleY = 1f
+        hint.isFocusable = true
+        hint.requestFocus()
+        page.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS // nothing invisible can take the remote
+        val veiled = if (s.art == null) 1f else VEIL // no art at all: the window's own ink
+        val now = instant || !animationsOn()
+        fade(page, 0f, 420, instant = now, layer = true)
+        fade(blur, 1f, 500, instant = now)
+        fade(scrimView, 0f, 600, 150, instant = now)
+        fade(veil, veiled, 600, 150, instant = now)
+        fade(shade, 0f, 500, instant = now) // a new count straight after a hand-off
+        if (instant) tick(s.seconds, 0, instant = true)
+    }
+
+    /** The digit for [n]: the old one leaves as the new one arrives [gap] ms later. Second 1 clears the picture to the shade. */
+    private fun tick(n: Int, gap: Long, instant: Boolean) {
+        if (n == second) return
+        val now = instant || !animationsOn()
+        val old = digits[digitOn]
+        digitOn = 1 - digitOn
+        val next = digits[digitOn]
+        if (second != 0) fade(old, 0f, 140, ease = LINEAR, scale = .94f, instant = now, layer = true)
+        second = n
+        next.animate().cancel()
+        next.text = n.toString()
+        if (now) { next.alpha = 1f; next.scaleX = 1f; next.scaleY = 1f }
+        else {
+            next.alpha = 0f; next.scaleX = 1.12f; next.scaleY = 1.12f
+            val a = next.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(330).setStartDelay(gap).setInterpolator(EASE_OUT).withLayer()
+            // "1" leaves half a second into its second, before 0.
+            if (n == 1) a.withEndAction { fade(next, 0f, 300, 50, EASE_IN, .94f, layer = true) }
+            a.start()
+        }
+        if (n == 1) clearToShade(now)
+    }
+
+    private fun clearToShade(instant: Boolean) {
+        if (lastSecond) return
+        lastSecond = true
+        fade(blur, 0f, 850, instant = instant)
+        fade(veil, 0f, 850, instant = instant)
+        fade(shade, 1f, 850, instant = instant)
+    }
+
+    /** 0: the room starts the film. The lobby holds the player's first frame (art under its shade) until the player covers it. */
+    private fun handOff() {
+        if (phase == Phase.HANDOFF) return
+        phase = Phase.HANDOFF
+        leaveAfterStop = false
+        val now = !animationsOn()
+        clearToShade(now)
+        for (d in digits) if (d.alpha > 0f) fade(d, 0f, QUICK_MS, ease = EASE_IN, instant = now)
+        sleepHintNow(now)
+    }
+
+    /**
+     * Back to the lobby, in an order that never shows the bright art without its scrim: the pill and digit go, the scrim
+     * returns, the frost goes under it, then the page, then Start Cancelled in its slot ([cancelled]: the room said so).
+     */
+    private fun restore(smooth: Boolean, cancelled: Boolean) {
+        phase = Phase.LOBBY
+        stopSent = false; handedOff = false
+        page.descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
+        hint.isFocusable = false
+        refocus = true
+        val now = !smooth || !animationsOn()
+        sleepHintNow(now, QUICK_MS)
+        for (d in digits) fade(d, 0f, QUICK_MS, ease = EASE_IN, instant = now)
+        fade(scrimView, 1f, 500, instant = now)
+        fade(veil, 0f, 500, instant = now)
+        fade(shade, 0f, 500, instant = now)
+        fade(blur, 0f, 500, 250, instant = now)
+        fade(page, 1f, 450, 300, instant = now, layer = true)
+        if (cancelled && !now) { // from 10 px above, as the pill came
+            note.alpha = 0f; note.translationY = -dp(5).toFloat()
+            note.animate().alpha(1f).translationY(0f).setDuration(250).setStartDelay(700).setInterpolator(EASE_OUT).start()
+        } else { note.animate().cancel(); note.alpha = 1f; note.translationY = 0f }
+    }
+
+    /** Any key but Back wakes the way out: it slides in at the top for 4 s, each key giving it 4 more. */
+    private fun wakeHint() {
+        hint.removeCallbacks(sleepHint)
+        if (!hintUp) {
+            hintUp = true
+            if (!animationsOn()) { hint.animate().cancel(); hint.alpha = 1f; hint.translationY = 0f }
+            else {
+                hint.translationY = -dp(5).toFloat()
+                hint.animate().alpha(1f).translationY(0f).setDuration(200).setStartDelay(0).setInterpolator(EASE_OUT).start()
+            }
+        }
+        if (!stopSent) hint.postDelayed(sleepHint, HINT_MS) // pressed, it stays until the room answers
+    }
+
+    private fun sleepHintNow(instant: Boolean, ms: Long = PAGE_MS) {
+        hint.removeCallbacks(sleepHint)
+        hintUp = false
+        fade(hint, 0f, ms, ease = EASE_IN, instant = instant)
+    }
+
+    /** OK on the woken pill: it presses in, and the room is asked to stop (once; the room answers by moving on). */
+    private fun pressStop() {
+        if (phase != Phase.COUNTING || stopSent) return
+        hint.removeCallbacks(sleepHint)
+        if (animationsOn()) hint.animate().scaleX(.95f).scaleY(.95f).setDuration(120).setStartDelay(0).setInterpolator(EASE_IN).start()
+        stopSent = true
+        stopStart()
+    }
+
+    /** Alpha (and scale) of [v] from wherever it is now: interruptible, and set at once when animations are off. */
+    private fun fade(v: View, to: Float, ms: Long, delay: Long = 0, ease: TimeInterpolator = SMOOTH, scale: Float = -1f,
+                     instant: Boolean = !animationsOn(), layer: Boolean = false) {
+        val a = v.animate()
+        if (instant) {
+            a.cancel()
+            v.alpha = to
+            if (scale >= 0f) { v.scaleX = scale; v.scaleY = scale }
             return
         }
-        if (card != null && card.host == s.isHost) { card.digit.text = s.seconds.toString(); return }
-        card?.dialog?.dismiss()
-        this.card?.dismiss(); this.card = null; cardSeat = null // a menu or question open under the countdown goes when it starts
-        val dialog = Dialog(this).apply { requestWindowFeature(Window.FEATURE_NO_TITLE) }
-        val digit = text(s.seconds.toString(), CODE, bold = true, color = HomeStyle.WHITE).apply { includeFontPadding = false }
-        val stop = RoomPill(this, getString(if (s.isHost) R.string.action_cancel else R.string.room_not_ready), BUTTON_H, SMALL * 1.1f, 16)
-            .apply { setOnClickListener { if (!off) { off = true; stopStart() } } } // once: the room answers by moving on
-        val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            background = pickerSurface()
-            setPadding(dp(32), dp(26), dp(32), dp(24))
-            addView(text(R.string.room_starting, SERIF_TITLE, bold = true, color = HomeStyle.WHITE), LinearLayout.LayoutParams(-2, -2))
-            addView(digit, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(13) / 2 })
-            addView(stop, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(20) })
-        }
-        dialog.setContentView(panel)
-        dialog.window?.apply {
-            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0))
-            setDimAmount(0.6f)
-        }
-        fitCard(dialog, panel) // as wide as its words, like the room's other cards
-        // Back is the button's own press: the card stays (its button off) until the room answers, never closing and coming
-        // back with the next second's state. Then Leave Room? is asked, as the sheet has it.
-        dialog.setCancelable(false)
-        dialog.setOnKeyListener { _, keyCode, event ->
-            if (keyCode == KeyEvent.KEYCODE_BACK) {
-                if (event.action == KeyEvent.ACTION_UP && !stop.off) { leaveAfterStop = true; stop.performClick() }
-                true
-            } else false
-        }
-        dialog.show()
-        restBehind(dialog)
-        stop.requestFocus()
-        counting = CountCard(dialog, digit, s.isHost)
+        a.alpha(to).setDuration(ms).setStartDelay(delay).setInterpolator(ease)
+        if (scale >= 0f) a.scaleX(scale).scaleY(scale)
+        if (layer) a.withLayer()
+        a.start()
     }
 
     private fun stopStart() {
@@ -463,12 +638,24 @@ class LobbyActivity : Screen() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         // A press that moves or uses the remote. Not the release of the OK that opened the lobby, nor the volume.
         if (event.action == KeyEvent.ACTION_DOWN && !event.isSystem) parked = false
+        // Counting: a key (not Back, not the volume) wakes the sleeping pill and does nothing else; while it is up, OK presses it.
+        if (phase == Phase.COUNTING && !event.isSystem) {
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                val asleep = !hintUp
+                wakeHint()
+                if (asleep) { swallow = event.keyCode; return true }
+            } else if (event.action == KeyEvent.ACTION_UP && event.keyCode == swallow) { swallow = 0; return true }
+        }
         return super.dispatchKeyEvent(event)
     }
 
-    /** Back asks about leaving, as Leave Room does. */
+    /** Back asks about leaving, as Leave Room does; during the count it stops the start, then asks (once the lobby is back). */
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_BACK && event.repeatCount == 0) { askLeave(); return true }
+        if (keyCode == KeyEvent.KEYCODE_BACK && event.repeatCount == 0) {
+            if (phase != Phase.COUNTING) askLeave()
+            else if (!stopSent) { leaveAfterStop = true; stopSent = true; hint.removeCallbacks(sleepHint); stopStart() }
+            return true
+        }
         return super.onKeyDown(keyCode, event)
     }
 
@@ -483,5 +670,16 @@ class LobbyActivity : Screen() {
         const val READY_SP = 32f // "3 of 4 Ready", 64 px
         const val ENDS_SP = 18f // "Ends at 9:42 PM", 36 px
         const val STATUS_GAP = 3 // dp, the headline to the status line
+        // The countdown (design/countdown option 1, px on the 1920 x 1080 reference).
+        const val DIGIT_SP = 160f // 320 px, semi-bold
+        const val DIGIT_CENTRE_PX = 520 // the glyph's centre
+        const val DIGIT_W_PX = 640 // "10" with room to grow 12% as it arrives
+        const val DIGIT_H_PX = 480
+        const val VEIL = .4f // the ink over the frosted art while counting
+        const val START_DIGIT_MS = 300L // the first digit, after the page has started to go
+        const val TICK_GAP_MS = 120L // a digit arrives this long after the last one starts to leave
+        const val HINT_MS = 4000L // the woken pill goes after this long without a key
+        val SMOOTH: TimeInterpolator = AccelerateDecelerateInterpolator()
+        val LINEAR: TimeInterpolator = LinearInterpolator()
     }
 }

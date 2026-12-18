@@ -1017,7 +1017,6 @@
     <string name="room_file_unavailable">Source Unavailable</string>
     <string name="room_reconnecting">Reconnecting</string>
     <string name="room_reconnecting_in">Reconnecting %1$s</string>
-    <string name="room_starting">Starting Together…</string>
     <string name="room_start_cancelled">Start Cancelled</string>
     <string name="room_waiting_everyone">Waiting for everyone to be ready.</string>
     <!-- Watch Together: the person menu, confirmations, source list and join/create errors -->
