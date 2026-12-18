@@ -2,6 +2,7 @@ package dev.alder;
 
 import android.app.Application;
 import android.net.Uri;
+import android.os.SystemClock;
 import androidx.media3.datasource.DataSource;
 import androidx.media3.datasource.DataSpec;
 import androidx.media3.datasource.TransferListener;
@@ -23,6 +24,7 @@ public class RoomRangesTest {
     private static final long SIZE = 9000;
     private final Uri link = Uri.parse("https://fixture.invalid/row");
     private final List<Uri> asked = new ArrayList<>();
+    private final List<Long> from = new ArrayList<>();
     // What the row's link answers with next, and how a read on that answer ends.
     private Uri answer = Uri.parse("https://one.fixture.invalid/film");
     private long size = SIZE;
@@ -30,14 +32,22 @@ public class RoomRangesTest {
 
     private final RoomRanges ranges = new RoomRanges(link, () -> new DataSource() {
         private Uri at;
+        private long next, readAt;
         @Override public long open(DataSpec spec) throws IOException {
             asked.add(spec.uri);
+            from.add(spec.position);
             if (openError != null) throw openError;
             at = spec.uri.equals(link) ? answer : spec.uri;
+            next = spec.position;
+            readAt = SystemClock.elapsedRealtime();
             return size - spec.position;
         }
         @Override public int read(byte[] buffer, int offset, int length) throws IOException {
             if (readError != null) throw readError;
+            // Pass 8: an answer nobody read for over a minute went on with bytes from somewhere else.
+            if (SystemClock.elapsedRealtime() - readAt > 60000) next += 4096;
+            readAt = SystemClock.elapsedRealtime();
+            for (int i = 0; i < length; i++) buffer[offset + i] = (byte) (next++ % 251);
             return length;
         }
         @Override public Uri getUri() { return at; }
@@ -91,6 +101,23 @@ public class RoomRangesTest {
         assertThrows(IOException.class, () -> open(200));
         size = SIZE;
         assertEquals(SIZE - 200, open(200));
+    }
+
+    // Pass 8: all five file errors came 23 to 50 s after playing on from a pause or lobby wait of
+    // 70 s or more, from the answer that had been open through it. Nine pauses of 4 to 7 s gave none.
+    @Test public void anAnswerLeftUnreadThroughALongPauseIsAskedForAgainFromTheNextByte() throws IOException {
+        DataSource source = ranges.createDataSource();
+        source.open(new DataSpec.Builder().setUri(link).setPosition(1000).build());
+        byte[] film = new byte[300];
+        source.read(film, 0, 100);
+        SystemClock.sleep(7000);
+        source.read(film, 100, 100);
+        assertEquals(List.of(1000L), from);
+        SystemClock.sleep(100000);
+        source.read(film, 200, 100);
+        for (int i = 0; i < film.length; i++) assertEquals((byte) ((1000 + i) % 251), film[i]);
+        assertEquals(List.of(link, Uri.parse("https://one.fixture.invalid/film")), asked);
+        assertEquals(List.of(1000L, 1200L), from);
     }
 
     @Test public void requestsForAnythingButTheRowsLinkAreLeftAlone() throws IOException {

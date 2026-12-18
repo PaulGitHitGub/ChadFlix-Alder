@@ -13,6 +13,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.Util
 import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSourceUtil
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.TransferListener
@@ -58,11 +59,17 @@ private class RoomRangeTrace : TransferListener {
 /** A row's link is answered anew on every request, so a later range of one open copy could come
  *  from another server or, when the link changes its answer, from another file. Every range goes to
  *  the address the first one came from for as long as that answers, and an answer of another size
- *  is refused here instead of being parsed as more of the same film. */
+ *  is refused here instead of being parsed as more of the same film.
+ *
+ *  A full buffer stops the reads, and an answer left unread through a pause or a lobby wait of over
+ *  a minute went on with bytes the parser refused (pass 8, five of five). So an answer nobody read
+ *  for [STALE] is dropped, and the next byte is asked for again. */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal class RoomRanges(private val link: Uri, private val http: DataSource.Factory) : DataSource.Factory {
     @Volatile private var pin: Uri? = null
     @Volatile private var size = C.LENGTH_UNSET.toLong()
+
+    private companion object { const val STALE = 20000L }
 
     // The loader's next try asks the link again. A cancelled read says nothing about the address.
     private fun failed(e: IOException) {
@@ -73,7 +80,12 @@ internal class RoomRanges(private val link: Uri, private val http: DataSource.Fa
     override fun createDataSource(): DataSource {
         val upstream = http.createDataSource()
         return object : DataSource by upstream {
+            private var asked: DataSpec? = null
+            private var got = 0L
+            private var readAt = 0L
+
             override fun open(dataSpec: DataSpec): Long {
+                asked = null
                 if (dataSpec.uri != link) return upstream.open(dataSpec)
                 val left = try {
                     upstream.open(pin?.let(dataSpec::withUri) ?: dataSpec)
@@ -91,14 +103,28 @@ internal class RoomRanges(private val link: Uri, private val http: DataSource.Fa
                     }
                 }
                 pin = upstream.uri
+                asked = dataSpec
+                got = 0
+                readAt = SystemClock.elapsedRealtime()
                 return left
             }
 
-            override fun read(buffer: ByteArray, offset: Int, length: Int) = try {
-                upstream.read(buffer, offset, length)
-            } catch (e: IOException) {
-                failed(e)
-                throw e
+            override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                val idle = SystemClock.elapsedRealtime() - readAt
+                asked?.takeIf { idle > STALE }?.let {
+                    roomPhase { "reread idleMs=$idle" }
+                    DataSourceUtil.closeQuietly(upstream)
+                    open(it.subrange(got))
+                }
+                val read = try {
+                    upstream.read(buffer, offset, length)
+                } catch (e: IOException) {
+                    failed(e)
+                    throw e
+                }
+                if (read > 0) got += read
+                readAt = SystemClock.elapsedRealtime()
+                return read
             }
         }
     }
