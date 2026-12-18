@@ -536,11 +536,11 @@ class MainActivity : Screen() {
             }
         }
         friendsNew = count
-        showCount(tab, friendBadge, friendGlass, count)
+        showCount(tab, friendBadge, count)
     }
     private var friendsNew = 0 // the friend count the circle shows, passed on to the off-Home bars
 
-    private fun showCount(tab: TextView, badge: TextView, glass: android.graphics.drawable.Drawable?, count: Int) {
+    private fun showCount(tab: TextView, badge: TextView, count: Int) {
         if (count > 0) {
             val label = FriendsBadge.label(count)
             if (badge.text != label) badge.text = label
@@ -549,7 +549,7 @@ class MainActivity : Screen() {
         val visibility = if (count > 0) View.VISIBLE else View.INVISIBLE
         if (badge.visibility != visibility) {
             badge.visibility = visibility
-            placeBadge(tab, badge, launchPill, glass) // INVISIBLE keeps its size, so a visibility change alone needs no layout.
+            placeBadge(tab, badge) // INVISIBLE keeps its size, so a visibility change alone needs no layout.
         }
     }
 
@@ -1799,13 +1799,11 @@ class MainActivity : Screen() {
 
     // ---------- top bar ----------
 
-    private val friendGlass = HomeStyle.pill(GLASS_EDGE)
-
     private fun header(): View {
         header = object : FrameLayout(this) {
             override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
                 super.onLayout(changed, l, t, r, b)
-                placeBadge(navItems.getValue(Page.LETTERBOXD), friendBadge, launchPill, friendGlass)
+                placeBadge(navItems.getValue(Page.LETTERBOXD), friendBadge)
             }
 
             // Coming up from below, the remote lands on the page you're on.
@@ -1982,20 +1980,10 @@ class MainActivity : Screen() {
         // ChadFlix: Home shows only when it's the start page (Settings › Default tab) or open.
         navItems[Page.HOME]?.visibility = if (page == Page.HOME || Settings.startTab(this) == "home") View.VISIBLE else View.GONE
         // Keep horizontal navigation in the header after tabs are hidden, revealed or reordered.
-        val letterboxd = navItems.getValue(Page.LETTERBOXD)
-        val bellView = bell!!.view
-        var right: View = bellView // Right from the last name: the bell, then the gear
+        var right: View = bell!!.view // Right from the last name: the bell, then the gear
         for (i in navBar.childCount - 1 downTo 0) {
             val item = navBar.getChildAt(i)
             if (item.visibility != View.VISIBLE) continue
-            if (item === letterboxd) {
-                val space = badgeGap("letterboxd", right === bellView, friendBadge, item.paddingEnd)
-                val params = item.layoutParams as LinearLayout.LayoutParams
-                if (params.marginEnd != space) {
-                    params.marginEnd = space
-                    item.layoutParams = params
-                }
-            }
             item.nextFocusRightId = right.id
             right.nextFocusLeftId = item.id
             right = item
@@ -2056,7 +2044,7 @@ class MainActivity : Screen() {
         navItems.forEach { (p, item) ->
             val lit = item.isFocused || (p == page && !inBar)
             item.background = if (pill == null && lit) HomeStyle.pill(HomeStyle.WHITE)
-                else if (aside && p == page && p != Page.LETTERBOXD) HomeStyle.pill(GLASS_EDGE) else null
+                else if (aside && p == page) HomeStyle.pill(GLASS_EDGE) else null
             if (pill == null) item.setTextColor(if (lit) HomeStyle.BLACK else HomeStyle.WHITE)
             if (p != Page.CALENDAR && p != Page.LETTERBOXD) item.text = pageName(p) // Calendar and Letterboxd are marks ([calendarMark], [letterboxdMark])
         }
@@ -2067,8 +2055,6 @@ class MainActivity : Screen() {
             imageAlpha = if (pill != null) 0 else 255 // the pill draws the magnifier
         }
         if (pill == null) return
-        if (aside && page == Page.LETTERBOXD) pill.overlay.add(friendGlass)
-        else if (friendGlass.callback != null) pill.overlay.remove(friendGlass)
         val target = navTarget() ?: return
         pill.moveTo(target, navLit(target))
     }

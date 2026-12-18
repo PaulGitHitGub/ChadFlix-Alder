@@ -541,7 +541,7 @@ class ReleasesActivity : Screen() {
             setOnClickListener { search() }
         }
         nav.addView(magnifier, LinearLayout.LayoutParams(dp(44), -1))
-        barBadges = BarBadges(bar, nav) { barPill }
+        barBadges = BarBadges(bar, nav)
         available = searchTabs(this)
         background({ Stremio.savedAddons(authKey.orEmpty())?.availableTabs() }) { r -> // as Search: last time's types until then
             r.getOrNull()?.let { available = searchTabs(this, save = it); if (tab) updateBarTabs() }
@@ -606,7 +606,7 @@ class ReleasesActivity : Screen() {
         barNames.forEach(nav::removeView)
         barNames.clear()
         for ((id, words) in tabs) {
-            val name = barBadges.name(id, words, id == ids.last()).apply {
+            val name = barBadges.name(id, words).apply {
                 if (id == "calendar") {
                     calendarName = this
                     setOnFocusChangeListener { _, _ -> main.post { styleBar() }; pendingTab?.let(main::removeCallbacks) }

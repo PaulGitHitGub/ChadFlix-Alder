@@ -5,15 +5,6 @@ import java.util.Locale
 internal object FriendsBadge {
     const val CAP = "9+"
 
-    // Badge's left x, with its near edge inset from the tab's end and mirrored in RTL.
-    fun left(tabEnd: Int, inset: Int, width: Int, rtl: Boolean) =
-        if (rtl) tabEnd + inset - width else tabEnd - inset
-
-    fun pillExtension(inset: Int, width: Int, gap: Int, rtl: Boolean): Int {
-        val extra = (width + gap - inset).coerceAtLeast(0)
-        return if (rtl) -extra else extra
-    }
-
     fun label(count: Int) = when {
         count <= 0 -> ""
         count > 9 -> CAP
