@@ -17,9 +17,12 @@ internal class RoomAdapter(
         const val ENTRY = "roomPlayback"
         const val CODE_RETRY_MS = 10_500L // past the server's 10 s cooldown shared by Invite and Remove
 
+        /** A staging build by its label: 1.4-chadflix.26-wt-staging or -wt-staging14. Never a demo. */
+        fun staging(version: String) = "-wt-staging" in version && "demo" !in version
+
         fun install(app: Application) {
-            val version = Updates.mine(app)
-            if (RoomUi.actions != null || "demo" in version || !version.endsWith("-wt-staging")) return
+            if (RoomUi.actions != null || !staging(Updates.mine(app))) return
+            RoomFault.install(app) // adb can stall or drop the room copy; this build's one version read was just above
             val adapter = RoomAdapter(app, { RoomSession.create(app, ORIGIN, it) }) { movie, row, room, view, player, metadata, done ->
                 RoomPreparation(app, movie, row, room, view, player, metadata, done).apply { begin() }
             }
