@@ -9,6 +9,8 @@ import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.Region
+import android.os.Build
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.app.Dialog
@@ -63,8 +65,9 @@ internal class RoomFace(context: Context, private val bold: Typeface, private va
     var calm = 0f
         set(value) {
             if (field == value) return
-            if ((field >= 1f) != (value >= 1f)) (parent as? View)?.invalidate() // ash or not: the corner's draw order changes
+            val flips = (field >= 1f) != (value >= 1f) // ash or not: the corner's draw order, and so its cuts, change
             field = value; paints(); alpha = 1f - 0.5f * value; invalidate()
+            if (flips) (parent as? FaceStack)?.restack()
         }
     var calmFrom = 0f
     var calmTo = 0f
@@ -84,11 +87,37 @@ internal class RoomFace(context: Context, private val bold: Typeface, private va
     }
     private val box = RectF()
     private val tick = Path()
+    /** The corner's cut ([cut]): the circles of the faces drawn over this one, so nothing of it lies under them. */
+    private val hole = Path()
+    private val holeAt = FloatArray(5)
     private var turn = 0f
     private val turner = ValueAnimator.ofFloat(0f, 360f).apply {
         repeatCount = ValueAnimator.INFINITE
         interpolator = LinearInterpolator()
         addUpdateListener { turn = 360f * it.animatedFraction; invalidate() } // the primitive fraction: no boxed Float a frame
+    }
+
+    /** Cut out the circles of the neighbours drawn over this face ([FaceStack]): one [dx] px from its centre with radius [r]
+     *  (0: none) and one [dx2] with [r2]. Made only when they change (a layout, a fade crossing rest, a ring), never per frame;
+     *  true if they did. */
+    fun cut(dx: Float, r: Float, dx2: Float, r2: Float): Boolean {
+        val w = width.toFloat()
+        if (holeAt[0] == w && holeAt[1] == dx && holeAt[2] == r && holeAt[3] == dx2 && holeAt[4] == r2) return false
+        holeAt[0] = w; holeAt[1] = dx; holeAt[2] = r; holeAt[3] = dx2; holeAt[4] = r2
+        hole.rewind()
+        if (r > 0f) hole.addCircle(w / 2 + dx, w / 2, r, Path.Direction.CW)
+        if (r2 > 0f) hole.addCircle(w / 2 + dx2, w / 2, r2, Path.Direction.CW)
+        invalidate()
+        return true
+    }
+
+    // Before super.draw, so the rim (the background) is cut with the disc, the letter and the ring, inside the face's own alpha.
+    override fun draw(canvas: Canvas) {
+        if (holeAt[2] <= 0f && holeAt[4] <= 0f) return super.draw(canvas)
+        val saved = canvas.save()
+        if (Build.VERSION.SDK_INT >= 26) canvas.clipOutPath(hole) else @Suppress("DEPRECATION") canvas.clipPath(hole, Region.Op.DIFFERENCE)
+        super.draw(canvas)
+        canvas.restoreToCount(saved)
     }
 
     private fun faded() = when (ring) { Ring.AWAY -> 0.38f; Ring.BAD -> 0.55f; else -> 1f }
@@ -195,6 +224,45 @@ internal class RoomFace(context: Context, private val bold: Typeface, private va
             canvas.drawText("!", cx, cx - (ink.ascent() + ink.descent()) / 2, ink)
             ink.textSize = oldSize; ink.color = oldColor; ink.alpha = oldAlpha
         }
+    }
+}
+
+/**
+ * The Watch Party corner's overlapping faces. Draw order only (the layout keeps its order): fully ash faces first, then any face
+ * with colour in it, so a lit face's edge and ring are never under a grey neighbour's rim. Each group keeps today's order (later
+ * on top). Each face is cut where a face drawn after it lies (Cut behind, owner 2026-12-18), so every pixel is covered once and
+ * the overlap is the plain colour of the face on top, not two half see-through faces stacked.
+ */
+internal class FaceStack(context: Context) : LinearLayout(context) {
+    init { clipChildren = false; isChildrenDrawingOrderEnabled = true }
+    private fun face(j: Int) = getChildAt(j) as RoomFace
+    private fun ash(j: Int) = face(j).calm >= 1f
+    override fun getChildDrawingOrder(childCount: Int, drawingPosition: Int): Int {
+        var ashes = 0
+        for (j in 0 until childCount) if (ash(j)) ashes++
+        val first = drawingPosition < ashes
+        var left = if (first) drawingPosition else drawingPosition - ashes
+        for (j in 0 until childCount) if (ash(j) == first && left-- == 0) return j
+        return drawingPosition
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) { super.onLayout(changed, l, t, r, b); restack() }
+
+    /** Each face's cuts from its two neighbours, after a layout, a fade crossing rest or a ring change: no work otherwise. */
+    fun restack() {
+        var moved = false
+        for (i in 0 until childCount) moved = face(i).cut(dx(i, i - 1), over(i, i - 1), dx(i, i + 1), over(i, i + 1)) or moved
+        if (moved) invalidate() // the order may have changed too
+    }
+
+    private fun dx(i: Int, j: Int) = if (j in 0 until childCount) (getChildAt(j).left - getChildAt(i).left).toFloat() else 0f
+
+    /** How far face [j] reaches over face [i] if it is drawn after it (0 if not): its rim (the background, inset 1 px), or the
+     *  whole view for an away face, which has no rim and whose dashed ring reaches its edge. */
+    private fun over(i: Int, j: Int): Float {
+        if (j !in 0 until childCount || (if (ash(i) != ash(j)) !ash(i) else j < i)) return 0f
+        val f = face(j)
+        return f.width / 2f - if (f.ring == Ring.AWAY) 0 else 1
     }
 }
 
