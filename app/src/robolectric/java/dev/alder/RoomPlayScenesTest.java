@@ -2223,6 +2223,39 @@ public class RoomPlayScenesTest {
         done();
     }
 
+    /** The chapter pill says what .26 and the design sheet (notes.md section 2, row 11) say: "<chapter> · Chapters" on the
+     *  timeline (Up opens the chapters), the name alone while scrubbing, "‹  name  ›" in chapter mode (exp10 TV check, 2026-12-18). */
+    @Test public void theChapterPillSaysWhatPointSixTwentySixSays() throws Exception {
+        open(null, false);
+        marks(new double[]{10.5, 21, 30.5, 50, 62, 74.5, 86}, null);
+        controls(button("bar"));
+        TextView pill = getField(player, "chapterPill");
+        assertTrue(button("bar").isFocused());
+        callInstanceMethod(player, "updateProgress");
+        assertEquals("on the timeline", "Wormhole · Chapters", pill.getText().toString());
+        setField(player, "scrubTo", (76 * 60 + 33) * 1000L);
+        callInstanceMethod(player, "updateProgress");
+        assertEquals("scrubbing", "Wormhole", pill.getText().toString());
+        setField(player, "scrubTo", -1L);
+        callInstanceMethod(player, "setChapterSnapMode", ClassParameter.from(boolean.class, true));
+        assertEquals("chapter mode", "‹  Wormhole  ›", pill.getText().toString());
+        done();
+    }
+
+    /** Back while paused, as on .26: the bar goes and the paused picture stays under its shade; the next Back asks Exit?. */
+    @Test public void backWhilePausedHidesTheBarAsPointSixTwentySixDoes() throws Exception {
+        open(null, true);
+        controls(button("playPause"));
+        press(KeyEvent.KEYCODE_BACK);
+        idle(400);
+        assertFalse("the bar goes", (Boolean) getField(player, "shown"));
+        assertEquals("the paused shade stays", View.VISIBLE, ((View) getField(player, "pausedShade")).getVisibility());
+        assertFalse("still paused", playing[0]);
+        press(KeyEvent.KEYCODE_BACK);
+        assertNotNull("the next Back asks Exit?", getField(player, "exitPanel"));
+        done();
+    }
+
     @Test public void facesStandInForNamesWhereASentenceNamesSomeone() throws Exception {
         animations(false);
         // Paused by someone: "Paused by (M)", no face before the words; by you: the word, no face at all.
