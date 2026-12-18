@@ -95,19 +95,17 @@ internal class RoomPlayLayer @JvmOverloads constructor(
     }
     private var shadeTo = 0f
     private val stackBox = LinearLayout(screen).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END; visibility = GONE; clipChildren = false }
-    private val pillBox = FrameLayout(screen)
     private val markBox = FrameLayout(screen)
     private val panelBox = FrameLayout(screen)
     private val askBox = FrameLayout(screen).apply { visibility = GONE; isClickable = true }
-    // The wait alert (see hold): two pills at the top centre, where the notice pill sits; the notices go under it meanwhile.
+    // The top centre (see top): the one statement pill, and the choices beside it.
     private val waitRow = LinearLayout(screen).apply { gravity = Gravity.CENTER_VERTICAL; clipChildren = false; visibility = GONE }
 
     init {
-        for (box in listOf(chatShade, chatBox, waitRow, stackBox, pillBox, markBox, panelBox, askBox)) addView(box, LayoutParams(-1, -1))
+        for (box in listOf(chatShade, chatBox, waitRow, stackBox, markBox, panelBox, askBox)) addView(box, LayoutParams(-1, -1))
         chatBox.layoutParams = LayoutParams(screen.dp(CHAT_W), -2, Gravity.BOTTOM or Gravity.START).apply { marginStart = half(CHAT_START) }
         chatShade.layoutParams = LayoutParams(screen.dp(SHADE_W), screen.dp(SHADE_H), Gravity.BOTTOM or Gravity.START)
         stackBox.layoutParams = LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { topMargin = screen.dp(26); marginEnd = screen.dp(26) } // the faces' discs 56 px from the top and the right
-        pillBox.layoutParams = LayoutParams(-1, -2, Gravity.TOP)
         waitRow.layoutParams = LayoutParams(-2, screen.dp(40), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = screen.dp(26) }
     }
 
@@ -210,10 +208,9 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         stillMeant(s) // a stale menu goes first, so the card owed next (the track) can take its place in this pass
         if (panel == RoomButton.REACT && !panelBox.hasFocus()) close() // the controls came up over the tray alone and took the remote
         stack(s); notice(s)
-        if (s.link != null && !s.alone && !s.closed && !departed) link(s) else hold(s)
         reactions(s); chat(s); cards(s)
-        pillBox.visibility = if (panel == RoomButton.PEOPLE) INVISIBLE else VISIBLE // People says it (the new host's count) itself
-        if (waitRow.visibility != GONE) waitRow.visibility = pillBox.visibility
+        // People says it (the new host's count) itself: the top centre hides under it.
+        if (waitRow.visibility != GONE) waitRow.visibility = if (panel == RoomButton.PEOPLE) INVISIBLE else VISIBLE
         (panelBox.getChildAt(0) as? PeoplePanel)?.bind(s)
         fitPeople()
         if (panel == RoomButton.CHAT && chatShape != "${s.phonePaired}/${s.hideChat}") {
@@ -350,13 +347,16 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         }
     }
 
-    // ------------------------------------------------------------------ the notice
+    // ------------------------------------------------------------------ the top centre (round 8)
+
+    // One statement pill, a single view whose words change in place (a notice, the wait, this TV's connection, the pause), and
+    // beside it the choices its ongoing state offers (Continue Without; Exit and Continue Alone), Skip Intro's own button. A
+    // notice takes the pill for its time and the ongoing state comes back after it; the choices stay throughout.
 
     private var noticeSerial = Long.MIN_VALUE
     private var localSerial = 0L
     private var timed: RoomNotice? = null
     private val noticeOff = Runnable { timed = null; showNotice() }
-    private var pillKey: String? = null
 
     private fun notice(s: RoomPlay) {
         val n = s.notice
@@ -364,7 +364,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
             noticeSerial = n.serial
             if (n.kind == NoticeKind.TRACK_MISSING) trackDue = true else arm(n) // the card waits its turn (cards)
         }
-        showNotice()
+        top(s)
     }
 
     /** A notice this TV gives itself ("Only the host can move the movie."): pressed again, the same one just stays longer. */
@@ -380,34 +380,86 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         postDelayed(noticeOff, if (n.kind == NoticeKind.ONLY_HOST) NOTICE_LONG_MS else NOTICE_MS)
     }
 
-    private var pillSub: TextView? = null
+    private fun showNotice() { drawn?.let { top(it) } }
 
-    /**
-     * The notice in its time, else the host's absence (with its count), else the pause that is still on, else nothing. The same
-     * words are not drawn twice; the count changes in place.
-     */
-    private fun showNotice() {
-        val s = drawn ?: return
-        val t = if (departed) null else timed // leaving: no line at the top while the room answers
-        val away = if (t == null && !departed) s.hostAway else null
-        val paused = t == null && away == null && !departed && s.pausedBy != null
-        val shown = if (departed) null else t ?: away?.let { RoomNotice(0, NoticeKind.RECONNECTING, it.who) } ?: s.pausedBy?.let { RoomNotice(0, NoticeKind.PLAYING, it.who, it.atMs) }
-        val moved = shown?.kind == NoticeKind.MOVED && controlsShown()
-        val count = away?.let { screen.resources.getQuantityString(R.plurals.rp_new_host_in, it.seconds, it.seconds) }
-        val key = when {
-            away != null -> "away/${away.who.id}/${away.left}"
-            shown == null -> null
-            else -> "${shown.serial}/$paused/${shown.kind}/${shown.who?.id}/${shown.atMs}/${paused && s.hold != null}"
+    /** What the pill says: [key] tells one content from another (a count alone changes in place, [count]). */
+    private class Said(val key: String, val words: CharSequence, val startDp: Int, val endDp: Int, val sub: CharSequence? = null,
+                       val count: Boolean = false, val lead: (() -> View)? = null)
+
+    // The pill: its glass and paddings stay; its content fades out and in around a swap.
+    private val statement = LinearLayout(screen).apply { gravity = Gravity.CENTER_VERTICAL; background = pillSurface() }
+    private val content = LinearLayout(screen).apply { gravity = Gravity.CENTER_VERTICAL }
+    private var said: Said? = null // the latest content wanted
+    private var saidKey: String? = null // the content drawn
+    private var saidSub: TextView? = null
+    private var swapping = false
+    private var choiceKey: String? = null
+
+    init {
+        statement.addView(content, LinearLayout.LayoutParams(-2, -1))
+        waitRow.addView(statement, LinearLayout.LayoutParams(-2, -1))
+    }
+
+    private fun top(s: RoomPlay) {
+        // The ongoing state: this TV's connection, else the wait (none while paused: "Paused by" says it).
+        val link = if (s.link != null && !s.alone && !s.closed && !departed) s.link else null
+        val h = s.hold?.takeIf { link == null && !it.paused && !s.alone && !departed }
+        val who = h?.let { listOf(it.who) + s.viewers.filter { v -> v.presence == Presence.BUFFERING && !v.seat.you && v.seat.id != it.who.id }.map { v -> v.seat } }
+        val host = h != null && s.canSeek && !h.who.you
+        if (h != null && (h.seconds != waitSeconds || choiceKey?.startsWith("wait") != true)) {
+            // Stamped on each new second (or a new wait) only: a rebuild mid-second must not step the fill back.
+            waitSeconds = h.seconds; waitTotal = h.total; waitAt = SystemClock.uptimeMillis()
         }
-        val markWant = if (moved) key else null
+        val t = if (departed) null else timed // leaving: nothing at the top while the room answers
+        val away = if (t == null && !departed) s.hostAway else null
+        val notice = t ?: away?.let { RoomNotice(0, NoticeKind.RECONNECTING, it.who) }
+        val ongoing: Said? = when {
+            link == Link.LOST -> Said("link/lost", screen.getString(R.string.rp_reconnecting_dots), 7, 17) {
+                // The spinner: the cards' own (a turning tungsten arc on a faint track), its ring 44 px across in a 26 dp place.
+                RoomFace(screen, bold, plain).apply { ringOnly = true; ring = Ring.CHECKING
+                    layoutParams = LinearLayout.LayoutParams(screen.dp(23), screen.dp(23)).apply { marginStart = half(3); marginEnd = half(3 + 9) } }
+            }
+            link == Link.FAILED -> Said("link/failed", screen.getString(R.string.rp_conn_failed), 17, 17)
+            h != null -> {
+                val words: CharSequence = if (h.who.you) screen.getString(R.string.rp_buffering) else faces(R.string.rp_waiting_for, who!!)
+                val at = facesAt(words) // 7 dp on the side the faces end, 17 dp where words do
+                Said("wait/${who!!.joinToString { it.id + "=" + it.name }}", words, if (at == true) 7 else 17, if (at == false) 7 else 17)
+            }
+            else -> null
+        }
+        val paused = notice == null && ongoing == null && !departed && s.pausedBy != null
+        val shown = notice ?: if (paused) s.pausedBy?.let { RoomNotice(0, NoticeKind.PLAYING, it.who, it.atMs) } else null
+        val moved = shown?.kind == NoticeKind.MOVED && controlsShown()
+        val markWant = if (moved) "${shown!!.serial}/${shown.atMs}" else null
         if (markWant != markKey) { markKey = markWant; markBox.removeAllViews(); if (moved) mark(shown!!) }
-        if (key == pillKey) { if (count != null) pillSub?.text = count; return }
-        pillKey = key
-        pillSub = null
-        pillBox.removeAllViews()
-        if (shown == null) return
+        val next = if (shown != null) noticeSaid(s, shown, away, paused) else ongoing
+        // The choices: what the ongoing state offers, whatever the pill says meanwhile.
+        val choices = when { link == Link.FAILED -> "link/${s.canContinueAlone}"; host -> "wait"; else -> null }
+        val up = next != null || choices != null
+        if (choices != choiceKey) {
+            choiceKey = choices
+            dropChoices(now = up)
+            when {
+                link == Link.FAILED -> {
+                    linkButton(R.string.key_exit, ::exit)
+                    if (s.canContinueAlone) linkButton(R.string.rp_continue_alone, ::goAlone)
+                    for (b in linkButtons) b.apply { // Left and Right between them, stopping at the ends; Up and Down stay
+                        nextFocusLeftId = linkButtons.first().id; nextFocusRightId = linkButtons.last().id; nextFocusUpId = id; nextFocusDownId = id
+                    }
+                }
+                host -> waitButton()
+            }
+        }
+        if (next != null) tell(next)
+        if (up != waitUp) moveWait(up)
+        focusTop()
+    }
+
+    /** A notice's words: the notice in its time, else the host's absence (with its count), else the pause that is still on. */
+    private fun noticeSaid(s: RoomPlay, shown: RoomNotice, away: HostAway?, paused: Boolean): Said {
         val who = shown.who
         val at = shown.atMs?.let { movieClock(it) }
+        val count = away?.let { screen.resources.getQuantityString(R.plurals.rp_new_host_in, it.seconds, it.seconds) }
         val words: CharSequence = when {
             away != null -> faces(if (away.left) R.string.rp_host_left else R.string.rp_is_reconnecting, listOf(away.who))
             paused -> if (who!!.you) screen.getString(R.string.rp_paused_by, screen.getString(R.string.lbx_you)) else faces(R.string.rp_paused_by, listOf(who))
@@ -416,32 +468,53 @@ internal class RoomPlayLayer @JvmOverloads constructor(
             shown.kind == NoticeKind.ONLY_HOST -> screen.getString(R.string.rp_only_host)
             shown.kind == NoticeKind.STALE_SEEK -> screen.getString(R.string.rp_stale)
             shown.kind == NoticeKind.CATCHING_UP -> screen.getString(R.string.room_catching_up)
-            shown.kind == NoticeKind.RECONNECTING -> faces(R.string.rp_is_reconnecting, listOf(who!!)) // the host's TV away (this TV's own: the row)
+            shown.kind == NoticeKind.RECONNECTING -> faces(R.string.rp_is_reconnecting, listOf(who!!)) // the host's TV away (this TV's own: the link)
             shown.kind == NoticeKind.HOST_BACK -> if (who == null) screen.getString(R.string.rp_host_back, "") else faces(R.string.rp_host_back, listOf(who))
             shown.kind == NoticeKind.NEW_HOST -> if (who == null || who.you) screen.getString(R.string.rp_you_host) else screen.getString(R.string.rp_now_host, who.name)
             shown.kind == NoticeKind.BACK_IN_ROOM -> screen.getString(R.string.rp_back_in_room)
             else -> screen.getString(R.string.rp_alone)
         }
-        // Paused during a wait, the pause's pill says what to do in place of the time (the wait alert stands down meanwhile).
+        // Paused during a wait, the pause's pill says what to do in place of the time.
         val sub = count ?: if (paused && s.hold != null) screen.getString(R.string.rp_press_play) else at.takeIf { paused || shown.kind == NoticeKind.CATCHING_UP }
         // Words that carry the faces need no face before them (and "Paused by You" none at all): 7 dp on a side the faces end.
         val lead = who != null && words !is Spanned && !paused
         val at0 = facesAt(words)
-        val pill = LinearLayout(screen).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            background = pillSurface()
-            setPaddingRelative(screen.dp(if (lead || at0 == true) 7 else 17), 0, screen.dp(if (at0 == false && sub == null) 7 else 17), 0)
-            if (lead) addView(face(who), LinearLayout.LayoutParams(screen.dp(28), screen.dp(28)).apply { marginEnd = screen.dp(9) })
-            addView(label("", Screen.SERIF_NAME, bold = true).apply { maxLines = 1; text = words })
-            if (sub != null) addView(label(sub, Screen.SMALL).apply { fontFeatureSettings = "tnum"; if (count != null) pillSub = this },
-                LinearLayout.LayoutParams(-2, -2).apply { marginStart = screen.dp(9) })
-        }
-        pillBox.addView(pill, LayoutParams(-2, screen.dp(40), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = screen.dp(26) })
-        pill.alpha = 0f; pill.translationY = -screen.dp(6).toFloat()
-        with(screen) { pill.enter().alpha(1f).translationY(0f) }
+        val key = if (away != null) "away/${away.who.id}/${away.left}"
+            else "${shown.serial}/$paused/${shown.kind}/${who?.id}/${shown.atMs}/${paused && s.hold != null}"
+        return Said(key, words, if (lead || at0 == true) 7 else 17, if (at0 == false && sub == null) 7 else 17, sub, count != null,
+            if (!lead) null else ({ face(who).apply { layoutParams = LinearLayout.LayoutParams(screen.dp(28), screen.dp(28)).apply { marginEnd = screen.dp(9) } } }))
     }
 
-    /** The top-centre pills' glass: the notices and the wait. */
+    /** The pill to [next]: the same content stays (a count changes in place); new content fades the old out (100 ms), the pill
+     *  takes the new width, and it fades in (150 ms). Alpha only; at once with the row away, entering, or animations off. */
+    private fun tell(next: Said) {
+        said = next
+        if (next.key == saidKey && !swapping) { if (next.count) saidSub?.text = next.sub; return }
+        if (!waitUp || waitRow.visibility != VISIBLE || waitRow.alpha < 1f || !animationsOn()) {
+            content.animate().cancel(); swapping = false; fill(next); content.alpha = 1f; return
+        }
+        if (swapping) return // the fade under way fills in the latest
+        swapping = true
+        content.animate().cancel()
+        content.animate().alpha(0f).setDuration(SWAP_OUT_MS).withEndAction {
+            swapping = false
+            said?.let { fill(it) }
+            content.animate().alpha(1f).setDuration(SWAP_IN_MS)
+        }
+    }
+
+    private fun fill(next: Said) {
+        saidKey = next.key
+        saidSub = null
+        content.removeAllViews()
+        statement.setPaddingRelative(screen.dp(next.startDp), 0, screen.dp(next.endDp), 0)
+        next.lead?.let { content.addView(it()) }
+        content.addView(label("", Screen.SERIF_NAME, bold = true).apply { maxLines = 1; text = next.words })
+        if (next.sub != null) content.addView(label(next.sub.toString(), Screen.SMALL).apply { fontFeatureSettings = "tnum"; if (next.count) saidSub = this },
+            LinearLayout.LayoutParams(-2, -2).apply { marginStart = screen.dp(9) })
+    }
+
+    /** The top centre's glass: the one statement pill. */
     private fun pillSurface() = screen.rounded(0xE60E0C0A.toInt(), 20).apply { setStroke(screen.dp(1), Screen.GLASS_EDGE) }
 
     private var markKey: String? = null
@@ -466,19 +539,19 @@ internal class RoomPlayLayer @JvmOverloads constructor(
 
     private fun TextView.onArt() = apply { setShadowLayer(screen.dp(4).toFloat(), screen.dp(1).toFloat(), screen.dp(1).toFloat(), 0xFF000000.toInt()) }
 
-    // ------------------------------------------------------------------ the wait
+    // ------------------------------------------------------------------ the choices
 
-    // "Waiting for" and the waited-for faces (two and a "+N" disc for four or more) in a pill at the top centre, and for the host
-    // Continue Without beside it, whose own fill is the countdown (Skip Intro's button). The notices step down under it. The
-    // picture stays whole and every other key works.
+    // For the host, Continue Without, whose own fill is the wait's countdown; once this TV has given up reconnecting, Exit and
+    // Continue Alone with a still fill. Skip Intro's button (68 px, 12 dp corners, the tungsten edge, the white ring), apart from
+    // the statement. The picture stays whole and every other key works.
     private var waitUp = false // the row is up (or on its way)
-    private var waitKey: String? = null
     private var waitPill: DrainButton? = null
-    private var waitFocusAt = Long.MAX_VALUE // when the pill last took the remote
+    private var waitFocusAt = Long.MAX_VALUE // when a choice last took the remote
     private var waitSeconds = -1
     private var waitTotal = 10
     private var waitAt = 0L // when the room last counted a second
     private val waitClock = LoadingType.Readiness { waitGone() }
+    private val linkButtons = ArrayList<DrainButton>(2)
 
     /** The share of the wait gone, smooth between the room's one-second counts and never past the next one. Read every frame. */
     private fun waitGone(): Float {
@@ -487,107 +560,39 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         return ((waitTotal - waitSeconds + within) / waitTotal).coerceIn(0f, 1f)
     }
 
-    private fun hold(s: RoomPlay) {
-        val h = s.hold
-        // Paused mid-wait: no wait pill; "Paused by" says to press Play, and the corner chip still says who is loading.
-        if (h == null || h.paused || s.alone || departed) { waitOff(); return }
-        // Who is waited for: the room's one first, then anyone else buffering (not this TV).
-        val who = listOf(h.who) + s.viewers.filter { it.presence == Presence.BUFFERING && !it.seat.you && it.seat.id != h.who.id }.map { it.seat }
-        val host = s.canSeek && !h.who.you
-        val key = "${who.joinToString { it.id + "=" + it.name }}/$host"
-        // Stamped on each new second (or a new wait) only: a rebuild mid-second must not step the fill back.
-        if (h.seconds != waitSeconds || waitKey == null) { waitSeconds = h.seconds; waitTotal = h.total; waitAt = SystemClock.uptimeMillis() }
-        if (key != waitKey) { waitKey = key; buildWait(h, who, host) }
-        focusTop()
-    }
-
-    /** The row's content, swapped in place within one wait (someone more, the host changing): no second entrance. */
-    private fun buildWait(h: Hold, who: List<Seat>, host: Boolean) {
-        waitRow.removeAllViews()
-        dropLinkButtons()
-        val words: CharSequence = if (h.who.you) screen.getString(R.string.rp_buffering) else faces(R.string.rp_waiting_for, who)
-        val at = facesAt(words) // 7 dp on the side the faces end, 17 dp where words do
-        rowPill(words, if (at == true) 7 else 17, if (at == false) 7 else 17)
-        val pill = if (!host) null else DrainButton(screen, screen.getString(R.string.rp_continue_without), null, screen.semiBoldFace,
-            screen.mediumFace, Screen.SERIF_NAME, 40f, 20f, 20f, waitClock).apply {
+    /** A choice: Skip Intro's button, [first] 16 dp from the statement, 8 dp after another. */
+    private fun choice(words: Int, clock: LoadingType.Readiness, first: Boolean) =
+        DrainButton(screen, screen.getString(words), null, screen.heavyFace, screen.mediumFace, Screen.SMALL * 1.1f,
+            Screen.BUTTON_H.toFloat(), 16f, clock).apply {
+            id = View.generateViewId()
             focusRing = true // the white ring alone shows focus
             if (android.os.Build.VERSION.SDK_INT >= 26) defaultFocusHighlightEnabled = false
+            waitRow.addView(this, LinearLayout.LayoutParams(-2, -2).apply { marginStart = screen.dp(if (first) 16 else 8) })
+        }
+
+    private fun waitButton() {
+        waitPill = choice(R.string.rp_continue_without, waitClock, true).apply {
             // Pressed once: the fill stops and it stays enabled, so it keeps the remote (a disabled view drops focus, and a second
             // OK would then pause the movie) until the room answers.
             setOnClickListener { if (running) { running = false; actions?.continueWithout() } }
         }
-        waitPill = pill
-        if (pill != null) waitRow.addView(pill, LinearLayout.LayoutParams(-2, -2).apply { marginStart = screen.dp(8) })
-        if (!waitUp) moveWait(true)
-    }
-
-    /** The row comes down into place as a notice does (or goes the way it came), and the notices step down 48 dp under it and
-     *  back. Translations and fades only, from wherever they are; instant with animations off. */
-    private fun moveWait(come: Boolean) {
-        val rise = -screen.dp(6).toFloat()
-        waitUp = come
-        if (come && waitRow.visibility == GONE) { waitRow.visibility = VISIBLE; waitRow.alpha = 0f; waitRow.translationY = rise }
-        with(screen) {
-            val go = waitRow.enter(Screen.FOCUS_MS).alpha(if (come) 1f else 0f).translationY(if (come) 0f else rise)
-            if (!come) go.withEndAction { if (!waitUp) { waitRow.visibility = GONE; waitRow.removeAllViews() } } // not if a new one came meanwhile
-            pillBox.enter(Screen.FOCUS_MS).translationY(if (come) screen.dp(48).toFloat() else 0f)
-        }
-    }
-
-    /** One pill of the top-centre row (the wait's words, this TV's connection): the notices' glass, [lead] (a spinner) before
-     *  the words, [startDp] and [endDp] inside its ends. */
-    private fun rowPill(words: CharSequence, startDp: Int, endDp: Int, lead: View? = null) = waitRow.addView(LinearLayout(screen).apply {
-        gravity = Gravity.CENTER_VERTICAL; background = pillSurface()
-        setPaddingRelative(screen.dp(startDp), 0, screen.dp(endDp), 0)
-        if (lead != null) addView(lead)
-        addView(label("", Screen.SERIF_NAME, bold = true).apply { maxLines = 1; text = words })
-    }, LinearLayout.LayoutParams(-2, -1))
-
-    // This TV's own connection (round 7), in the wait's row (the room's state is cleared meanwhile, so never both): a spinner
-    // and "Reconnecting…" while it tries; "Couldn't Reconnect" with Exit and Continue Alone once it has given up.
-    private val linkButtons = ArrayList<RoomPill>(2)
-
-    private fun link(s: RoomPlay) {
-        val key = "link/${s.link}/${s.canContinueAlone}"
-        if (key != waitKey) { waitKey = key; buildLink(s) }
-        focusTop()
-    }
-
-    /** The row's content for [RoomPlay.link], swapped in place (from a wait, or Reconnecting to Couldn't Reconnect). */
-    private fun buildLink(s: RoomPlay) {
-        waitRow.removeAllViews()
-        dropLinkButtons()
-        waitPill?.apply { running = false }
-        waitPill = null
-        val lost = s.link == Link.LOST
-        // The spinner: the cards' own (a turning tungsten arc on a faint track), its ring 44 px across in a 26 dp place.
-        val spinner = if (!lost) null else RoomFace(screen, bold, plain).apply { ringOnly = true; ring = Ring.CHECKING }.also {
-            it.layoutParams = LinearLayout.LayoutParams(screen.dp(23), screen.dp(23)).apply { marginStart = half(3); marginEnd = half(3 + 9) }
-        }
-        rowPill(screen.getString(if (lost) R.string.rp_reconnecting_dots else R.string.rp_conn_failed), if (lost) 7 else 17, 17, spinner)
-        if (!lost) {
-            linkButton(R.string.key_exit, ::exit)
-            if (s.canContinueAlone) linkButton(R.string.rp_continue_alone, ::goAlone)
-            for (b in linkButtons) b.apply { // Left and Right between them, stopping at the ends; Up and Down stay
-                nextFocusLeftId = linkButtons.first().id; nextFocusRightId = linkButtons.last().id; nextFocusUpId = id; nextFocusDownId = id
-            }
-        }
-        if (!waitUp) moveWait(true)
     }
 
     private fun linkButton(words: Int, then: () -> Unit) {
-        val b = RoomPill(screen, screen.getString(words), 40, Screen.SERIF_NAME, 20, onVideo = true).apply {
-            id = View.generateViewId()
+        linkButtons += choice(words, { 0f }, linkButtons.isEmpty()).apply {
+            running = false // a still fill: nothing redraws
             // Pressed: both go still at once, so a second OK does nothing; leaving takes the row down.
             setOnClickListener { if (isEnabled) { for (o in linkButtons) o.isEnabled = false; then(); sync() } }
         }
-        linkButtons += b
-        waitRow.addView(b, LinearLayout.LayoutParams(-2, -1).apply { marginStart = screen.dp(8) })
     }
 
-    private fun dropLinkButtons() {
+    /** The choices go out of the remote's way; off the row [now], or with it as it fades. */
+    private fun dropChoices(now: Boolean) {
+        waitPill?.apply { running = false; isEnabled = false; isFocusable = false }
         for (b in linkButtons) { b.isEnabled = false; b.isFocusable = false }
+        waitPill = null
         linkButtons.clear()
+        if (now) while (waitRow.childCount > 1) waitRow.removeViewAt(waitRow.childCount - 1)
     }
 
     private fun linkFocused(): Boolean {
@@ -595,18 +600,27 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         return false
     }
 
-    private fun waitOff() {
-        if (!waitUp) return
-        waitPill?.apply { running = false; isEnabled = false; isFocusable = false } // held where it was, out of the remote's way, while it fades
-        dropLinkButtons()
-        waitPill = null; waitKey = null
-        moveWait(false)
+    /** The row comes down into place as a notice always has (or goes the way it came). Translations and fades only, from
+     *  wherever it is; instant with animations off. */
+    private fun moveWait(come: Boolean) {
+        val rise = -screen.dp(6).toFloat()
+        waitUp = come
+        if (come && waitRow.visibility == GONE) { waitRow.visibility = VISIBLE; waitRow.alpha = 0f; waitRow.translationY = rise }
+        with(screen) {
+            val go = waitRow.enter(Screen.FOCUS_MS).alpha(if (come) 1f else 0f).translationY(if (come) 0f else rise)
+            if (!come) go.withEndAction {
+                if (waitUp) return@withEndAction // a new one came meanwhile
+                waitRow.visibility = GONE
+                while (waitRow.childCount > 1) waitRow.removeViewAt(waitRow.childCount - 1)
+                content.removeAllViews(); saidKey = null; said = null; saidSub = null
+            }
+        }
     }
 
     /** The host's Continue Without (or, Couldn't Reconnect, Continue Alone: Exit when it is the only one) takes the remote whenever
      *  nothing else wants it: not under the controls, a panel, a card or a question (there they are drawn at rest and the remote
      *  cannot land on them). Pressed, Continue Without keeps the remote until the room answers, so a second OK does nothing
-     *  rather than pause the movie. */
+     *  rather than pause the movie. A notice taking the pill moves nothing: the choices are not rebuilt. */
     private fun focusTop() {
         val target = waitPill ?: linkButtons.lastOrNull() ?: return
         val free = !controlsShown() && !open && !covered()
@@ -714,7 +728,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
 
     /** One line: the sender's small face, their name in white, and what they said (two lines at most), on the picture. */
     private fun chatRow(line: ChatLine) = lineRow(line.who, screen.text(line.text, Screen.BODY, color = HomeStyle.WHITE, view = ChatText(screen))
-        .apply { includeFontPadding = false; maxLines = 2; ellipsize = TextUtils.TruncateAt.END })
+        .apply { includeFontPadding = false; maxLines = 3; ellipsize = TextUtils.TruncateAt.END }) // 120 characters fit in 3; the ellipsis a safety net
 
     /** A chat line's frame: the face, then the name over [body] (the words, or a reaction line's run of emoji). */
     private fun lineRow(who: Seat?, body: View) = LinearLayout(screen).apply {
@@ -1040,7 +1054,6 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         removeCallbacks(trayIdle)
         panelBox.removeAllViews()
         if (was == RoomButton.REACT) changed(drawn) // the dock's React button lets go of its lit look
-        pillBox.visibility = VISIBLE
         if (waitRow.visibility == INVISIBLE) waitRow.visibility = VISIBLE
         if (stackBox.visibility == INVISIBLE) stackBox.visibility = VISIBLE
     }
@@ -1508,6 +1521,8 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         const val SHADE = 0xD10E0C0A.toInt() // BASE @ 82%: the small notes on the picture
         const val CHAT_W = 310 // dp: 620 px
         const val CHAT_GAP = 6
+        const val SWAP_OUT_MS = 100L // the top pill's words fade out, then the new ones in
+        const val SWAP_IN_MS = 150L
         // The chat mirrors the corner faces (owner 2026-12-17): its discs' ink 56 px from the left (53 px and the disc's own
         // 3 px inset; in half dp, for [half]) and its lowest ink 56 px over the bottom (the row's box ends on it).
         const val CHAT_START = 53

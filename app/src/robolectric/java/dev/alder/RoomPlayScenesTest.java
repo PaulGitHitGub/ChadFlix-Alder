@@ -276,6 +276,7 @@ public class RoomPlayScenesTest {
 
     private View find(View v, String exact) {
         if (v instanceof TextView && exact.equals(((TextView) v).getText().toString()) && v.isShown()) return v;
+        if (v instanceof DrainButton && exact.contentEquals(String.valueOf(v.getContentDescription())) && v.isShown()) return v;
         if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) {
             View f = find(((ViewGroup) v).getChildAt(i), exact);
             if (f != null) return f;
@@ -427,7 +428,7 @@ public class RoomPlayScenesTest {
         for (Object[] s : scenes) {
             open((RoomPlay) s[1], (Boolean) s[2]);
             if (s[0].equals("P2-buffering-no-hold")) { // owner 2026-12-17: the wait alert says it; no pill in the middle
-                assertEquals("no middle pill while someone is buffering", 0, ((ViewGroup) getField(layer(), "pillBox")).getChildCount());
+                assertEquals("no middle pill while someone is buffering", View.GONE, ((View) getField(layer(), "waitRow")).getVisibility());
             }
             shot((String) s[0]);
             done();
@@ -905,7 +906,11 @@ public class RoomPlayScenesTest {
 
     private int[] at(View v) { int[] at = new int[2]; v.getLocationInWindow(at); return at; }
 
-    /** Round 6: two pills at the top centre, where the notice sits, 80 px tall and 16 px apart; the notices 96 px under them. */
+    /** The top centre's one statement pill (it holds the paddings; its content is the child that fades). */
+    private ViewGroup statement() { return (ViewGroup) ((ViewGroup) getField(layer(), "waitRow")).getChildAt(0); }
+
+    /** Rounds 6 and 8: the statement pill at the top centre, 80 px tall, and the host's Continue Without beside it, Skip Intro's
+     *  button (68 px, centred on the pill), 32 px apart. A notice takes the one pill for its time; the button stays. */
     @Test public void theWaitAlert() throws Exception {
         open(play(List.of(new Viewer(W_MAYA_YOU, W), new Viewer(W_SAM, W), new Viewer(W_JORDAN, W), new Viewer(W_PRIYA, W)),
             null, null, null, List.of(), List.of(), false, false), false);
@@ -923,16 +928,16 @@ public class RoomPlayScenesTest {
         assertTrue("the host's button has the remote", pill.isFocused());
         assertEquals("the corner note goes while it shows", View.GONE, ((View) getField(layer(), "offNote")).getVisibility());
         assertEquals("80 px", 80, words.getHeight());
-        assertEquals(80, pill.getHeight());
+        assertEquals("Skip Intro's 68 px", 68, pill.getHeight());
         assertEquals("y 52", 52, at(words)[1]);
-        assertEquals(52, at(pill)[1]);
-        assertEquals("16 px apart", 16, at(pill)[0] - at(words)[0] - words.getWidth());
+        assertEquals("centred on the pill: y 58", 58, at(pill)[1]);
+        assertEquals("32 px apart", 32, at(pill)[0] - at(words)[0] - words.getWidth());
         assertEquals("the row centred on x 960", 960, at(words)[0] + (at(pill)[0] + pill.getWidth() - at(words)[0]) / 2f, 1f);
         assertEquals("17 dp before the words, 7 dp after the faces", 34, words.getPaddingStart());
         assertEquals(14, words.getPaddingEnd());
-        assertEquals("20 dp each side of the label (329 px in the design; Android's semibold is a little wider)",
-            Math.ceil((Float) getField(pill, "labelWidth") + 80), pill.getWidth(), 0);
-        assertEquals("the notices step down", 96f, ((View) getField(layer(), "pillBox")).getTranslationY(), 0.5f);
+        assertEquals("16 dp each side of the label (292 px in the design; Android's bold is a little wider)",
+            Math.ceil((Float) getField(pill, "labelWidth") + 64), pill.getWidth(), 0);
+        assertEquals("one pill and the button: no second row", 2, row.getChildCount());
         waitShot("C1-host-one", 0.4f);
         // The fill: 4 of 10 seconds gone, then smooth on, never past the next second's mark while the room is late.
         setField(layer(), "waitSeconds", 6);
@@ -969,7 +974,7 @@ public class RoomPlayScenesTest {
             idle(400);
             row = getField(layer(), "waitRow");
             assertNull("no button for a guest", getField(layer(), "waitPill"));
-            assertEquals(1, row.getChildCount());
+            assertEquals("the pill alone", 1, row.getChildCount());
             assertEquals("centred", 960, at(row)[0] + row.getWidth() / 2f, 1f);
             assertNull("the remote stays the player's", root.findFocus());
             waitShot((String) c[0], 0f);
@@ -980,11 +985,10 @@ public class RoomPlayScenesTest {
         // C8: paused mid-wait: no wait pill; "Paused by (S)" says to press Play; the corner chip says who is loading.
         open(waitFor(false, List.of(W_PRIYA), List.of(), true, null, null), false);
         idle(400);
-        assertEquals(View.GONE, ((View) getField(layer(), "waitRow")).getVisibility());
-        assertNotNull(find(root, "Press Play to continue."));
-        assertEquals(1, faceCount(find(root, "Paused by \uFFFC")));
+        assertNotNull("the pause in the one pill", find(statement(), "Press Play to continue."));
+        assertEquals(1, faceCount(find(statement(), "Paused by \uFFFC")));
+        assertNull("no button", getField(layer(), "waitPill"));
         assertNotNull("the corner chip", find(root, "\uFFFC Buffering"));
-        assertEquals("the pause in the top slot", 0f, ((View) getField(layer(), "pillBox")).getTranslationY(), 0f);
         shotNow("C8-paused");
         // The wait ends: the time comes back.
         RoomPlayUi.INSTANCE.show(new RoomPlay(List.of(new Viewer(W_MAYA, W), new Viewer(W_SAM, W), new Viewer(W_JORDAN_YOU, W), new Viewer(W_PRIYA, W)),
@@ -996,8 +1000,8 @@ public class RoomPlayScenesTest {
         open(play(List.of(new Viewer(W_MAYA_YOU, Presence.BUFFERING), new Viewer(W_SAM, W), new Viewer(W_JORDAN, W), new Viewer(W_PRIYA, W)),
             null, null, new Hold(W_MAYA_YOU, 6, 10, false), List.of(), List.of(), false, false), false);
         idle(400);
-        words = (ViewGroup) ((ViewGroup) getField(layer(), "waitRow")).getChildAt(0);
-        assertEquals("Buffering", ((TextView) words.getChildAt(0)).getText().toString());
+        words = statement();
+        assertNotNull(find(words, "Buffering"));
         assertEquals(34, words.getPaddingStart());
         assertEquals(34, words.getPaddingEnd());
         assertNull(getField(layer(), "waitPill"));
@@ -1024,15 +1028,26 @@ public class RoomPlayScenesTest {
         assertFalse(pill.isFocusable());
         waitShot("C12-controls-open", 0.4f);
         done();
-        // C17-C19: a notice up with it sits 96 px under it (y 148), never replaced.
+        // C17-C19: a notice during the wait takes the one pill for its time, the button staying beside it; then the wait's words
+        // come back. No second row.
         RoomNotice moved = new RoomNotice(7, NoticeKind.MOVED, W_SAM, (72 * 60 + 40) * 1000L);
         open(waitFor(true, List.of(W_PRIYA), List.of(), false, null, null), false);
+        idle(400);
+        View before = statement();
+        pill = getField(layer(), "waitPill");
         RoomPlayUi.INSTANCE.show(waitFor(true, List.of(W_PRIYA), List.of(), false, moved, null));
         idle(400);
-        View notice = ((ViewGroup) getField(layer(), "pillBox")).getChildAt(0);
-        assertEquals("y 148", 148, at(notice)[1]);
-        assertNotNull(find(root, "Moved to 1:12:40"));
+        assertSame("the same pill", before, statement());
+        assertNotNull("its words now the notice's", find(statement(), "Moved to 1:12:40"));
+        assertNull(find(root, "Waiting for \uFFFC"));
+        assertSame("the button stays", pill, getField(layer(), "waitPill"));
+        assertTrue("and keeps the remote", pill.isFocused());
+        assertEquals("y 52", 52, at(statement())[1]);
+        assertEquals(2, ((ViewGroup) getField(layer(), "waitRow")).getChildCount());
         waitShot("C17-host-one-moved", 0.4f);
+        idle(2_600);
+        assertNotNull("its time up, the wait's words come back", find(statement(), "Waiting for \uFFFC"));
+        assertTrue(pill.isFocused());
         done();
         open(waitFor(false, List.of(W_PRIYA), List.of(), false, null, new HostAway(W_JORDAN, true, 25)), false);
         idle(400);
@@ -1045,12 +1060,87 @@ public class RoomPlayScenesTest {
         idle(400);
         assertEquals(1, faceCount(find(root, "\uFFFC Is Back")));
         waitShot("C19-host-three-back", 0.4f);
-        // The wait ends: the notice glides back to the top slot.
+        // The wait ends during the notice: the button goes, the notice stays in the pill for the rest of its time.
         RoomPlayUi.INSTANCE.show(new RoomPlay(List.of(new Viewer(W_MAYA_YOU, W), new Viewer(W_SAM, W), new Viewer(W_JORDAN, W), new Viewer(W_PRIYA, W)),
             null, new RoomNotice(8, NoticeKind.HOST_BACK, W_JORDAN, null)));
         idle(400);
-        assertEquals(View.GONE, ((View) getField(layer(), "waitRow")).getVisibility());
-        assertEquals(0f, ((View) getField(layer(), "pillBox")).getTranslationY(), 0f);
+        assertNull(getField(layer(), "waitPill"));
+        assertEquals(1, ((ViewGroup) getField(layer(), "waitRow")).getChildCount());
+        assertEquals(1, faceCount(find(statement(), "\uFFFC Is Back")));
+        idle(2_600);
+        assertEquals("then the row goes", View.GONE, ((View) getField(layer(), "waitRow")).getVisibility());
+        done();
+    }
+
+    /** Round 8: one statement pill at the top centre. A new event changes its words in place: the old fade out, the pill takes
+     *  the new width, the new fade in; the pill and the choices beside it are never rebuilt, so the remote stays put. */
+    @Test public void theOnePillChangesItsWordsInPlace() throws Exception {
+        animations(true);
+        try {
+            open(waitFor(true, List.of(W_PRIYA), List.of(), false, null, null), false);
+            idle(400);
+            ViewGroup pill = statement();
+            View content = pill.getChildAt(0);
+            DrainButton button = getField(layer(), "waitPill");
+            int wide = pill.getWidth();
+            assertTrue(button.isFocused());
+            RoomNotice moved = new RoomNotice(7, NoticeKind.MOVED, W_SAM, (72 * 60 + 40) * 1000L);
+            RoomPlayUi.INSTANCE.show(waitFor(true, List.of(W_PRIYA), List.of(), false, moved, null));
+            // First the old words fade: still the wait's, the new ones not yet in.
+            assertTrue("fading out", (Boolean) getField(layer(), "swapping"));
+            assertNotNull(find(pill, "Waiting for \uFFFC"));
+            assertNull(find(pill, "Moved to 1:12:40"));
+            assertEquals("the pill keeps its width while its words fade", wide, pill.getWidth());
+            idle(600);
+            assertFalse((Boolean) getField(layer(), "swapping"));
+            assertSame("one pill", pill, statement());
+            assertSame("its content view reused", content, pill.getChildAt(0));
+            assertNotNull("then the new words", find(pill, "Moved to 1:12:40"));
+            assertEquals("faded back in", 1f, content.getAlpha(), 0f);
+            assertNotEquals("the new width", wide, pill.getWidth());
+            assertEquals("never a second pill", 2, ((ViewGroup) getField(layer(), "waitRow")).getChildCount());
+            assertSame("the button not rebuilt", button, getField(layer(), "waitPill"));
+            assertTrue("the remote where it was", button.isFocused());
+            idle(2_600);
+            assertNotNull("the notice's time up: the wait again", find(pill, "Waiting for \uFFFC"));
+            assertSame(pill, statement());
+            done();
+        } finally {
+            animations(false);
+        }
+    }
+
+    /** The owner's example: "(J) Left · New host in 25 seconds." counts down in place; Jordan back before it ends: the same pill
+     *  says "(J) Is Back" at once, the count gone, no second pill. Or the count runs out: "Sam Is Now the Host" in it. */
+    @Test public void theHostAwayPillCountsAndTurnsInPlace() throws Exception {
+        animations(false);
+        open(play(people(false, W), null, null, null, List.of(), List.of(), false, false), false);
+        RoomPlayUi.INSTANCE.show(new RoomPlay(people(false, W), null, null, null, List.of(), List.of(), false, false, false,
+            java.util.Set.of(), null, new HostAway(MAYA_HOST, true, 25), null, false));
+        idle(50);
+        ViewGroup pill = statement();
+        assertEquals(1, faceCount(find(pill, "\uFFFC Left")));
+        TextView count = (TextView) find(pill, "New host in 25 seconds.");
+        assertNotNull(count);
+        RoomPlayUi.INSTANCE.show(new RoomPlay(people(false, W), null, null, null, List.of(), List.of(), false, false, false,
+            java.util.Set.of(), null, new HostAway(MAYA_HOST, true, 24), null, false));
+        idle(50);
+        assertSame("the count changes in place", count, find(pill, "New host in 24 seconds."));
+        RoomPlayUi.INSTANCE.show(play(people(false, W), null, new RoomNotice(30, NoticeKind.HOST_BACK, MAYA_HOST, null), null, List.of(), List.of(), false, false));
+        idle(50);
+        assertSame("the same pill", pill, statement());
+        assertEquals(1, faceCount(find(pill, "\uFFFC Is Back")));
+        assertNull("the count gone", find(root, "New host in 24 seconds."));
+        assertEquals(1, ((ViewGroup) getField(layer(), "waitRow")).getChildCount());
+        done();
+        open(new RoomPlay(people(false, W), null, null, null, List.of(), List.of(), false, false, false,
+            java.util.Set.of(), null, new HostAway(MAYA_HOST, true, 1), null, false), false);
+        pill = statement();
+        RoomPlayUi.INSTANCE.show(play(people(false, W), null, new RoomNotice(31, NoticeKind.NEW_HOST, SAM_S, null), null, List.of(), List.of(), false, false));
+        idle(50);
+        assertSame(pill, statement());
+        assertNotNull(find(pill, "Sam Is Now the Host"));
+        assertNull(find(root, "New host in 1 second."));
         done();
     }
 
@@ -1396,14 +1486,14 @@ public class RoomPlayScenesTest {
         animations(false);
         // Paused by someone: "Paused by (M)", no face before the words; by you: the word, no face at all.
         open(play(people(false, W), new Pause(MAYA_HOST, AT), null, null, List.of(), List.of(), false, false), false);
-        ViewGroup pill = (ViewGroup) ((ViewGroup) getField(layer(), "pillBox")).getChildAt(0);
-        assertTrue("the words first", pill.getChildAt(0) instanceof TextView);
+        ViewGroup pill = statement();
+        assertTrue("the words first", ((ViewGroup) pill.getChildAt(0)).getChildAt(0) instanceof TextView);
         assertEquals(1, faceCount(find(pill, "Paused by \uFFFC")));
         assertEquals("the time after it: 17 dp both ends", 34, pill.getPaddingStart());
         done();
         open(play(people(true, W), new Pause(MAYA_HOST_YOU, AT), null, null, List.of(), List.of(), false, false), false);
-        pill = (ViewGroup) ((ViewGroup) getField(layer(), "pillBox")).getChildAt(0);
-        assertTrue(pill.getChildAt(0) instanceof TextView);
+        pill = statement();
+        assertTrue(((ViewGroup) pill.getChildAt(0)).getChildAt(0) instanceof TextView);
         assertNotNull(find(pill, "Paused by You"));
         done();
         // The corner chip: Sam's face, 20 dp, flush at the chip's start; 40 px tall.
@@ -1537,6 +1627,35 @@ public class RoomPlayScenesTest {
             for (int i = 0; i < 6; i++) out.add(new ChatLine(i + 1, (Seat) burst[i][0], (String) burst[i][1]));
         } else for (int i = 0; i < n; i++) out.add(new ChatLine(i + 1, (Seat) all[3 + i][0], (String) all[3 + i][1]));
         return out;
+    }
+
+    /** Chat at 120 characters (owner, round 8): a message shows on 3 lines at most. About 40 characters fit on a line of the
+     *  column (572 px of 29 px words), so a full 120 can lose its last few to the ellipsis (in the report). Three of them, with
+     *  subtitles on, for the report's height. */
+    @Test public void chatAt120Characters() throws Exception {
+        animations(false);
+        String full = "The ship turns away from the planet, and I swear I heard Cooper say something about the docking ring. Did anyone catch that?";
+        full = full.substring(0, 120);
+        assertEquals(120, full.length());
+        open(plain(false), false);
+        RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null, List.of(new ChatLine(1, SAM_S, full)), List.of(), false, false));
+        idle(50);
+        TextView said = (TextView) find(root, full);
+        assertNotNull(said);
+        assertEquals("three lines at most", 3, said.getLineCount());
+        shot("P4-chat-120");
+        done();
+        for (String subs : new String[]{"", "-subs"}) {
+            open(plain(false), false);
+            if (!subs.isEmpty()) captions();
+            List<ChatLine> three = List.of(new ChatLine(1, SAM_S, full), new ChatLine(2, PRIYA_S, full), new ChatLine(3, MAYA_HOST, full));
+            RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null, three, List.of(), false, false));
+            idle(50);
+            View box = chatBox();
+            assertEquals("three 3-line messages: 471 px", 471, box.getHeight());
+            shot("P4-chat-3x120" + subs);
+            done();
+        }
     }
 
     @Test public void chatLines() throws Exception {
@@ -2135,8 +2254,8 @@ public class RoomPlayScenesTest {
 
     // ---------------------------------------------------------------- recovery: this TV's connection, a missing track
 
-    /** Round 7: this TV's connection in the wait's row at the top centre: a spinner and "Reconnecting…" (nothing to press), then
-     *  "Couldn't Reconnect" with Exit and Continue Alone. */
+    /** Rounds 7 and 8: this TV's connection in the one pill at the top centre: a spinner and "Reconnecting…" (nothing to press),
+     *  then "Couldn't Reconnect" in the same pill, with Exit and Continue Alone beside it as Skip Intro's buttons. */
     @Test public void thisTvLosingTheRoomAndAMissingTrack() throws Exception {
         animations(false);
         List<Viewer> me = List.of(new Viewer(MAYA_HOST, W), new Viewer(SAM_S, W), new Viewer(PRIYA_S, W), new Viewer(ALEX_YOU, Presence.RECONNECTING));
@@ -2146,8 +2265,9 @@ public class RoomPlayScenesTest {
         assertEquals("no card", 0, showing());
         assertEquals("one pill", 1, row.getChildCount());
         ViewGroup pill = (ViewGroup) row.getChildAt(0);
-        assertTrue("the spinner first", pill.getChildAt(0) instanceof RoomFace);
-        assertSame(pill.getChildAt(1), find(row, "Reconnecting…"));
+        ViewGroup said = (ViewGroup) pill.getChildAt(0);
+        assertTrue("the spinner first", said.getChildAt(0) instanceof RoomFace);
+        assertSame(said.getChildAt(1), find(row, "Reconnecting…"));
         assertEquals("y 52", 52, at(pill)[1]);
         assertEquals(80, pill.getHeight());
         assertEquals("centred", 960, at(pill)[0] + pill.getWidth() / 2f, 1f);
@@ -2159,17 +2279,19 @@ public class RoomPlayScenesTest {
         idle(50);
         assertEquals(0, showing());
         assertEquals(3, row.getChildCount());
-        pill = (ViewGroup) row.getChildAt(0);
-        assertEquals("no spinner", 1, pill.getChildCount());
-        assertSame(pill.getChildAt(0), find(row, "Couldn’t Reconnect"));
+        assertSame("the same pill", pill, row.getChildAt(0));
+        assertEquals("no spinner", 1, said.getChildCount());
+        assertSame(said.getChildAt(0), find(row, "Couldn’t Reconnect"));
         View exit = find(row, "Exit"), alone = find(row, "Continue Alone");
         assertSame(exit, row.getChildAt(1));
         assertSame(alone, row.getChildAt(2));
+        assertTrue("Skip Intro's button", alone instanceof DrainButton);
         assertTrue("the remote on Continue Alone", alone.isFocused());
-        assertEquals("all three on one line", 52, at(exit)[1]);
-        assertEquals(52, at(alone)[1]);
-        assertEquals("8 dp apart", 16, at(exit)[0] - at(pill)[0] - pill.getWidth());
-        assertEquals(16, at(alone)[0] - at(exit)[0] - exit.getWidth());
+        assertEquals("68 px, centred on the pill: y 58", 58, at(exit)[1]);
+        assertEquals(58, at(alone)[1]);
+        assertEquals(68, alone.getHeight());
+        assertEquals("32 px from the statement", 32, at(exit)[0] - at(pill)[0] - pill.getWidth());
+        assertEquals("16 px between the choices", 16, at(alone)[0] - at(exit)[0] - exit.getWidth());
         assertEquals("the row centred", 960, at(pill)[0] + (at(alone)[0] + alone.getWidth() - at(pill)[0]) / 2f, 1f);
         shot("D2-failed");
         pressFocused(KeyEvent.KEYCODE_DPAD_RIGHT);
@@ -2228,22 +2350,27 @@ public class RoomPlayScenesTest {
         idle(400);
         assertTrue(alone.isFocused());
         done();
-        // Someone else reconnecting: the line at the top as before, the row empty.
+        // Someone else reconnecting: their face in the pill, no choices.
         open(with(people(false, W), new RoomNotice(12, NoticeKind.RECONNECTING, SAM_S, null), false, java.util.Set.of(), null, null, null, false), false);
-        assertNotEquals(View.VISIBLE, ((View) getField(layer(), "waitRow")).getVisibility());
+        assertEquals(1, faceCount(find(statement(), "\uFFFC Is Reconnecting")));
+        assertEquals(1, ((ViewGroup) getField(layer(), "waitRow")).getChildCount());
         shot("D3-other-reconnecting");
         done();
-        // Back in the room: the row goes and "You're back in the room." takes its place at y 52.
+        // Back in the room: the same pill says "You're back in the room." at y 52, then goes.
         open(with(me, null, false, java.util.Set.of(), null, null, Link.LOST, false), false);
+        pill = statement();
         RoomPlayUi.INSTANCE.show(with(people(false, W), new RoomNotice(13, NoticeKind.BACK_IN_ROOM, ALEX_YOU, null), false, java.util.Set.of(), null, null, null, false));
         idle(400);
         View back = find(root, "You’re back in the room.");
         assertNotNull(back);
-        assertNotEquals(View.VISIBLE, ((View) getField(layer(), "waitRow")).getVisibility());
-        assertEquals("in the row's place", 52, at((View) back.getParent())[1], 2);
+        assertSame("the same pill", pill, statement());
+        assertNull(find(root, "Reconnecting…"));
+        assertEquals("y 52", 52, at(statement())[1]);
         shot("D6-back");
+        idle(2_600);
+        assertEquals("its time up, the row goes", View.GONE, ((View) getField(layer(), "waitRow")).getVisibility());
         done();
-        // Back in the room, this TV still catching up: its "Buffering" takes the row, the notice 48 dp under it.
+        // Back in the room, this TV still catching up: the notice has the pill for its time, then "Buffering".
         List<Viewer> v = List.of(new Viewer(MAYA_HOST_YOU, Presence.BUFFERING), new Viewer(SAM_S, W), new Viewer(PRIYA_S, W), new Viewer(JORDAN_S, W));
         open(new RoomPlay(v, null, null, null, List.of(), List.of(), false, false, false, java.util.Set.of(), null, null, Link.LOST, false), false);
         RoomPlayUi.INSTANCE.show(new RoomPlay(v, null, new RoomNotice(13, NoticeKind.BACK_IN_ROOM, MAYA_HOST_YOU, null), new Hold(MAYA_HOST_YOU, 6, 10, false),
@@ -2251,11 +2378,12 @@ public class RoomPlayScenesTest {
         idle(400);
         row = getField(layer(), "waitRow");
         assertNull(find(row, "Reconnecting…"));
-        assertNotNull(find(row, "Buffering"));
+        assertNotNull("the notice first", find(statement(), "You’re back in the room."));
+        assertEquals("one pill", 1, row.getChildCount());
         assertNull("nothing to press", getField(layer(), "waitPill"));
-        back = find(root, "You’re back in the room.");
-        assertEquals("under the wait", 148, at((View) back.getParent())[1], 2);
         shot("D5-back-under-wait");
+        idle(2_600);
+        assertNotNull("then the wait", find(statement(), "Buffering"));
         done();
         open(with(people(false, W), new RoomNotice(14, NoticeKind.TRACK_MISSING, null, null), false, java.util.Set.of(), null, null, null, false), false);
         recordPlayer();

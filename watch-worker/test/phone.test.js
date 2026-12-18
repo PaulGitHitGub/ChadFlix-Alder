@@ -112,12 +112,21 @@ async function exercise(mount) {
   check(!$("react").disabled && look("react") === look("disconnect") && look("send") !== look("react"), "enabled look");
   // The live region must be rendered before the first line arrives, or a screen reader skips that line.
   check(shown("messages") && !$("messages").textContent, "live region ready");
-  for (const [text, hint] of [[" ", "Enter"], ["www.example.invalid", "Remove"], ["界".repeat(161), "Keep"], ["😃".repeat(129), "Keep"]]) {
+  for (const [text, hint] of [[" ", "Enter"], ["www.example.invalid", "Remove"], ["界".repeat(121), "Keep"], ["😃".repeat(97), "Keep"]]) {
     $("draft").value = text;
     $("send").click();
     check($("error").textContent.startsWith(hint) && sent.at(-1).type === "CONFIRM", "draft validation");
   }
+  // 120 characters at most; from 100 on, how many are left.
+  check($("draft").maxLength === 120, "maxlength");
+  for (const [n, left] of [[99, null], [100, "20 left"], [117, "3 left"]]) {
+    $("draft").value = "a".repeat(n);
+    $("draft").dispatchEvent(new Event("input"));
+    check(left === null ? $("left").hidden : !$("left").hidden && $("left").textContent === left, "left " + n);
+  }
   $("draft").value = "Hello";
+  $("draft").dispatchEvent(new Event("input"));
+  check($("left").hidden, "left hidden again");
   $("draft").focus();
   $("draft").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
   check(document.activeElement !== $("draft") && sent.at(-1).type === "CONFIRM", "done");
