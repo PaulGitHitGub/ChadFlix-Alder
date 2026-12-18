@@ -30,13 +30,8 @@ internal class RoomExit(
     private var left = false
     private var parent = Layer.BASE
     private var wakeAt = 0L
-    private var reconnectAt = 0L
     val canPlayAlone get() = !left && watching && playable()
-    val ignoreReconnectBack get() = state.layer == Layer.RECONNECT && session.loop.now() - reconnectAt < 1000
     val asking get() = state.layer == Layer.LEAVE
-
-    /** Connection Lost is only now on screen (held back under a paused film): its guard against a stray Back starts now. */
-    fun said() { if (state.layer == Layer.RECONNECT) reconnectAt = session.loop.now() }
 
     init {
         if (session.exit != null || session.closed) {
@@ -117,7 +112,6 @@ internal class RoomExit(
             tooLong = false
             if (session.reconnecting) {
                 parent = Layer.BASE
-                if (state.layer != Layer.RECONNECT) reconnectAt = session.loop.now()
                 show(State(Layer.RECONNECT, canContinueAlone = watching && playable()))
             }
             return
@@ -202,8 +196,7 @@ internal class RoomExit(
     fun back() {
         if (left) return
         when (state.layer) {
-            Layer.CLOSED, Layer.ENDING -> exit()
-            Layer.RECONNECT -> if (!ignoreReconnectBack) exit()
+            Layer.CLOSED, Layer.ENDING, Layer.RECONNECT -> exit() // the player asks Leave Room? first while the link is out
             Layer.LEAVE -> if (state.lobby == null) show(State(Layer.BASE)) else refresh(parent)
             Layer.REMOVE -> refresh(Layer.MEMBER)
             Layer.MEMBER -> refresh(Layer.PEOPLE)

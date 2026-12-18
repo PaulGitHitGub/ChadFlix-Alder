@@ -313,6 +313,23 @@ public class RoomPlayScenesTest {
         try (FileOutputStream out = new FileOutputStream(new File(dir, name + ".png"))) { b.compress(Bitmap.CompressFormat.PNG, 100, out); }
     }
 
+    /** A key to the card's own window, through the window's key handling (its arrows move the focus as the TV's do). */
+    private void keyToCard(Dialog d, int code) {
+        Object window = org.robolectric.util.ReflectionHelpers.callInstanceMethod(d.getWindow().getDecorView(), "getViewRootImpl");
+        if (!d.getWindow().getDecorView().hasWindowFocus()) { // a window without it drops every key
+            org.robolectric.util.ReflectionHelpers.callInstanceMethod(window, "windowFocusChanged",
+                org.robolectric.util.ReflectionHelpers.ClassParameter.from(boolean.class, true),
+                org.robolectric.util.ReflectionHelpers.ClassParameter.from(boolean.class, false));
+            idle(50);
+            assertTrue("the card's window has the remote", d.getWindow().getDecorView().hasWindowFocus());
+        }
+        for (int action : new int[]{KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP}) {
+            org.robolectric.util.ReflectionHelpers.callInstanceMethod(window, "dispatchInputEvent",
+                org.robolectric.util.ReflectionHelpers.ClassParameter.from(android.view.InputEvent.class, new KeyEvent(action, code)));
+        }
+        idle(50);
+    }
+
     /** The card the room has up (slice 2's room card or person menu, or the phone card), or null. */
     private Dialog card() { return getField(layer(), "card"); }
 
@@ -4469,6 +4486,27 @@ public class RoomPlayScenesTest {
     }
 
     // ---------------------------------------------------------------- recovery: this TV's connection, a missing track
+
+    /** Fix 22's Connection Lost check, on the pill this branch shows in its place: on the host's TV and on a guest's,
+     *  "Reconnecting…" has no card and nothing to press, so the remote is on neither way out of the room (pass 13). */
+    @Test public void connectionLostOpensOnNeitherButtonForHostAndGuest() throws Exception {
+        animations(false);
+        for (String who : List.of("host", "guest")) {
+            boolean hostView = who.equals("host");
+            calls.clear();
+            open(with(List.of(new Viewer(hostView ? MAYA_HOST_YOU : MAYA_HOST, hostView ? Presence.RECONNECTING : W), new Viewer(SAM_S, W),
+                new Viewer(PRIYA_S, W), new Viewer(hostView ? JORDAN_S : ALEX_YOU, hostView ? W : Presence.RECONNECTING)),
+                null, false, java.util.Set.of(), null, null, Link.LOST, false), true);
+            ViewGroup row = getField(layer(), "waitRow");
+            assertEquals(who + ": no card", 0, showing());
+            assertNotNull(who + ": Reconnecting…", find(row, "Reconnecting…"));
+            assertNull(who + ": nothing to press", row.findFocus());
+            assertNull(who + ": no Exit", find(row, "Exit"));
+            assertNull(who + ": no Continue Alone", find(row, "Continue Alone"));
+            assertEquals(who + ": nothing sent", List.of(), calls);
+            done();
+        }
+    }
 
     /** Rounds 7 and 8: this TV's connection in the one pill at the top centre: a spinner and "Reconnecting…" (nothing to press),
      *  then "Couldn't Reconnect" in the same pill, with Exit and Continue Alone beside it as Skip Intro's buttons. */

@@ -41,13 +41,17 @@ async function join(d, env, { ip, hash }, now) {
   if (found) {
     // Knowing one invitation must not replenish the address's miss budget.
     if (!a.misses) a.until = now + MINUTE;
-    a.retry = 0;
     return { route: found.route, version: found.version };
   }
   d.misses.push(now);
-  a.until = now + LIFE;
-  a.misses = Math.min(8, a.misses + 1);
-  if (a.misses >= 3) a.retry = now + MINUTE * Math.min(30, 2 ** (a.misses - 3));
+  a.misses = Math.min(10, a.misses + 1);
+  // Wrong codes are forgotten after ten minutes without one. An address that reached a block is remembered
+  // for six hours from the end of its last one, so each further wrong code costs it a longer wait.
+  a.until = now + 10 * MINUTE;
+  if (a.misses >= 5) {
+    a.retry = now + MINUTE * Math.min(30, 2 ** (a.misses - 5));
+    a.until = a.retry + LIFE;
+  }
   return error("expired");
 }
 
@@ -129,8 +133,11 @@ export class Directory {
       // Keep JOIN pressure out of CREATE and credentialed RESUME, including storage reads.
       if ((m?.op === "join" && d.misses.length < 30) || d.joinExpiry <= now) {
         d.joins = await store.get("joins") ?? {};
-        for (const [key, a] of Object.entries(d.joins)) if (a.until <= now) {
-          // A successful lookup in the last minute can outlive six-hour miss memory.
+        for (const [key, a] of Object.entries(d.joins)) {
+          // A date JOIN would not have written is the earlier rule's (blocked from the third, six hours for all).
+          const earlier = a.misses >= 5 ? a.until !== a.retry + LIFE : a.until > (a.recent.at(-1) ?? 0) + 10 * MINUTE;
+          if (a.until > now && !earlier) continue;
+          // A successful lookup in the last minute can outlive the miss memory.
           const until = a.recent.at(-1) + MINUTE;
           if (until > now) d.joins[key] = { recent: a.recent, misses: 0, retry: 0, until };
           else delete d.joins[key];

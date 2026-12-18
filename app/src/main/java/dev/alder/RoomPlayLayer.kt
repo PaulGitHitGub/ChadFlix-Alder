@@ -1419,7 +1419,6 @@ internal class RoomPlayLayer @JvmOverloads constructor(
 
     /** Play/Pause and Stop while a card's window has the remote: the player's, once a press, as over the picture. */
     private fun mediaKey(code: Int, e: KeyEvent): Boolean = when (code) {
-        KeyEvent.KEYCODE_BACK -> bridge?.guardBack == true
         KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_STOP -> {
             if (e.repeatCount == 0) screen.dispatchKeyEvent(e)
             true
