@@ -112,14 +112,14 @@ async function exercise(mount) {
   check(!$("react").disabled && look("react") === look("disconnect") && look("send") !== look("react"), "enabled look");
   // The live region must be rendered before the first line arrives, or a screen reader skips that line.
   check(shown("messages") && !$("messages").textContent, "live region ready");
-  for (const [text, hint] of [[" ", "Enter"], ["www.example.invalid", "Remove"], ["界".repeat(71), "Keep"], ["😃".repeat(57), "Keep"]]) {
+  for (const [text, hint] of [[" ", "Enter"], ["www.example.invalid", "Remove"], ["界".repeat(51), "Keep"], ["😃".repeat(41), "Keep"]]) {
     $("draft").value = text;
     $("send").click();
     check($("error").textContent.startsWith(hint) && sent.at(-1).type === "CONFIRM", "draft validation");
   }
-  // 70 characters at most; from 50 on, how many are left.
-  check($("draft").maxLength === 70, "maxlength");
-  for (const [n, left] of [[49, null], [50, "20 left"], [67, "3 left"]]) {
+  // 50 characters at most; from 30 on, how many are left.
+  check($("draft").maxLength === 50, "maxlength");
+  for (const [n, left] of [[29, null], [30, "20 left"], [47, "3 left"]]) {
     $("draft").value = "a".repeat(n);
     $("draft").dispatchEvent(new Event("input"));
     check(left === null ? $("left").hidden : !$("left").hidden && $("left").textContent === left, "left " + n);
@@ -134,13 +134,16 @@ async function exercise(mount) {
   check(sent.at(-1).text === "Hello", "send");
   ws.receive("ERROR", { id: sent.at(-1).id, reason: "throttled", retryMs: 1000 });
   check($("draft").value === "Hello" && $("error").textContent.startsWith("Please wait"), "keep draft");
-  $("draft").value = "a".repeat(60);
+  $("send").click();
+  ws.receive("ERROR", { id: sent.at(-1).id, reason: "tooLong", retryMs: 0 });
+  check($("draft").value === "Hello" && $("error").textContent === "Keep it to 50 characters and 160 bytes.", "too long, said as such");
+  $("draft").value = "a".repeat(40);
   $("draft").dispatchEvent(new Event("input"));
   check(!$("left").hidden, "left before sending");
   $("send").click();
   ws.receive("ACK", { id: sent.at(-1).id });
   check(!$("draft").value && $("left").hidden, "ack clears the field and its count");
-  $("draft").value = "😃".repeat(30);
+  $("draft").value = "😃".repeat(20);
   $("draft").dispatchEvent(new Event("input"));
   check($("left").textContent === "10 left", "counted as maxlength counts");
   $("draft").value = "";

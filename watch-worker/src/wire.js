@@ -85,9 +85,11 @@ const privateText = new RegExp(
   String.raw`[a-z0-9-]\.(?:(?:com|org|net|edu|gov|io|co|uk|ca|de|app|dev|tv|me|gg|xyz|info|biz|site|link|ai|us|invalid)(?![a-z0-9_-])|[a-z]{2,}/)|` +
   String.raw`(?:^|[^a-z0-9_])(?:bearer +|api[_ -]?key *[:=]|(?:token|password|secret)(?:[:=][^ ]| *[:=] *[a-z0-9_-]{8,}))|` +
   String.raw`(?=[a-z0-9_-]*[0-9])(?=[a-z0-9_-]*[a-z])[a-z0-9_-]{32,}|</?[a-z][^>]*>`);
+// Two lines on the TV: 50 characters and 160 bytes at most.
+export const chatTooLong = raw => [...raw.trim()].length > 50 || utf8.encode(raw.trim()).length > 160;
 export function chatText(raw) {
   const text = raw.trim();
-  if (!text || [...text].length > 70 || utf8.encode(text).length > 224 ||
+  if (!text || chatTooLong(text) ||
       /[\p{Cc}\p{Cs}\p{Cf}\p{Zl}\p{Zp}]/u.test(text) ||
       privateText.test(text.normalize("NFKC").toLowerCase())) return null;
   return text;

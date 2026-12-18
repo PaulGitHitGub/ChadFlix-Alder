@@ -1,4 +1,4 @@
-import { chatText, digest, error, frame, json, nonce, parse } from "./wire.js";
+import { chatText, chatTooLong, digest, error, frame, json, nonce, parse } from "./wire.js";
 import { directory } from "./directory.js";
 import { Pairs } from "./pair.js";
 import { canStart, COUNTDOWN, lobby, reduce, scheduleStart } from "./reduce.js";
@@ -560,7 +560,7 @@ export class Room {
     if (room.length >= 6) return send(ws, error("throttled", m.id, room[0] - now));
     if (chat) seat.chatSlots = [...slots, now + 10000];
     const text = chat && chatText(m.text);
-    if (chat && !text) return send(ws, error("badText", m.id));
+    if (chat && !text) return send(ws, error(chatTooLong(m.text) ? "tooLong" : "badText", m.id)); // a page from before a limit change says why
     if (!chat) {
       if (limited(r, "reactionSlots", 4, now))
         return send(ws, error("throttled", m.id, r.reactionSlots[0] + 1000 - now));

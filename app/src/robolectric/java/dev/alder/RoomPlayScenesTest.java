@@ -52,6 +52,8 @@ public class RoomPlayScenesTest {
     private static long DURATION = 169 * 60_000L, AT = (71 * 60 + 3) * 1000L; // 1:11:03 of 2:49:00 (14-long-film moves them)
     private static long BUFFERED = -1; // where the buffer reaches (-1: where it plays)
     private static boolean TRAILER = false, LIVE = false; // the next player opened is a trailer's; its stream is live
+    private static CueGroup CUES = CueGroup.EMPTY_TIME_ZERO; // the cues the player has up
+    private static boolean TEXT = false; // a subtitle track is on: the player measures where its cues reach
     private final List<String> calls = new ArrayList<>();
     private final boolean[] playing = {true};
     private PlayerActivity player;
@@ -59,7 +61,7 @@ public class RoomPlayScenesTest {
     private View root;
 
     @Before public void setup() {
-        DURATION = 169 * 60_000L; AT = (71 * 60 + 3) * 1000L; BUFFERED = -1; TRAILER = false; LIVE = false;
+        DURATION = 169 * 60_000L; AT = (71 * 60 + 3) * 1000L; BUFFERED = -1; TRAILER = false; LIVE = false; CUES = CueGroup.EMPTY_TIME_ZERO; TEXT = false;
         java.util.Locale.setDefault(java.util.Locale.US);
         new android.app.Instrumentation().setInTouchMode(false);
         RuntimeEnvironment.getApplication().getSharedPreferences("settings", 0).edit().putString("appLanguage", "en-US").commit();
@@ -140,8 +142,10 @@ public class RoomPlayScenesTest {
                 case "isCurrentMediaItemLive": return LIVE;
                 case "getPlaybackState": return 3;
                 case "getPlaybackSuppressionReason": return 0;
-                case "getCurrentTracks": return Tracks.EMPTY;
-                case "getCurrentCues": return CueGroup.EMPTY_TIME_ZERO;
+                case "getCurrentTracks": return !TEXT ? Tracks.EMPTY : new Tracks(List.of(new Tracks.Group(new androidx.media3.common.TrackGroup(
+                    new androidx.media3.common.Format.Builder().setSampleMimeType(androidx.media3.common.MimeTypes.APPLICATION_SUBRIP).build()),
+                    false, new int[]{androidx.media3.common.C.FORMAT_HANDLED}, new boolean[]{true})));
+                case "getCurrentCues": return CUES;
                 case "getPlaybackParameters": return PlaybackParameters.DEFAULT;
                 case "getTrackSelectionParameters": return androidx.media3.common.TrackSelectionParameters.DEFAULT_WITHOUT_CONTEXT;
                 case "pause": playing[0] = false; calls.add("pause"); return null;
@@ -1875,9 +1879,8 @@ public class RoomPlayScenesTest {
         animations(false);
         open(plain(false), false);
         String two = "That was the best scene in the whole movie, I can’t even believe they kept it in the cut";
-        List<ChatLine> said = List.of(new ChatLine(1, SAM_S, "Wait, did anyone else notice the clock on the wall behind him? It was"),
-            new ChatLine(2, PRIYA_S, "Okay I need to pause for a second and grab some snacks, does anybody"),
-            new ChatLine(3, MAYA_HOST, "This soundtrack is honestly incredible, the organ in this scene gives"));
+        List<ChatLine> said = List.of(new ChatLine(1, SAM_S, SAID[0].substring(0, RoomWire.CHAT_MAX).trim()),
+            new ChatLine(2, PRIYA_S, SAID[1].substring(0, RoomWire.CHAT_MAX).trim()), new ChatLine(3, MAYA_HOST, SAID[2].substring(0, RoomWire.CHAT_MAX).trim()));
         RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null, said, List.of(), false, false));
         idle(700);
         ViewGroup box = chatBox();
@@ -1898,7 +1901,7 @@ public class RoomPlayScenesTest {
         // A fourth: the oldest of the two goes up into the fade, the first one out.
         animations(true);
         List<ChatLine> more = new ArrayList<>(said);
-        more.add(new ChatLine(4, JORDAN_S, two.substring(0, 70).trim()));
+        more.add(new ChatLine(4, JORDAN_S, two.substring(0, RoomWire.CHAT_MAX).trim()));
         RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null, more, List.of(), false, false));
         layOut();
         at(60);
@@ -2712,7 +2715,7 @@ public class RoomPlayScenesTest {
 
     /** A TV draws Inter 4 to 7% wider than the rig: with every word 8% wider, nothing in the top pill, its choices, the dock, the
      *  corner, People, a question or a card ends in "…", outgrows its view, or is cut by its parent (owner, exp9 on the TV); and
-     *  chat at its 70-character limit keeps to two lines with them 10% wider. */
+     *  chat at its RoomWire.CHAT_MAX-character limit keeps to two lines with them 10% wider. */
     @Test public void widerWordsCutNothing() throws Exception {
         // The rig rounds each letter's advance, so one size can come out at 5 or 10%: over the room's sizes it is 8%.
         float wider = 0;
@@ -2829,26 +2832,30 @@ public class RoomPlayScenesTest {
         assertNotNull(find(root, "Watch Party · 4"));
         noneCut("faces at the top left");
         done();
-        // Chat at the 70-character limit, its letters 10% wider, in each corner: still two lines, none cut.
+        // Chat at the 50-character limit (RoomWire.CHAT_MAX), its letters 10% wider, in each corner: still two lines, none cut.
         Screen.textWiden = 1.10f;
         for (ChatCorner c : ChatCorner.values()) for (int i = 0; i < SAID.length; i++) {
             open(plain(false), false);
             layer().pickCorner(c);
-            RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null, List.of(new ChatLine(1, SAM_S, SAID[i].substring(0, 70).trim())), List.of(), false, false));
+            RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null, List.of(new ChatLine(1, SAM_S, SAID[i].substring(0, RoomWire.CHAT_MAX).trim())), List.of(), false, false));
             noneCut("chat " + c + " " + i);
             done();
         }
         assertEquals("nothing cut", "", String.join("\n", cut));
     }
 
-    // ---------------------------------------------------------------- subtitles beside the chat (owner 2026-12-17)
+    // ---------------------------------------------------------------- subtitles beside the chat while it shows (owner 2026-12-18)
 
-    /** The subtitles' own view: real cues, drawn by Media3 in the box the player gives them. */
+    /** The subtitles' own view with [lines] as one cue, drawn by Media3 as the player gives it: PlayerView's cues first, then the
+     *  player's own listener ([PlayerActivity.cuesCame]). No lines: the cue has ended. */
     private androidx.media3.ui.SubtitleView subs(String... lines) {
+        return subs(lines.length == 0 ? null : new Cue.Builder().setText(String.join("\n", lines)).build());
+    }
+
+    private androidx.media3.ui.SubtitleView subs(Cue cue, Cue... more) {
         PlayerView v = getField(player, "view");
         androidx.media3.ui.SubtitleView sv = v.getSubtitleView();
         callInstanceMethod(player, "useSubtitleAppearance", ClassParameter.from(androidx.media3.ui.SubtitleView.class, sv)); // the app's look
-        sv.setCues(List.of(new Cue.Builder().setText(String.join("\n", lines)).build()));
         View shutter = v.findViewById(androidx.media3.ui.R.id.exo_shutter);
         if (shutter != null) shutter.setVisibility(View.GONE);
         ViewGroup screen = getField(player, "screen");
@@ -2856,77 +2863,445 @@ public class RoomPlayScenesTest {
             screen.removeView(v);
             screen.addView(v, 1, new FrameLayout.LayoutParams(-1, -1));
             v.setBackgroundColor(0);
+            callInstanceMethod(player, "placeCaptions"); // as the frame's first layout does on the TV (its listener is onCreate's)
         }
+        List<Cue> cues = new ArrayList<>();
+        if (cue != null) cues.add(cue);
+        cues.addAll(Arrays.asList(more));
+        CUES = new CueGroup(cues, 0);
+        sv.setCues(cues);
+        callInstanceMethod(player, "cuesCame", ClassParameter.from(List.class, cues));
+        idle(20);
         return sv;
     }
 
-    /** The subtitles' box, in screen px: where Media3 lays out and centres their cues. */
+    /** The subtitles' box, in screen px: where Media3 lays out their cues. */
     private int[] subsBox(androidx.media3.ui.SubtitleView sv) {
         int x = at(sv)[0];
         return new int[]{x + sv.getPaddingLeft(), x + sv.getWidth() - sv.getPaddingRight()};
     }
 
-    /** Chat at Bottom Left: for the whole party the subtitles lay out from 770 px to 56 px from the right, centred there, and the
-     *  chat keeps its corner (56 px in and up) instead of lifting over them; with the controls up it still sits over the timeline.
-     *  Hide Chat, on your own and leaving give them the full width back; the normal player's are full width as before. */
-    @Test public void subtitlesBesideTheChat() throws Exception {
+    /** Where Media3 drew the words of cue [n] (its lines' outer edges), in screen px, from its painter after a draw. */
+    private int[] ink(androidx.media3.ui.SubtitleView sv, int n) {
+        Bitmap b = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888);
+        root.draw(new Canvas(b));
+        View out = sv.getChildAt(0);
+        Object painter = ((List<?>) getField(out, "painters")).get(n);
+        android.text.StaticLayout t = getField(painter, "textLayout");
+        int left = getField(painter, "textLeft"), l = Integer.MAX_VALUE, r = Integer.MIN_VALUE;
+        for (int i = 0; i < t.getLineCount(); i++) { l = Math.min(l, left + (int) t.getLineLeft(i)); r = Math.max(r, left + (int) Math.ceil(t.getLineRight(i))); }
+        int x = at(out)[0];
+        return new int[]{x + l, x + r};
+    }
+    private int[] ink(androidx.media3.ui.SubtitleView sv) { return ink(sv, 0); }
+
+    private static void assertCentred(String what, int[] ink) {
+        System.out.println(what + ": " + Arrays.toString(ink));
+        assertEquals(what + ": centred on the screen " + Arrays.toString(ink), 960, (ink[0] + ink[1]) / 2f, 2);
+    }
+
+    /** The design's chat (sonnet-5-5-xhigh, short-c-centre-unless-touching.png): one going out, two at 50 characters or less. */
+    private static List<ChatLine> designChat(long from) {
+        return List.of(new ChatLine(from, SAM_S, "here we go"), new ChatLine(from + 1, PRIYA_S, "did you see the clock on the wall behind him?"),
+            new ChatLine(from + 2, MAYA_HOST, "pausing for snacks, does anybody want some?"));
+    }
+
+    private RoomPlay chatting(List<ChatLine> chat) { return play(people(false, W), null, null, null, chat, List.of(), false, false); }
+
+    /** The owner's look for the design frames: yellow, no box. */
+    private static void yellow() {
+        RuntimeEnvironment.getApplication().getSharedPreferences("settings", 0).edit().putString("subColor", "yellow").putBoolean("subBackground", false).commit();
+    }
+
+    /** No chat on screen: a room's subtitles are the normal player's, full width, centred, at both bottom corners; the same frame
+     *  as the player on its own. */
+    @Test public void withNoChatTheSubtitlesAreTheNormalPlayers() throws Exception {
         animations(false);
-        List<ChatLine> two = List.of(new ChatLine(1, SAM_S, "did anyone else notice the clock on the wall behind him?"),
-            new ChatLine(2, PRIYA_S, "Okay I need to pause for a second and grab some snacks, does anybody want"));
-        // One line, two lines, and a 42-character line, which the narrower box wraps at the default size.
-        String[][] cues = {{"Cooper, this is no time for caution."}, {"Cooper, this is no time for caution.", "We have to leave now."},
-            {"We have to leave before the window closes."}};
-        for (int n = 0; n < 3; n++) {
-            open(play(people(false, W), null, null, null, two, List.of(), false, false), false);
-            captionTop(832);
-            androidx.media3.ui.SubtitleView sv = subs(cues[n]);
-            idle(50);
-            assertArrayEquals("beside the chat", new int[]{770, 1920 - 56}, subsBox(sv));
-            View output = sv.getChildAt(0);
-            assertEquals("Media3 lays them out in that box", 770, at(output)[0]);
-            assertEquals(1920 - 56, at(output)[0] + output.getWidth());
-            View window = getField(layer(), "chatWindow");
-            assertEquals("the chat keeps its corner", 1080 - 56, at(chatBox())[1] + chatBox().getHeight());
-            assertTrue("clear of the subtitles' box", at(window)[0] + window.getWidth() <= 770);
-            shot("subs-beside-left-" + (n == 2 ? "long" : (n + 1) + "line"));
-            if (n == 1) {
-                controls(button("playPause"));
-                assertArrayEquals("the same with the controls up", new int[]{770, 1920 - 56}, subsBox(sv));
-                shot("subs-beside-left-controls");
-            }
+        yellow();
+        String[] two = {"Cooper, this is no time for caution.", "We have to leave now."};
+        int[] alone;
+        open(null, false);
+        androidx.media3.ui.SubtitleView sv = subs(two);
+        alone = ink(sv);
+        assertCentred("the normal player", alone);
+        assertArrayEquals(new int[]{0, 1920}, subsBox(sv));
+        shot("subs-c-normal-player");
+        host.finish();
+        for (ChatCorner c : new ChatCorner[]{ChatCorner.BOTTOM_LEFT, ChatCorner.BOTTOM_RIGHT}) {
+            open(plain(false), false);
+            layer().pickCorner(c);
+            sv = subs(two);
+            assertArrayEquals(c + ": full width", new int[]{0, 1920}, subsBox(sv));
+            assertArrayEquals(c + ": where the normal player draws them", alone, ink(sv));
+            assertEquals(c + ": the cue as the file has it", Cue.DIMEN_UNSET, ((Cue) ((List<?>) getField(sv.getChildAt(0), "cues")).get(0)).position, 0);
+            if (c == ChatCorner.BOTTOM_LEFT) shot("subs-c-nochat");
             done();
         }
-        // Hide Chat: full width, centred, the same frame; Show Chat puts them back beside it.
-        open(play(people(false, W), null, null, null, two, List.of(), true, false), false);
-        captionTop(832);
-        androidx.media3.ui.SubtitleView sv = subs(cues[0]);
+    }
+
+    /** A message while a cue that stays clear of the chat is up: it shows at once and that cue does not move; the next cue goes by
+     *  rule (c), centred unless that reaches into the zone (64 px right of the chat to 56 px from the right), then its left edge on
+     *  the zone's; a short one stays centred. The design's frames, two lines and one. */
+    @Test public void aMessageMovesOnlyTheNextCue() throws Exception {
+        animations(false);
+        yellow();
+        TEXT = true; // a subtitle track on, as on the TV: the chat has no shade and the tight shadow
+        open(plain(false), false);
+        androidx.media3.ui.SubtitleView sv = subs("He's here.");
+        int[] before = ink(sv);
+        assertCentred("a short cue", before);
+        assertFalse("clear of the chat: nothing waits", layer().getSubsTouch());
+        RoomPlayUi.INSTANCE.show(chatting(designChat(1)));
         idle(50);
-        assertArrayEquals("Hide Chat: full width", new int[]{0, 1920}, subsBox(sv));
-        shot("subs-beside-hidechat");
-        RoomPlayUi.INSTANCE.show(play(people(false, W), null, null, null, two, List.of(), false, false));
-        idle(50);
-        assertArrayEquals("Show Chat: beside it again", new int[]{770, 1920 - 56}, subsBox(sv));
-        // On your own ("Watching on Your Own"): full width.
-        RoomPlayUi.INSTANCE.show(new RoomPlay(List.of()));
-        idle(50);
-        assertArrayEquals("on your own: full width", new int[]{0, 1920}, subsBox(sv));
+        assertNotNull("the message shows at once", find(chatBox(), "pausing for snacks, does anybody want some?"));
+        assertArrayEquals("the cue up did not move", before, ink(sv));
+        assertTrue(layer().getChatUp());
+        // The next cue: two lines, wider than the centre allows.
+        sv = subs("Cooper, this is no time for caution.", "We have to leave now.");
+        int[] two = ink(sv);
+        System.out.println("two lines beside the chat: " + Arrays.toString(two));
+        assertTrue("its left edge on the zone's, 64 px from the chat (576) " + Arrays.toString(two), two[0] >= 640 && two[0] <= 640 + 20);
+        assertTrue("clear of the far inset", two[1] <= 1920 - 56);
+        View window = getField(layer(), "chatWindow");
+        assertEquals("the chat keeps its corner", 0f, window.getTranslationY(), 0);
+        shot("subs-c-2line");
+        sv = subs("Gentlemen, what are the four pillars?");
+        int[] one = ink(sv);
+        System.out.println("one line beside the chat: " + Arrays.toString(one));
+        assertTrue("one line: on the zone's edge " + Arrays.toString(one), one[0] >= 640 && one[0] <= 640 + 20);
+        shot("subs-c-1line");
+        sv = subs("He's here.");
+        assertCentred("a short cue with the chat up", ink(sv));
         done();
-        // The normal player: full width, as it was.
-        open(null, false);
-        sv = subs(cues[0]);
+    }
+
+    /** A message while a cue that reaches into the chat's corner is up: it waits for that cue to end and shows as it does, and the
+     *  next cue goes beside it. Never longer than 4 s: then it shows, the chat raised just over that cue until it ends. */
+    @Test public void aCueThatReachesTheChatHoldsTheNewLine() throws Exception {
+        animations(false);
+        open(plain(false), false);
+        androidx.media3.ui.SubtitleView sv = subs("We have to leave before the window closes.");
+        int[] wide = ink(sv);
+        assertCentred("the wide cue", wide);
+        assertTrue("it reaches past 640", wide[0] < 640);
+        assertTrue(layer().getSubsTouch());
+        RoomPlayUi.INSTANCE.show(chatting(List.of(new ChatLine(1, PRIYA_S, "did you see that??"))));
+        idle(1500);
+        assertNull("waiting for the cue", find(chatBox(), "did you see that??"));
+        assertTrue("the chat counts as up", layer().getChatUp());
+        assertArrayEquals("the cue did not move", wide, ink(sv));
+        subs(); // the cue ends
+        assertNotNull("shown as the cue ends", find(chatBox(), "did you see that??"));
+        sv = subs("We have to leave before the window closes.");
+        int[] next = ink(sv);
+        assertTrue("the next one beside it " + Arrays.toString(next), next[0] >= 640);
+        assertFalse(layer().getSubsTouch());
+        done();
+        // The cap: a long cue, 4 s.
+        open(plain(false), false);
+        sv = subs("We have to leave before the window closes.");
+        int top = 1080 - 120; // where the cue's words start, its gap included (the rig has no tracks to measure)
+        captionTop(top);
+        cueTop(top, top);
+        View window = getField(layer(), "chatWindow");
+        RoomPlayUi.INSTANCE.show(chatting(List.of(new ChatLine(1, PRIYA_S, "did you see that??"))));
+        idle(3900);
+        assertNull("still waiting at 3.9 s", find(chatBox(), "did you see that??"));
+        setField(layer(), "touchTop", top); // the player's measure of the cue that reaches the chat (the rig has no track to measure)
+        idle(200);
+        assertNotNull("shown at 4 s", find(chatBox(), "did you see that??"));
+        int floor = window.getBottom() - 12;
+        assertEquals("raised to end 24 px over the cue's words", top - 8, floor + (int) window.getTranslationY());
+        sv = subs("Cooper, this is no time for caution.");
+        assertTrue("the next one beside it", ink(sv)[0] >= 640);
+        assertEquals("and the chat back down", 0f, window.getTranslationY(), 0);
+        done();
+    }
+
+    /** A line that waited for a cue gets its own 6 s on screen from when it shows (review M1): the room keeps it 6 s and the 4 s
+     *  a wait can take (RoomSocialTest), and the layer times the row itself. Here it waits 3 s, so it is up until 9 s. */
+    @Test public void aLineThatWaitedIsUpItsOwnSixSeconds() throws Exception {
+        animations(false);
+        open(plain(false), false);
+        subs("We have to leave before the window closes.");
+        RoomPlayUi.INSTANCE.show(chatting(List.of(new ChatLine(1, PRIYA_S, "did you see that??"))));
+        idle(3_000);
+        subs(); // the cue ends: the line shows
+        assertNotNull(find(chatBox(), "did you see that??"));
+        idle(5_800);
+        assertNotNull("still up 5.8 s after it showed (8.8 s after it came)", find(chatBox(), "did you see that??"));
+        idle(800);
+        assertNull("gone 6 s after it showed", rowOf("did you see that??"));
+        done();
+    }
+
+    /** The row for [words] while it is up and not fading out. */
+    private View rowOf(String words) {
+        View v = find(chatBox(), words);
+        while (v != null && v.getParent() != chatBox()) v = (View) v.getParent();
+        return v == null || v.getAlpha() < 1f || ((List<?>) getField(layer(), "fading")).contains(v) ? null : v;
+    }
+
+    /** The chat rises only over the foot cues that reach it, measured on their own (review M2): a sign at the top up with them
+     *  does not throw it up the screen. Never higher than it ever rose over subtitles: past the middle of the screen it keeps its
+     *  corner. A sign placed in the lower half above the chat window is not in its way: no raise, no move. */
+    @Test public void theChatRisesOnlyOverTheFootCueThatReachesIt() throws Exception {
+        animations(false);
+        yellow();
+        TEXT = true;
+        open(plain(false), false);
+        View window = getField(layer(), "chatWindow");
+        androidx.media3.ui.SubtitleView sv = subs(topCue("[ COOPER STATION, 2091 ]"), new Cue.Builder().setText("We have to leave before the window closes.").build());
+        assertTrue(layer().getSubsTouch());
+        Integer foot = layer().getTouchTop();
+        System.out.println("touching foot cue starts at " + foot + "; all cues up start at " + getField(layer(), "nowTop"));
+        assertNotNull(foot);
+        assertTrue("the foot cue's own top, not the sign's " + foot, foot > 1080 / 2);
+        RoomPlayUi.INSTANCE.show(play(people(false, W), null, null, null, List.of(), List.of(new Reaction(1, PRIYA_S, 1)), false, false));
         idle(50);
-        assertArrayEquals("the normal player's", new int[]{0, 1920}, subsBox(sv));
+        int floor = window.getBottom() - 12;
+        assertEquals("just over the foot cue", foot - 8, floor + (int) window.getTranslationY());
+        shot("subs-c-raised");
+        done();
+        // A foot cue so tall it starts above the middle: the chat keeps its corner.
+        open(plain(false), false);
+        window = getField(layer(), "chatWindow");
+        subs("We have to leave before the window closes.", "2", "3", "4", "5", "6", "7", "8", "9", "10");
+        assertTrue(layer().getSubsTouch());
+        assertTrue("it starts above the middle " + layer().getTouchTop(), layer().getTouchTop() < 1080 / 2);
+        RoomPlayUi.INSTANCE.show(play(people(false, W), null, null, null, List.of(), List.of(new Reaction(1, PRIYA_S, 1)), false, false));
+        idle(50);
+        assertEquals("no raise past the middle", 0f, window.getTranslationY(), 0);
+        done();
+        // A sign the file puts at 60% (above the chat window, which starts at y 762): not in the chat's way.
+        open(plain(false), false);
+        window = getField(layer(), "chatWindow");
+        Cue sign = new Cue.Builder().setText("ENDURANCE MISSION CONTROL, LEVEL FOUR").setLine(0.6f, Cue.LINE_TYPE_FRACTION)
+            .setLineAnchor(Cue.ANCHOR_TYPE_MIDDLE).build();
+        sv = subs(sign);
+        assertFalse("a sign above the chat window reaches nothing", layer().getSubsTouch());
+        RoomPlayUi.INSTANCE.show(play(people(false, W), null, null, null, designChat(1), List.of(new Reaction(1, PRIYA_S, 1)), false, false));
+        idle(50);
+        assertNotNull("lines show at once", find(chatBox(), "pausing for snacks, does anybody want some?"));
+        assertEquals("no raise", 0f, window.getTranslationY(), 0);
+        sv = subs(sign);
+        assertCentred("with the chat up, the sign stays as the file has it", ink(sv));
+        Cue low = sign.buildUpon().setLine(0.9f, Cue.LINE_TYPE_FRACTION).setLineAnchor(Cue.ANCHOR_TYPE_END).build();
+        assertTrue("one the file puts at the foot goes beside it", ink(subs(low))[0] >= 640);
+        done();
+    }
+
+    /** A cue up keeps its place while another joins it (review S1): a wide cue up, a message waiting for it, and a second
+     *  speaker's line joining it: the first does not move. The next cue on its own goes beside the chat. */
+    @Test public void aCueUpKeepsItsPlaceWhenAnotherJoinsIt() throws Exception {
+        animations(false);
+        open(plain(false), false);
+        String wide = "We have to leave before the window closes.";
+        androidx.media3.ui.SubtitleView sv = subs(wide);
+        int[] first = ink(sv);
+        RoomPlayUi.INSTANCE.show(chatting(List.of(new ChatLine(1, PRIYA_S, "did you see that??"))));
+        idle(50);
+        assertTrue("the chat counts as up (a line waits)", layer().getChatUp());
+        sv = subs(new Cue.Builder().setText(wide).build(), new Cue.Builder().setText("No. We wait.").build()); // the same cue, a new object
+        assertArrayEquals("the first stays where it was", first, ink(sv, 0));
+        subs(new Cue.Builder().setText("No. We wait.").build()); // the first ends
+        assertNotNull("the line shows as it ends", find(chatBox(), "did you see that??"));
+        sv = subs(wide);
+        assertTrue("the next cue on its own goes beside it", ink(sv)[0] >= 640);
+        done();
+    }
+
+    /** The chat hidden under the controls is not up for the subtitles (review S3): 2 s after they come, cues are centred. */
+    @Test public void cuesAreCentredWhileTheControlsHideTheChat() throws Exception {
+        animations(false);
+        open(plain(false), false);
+        RoomPlayUi.INSTANCE.show(chatting(List.of(new ChatLine(1, PRIYA_S, "did you see that??"))));
+        idle(50);
+        assertTrue(layer().getChatUp());
+        controls(button("playPause"));
+        idle(2_100);
+        assertFalse("hidden under the controls: not up", layer().getChatUp());
+        assertCentred("a cue now", ink(subs("We have to leave before the window closes.")));
+        done();
+    }
+
+    /** A reaction line raising the chat over the cue ends a message's wait (review S6); a waiting message that leaves the room's
+     *  list ends it too (N5). */
+    @Test public void aReactionEndsTheWait() throws Exception {
+        animations(false);
+        open(plain(false), false);
+        subs("We have to leave before the window closes.");
+        RoomPlayUi.INSTANCE.show(chatting(List.of(new ChatLine(1, PRIYA_S, "did you see that??"))));
+        idle(500);
+        assertNull("waiting", find(chatBox(), "did you see that??"));
+        RoomPlayUi.INSTANCE.show(play(people(false, W), null, null, null, List.of(new ChatLine(1, PRIYA_S, "did you see that??")),
+            List.of(new Reaction(2, SAM_S, 1)), false, false));
+        idle(50);
+        assertNotNull("shown with the reaction", find(chatBox(), "did you see that??"));
+        done();
+        open(plain(false), false);
+        subs("We have to leave before the window closes.");
+        RoomPlayUi.INSTANCE.show(chatting(List.of(new ChatLine(1, PRIYA_S, "did you see that??"))));
+        idle(500);
+        assertTrue((long) getField(layer(), "holdTill") > 0);
+        RoomPlayUi.INSTANCE.show(chatting(List.of())); // its sender muted
+        idle(50);
+        assertEquals("nothing waits any more", 0L, (long) getField(layer(), "holdTill"));
+        done();
+    }
+
+    /** The chat's last line goes (6 s) and 2 s more: cues after that are centred again; one in those 2 s still goes beside it. */
+    @Test public void theChatGoingPutsTheNextCueBackInTheCentre() throws Exception {
+        animations(false);
+        open(plain(false), false);
+        RoomPlayUi.INSTANCE.show(chatting(List.of(new ChatLine(1, PRIYA_S, "did you see that??"))));
+        idle(50);
+        androidx.media3.ui.SubtitleView sv = subs("We have to leave before the window closes.");
+        assertTrue(ink(sv)[0] >= 640);
+        idle(6_000 + 1_000);
+        assertNull("the line has gone", find(chatBox(), "did you see that??"));
+        subs();
+        sv = subs("We have to leave before the window closes.");
+        assertTrue("1 s after: still beside it", ink(sv)[0] >= 640);
+        idle(1_200);
+        assertFalse(layer().getChatUp());
+        subs(); // that cue ends (the same words with no gap are the same cue, and keep their place)
+        sv = subs("We have to leave before the window closes.");
+        assertCentred("2 s after: centred again", ink(sv));
+        done();
+    }
+
+    /** Bottom Right mirrors it: a wide cue's right edge on the zone's, 64 px left of the chat (x 1344); a short one centred. The
+     *  design's frame, the picture mirrored as the design's is. */
+    @Test public void bottomRightMirrorsTheRule() throws Exception {
+        animations(false);
+        yellow();
+        TEXT = true;
+        String[] cues = {"Cooper, this is no time for caution.\nWe have to leave now.", "Gentlemen, what are the four pillars?"};
+        for (int n = 0; n < 2; n++) {
+            open(plain(false), false);
+            layer().pickCorner(ChatCorner.BOTTOM_RIGHT);
+            Bitmap still = art("back.jpg");
+            if (still != null) {
+                android.graphics.Matrix flip = new android.graphics.Matrix();
+                flip.setScale(-1, 1);
+                ImageView picture = (ImageView) ((ViewGroup) getField(player, "screen")).getChildAt(1);
+                picture.setImageBitmap(Bitmap.createBitmap(still, 0, 0, still.getWidth(), still.getHeight(), flip, false));
+            }
+            RoomPlayUi.INSTANCE.show(chatting(designChat(1)));
+            idle(50);
+            androidx.media3.ui.SubtitleView sv = subs(cues[n]);
+            int[] i = ink(sv);
+            System.out.println("Bottom Right, cue " + n + ": " + Arrays.toString(i));
+            assertTrue("its right edge on the zone's " + Arrays.toString(i), i[1] <= 1280 && i[1] >= 1280 - 20);
+            assertTrue("clear of the far inset", i[0] >= 56);
+            shot("subs-c-bottom-right-" + (n == 0 ? "2line" : "1line"));
+            done();
+        }
+        open(plain(false), false);
+        layer().pickCorner(ChatCorner.BOTTOM_RIGHT);
+        RoomPlayUi.INSTANCE.show(chatting(designChat(1)));
+        idle(50);
+        assertCentred("Bottom Right, a short cue", ink(subs("He's here.")));
+        done();
+    }
+
+    /** Hide Chat: lines never show, so nothing waits and every cue is the normal player's. On your own and with the chat at the top
+     *  the same. */
+    @Test public void hideChatAndTheTopCornersLeaveTheSubtitlesAlone() throws Exception {
+        animations(false);
+        open(play(people(false, W), null, null, null, List.of(), List.of(), true, false), false);
+        androidx.media3.ui.SubtitleView sv = subs("We have to leave before the window closes.");
+        assertFalse("Hide Chat: nothing to keep clear of", layer().getSubsTouch());
+        RoomPlayUi.INSTANCE.show(play(people(false, W), null, null, null, List.of(new ChatLine(1, PRIYA_S, "did you see that??")), List.of(), true, false));
+        idle(50);
+        assertCentred("Hide Chat", ink(subs("We have to leave before the window closes.")));
+        done();
+        for (ChatCorner c : new ChatCorner[]{ChatCorner.TOP_LEFT, ChatCorner.TOP_RIGHT}) {
+            open(plain(false), false);
+            layer().pickCorner(c);
+            RoomPlayUi.INSTANCE.show(chatting(List.of(new ChatLine(1, PRIYA_S, "did you see that??"))));
+            idle(50);
+            assertNotNull(c + ": shown", find(chatBox(), "did you see that??"));
+            assertCentred(c.toString(), ink(subs("We have to leave before the window closes.")));
+            done();
+        }
+        open(new RoomPlay(List.of()), false);
+        assertCentred("on your own", ink(subs("We have to leave before the window closes.")));
+        done();
+    }
+
+    /** A cue the file puts at the top is never moved sideways by the chat (the design's one-line fix): centred on the screen, while
+     *  the bottom cue beside it goes by the rule. */
+    @Test public void aTopCueIsNeverPushedSideways() throws Exception {
+        animations(false);
+        open(plain(false), false);
+        RoomPlayUi.INSTANCE.show(chatting(designChat(1)));
+        idle(50);
+        androidx.media3.ui.SubtitleView sv = subs(topCue("[ COOPER STATION, 2091 ]"), new Cue.Builder().setText("We have to leave before the window closes.").build());
+        assertCentred("the top cue", ink(sv, 0));
+        assertTrue("the bottom one beside the chat", ink(sv, 1)[0] >= 640);
+        done();
+    }
+
+    /** A picture cue (PGS) at the foot moves into the zone the same way, smaller only when wider than the zone; one at the top stays. */
+    @Test public void aPictureCueMovesIntoTheZone() throws Exception {
+        animations(false);
+        open(plain(false), false);
+        RoomPlayUi.INSTANCE.show(chatting(designChat(1)));
+        idle(50);
+        Bitmap pic = Bitmap.createBitmap(40, 4, Bitmap.Config.ARGB_8888);
+        Cue pgs = new Cue.Builder().setBitmap(pic).setPosition(0.25f).setPositionAnchor(Cue.ANCHOR_TYPE_START)
+            .setLine(0.85f, Cue.LINE_TYPE_FRACTION).setLineAnchor(Cue.ANCHOR_TYPE_START).setSize(0.5f).setBitmapHeight(0.05f).build();
+        androidx.media3.ui.SubtitleView sv = subs(pgs);
+        Cue shown = (Cue) ((List<?>) getField(sv.getChildAt(0), "cues")).get(0);
+        assertEquals("its left edge on the zone's", 640f / 1920, shown.position, 0.001f);
+        assertEquals("its own width", 0.5f, shown.size, 0.001f);
+        assertEquals("its own height", 0.05f, shown.bitmapHeight, 0.001f);
+        Cue wide = pgs.buildUpon().setPosition(0.05f).setSize(0.9f).build();
+        shown = (Cue) ((List<?>) getField(subs(wide).getChildAt(0), "cues")).get(0);
+        float zone = (1920 - 56 - 640) / 1920f;
+        assertEquals("as wide as the zone", zone, shown.size, 0.001f);
+        assertEquals("the same shape", 0.05f * zone / 0.9f, shown.bitmapHeight, 0.001f);
+        assertEquals("its foot where it was", 0.85f + 0.05f, shown.line + shown.bitmapHeight, 0.001f);
+        Cue high = pgs.buildUpon().setLine(0.1f, Cue.LINE_TYPE_FRACTION).build();
+        assertEquals("one at the top: as the file has it", 0.25f, ((Cue) ((List<?>) getField(subs(high).getChildAt(0), "cues")).get(0)).position, 0);
+        done();
+    }
+
+    /** The party over with a cue beside the chat up: it stays until it ends; the next one is the normal player's. */
+    @Test public void theNextCueIsCentredWhenThePartyEnds() throws Exception {
+        animations(false);
+        open(plain(false), false);
+        RoomPlayUi.INSTANCE.show(chatting(designChat(1)));
+        idle(50);
+        androidx.media3.ui.SubtitleView sv = subs("We have to leave before the window closes.");
+        int[] beside = ink(sv);
+        assertTrue(beside[0] >= 640);
+        RoomPlayUi.INSTANCE.show(null);
+        idle(50);
+        assertArrayEquals("the cue up stays", beside, ink(sv));
+        subs("We have to leave before the window closes.");
+        assertCentred("the next one", ink(sv));
         host.finish();
     }
 
-    @Test public void subtitlesGoBackToFullWidthWhenThePartyEnds() throws Exception {
+    /** Beside the chat in a pillarboxed picture (a 4:3 film, its frame 1440 px wide from x 240): the zone still starts 640 px from
+     *  the screen's left, and ends at the frame's own right edge. */
+    @Test public void subtitlesBesideTheChatInAPillarbox() throws Exception {
+        animations(false);
         open(plain(false), false);
-        androidx.media3.ui.SubtitleView sv = subs("We have to leave before the window closes.");
+        androidx.media3.ui.AspectRatioFrameLayout frame = ((View) getField(player, "view")).findViewById(androidx.media3.ui.R.id.exo_content_frame);
+        frame.setAspectRatio(4f / 3);
+        idle(100);
+        callInstanceMethod(player, "placeCaptions"); // what the frame's resize sets off in the player (its listener is onCreate's)
         idle(50);
-        assertArrayEquals(new int[]{770, 1920 - 56}, subsBox(sv));
-        RoomPlayUi.INSTANCE.show(null);
+        assertEquals("the frame, pillarboxed", 240, at(frame)[0]);
+        assertEquals(1440, frame.getWidth());
+        RoomPlayUi.INSTANCE.show(chatting(designChat(1)));
         idle(50);
-        assertArrayEquals("the party over: full width", new int[]{0, 1920}, subsBox(sv));
+        int[] i = ink(subs("We have to leave before the window closes."));
+        assertTrue("beside the chat, in the frame " + Arrays.toString(i), i[0] >= 640 && i[0] <= 660 && i[1] <= 240 + 1440);
         done();
     }
 
@@ -2948,13 +3323,13 @@ public class RoomPlayScenesTest {
             open(play(people(false, W), null, null, null, List.of(), List.of(), false, false), false);
             layer().pickCorner(c);
             captionTop(832);
-            androidx.media3.ui.SubtitleView sv = subs("Cooper, this is no time for caution.");
             List<ChatLine> said = new ArrayList<>();
             for (ChatLine l : talk) { said.add(l); RoomPlayUi.INSTANCE.show(play(people(false, W), null, null, null, new ArrayList<>(said), List.of(), false, false)); idle(20); }
+            androidx.media3.ui.SubtitleView sv = subs("Cooper, this is no time for caution."); // a cue that comes while the chat shows
             idle(50);
             View window = getField(layer(), "chatWindow");
             android.graphics.Rect w = boxOf(window);
-            assertEquals(c + ": the window's size", 2 * (330 + 6), w.width());
+            assertEquals(c + ": the window's size", 2 * (260 + 6), w.width());
             if (c.getRight()) assertEquals(c + ": the words 56 px from the right", 1920 - 56, w.right - 12);
             else assertEquals(c + ": 53 px from the left (its discs 56)", 53, w.left);
             if (c.getTop()) assertEquals(c + ": 24 px under the pill row", 52 + 80 + 24, w.top);
@@ -2965,10 +3340,11 @@ public class RoomPlayScenesTest {
             if (c.getRight()) { assertEquals(c + ": faces at the left", 52, f.left); assertEquals(c + ": under Ends at", 112, f.top); }
             else { assertEquals(c + ": faces at the right", 1920 - 52, f.right); assertEquals(52, f.top); }
             assertFalse(c + ": chat clear of the faces", android.graphics.Rect.intersects(w, f));
-            int[] box = subsBox(sv);
-            if (c.getTop()) assertArrayEquals(c + ": subtitles full width", new int[]{0, 1920}, box);
-            else if (c.getRight()) assertArrayEquals(c + ": subtitles beside it, mirrored", new int[]{56, 1920 - 770}, box);
-            else assertArrayEquals(c + ": subtitles beside it", new int[]{770, 1920 - 56}, box);
+            assertArrayEquals(c + ": the subtitles' view full width", new int[]{0, 1920}, subsBox(sv));
+            int[] words = ink(sv);
+            if (c.getTop()) assertCentred(c + ": subtitles centred", words);
+            else if (c.getRight()) assertTrue(c + ": beside it, mirrored " + Arrays.toString(words), words[1] <= 1280);
+            else assertTrue(c + ": beside it " + Arrays.toString(words), words[0] >= 640);
             shot("chatpos-" + name);
             done();
             // A wait pill up: never over the chat.
@@ -3102,33 +3478,12 @@ public class RoomPlayScenesTest {
         }
     }
 
-    /** Subtitles beside the chat in a pillarboxed picture (a 4:3 film, its frame 1440 px wide from x 240): the box still runs from
-     *  770 px off the screen's left to 56 px off its right, here to the frame's own right edge. */
-    @Test public void subtitlesBesideTheChatInAPillarbox() throws Exception {
-        open(plain(false), false);
-        androidx.media3.ui.SubtitleView sv = subs("Cooper, this is no time for caution.");
-        androidx.media3.ui.AspectRatioFrameLayout frame = ((View) getField(player, "view")).findViewById(androidx.media3.ui.R.id.exo_content_frame);
-        frame.setAspectRatio(4f / 3);
-        idle(100);
-        callInstanceMethod(player, "placeCaptions"); // what the frame's resize sets off in the player (its listener is onCreate's)
-        idle(50);
-        assertEquals("the frame, pillarboxed", 240, at(frame)[0]);
-        assertEquals(1440, frame.getWidth());
-        assertArrayEquals("beside the chat, in the frame", new int[]{770, 240 + 1440}, subsBox(sv));
-        frame.setAspectRatio(16f / 9);
-        idle(100);
-        callInstanceMethod(player, "placeCaptions");
-        idle(50);
-        assertArrayEquals("full width again: as before", new int[]{770, 1920 - 56}, subsBox(sv));
-        done();
-    }
-
     /** At Bottom Right the chat window rises over what is in that corner (lead, 2026-12-18): Skip Intro while it shows (raised with
      *  the controls), and the open React tray, with the controls up or down; the two never move for it, and it never overlaps
      *  either. Back down when they go. At Bottom Left nothing rises. One float, slid as the subtitles' lift is, without layout. */
     @Test public void bottomRightChatRisesOverSkipIntroAndTheTray() throws Exception {
         animations(false);
-        List<ChatLine> said = List.of(new ChatLine(1, SAM_S, SAID[0].substring(0, 70).trim()), new ChatLine(2, PRIYA_S, "lights off!"));
+        List<ChatLine> said = List.of(new ChatLine(1, SAM_S, SAID[0].substring(0, RoomWire.CHAT_MAX).trim()), new ChatLine(2, PRIYA_S, "lights off!"));
         List<Reaction> love = List.of(new Reaction(1, PRIYA_S, 1));
         java.util.function.BiConsumer<String, View[]> clear = (what, over) -> {
             View window = getField(layer(), "chatWindow");
@@ -3204,10 +3559,10 @@ public class RoomPlayScenesTest {
             open(play(people(false, W), null, null, null, List.of(), List.of(), false, false), false);
             layer().pickCorner(ChatCorner.BOTTOM_RIGHT);
             captionTop(832);
-            androidx.media3.ui.SubtitleView sv = subs(cues[n]);
             RoomPlayUi.INSTANCE.show(play(people(false, W), null, null, null, talk(3), List.of(), false, false));
             idle(50);
-            assertArrayEquals(new int[]{56, 1920 - 770}, subsBox(sv));
+            androidx.media3.ui.SubtitleView sv = subs(cues[n]);
+            assertTrue(ink(sv)[1] <= 1280);
             shot("chatpos-bottom-right-" + (n + 1) + "line");
             done();
         }
@@ -3354,7 +3709,7 @@ public class RoomPlayScenesTest {
         return out;
     }
 
-    /** Realistic sentences, each cut to the 70-character limit where it is used. */
+    /** Realistic sentences, each cut to the chat's limit (RoomWire.CHAT_MAX, 50 characters) where it is used. */
     private static final String[] SAID = {
         "Wait, did anyone else notice the clock on the wall behind him? It was stopped at the exact same time as before, I swear.",
         "Okay I need to pause for a second and grab some snacks, does anybody want me to wait or should I just catch up later on?",
@@ -3369,14 +3724,15 @@ public class RoomPlayScenesTest {
         "Honestly the visual effects still hold up today, which is wild considering how many years ago this movie came out in 2014.",
         "Brand's speech about love being the one thing that transcends time and space always divides people, what do you all think?"};
 
-    /** Chat at 70 characters, 2 lines (owner, 2026-12-17): realistic sentences cut to the limit all fit in the column's two
-     *  lines (612 px of 29 px words) with no ellipsis; at 80 most did not (the measure, in the report). Three at the limit,
-     *  with subtitles on, for the report's height. */
+    /** Chat at 50 characters, 2 lines (owner 2026-12-18, the column 260 dp): realistic sentences cut to the limit all fit in the
+     *  column's two lines (472 px of 29 px words) with no ellipsis; with letters 10% wider they fit up to 54, with 8% (a TV's are
+     *  4 to 7%) 30 sentences, two of them in capitals, up to 50 (the measure, in the report). Three at the limit, with subtitles on,
+     *  for the report's height. */
     @Test public void chatAtTheLimit() throws Exception {
         animations(false);
         String[] said = SAID;
         for (String full : said) {
-            String t = full.substring(0, 70).trim();
+            String t = full.substring(0, RoomWire.CHAT_MAX).trim();
             open(plain(false), false);
             RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null, List.of(new ChatLine(1, SAM_S, t)), List.of(), false, false));
             idle(50);
@@ -3389,8 +3745,8 @@ public class RoomPlayScenesTest {
         for (String subs : new String[]{"", "-subs"}) {
             open(plain(false), false);
             if (!subs.isEmpty()) captions();
-            List<ChatLine> three = List.of(new ChatLine(1, SAM_S, said[0].substring(0, 70).trim()),
-                new ChatLine(2, PRIYA_S, said[1].substring(0, 70).trim()), new ChatLine(3, MAYA_HOST, said[2].substring(0, 70).trim()));
+            List<ChatLine> three = List.of(new ChatLine(1, SAM_S, said[0].substring(0, RoomWire.CHAT_MAX).trim()),
+                new ChatLine(2, PRIYA_S, said[1].substring(0, RoomWire.CHAT_MAX).trim()), new ChatLine(3, MAYA_HOST, said[2].substring(0, RoomWire.CHAT_MAX).trim()));
             RoomPlayUi.INSTANCE.show(play(people(false, Presence.WATCHING), null, null, null, three, List.of(), false, false));
             idle(50);
             View box = chatBox();
@@ -4707,6 +5063,7 @@ public class RoomPlayScenesTest {
      *  Right's box (beside the chat, on the left) is already clear and stays. Closed, the box is as before. */
     @Test public void theSubtitlesEndLeftOfTheOpenTray() throws Exception {
         animations(false);
+        TEXT = true; // a subtitle track on, as on the TV
         String[] names = {"bottom-left", "bottom-right", "top-left", "top-right"};
         for (ChatCorner c : ChatCorner.values()) {
             open(play(people(true, W), null, null, null, List.of(), List.of(), false, false), false);
@@ -4720,9 +5077,8 @@ public class RoomPlayScenesTest {
             int trayLeft = box(tray())[0];
             int[] open = subsBox(sv);
             assertTrue(c + ": ends 16 px left of the tray " + open[1] + " " + trayLeft, open[1] <= trayLeft - 16);
-            assertEquals(c + ": the start stays, or 96 px in at full width", c.getTop() ? 96 : before[0], open[0]);
-            if (c == ChatCorner.BOTTOM_RIGHT) assertArrayEquals("Bottom Right: already clear, unchanged", before, open);
-            else assertEquals(c + ": exactly there", trayLeft - 16, open[1]);
+            assertEquals(c + ": 96 px in, as the dock", 96, open[0]);
+            assertEquals(c + ": exactly there", trayLeft - 16, open[1]);
             View output = sv.getChildAt(0);
             assertTrue(c + ": Media3 draws in that box", at(output)[0] + output.getWidth() <= trayLeft - 16);
             shot("tray-subs-" + names[c.ordinal()]);
@@ -4739,6 +5095,53 @@ public class RoomPlayScenesTest {
         idle(50);
         assertTrue("over the dock", subsBox(sv)[1] <= box(tray())[0] - 16);
         done();
+        // The chat up too: a cue that comes goes in the zone from 640 px to 16 px left of the tray (the design's tray-open rule).
+        open(plain(true), false);
+        layer().pickCorner(ChatCorner.BOTTOM_LEFT); // the loop above left Top Right picked
+        RoomPlayUi.INSTANCE.show(play(people(true, W), null, null, null, designChat(1), List.of(), false, false));
+        idle(50);
+        layer().openTray(true);
+        idle(50);
+        int trayLeft = box(tray())[0];
+        int[] words = ink(subs("As you know, that is the first rule we teach here, every year."));
+        System.out.println("tray open, chat up: " + Arrays.toString(words) + ", tray " + trayLeft);
+        assertTrue("in the zone " + Arrays.toString(words), words[0] >= 640 && words[1] <= trayLeft - 16);
+        assertEquals("wrapped, it is centred on the screen as the zone allows " + Arrays.toString(words), 960, (words[0] + words[1]) / 2, 8);
+        shot("tray-subs-chat");
+        // A cue too short to reach the zone's edge goes to the screen's middle too, not the box's (review 2, N3).
+        assertCentredNear("tray open, a short cue", ink(subs("Oh.")));
+        // A centred picture cue goes to the screen's middle as far as the zone allows, as text does (review 2, S2).
+        int inner = subsBox(subs())[1] - subsBox(subs())[0];
+        Cue pgs = new Cue.Builder().setBitmap(Bitmap.createBitmap(40, 4, Bitmap.Config.ARGB_8888)).setPosition(0.5f)
+            .setPositionAnchor(Cue.ANCHOR_TYPE_MIDDLE).setLine(0.85f, Cue.LINE_TYPE_FRACTION).setLineAnchor(Cue.ANCHOR_TYPE_START)
+            .setSize(300f / inner).setBitmapHeight(0.05f).build();
+        androidx.media3.ui.SubtitleView psv = subs(pgs);
+        Cue shown = (Cue) ((List<?>) getField(psv.getChildAt(0), "cues")).get(0);
+        float pl = subsBox(psv)[0] + shown.position * inner;
+        assertEquals("a picture: centred on the screen, as wide as it was", 960, pl + shown.size * inner / 2, 2);
+        assertEquals(300f, shown.size * inner, 1);
+        done();
+        // Bottom Right, the tray open: a short cue and a long one are both on the screen's middle as far as the zone allows (review 2, S1).
+        open(plain(true), false);
+        layer().pickCorner(ChatCorner.BOTTOM_RIGHT);
+        RoomPlayUi.INSTANCE.show(play(people(true, W), null, null, null, designChat(1), List.of(), false, false));
+        idle(50);
+        layer().openTray(true);
+        idle(50);
+        trayLeft = box(tray())[0];
+        assertCentredNear("Bottom Right, tray open, a short cue", ink(subs("He's here.")));
+        words = ink(subs("Cooper, this is no time for caution, we have to leave before the window closes on all of us."));
+        System.out.println("Bottom Right, tray open, a long cue: " + Arrays.toString(words) + ", tray " + trayLeft);
+        assertTrue("in the zone " + Arrays.toString(words), words[0] >= 96 && words[1] <= trayLeft - 16);
+        int mid = (words[0] + words[1]) / 2;
+        assertTrue("on the screen's middle, or as near as the zone allows (its right edge on the zone's) " + Arrays.toString(words),
+            Math.abs(mid - 960) <= 8 || mid < 960 && words[1] >= trayLeft - 16 - 16);
+        done();
+    }
+
+    private static void assertCentredNear(String what, int[] ink) {
+        System.out.println(what + ": " + Arrays.toString(ink));
+        assertEquals(what + ": centred on the screen " + Arrays.toString(ink), 960, (ink[0] + ink[1]) / 2f, 8);
     }
 
     private static Cue topCue(String text) {

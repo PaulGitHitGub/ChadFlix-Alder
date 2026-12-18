@@ -46,9 +46,9 @@ test("plain text scalar, byte and safety boundaries, including escaped and norma
   for (const text of cases.allow) assert.equal(chatText(text), text);
   for (const text of cases.block) assert.equal(chatText(text), null);
   assert.equal(chatText("Nice!\r\n"), "Nice!");
-  for (const text of ["a".repeat(70), "😂".repeat(56), "שלום ❤️", "a: \"b\" & c <3"])
+  for (const text of ["a".repeat(50), "😂".repeat(40), "שלום ❤️", "a: \"b\" & c <3"])
     assert.equal(chatText("  " + text + " "), text);
-  for (const text of ["", "  ", "a".repeat(71), "😂".repeat(56) + "a", "\ud800", "a\nb", "a\tb",
+  for (const text of ["", "  ", "a".repeat(51), "😂".repeat(40) + "a", "\ud800", "a\nb", "a\tb",
     "\u2028", "a\u202eb", "a\u0000b", "example.org", "ＷＷＷ．example", "http://fixture.invalid",
     "<b>Hi</b>", "token=fixture", "Bearer fixture", "api_key: fixture", "127.0.0.1", "A9".repeat(20)])
     assert.equal(chatText(text), null);
@@ -138,6 +138,12 @@ test("refused drafts use the chat window without unpairing, abusive frame floods
   }
   await phone.input("CHAT", { text: "Hello" });
   assert.equal(phone.last("ERROR").retryMs, 10000);
+  w.tick(10000);
+  // A page loaded before the limit fell to 50 (it allowed 70): the reply says the message is too long, not that it has a link.
+  await phone.input("CHAT", { text: "a".repeat(60) });
+  assert.deepEqual(phone.last("ERROR"), frame("ERROR", { id: 7, reason: "tooLong", retryMs: 0 }));
+  await phone.input("CHAT", { text: "😂".repeat(41) });
+  assert.equal(phone.last("ERROR").reason, "tooLong", "over 160 bytes");
   assert.ok(!phone.closed);
   assert.equal(h.ws.last("MESSAGE"), undefined);
   w.tick(10000);
@@ -225,7 +231,7 @@ test("four reactions leave two chat slots, six seats retain no content through t
   await h.ws.sendFrame("START", { id: 1, g: 1, rev: 1, term: 1, seq: h.ws.last("PEOPLE").seq, exclude: [] });
   w.tick(COUNTDOWN);
   const pair = paired(h), phones = seats.map((_, i) => pair(i + 1));
-  const text = "😂".repeat(56);
+  const text = "😂".repeat(40);
   for (const tv of seats) await tv.sendFrame("REACT", { id: 3, emoji: 2 });
   assert.equal(seats[4].last("ERROR").retryMs, 1000);
   assert.equal(seats[5].last("ERROR").retryMs, 1000);

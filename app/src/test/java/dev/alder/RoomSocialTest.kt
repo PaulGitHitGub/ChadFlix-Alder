@@ -80,7 +80,7 @@ internal class RoomSocialTest : RoomPlaybackFixture() {
         for (seq in 5..8) reaction(seq, seq - 3)
         assertEquals(listOf(2L, 3L, 4L), social.lines.map { it.seq })
         assertEquals(initial + 100, social.lines.first().receivedAt)
-        assertEquals(initial + 6100, social.lines.first().expiresAt)
+        assertEquals("kept 6 s, and 4 s more for a line that waited for a cue", initial + 100 + CHAT_MS + CHAT_WAIT_MS, social.lines.first().expiresAt)
         assertEquals(listOf(RoomReaction.SURPRISED, RoomReaction.SAD, RoomReaction.APPLAUSE),
             social.reactions.map { it.value })
         tick(1199)
@@ -89,7 +89,7 @@ internal class RoomSocialTest : RoomPlaybackFixture() {
         tick(1)
         assertTrue(social.reactions.isEmpty())
         assertTrue(updates > count)
-        tick(4499)
+        tick(4499 + CHAT_WAIT_MS)
         assertEquals(3, social.lines.size)
         tick(1)
         assertEquals(listOf("line 3", "line 4"), social.lines.map { it.value })
@@ -147,9 +147,9 @@ internal class RoomSocialTest : RoomPlaybackFixture() {
             for (i in 0 until samples.length())
                 assertEquals(samples.getString(i), key == "allow", RoomWire.validChat(samples.getString(i)))
         }
-        for (text in listOf("a".repeat(70), "😂".repeat(56), "a: \"b\" & c <3"))
+        for (text in listOf("a".repeat(RoomWire.CHAT_MAX), "😂".repeat(40), "a: \"b\" & c <3"))
             assertTrue(RoomWire.validChat(text))
-        for ((i, text) in listOf("", " ", "a".repeat(71), "😂".repeat(56) + "a", "\\ud800", "a\\nb",
+        for ((i, text) in listOf("", " ", "a".repeat(RoomWire.CHAT_MAX + 1), "😂".repeat(40) + "a", "\\ud800", "a\\nb",
             "a\\u202eb", "example.org", "ＷＷＷ．example", "http://fixture.invalid", "<b>Hi</b>", "token=fixture",
             "Bearer fixture", "api_key: fixture", "127.0.0.1", "A9".repeat(20)).withIndex()) chat(i + 1, text)
         assertTrue(social.lines.isEmpty())
