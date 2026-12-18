@@ -509,9 +509,18 @@ internal class RoomSessionTest : RoomFixture() {
         clean("unavailable")
     }
 
-    @Test fun aRoomWithNoPlaceLeftWhenTheNetworkReturnsIsCouldntReconnect() {
+    /** Six TVs there when it returns: its seat is kept, so it goes on trying and gets in when a place is free. */
+    @Test fun aRoomWithNoPlaceLeftWhenTheNetworkReturnsIsTriedAgain() {
         refusedAfterAMinute("full")
-        clean("unavailable")
+        assertTrue(closes.isEmpty())
+        assertTrue(room.reconnecting)
+        val refused = links.size
+        tick(10000)
+        assertEquals(refused + 1, links.size)
+        link.online(2)
+        roster("""[1,"Jo","joined",false,false],$otherHost""", 8, host = 2)
+        assertFalse(room.reconnecting)
+        room.leave()
     }
 
     @Test fun aRoomThatRefusesTheFirstWayInStillSaysWhy() {
@@ -531,28 +540,51 @@ internal class RoomSessionTest : RoomFixture() {
         clean("timeout")
     }
 
-    /** A guest out of sight: Home during a lost link gives the 30 s Home always gave, with no tries meanwhile. */
-    @Test fun aGuestSentHomeWhileItsLinkIsDownGetsThirtySeconds() {
+    /** Home or sleep: no tries while hidden. The room keeps a guest's seat, so it is asked for on the way back however
+     *  long that took (review: it was refused unasked after 30 s). A host's room has gone or passed on by then. */
+    @Test fun aGuestSentHomeAsksForItsSeatWhenItIsBack() {
         join()
         link.online()
         roster("$guest,$otherHost", 5, host = 2)
-        link.lose()
-        offline(5000)
         room.background()
-        assertEquals("background/RETRY", room.lostFor)
-        val tried = links.size
+        assertEquals("background/ONLINE", room.lostFor)
+        tick(45000)
+        assertEquals("hidden, it never tries", 1, links.size)
+        assertTrue(closes.isEmpty())
+        room.foreground()
+        assertEquals("RESUME", link.request.getString("type"))
+        link.online(2)
+        roster("""[1,"Jo","joined",false,false],$otherHost""", 8, host = 2)
+        assertFalse(room.reconnecting)
+        // Home in the middle of a long drop does not cut it short either, and a room that has gone says so on the way back.
+        link.lose()
+        offline(40000)
+        room.background()
+        tick(60000)
+        room.foreground()
+        assertTrue(closes.isEmpty())
+        link.receive("ERROR", """"reason":"expired","retryMs":0""")
+        clean("unavailable")
+    }
+
+    @Test fun aHostSentHomeStillGetsThirtySeconds() {
+        join()
+        link.online()
+        room.background()
         tick(29000)
         room.foreground()
-        assertEquals(tried + 1, links.size)
-        assertTrue(closes.isEmpty())
+        assertEquals("RESUME", link.request.getString("type"))
         link.lose()
         room.background()
         tick(1500)
         room.foreground()
-        assertEquals(listOf("timeout"), closes)
+        clean("timeout")
     }
 
-    @Test fun eachLossSaysWhatItWas() {
+    /** One line a loss, with what took the link down: the tries that fail after it do not write over it. */
+    @Test fun eachLossSaysWhatItWasOnce() {
+        val said = mutableListOf<String>()
+        room.trace = said::add
         join()
         link.online()
         tick(21000) // two heartbeats unanswered
@@ -563,8 +595,11 @@ internal class RoomSessionTest : RoomFixture() {
         tick(6000) // no ACK, then no snapshot
         assertEquals("snapshot/ONLINE", room.lostFor)
         tick(1300)
-        tick(10000) // the resume got no answer
-        assertEquals("timeout/OPEN", room.lostFor)
+        tick(10000) // the resume got no answer, and the next one loses its socket
+        tick(2500)
+        link.lose()
+        assertEquals("snapshot/ONLINE", room.lostFor)
+        assertEquals(listOf("probe/ONLINE", "snapshot/ONLINE"), said)
         room.leave()
     }
 

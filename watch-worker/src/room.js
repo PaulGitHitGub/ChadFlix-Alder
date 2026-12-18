@@ -274,8 +274,11 @@ export class Room {
         if (this.live.members.length >= 6) return error("full");
         if (this.entry.grants.filter(g => g.kind === "JOIN").length >= 10) return error("busy");
       } else {
-        if (![...this.live.members, ...this.live.away].some(m => m.number === member && m.resume === resume))
-          return error("expired");
+        const held = m => m.number === member && m.resume === resume;
+        if (!this.live.members.some(held)) {
+          if (!this.live.away.some(held)) return error("expired");
+          if (this.live.members.length >= 6) return error("full"); // told before it opens a socket; attach decides
+        }
         // One outstanding resume per seat, independent of the ten JOIN grants.
         this.revoke(g => g.kind === "RESUME" && g.member === member);
       }

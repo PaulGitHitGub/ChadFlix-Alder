@@ -102,7 +102,7 @@ internal class RoomAdapter(
         if (session != null || job != null) return
         val title = RoomUi.movie ?: return RoomUi.step(RoomStep.UNAVAILABLE)
         if (!RoomWire.validName(name(hosting = true))) return RoomUi.step(RoomStep.UNAVAILABLE)
-        if (!stream.isVideo) return RoomUi.step(RoomStep.UNAVAILABLE)
+        if (!stream.isVideo) return RoomUi.step(RoomStep.BAD_FILE)
         host = true
         selected = stream
         selectedGeneration = 1L
@@ -257,7 +257,6 @@ internal class RoomAdapter(
             lateTick = false
             notice = null
             if (session.reconnecting) {
-                roomPhase { "lost reason=${session.lostFor}" }
                 discardMovie()
                 if (RoomUi.picker != null) RoomUi.pick(null)
             }

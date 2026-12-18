@@ -19,10 +19,13 @@ internal class RoomPlayerBridge(
     private var retry = false
     private var continuing = false
     // A link that drops under a paused film changes nothing on screen and is as a rule back in two seconds: it is only
-    // said once it has been out LINK_QUIET_MS. Under a film that was playing it is said at once: it is why the film stopped.
+    // said once it has been out LINK_QUIET_MS, or a key the room cannot take asks for it ([speak]). Until then the screen and
+    // Back are what they were ([holding]). Under a film that was playing it is said at once: it is why the film stopped.
     private var quietUntil = 0L
     private val quiet = Handler(Looper.getMainLooper()) // the session's own timers go with each try to reconnect
+    private val due = Runnable { render() }
     private companion object { const val LINK_QUIET_MS = 4000L }
+    val holding get() = quietUntil != 0L
     private val active get() = RoomPlayUi.actions === this
 
     fun attach() {
@@ -33,7 +36,7 @@ internal class RoomPlayerBridge(
 
     fun detach() {
         if (!active) return
-        quiet.removeCallbacksAndMessages(null)
+        holdUntil(0)
         exit.changed = null
         RoomPlayUi.actions = null
         RoomPlayUi.show(null)
@@ -60,6 +63,19 @@ internal class RoomPlayerBridge(
         if (active) RoomPlayUi.state?.let { RoomPlayUi.show(it.copy(notice = RoomNotice(++serial, kind))) }
     }
 
+    private fun holdUntil(until: Long) {
+        quiet.removeCallbacks(due)
+        quietUntil = until
+        if (until != 0L) quiet.postAtTime(due, until)
+    }
+
+    /** A press the room cannot take while its lost link is not yet said (Play, End for Everyone): it is said now. */
+    fun speak() {
+        if (!holding) return
+        quietUntil = SystemClock.uptimeMillis()
+        render()
+    }
+
     fun render() {
         if (!active || continuing) return
         val previous = RoomPlayUi.state
@@ -68,13 +84,11 @@ internal class RoomPlayerBridge(
         if (closed || state.layer == RoomExit.Layer.RECONNECT) {
             if (!closed && previous?.link == null && previous?.pausedBy != null) {
                 val now = SystemClock.uptimeMillis()
-                if (quietUntil == 0L) {
-                    quietUntil = now + LINK_QUIET_MS
-                    quiet.postDelayed({ render() }, LINK_QUIET_MS)
-                }
+                if (!holding) holdUntil(now + LINK_QUIET_MS)
                 if (now < quietUntil) return
+                exit.said() // Connection Lost comes up only now: so does its guard against a Back meant for the film
             }
-            quietUntil = 0
+            holdUntil(0)
             offered = null
             roster = null
             controls = null
@@ -88,6 +102,7 @@ internal class RoomPlayerBridge(
                 chat = emptyList(), reactions = emptyList(), retry = false, canContinueAlone = state.canContinueAlone))
             return
         }
+        holdUntil(0)
         val lobby = session.lobby ?: return
         val snapshot = session.snapshot ?: return
         if (!lobby.inProgress || lobby !== state.lobby) return
@@ -145,7 +160,6 @@ internal class RoomPlayerBridge(
         val reactions = social.reactions.mapNotNull { echo ->
             seat(echo.member)?.let { Reaction(echo.seq, it, echo.value.ordinal) }
         }
-        quietUntil = 0
         RoomPlayUi.show(RoomPlay(viewers, pause, notice, hold, chat, reactions, social.chatHidden, social.reactionsHidden,
             pair.paired, viewers.mapNotNull { it.seat.id.takeIf { id -> social.isMuted(id.toLong()) } }.toSet(),
             pairing, away, retry = retry, canContinueAlone = exit.canPlayAlone,
@@ -207,5 +221,9 @@ internal class RoomPlayerBridge(
         RoomPlayUi.show(solo)
         screen.window.decorView.postDelayed({ if (RoomPlayUi.state === solo) detach() }, NOTICE_MS)
     }
-    override fun endRoom() { exit.confirmEnd(exit.state) }
+    override fun endRoom() {
+        if (exit.state.layer == RoomExit.Layer.BASE) exit.askLeave() // asked while the link was out, which is back
+        exit.confirmEnd(exit.state)
+        speak()
+    }
 }

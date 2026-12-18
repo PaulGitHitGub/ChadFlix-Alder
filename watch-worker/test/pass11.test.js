@@ -96,13 +96,108 @@ test("a full room has no place for a returning seat until one is free", async t 
   assert.deepEqual(rows(h.ws).map(m => m[0]), [1, 3, 4, 5, 6]);
   const seventh = await w.attach(await w.join(h.code), { name: "G" });
   assert.equal(seventh.last("WELCOME").member, 7);
-  const refused = await w.attach(await w.resume(h, tvs[0]));
-  assert.equal(refused.last("ERROR").reason, "full");
-  assert.equal(refused.last("WELCOME"), undefined);
+  assert.equal((await w.resume(h, tvs[0])).reason, "full", "told before it opens a socket, and its proof is not spent");
   await seventh.sendFrame("LEAVE", { id: 1 });
   const back = await w.attach(await w.resume(h, tvs[0]));
   assert.equal(back.last("WELCOME").member, 2);
   assert.deepEqual(rows(h.ws).map(m => m[0]), [1, 2, 3, 4, 5, 6], "in join order");
+});
+
+// What the host did to the film while the guest was away is simply where the guest comes back to.
+test("a guest back after the host has seeked, paused and played lands where the film is now, and stops nobody", async t => {
+  const { w, h, guest } = await screening(t);
+  await wait(w, COUNTDOWN + 20000, h.ws, guest);
+  await guest.lose();
+  await wait(w, 30000, h.ws);
+  let id = 1;
+  const host = (type, fields) => h.ws.sendFrame(type, { id: ++id, g: 1, rev: h.ws.last("STATE").rev, ...fields });
+  await host("SEEK", { term: 1, media: 900000 });
+  await host("STATUS", { phase: "buffered", rtt: 40 });
+  assert.deepEqual([h.ws.last("STATE").mode, h.ws.last("STATE").media], ["running", 900000], "alone, the host's seek waits for nobody");
+  w.tick(10000);
+  await host("PAUSE", {});
+  const paused = h.ws.last("STATE");
+  assert.deepEqual([paused.mode, paused.media >= 909000], ["paused", true]);
+  w.tick(10000);
+  await h.ws.sendFrame("PING", { a: Date.now(), rev: 1 });
+  let back = await w.attach(await w.resume(h, guest));
+  assert.deepEqual(back.last("STATE"), paused, "back under the pause");
+  assert.deepEqual(h.ws.last("STATE"), paused);
+  await back.lose();
+  await wait(w, 30000, h.ws);
+  await host("PLAY", {});
+  await host("STATUS", { phase: "buffered", rtt: 40 });
+  const playing = h.ws.last("STATE");
+  assert.deepEqual([playing.mode, playing.media], ["running", paused.media]);
+  await wait(w, 15000, h.ws);
+  back = await w.attach(await w.resume(h, back));
+  assert.deepEqual(back.last("STATE"), playing, "the film as it runs now, not as the guest left it");
+  await back.sendFrame("STATUS", { id: 3, g: 1, rev: playing.rev, phase: "checking", rtt: 40 });
+  await back.sendFrame("STATUS", { id: 4, g: 1, rev: playing.rev, phase: "fileReady", rtt: 40 });
+  assert.deepEqual(rows(h.ws)[1], [2, "Jo", "catching", true, true]);
+  assert.deepEqual(h.ws.last("STATE"), playing, "nobody waited");
+});
+
+// A guest back in the middle of a landing (a seek, Play, or the landing after a wait) is in that landing, as a
+// guest back inside the grace always was: the others wait for it to that landing's own 15 s and no longer.
+test("a guest back in the middle of a seek lands with it, inside that seek's own 15 seconds", async t => {
+  for (const ready of [true, false]) {
+    const { w, h, guest } = await screening(t);
+    await wait(w, COUNTDOWN + 20000, h.ws, guest);
+    await guest.lose();
+    await wait(w, 45000, h.ws);
+    let id = 1;
+    const state = () => h.ws.last("STATE");
+    const host = (type, fields) => h.ws.sendFrame(type, { id: ++id, g: 1, rev: state().rev, ...fields });
+    await host("SEEK", { term: 1, media: 900000 });
+    const seek = state();
+    assert.deepEqual([seek.mode, seek.cause, seek.until], ["hold", "seek", Date.now() + 15000]);
+    w.tick(1000);
+    const back = await w.attach(await w.resume(h, guest));
+    assert.deepEqual(back.last("STATE"), seek);
+    await host("STATUS", { phase: "buffered", rtt: 40 });
+    assert.deepEqual(state(), seek, "the guest owes this landing too");
+    if (ready) {
+      w.tick(1000);
+      await back.sendFrame("STATUS", { id: 3, g: 1, rev: seek.rev, phase: "checking", rtt: 40 });
+      await back.sendFrame("STATUS", { id: 4, g: 1, rev: seek.rev, phase: "fileReady", rtt: 40 });
+      w.tick(1000);
+      await back.sendFrame("STATUS", { id: 5, g: 1, rev: seek.rev, phase: "buffered", rtt: 40 });
+      // The host's answer is two seconds old: both are asked once more, to the same deadline.
+      assert.deepEqual([state().mode, state().rev, state().until], ["hold", seek.rev + 1, seek.until]);
+      await host("STATUS", { phase: "buffered", rtt: 40 });
+      await back.sendFrame("STATUS", { id: 6, g: 1, rev: state().rev, phase: "buffered", rtt: 40 });
+      assert.deepEqual([state().mode, state().media, state().at], ["running", 900000, Date.now() + 500], "3 s after the seek");
+      assert.deepEqual(back.last("STATE"), state());
+    } else {
+      w.tick(13900);
+      await h.ws.object.instance.alarm();
+      assert.deepEqual(state(), seek);
+      w.tick(100);
+      await h.ws.object.instance.alarm();
+      assert.deepEqual([state().mode, state().media, state().at], ["running", 900000, seek.until + 500],
+        "a guest that is not ready in time is not waited for past the seek's own deadline");
+    }
+  }
+});
+
+test("a guest back in the middle of a buffering wait is not waited for", async t => {
+  const { w, h, guest } = await screening(t);
+  await wait(w, COUNTDOWN + 20000, h.ws, guest);
+  await h.ws.sendFrame("STATUS", { id: 2, g: 1, rev: h.ws.last("STATE").rev, phase: "watching", rtt: 40 });
+  await guest.lose();
+  await wait(w, 45000, h.ws);
+  await h.ws.sendFrame("STATUS", { id: 3, g: 1, rev: h.ws.last("STATE").rev, phase: "buffering", rtt: 40 });
+  const stalled = h.ws.last("STATE");
+  assert.deepEqual([stalled.mode, stalled.cause], ["hold", "buffer"]);
+  w.tick(2000);
+  const back = await w.attach(await w.resume(h, guest));
+  await back.sendFrame("STATUS", { id: 3, g: 1, rev: stalled.rev, phase: "checking", rtt: 40 });
+  assert.deepEqual(h.ws.last("STATE"), stalled);
+  w.tick(1000);
+  await h.ws.sendFrame("STATUS", { id: 4, g: 1, rev: stalled.rev, phase: "buffered", rtt: 40 });
+  assert.deepEqual([h.ws.last("STATE").mode, h.ws.last("STATE").at], ["running", Date.now() + 500],
+    "the host's bytes are back: the film goes on with the guest still checking its copy");
 });
 
 test("a film that ended or started again while a TV was away has it outside", async t => {
