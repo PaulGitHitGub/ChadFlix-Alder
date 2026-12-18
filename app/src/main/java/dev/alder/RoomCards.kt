@@ -2,11 +2,13 @@ package dev.alder
 
 import android.app.Dialog
 import android.graphics.drawable.ColorDrawable
+import android.text.Layout
 import android.view.Gravity
 import android.view.View
 import android.view.ViewTreeObserver
 import android.view.Window
 import android.widget.LinearLayout
+import android.widget.TextView
 import java.util.WeakHashMap
 
 /** One page's open cards, and the listener that keeps what takes focus behind them at rest. */
@@ -57,15 +59,18 @@ internal fun Screen.roomCard(title: String, message: String? = null, note: Strin
         setPadding(dp(32), dp(if (spinner) 28 else 25), dp(32), dp(24)) // less over a title: its font's own room above the letters makes up the sheet's gap
         if (spinner) addView(roomFace().apply { ringOnly = true; ring = Ring.CHECKING },
             LinearLayout.LayoutParams(dp(40), dp(40)).apply { bottomMargin = dp(12) })
-        addView(text(title, Screen.SERIF_TITLE, bold = true, color = HomeStyle.WHITE).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-2, -2))
+        val head = text(title, Screen.SERIF_TITLE, bold = true, color = HomeStyle.WHITE).apply { gravity = Gravity.CENTER }
+        addView(head, LinearLayout.LayoutParams(-2, -2))
         under?.let { addView(it, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(12) }) } // Host a Watch Party!'s name chip
-        message?.let { addView(text(it, Screen.BODY, color = HomeStyle.WHITE).apply { gravity = Gravity.CENTER },
-            LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(3); bottomMargin = dp(3) }) } // the sheet's gaps: closer to the title
-        note?.let { addView(text(it, Screen.BODY, color = HomeStyle.WHITE).apply { gravity = Gravity.CENTER },
-            LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(2) }) }
-        addView(LinearLayout(context).apply {
+        val said = message?.let { text(it, Screen.BODY, color = HomeStyle.WHITE).apply { gravity = Gravity.CENTER }.also { t -> addView(t,
+            LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(3); bottomMargin = dp(3) }) } } // the sheet's gaps: closer to the title
+        val more = note?.let { text(it, Screen.BODY, color = HomeStyle.WHITE).apply { gravity = Gravity.CENTER }.also { t -> addView(t,
+            LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(2) }) } }
+        val row = LinearLayout(context).apply {
             pills.forEachIndexed { i, pill -> addView(pill, LinearLayout.LayoutParams(-2, -2).apply { if (i > 0) marginStart = dp(8) }) }
-        }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(17) })
+        }
+        addView(row, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(17) })
+        wrapTo(maxOf(widthOf(head), widthOf(row), under?.let(::widthOf) ?: 0, if (spinner) dp(40) else 0), listOfNotNull(said, more))
     }
     dialog = Dialog(this).apply { requestWindowFeature(Window.FEATURE_NO_TITLE); setContentView(card) }
     dialog.window?.apply {
@@ -92,6 +97,27 @@ internal fun Screen.fitCard(dialog: Dialog, card: View) {
     card.measure(View.MeasureSpec.makeMeasureSpec(resources.displayMetrics.widthPixels - 2 * dp(48), View.MeasureSpec.AT_MOST),
         View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
     dialog.window?.setLayout(card.measuredWidth, -2)
+}
+
+/** [v]'s width with nothing to hold it in. */
+internal fun widthOf(v: View): Int {
+    val any = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+    v.measure(any, any)
+    return v.measuredWidth
+}
+
+/**
+ * A sentence that is a card's widest line by [Screen.dp] 40 or more wraps to [core] (the width of the card's other content: title,
+ * buttons, code), on two lines balanced so no word sits alone on the second; one that would need three lines stays as it is.
+ */
+internal fun Screen.wrapTo(core: Int, lines: List<TextView>) {
+    for (t in lines) {
+        if (widthOf(t) - core < dp(40)) continue
+        val was = t.breakStrategy
+        t.breakStrategy = Layout.BREAK_STRATEGY_BALANCED
+        t.measure(View.MeasureSpec.makeMeasureSpec(core, View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        if (t.lineCount <= 2) t.maxWidth = core else t.breakStrategy = was
+    }
 }
 
 /** What each step of creating or joining a room says, and what its buttons are (the first is the safe one and starts focused). */
@@ -144,7 +170,7 @@ private class OptionRow(private val screen: Screen, private val option: RoomOpti
         gravity = Gravity.CENTER_VERTICAL
         isFocusable = true
         minimumHeight = screen.dp(40)
-        setPadding(screen.dp(12), screen.dp(6), screen.dp(4), screen.dp(6)) // the longest line fits its row with no room to spare
+        setPadding(screen.dp(12), screen.dp(6), screen.dp(12), screen.dp(6)) // the card hugs the longest line: as much room after it as before
         addView(label)
         addView(sub, LayoutParams(-2, -2).apply { topMargin = screen.dp(2) })
         onFocusChangeListener = View.OnFocusChangeListener { _, has -> look(has) }
@@ -170,6 +196,7 @@ internal fun Screen.personMenu(name: String, line: String, options: List<RoomOpt
         orientation = LinearLayout.VERTICAL
         background = pickerSurface()
         setPadding(dp(12), dp(18), dp(12), dp(12))
+        minimumWidth = (rows.maxOfOrNull(::widthOf) ?: 0) + dp(24) // the rows fill the card, so their longest line sets it
         addView(text(name, Screen.PICKER_HEADING_SP, bold = true, color = HomeStyle.WHITE).apply { includeFontPadding = false }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(12) })
         addView(text(line, Screen.SMALL, color = HomeStyle.WHITE).apply { includeFontPadding = false },
             LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(12); topMargin = dp(5) })
@@ -178,9 +205,9 @@ internal fun Screen.personMenu(name: String, line: String, options: List<RoomOpt
     dialog = Dialog(this).apply { requestWindowFeature(Window.FEATURE_NO_TITLE); setContentView(card) }
     dialog.window?.apply {
         setBackgroundDrawable(ColorDrawable(0))
-        setLayout(dp(296), -2) // the design draws 280; the longest line needs the extra to stay on one line in the app's own Inter
         setDimAmount(0.6f)
     }
+    fitCard(dialog, card)
     dialog.show()
     if (this !is PlayerActivity) restBehind(dialog)
     rows.firstOrNull()?.requestFocus()

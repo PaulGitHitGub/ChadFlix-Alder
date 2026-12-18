@@ -886,19 +886,22 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         pair.id = View.generateViewId(); hide.id = View.generateViewId()
         pair.nextFocusUpId = pair.id; pair.nextFocusDownId = hide.id; hide.nextFocusUpId = pair.id; hide.nextFocusDownId = hide.id
         for (p in listOf(pair, hide)) { p.nextFocusLeftId = p.id; p.nextFocusRightId = p.id }
+        val pills = maxOf(widthOf(pair), widthOf(hide))
+        val hint = label(screen.getString(if (paired) R.string.rp_type_on_phone else R.string.rp_pair_hint), Screen.SMALL).apply { gravity = Gravity.CENTER }
+        screen.wrapTo(pills - screen.dp(8), listOf(hint)) // as wide as the wider pill, inside its margins
         val card = LinearLayout(screen).apply {
-            orientation = LinearLayout.VERTICAL
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
             background = screen.pickerSurface()
             setPadding(screen.dp(10), screen.dp(10), screen.dp(10), screen.dp(10))
-            addView(label(screen.getString(if (paired) R.string.rp_type_on_phone else R.string.rp_pair_hint), Screen.SMALL),
+            addView(hint,
                 LinearLayout.LayoutParams(-2, -2).apply { marginStart = screen.dp(4); marginEnd = screen.dp(4); topMargin = screen.dp(2); bottomMargin = screen.dp(4) })
             addView(pair, LinearLayout.LayoutParams(-1, -2).apply { topMargin = screen.dp(5) })
             addView(hide, LinearLayout.LayoutParams(-1, -2).apply { topMargin = screen.dp(5) })
         }
-        // 460 px wide, wider for a longer hint; centred over the Chat button, whose centre is chatX px from the left (the middle
-        // until the player says). Measured once here, before it rises.
-        card.minimumWidth = screen.dp(CHAT_MENU_W)
-        card.measure(MeasureSpec.makeMeasureSpec(maxOf(width, screen.dp(CHAT_MENU_W)), MeasureSpec.AT_MOST), MeasureSpec.UNSPECIFIED)
+        // As wide as the wider pill (the pills fill it: a pill that fills its card does not widen it); centred over the Chat button,
+        // whose centre is chatX px from the left (the middle until the player says). Measured once here, before it rises.
+        card.minimumWidth = pills + screen.dp(20)
+        card.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST), MeasureSpec.UNSPECIFIED)
         show(RoomButton.CHAT, card, LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply {
             bottomMargin = screen.dp(PANEL_BOTTOM)
             leftMargin = ((chatX ?: (width / 2f)) - card.measuredWidth / 2f).toInt().coerceAtLeast(0)
@@ -1149,7 +1152,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         return if (cut <= 0) code else Bitmap.createBitmap(code, cut, cut, code.width - 2 * cut, code.height - 2 * cut)
     }
 
-    /** The phone card: wider than a question, with smaller words, and what to scan or compare in the middle. A button with no
+    /** The phone card: as wide as its title, code or buttons, with smaller words, and what to scan or compare in the middle. A button with no
      *  action is Cancel (as Back). Pair and Try Again are sent once: the card waits for the room's answer, Cancel still works. */
     private fun phoneCard(title: Int, body: Int, middle: View?, middleW: Int, vararg buttons: Pair<String, (() -> Unit)?>): Dialog {
         val d = Dialog(screen)
@@ -1160,18 +1163,20 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         val box = LinearLayout(screen).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
             background = screen.pickerSurface()
-            minimumWidth = screen.dp(440)
             setPadding(screen.dp(32), half(47), screen.dp(32), screen.dp(18)) // 23.5: the sheet's 52 px from the card's top to the title's
-            addView(label(screen.getString(title), Screen.SERIF_NAME, bold = true), LinearLayout.LayoutParams(-2, -2))
-            addView(label(screen.getString(body), Screen.SMALL), LinearLayout.LayoutParams(-2, -2).apply { topMargin = screen.dp(6) })
+            val head = label(screen.getString(title), Screen.SERIF_NAME, bold = true).also { addView(it, LinearLayout.LayoutParams(-2, -2)) }
+            val said = label(screen.getString(body), Screen.SMALL).also { addView(it, LinearLayout.LayoutParams(-2, -2).apply { topMargin = screen.dp(6) }) }
             if (middle != null) addView(middle, LinearLayout.LayoutParams(middleW, middleW.takeIf { it > 0 } ?: -2).apply { topMargin = if (middleW > 0) screen.dp(15) else half(21) }) // the digits as low as drawn
-            addView(LinearLayout(screen).apply {
+            val row = LinearLayout(screen).apply {
                 pills.forEachIndexed { i, b -> addView(b, LinearLayout.LayoutParams(-2, -2).apply { if (i > 0) marginStart = screen.dp(8) }) }
-            }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = screen.dp(if (middle == null) 17 else 16) })
+            }
+            addView(row, LinearLayout.LayoutParams(-2, -2).apply { topMargin = screen.dp(if (middle == null) 17 else 16) })
+            screen.wrapTo(maxOf(widthOf(head), widthOf(row), if (middleW > 0) middleW else middle?.let(::widthOf) ?: 0), listOf(said))
         }
         d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
         d.setContentView(box)
-        d.window?.apply { setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0)); setLayout(-2, -2); setDimAmount(0.6f) }
+        d.window?.apply { setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0)); setDimAmount(0.6f) }
+        screen.fitCard(d, box)
         d.setOnCancelListener { actions?.pairCancel() }
         d.show()
         pills.firstOrNull()?.requestFocus()
@@ -1249,7 +1254,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         askBox.addView(View(screen).apply { setBackgroundColor(if (key == ASK_CLOSED) ASK_SCRIM_STOPPED else ASK_SCRIM) }, LayoutParams(-1, -1))
         val choices = buttons.filterNot { drawn?.canContinueAlone == false && it.first == screen.getString(R.string.rp_continue_alone) }
         val pills = choices.mapIndexed { i, (words, go) -> RoomPill(screen, words, Screen.BUTTON_H, Screen.SMALL * 1.1f, 16).apply {
-            minWidth = screen.dp(120); id = View.generateViewId()
+            id = View.generateViewId()
             val stay = i == 0 && key != ASK_CLOSED
             setOnClickListener {
                 if (askKey != key) return@setOnClickListener // already answered
@@ -1469,7 +1474,6 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         const val TRAY_IDLE_MS = 4_000L
         const val TRAY_ALONE = 20 // dp: the tray's bottom edge alone (where the buttons' is), and over the timeline row
         const val TRAY_WITH_BAR = 100
-        const val CHAT_MENU_W = 230 // dp: 460 px
         const val PANEL_BOTTOM = 95 // dp: the React and Chat cards' bottom edge, above the buttons
         const val ASK_SCRIM = 0xE70E0C0A.toInt() // BASE @ 90%: Leave Room? and Room Closed over a film that plays on, as dark as drawn
         const val ASK_SCRIM_STOPPED = 0xDB0E0C0A.toInt() // BASE @ 86%: Room Closed, over the stopped film and the player's paused shade

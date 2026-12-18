@@ -1036,7 +1036,7 @@
     <string name="rp_press_play">اضغط تشغيل للمتابعة.</string>
     <string name="rp_waiting_for">في انتظار %1$s</string>
     <string name="rp_continue_without">المتابعة بدونهم</string>
-    <string name="rp_pair_hint">اقرن هاتفك لكتابة الرسائل.</string>
+    <string name="rp_pair_hint">اقرن هاتفك للدردشة.</string>
     <string name="rp_type_on_phone">اكتب على هاتفك.</string>
     <string name="rp_pair_phone">إقران الهاتف</string>
     <string name="rp_disconnect_phone">فصل الهاتف</string>

@@ -1689,7 +1689,12 @@ public class RoomPlayScenesTest {
             controls(roomButton(1));
             roomButton(1).performClick();
             idle(300);
-            assertNotNull(find(root, paired ? "Type on your phone." : "Pair your phone to type messages."));
+            TextView hint = (TextView) find(root, paired ? "Type on your phone." : "Pair your phone to chat.");
+            ViewGroup menu = (ViewGroup) hint.getParent();
+            assertEquals("as wide as its pills, 20 px each side", menu.getChildAt(1).getWidth() + 40, menu.getWidth());
+            assertEquals("the pills match", menu.getChildAt(1).getWidth(), menu.getChildAt(2).getWidth());
+            assertEquals("no phone: the hint on two lines", paired ? 1 : 2, hint.getLineCount());
+            assertEquals("the pill's words on one line", 1, ((TextView) menu.getChildAt(1)).getLineCount());
             shot(paired ? "P4-chat-menu-paired" : "P4-chat-menu");
             pressFocused(KeyEvent.KEYCODE_DPAD_DOWN);
             pressFocused(KeyEvent.KEYCODE_DPAD_CENTER);
@@ -1835,6 +1840,7 @@ public class RoomPlayScenesTest {
         idle(50);
         assertNotNull(inCard("Scan to Pair"));
         assertNotNull(inCard("Only pair your own phone."));
+        assertEquals("the 360 px code and the card's 64 px sides", 488, card().getWindow().getAttributes().width);
         shotCard("P4-pair-scan");
         clickInCard("Cancel");
         assertEquals(List.of("pairCancel"), calls);
@@ -1842,6 +1848,7 @@ public class RoomPlayScenesTest {
         idle(50);
         assertNotNull("the digits spaced as drawn", inCard("4 8 2 7"));
         assertTrue("Cancel first", inCard("Cancel").isFocused());
+        assertEquals("the sentence wraps to the number and the buttons", 2, ((TextView) inCard("Your phone should show the same number.")).getLineCount());
         shotCard("P4-pair-check");
         clickInCard("Pair");
         assertEquals(List.of("pairCancel", "pairYes"), calls);
