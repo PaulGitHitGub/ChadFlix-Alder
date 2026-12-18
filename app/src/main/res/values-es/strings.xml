@@ -930,7 +930,7 @@
     <string name="rp_surprised">Sorpresa</string>
     <string name="rp_sad">Triste</string>
     <string name="rp_applause">Aplausos</string>
-    <string name="rp_watching_n">Viendo juntos · %1$d</string>
+    <string name="rp_watching_n">Noche de Cine · %1$d</string>
     <string name="rp_name_buffering">%1$s cargando</string>
     <string name="rp_name_catching_up">%1$s se pone al día</string>
     <string name="rp_name_reconnecting">%1$s reconectando</string>

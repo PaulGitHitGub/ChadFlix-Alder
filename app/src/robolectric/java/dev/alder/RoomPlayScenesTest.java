@@ -370,7 +370,7 @@ public class RoomPlayScenesTest {
         controls(button("playPause"));
         assertNotNull("React, Chat and People join the row", layer());
         assertTrue(((View) getField(player, "bar")).isFocusable());
-        assertNotNull(find(root, "Watching Together · 4"));
+        assertNotNull(find(root, "Watch Party · 4"));
         shot("P1-controls-host");
         ((View) getField(player, "bar")).requestFocus();
         shot("P1-controls-host-timeline");
@@ -2491,6 +2491,39 @@ public class RoomPlayScenesTest {
         done();
     }
 
+    /** The chapter pill says what .26 and the design sheet (notes.md section 2, row 11) say: "<chapter> · Chapters" on the
+     *  timeline (Up opens the chapters), the name alone while scrubbing, "‹  name  ›" in chapter mode (exp10 TV check, 2026-12-18). */
+    @Test public void theChapterPillSaysWhatPointSixTwentySixSays() throws Exception {
+        open(null, false);
+        marks(new double[]{10.5, 21, 30.5, 50, 62, 74.5, 86}, null);
+        controls(button("bar"));
+        TextView pill = getField(player, "chapterPill");
+        assertTrue(button("bar").isFocused());
+        callInstanceMethod(player, "updateProgress");
+        assertEquals("on the timeline", "Wormhole · Chapters", pill.getText().toString());
+        setField(player, "scrubTo", (76 * 60 + 33) * 1000L);
+        callInstanceMethod(player, "updateProgress");
+        assertEquals("scrubbing", "Wormhole", pill.getText().toString());
+        setField(player, "scrubTo", -1L);
+        callInstanceMethod(player, "setChapterSnapMode", ClassParameter.from(boolean.class, true));
+        assertEquals("chapter mode", "‹  Wormhole  ›", pill.getText().toString());
+        done();
+    }
+
+    /** Back while paused, as on .26: the bar goes and the paused picture stays under its shade; the next Back asks Exit?. */
+    @Test public void backWhilePausedHidesTheBarAsPointSixTwentySixDoes() throws Exception {
+        open(null, true);
+        controls(button("playPause"));
+        press(KeyEvent.KEYCODE_BACK);
+        idle(400);
+        assertFalse("the bar goes", (Boolean) getField(player, "shown"));
+        assertEquals("the paused shade stays", View.VISIBLE, ((View) getField(player, "pausedShade")).getVisibility());
+        assertFalse("still paused", playing[0]);
+        press(KeyEvent.KEYCODE_BACK);
+        assertNotNull("the next Back asks Exit?", getField(player, "exitPanel"));
+        done();
+    }
+
     @Test public void facesStandInForNamesWhereASentenceNamesSomeone() throws Exception {
         animations(false);
         // Paused by someone: "Paused by (M)", no face before the words; by you: the word, no face at all.
@@ -2776,7 +2809,7 @@ public class RoomPlayScenesTest {
         RoomPlayUi.INSTANCE.show(with(people(false, W), null, false, java.util.Set.of(), new Pairing(PairStep.CHECK, "", "4827"), null, null, false));
         noneCut("pair check");
         done();
-        // Chat Position: its list of the four corners; with the chat on the right, the faces and "Watching Together · 4" at the top left.
+        // Chat Position: its list of the four corners; with the chat on the right, the faces and "Watch Party · 4" at the top left.
         open(plain(false), false);
         controls(roomButton(1));
         roomButton(1).performClick();
@@ -2793,7 +2826,7 @@ public class RoomPlayScenesTest {
         open(plain(false), false);
         layer().pickCorner(ChatCorner.BOTTOM_RIGHT);
         controls(button("playPause"));
-        assertNotNull(find(root, "Watching Together · 4"));
+        assertNotNull(find(root, "Watch Party · 4"));
         noneCut("faces at the top left");
         done();
         // Chat at the 70-character limit, its letters 10% wider, in each corner: still two lines, none cut.
@@ -4665,6 +4698,178 @@ public class RoomPlayScenesTest {
         idle(50);
         assertEquals(1, showing());
         assertNotNull("Sam left: his menu went and the track card is up", inCard("Your preferred track isn’t available."));
+        done();
+    }
+
+    // ---------------------------------------------------------------- Main Shield TV fixes (2026-12-18)
+
+    /** The open React tray: in every chat position the subtitles' box ends 16 px left of it, as Skip Intro moves left of it; Bottom
+     *  Right's box (beside the chat, on the left) is already clear and stays. Closed, the box is as before. */
+    @Test public void theSubtitlesEndLeftOfTheOpenTray() throws Exception {
+        animations(false);
+        String[] names = {"bottom-left", "bottom-right", "top-left", "top-right"};
+        for (ChatCorner c : ChatCorner.values()) {
+            open(play(people(true, W), null, null, null, List.of(), List.of(), false, false), false);
+            layer().pickCorner(c);
+            captionTop(832);
+            androidx.media3.ui.SubtitleView sv = subs("As you know, that is the first rule we teach here, every year.");
+            idle(50);
+            int[] before = subsBox(sv);
+            layer().openTray(true);
+            idle(50);
+            int trayLeft = box(tray())[0];
+            int[] open = subsBox(sv);
+            assertTrue(c + ": ends 16 px left of the tray " + open[1] + " " + trayLeft, open[1] <= trayLeft - 16);
+            assertEquals(c + ": the start stays, or 96 px in at full width", c.getTop() ? 96 : before[0], open[0]);
+            if (c == ChatCorner.BOTTOM_RIGHT) assertArrayEquals("Bottom Right: already clear, unchanged", before, open);
+            else assertEquals(c + ": exactly there", trayLeft - 16, open[1]);
+            View output = sv.getChildAt(0);
+            assertTrue(c + ": Media3 draws in that box", at(output)[0] + output.getWidth() <= trayLeft - 16);
+            shot("tray-subs-" + names[c.ordinal()]);
+            callInstanceMethod(layer(), "closeAlone");
+            idle(400);
+            assertArrayEquals(c + ": closed, as before", before, subsBox(sv));
+            done();
+        }
+        // With the controls up (the tray over the dock) too.
+        open(plain(true), false);
+        androidx.media3.ui.SubtitleView sv = subs("As you know, that is the first rule we teach here, every year.");
+        controls(roomButton(0));
+        layer().openTray(false);
+        idle(50);
+        assertTrue("over the dock", subsBox(sv)[1] <= box(tray())[0] - 16);
+        done();
+    }
+
+    private static Cue topCue(String text) {
+        return new Cue.Builder().setText(text).setLine(0.08f, Cue.LINE_TYPE_FRACTION).setLineAnchor(Cue.ANCHOR_TYPE_START) // as SubRip's {\an8}
+            .setPosition(0.5f).setPositionAnchor(Cue.ANCHOR_TYPE_MIDDLE).build();
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<Cue> lowered(List<Cue> cues) { return (List<Cue>) callInstanceMethod(player, "lowered", ClassParameter.from(List.class, cues)); }
+
+    /** Where a fraction-placed START cue starts, in screen px. */
+    private int cueTopPx(androidx.media3.ui.SubtitleView sv, Cue cue) {
+        int box = sv.getHeight() - sv.getPaddingTop() - sv.getPaddingBottom();
+        return at(sv)[1] + sv.getPaddingTop() + Math.round(cue.line * box);
+    }
+
+    /** A cue the film places at the top: while the pill row (with Continue Without) or the chip under the faces shows, it starts 16
+     *  px under the lower of them; a bottom cue never moves, and with nothing at the top neither does the top one. */
+    @Test public void topPlacedSubtitlesClearThePillAndTheChip() throws Exception {
+        animations(false);
+        Cue top = topCue("One hundred years ago, in 1859,");
+        Cue foot = new Cue.Builder().setText("In her first year,").build();
+        // The host's wait: the pill and Continue Without.
+        open(waiting(true, false, 6, false), false);
+        androidx.media3.ui.SubtitleView sv = subs("x");
+        idle(50);
+        ViewGroup row = getField(layer(), "waitRow");
+        assertEquals(View.VISIBLE, row.getVisibility());
+        List<Cue> moved = lowered(List.of(top, foot));
+        assertEquals("under the pill row", at(row)[1] + row.getHeight() + 16, cueTopPx(sv, moved.get(0)), 1);
+        assertEquals("its anchor kept", Cue.ANCHOR_TYPE_START, moved.get(0).lineAnchor);
+        assertSame("the bottom cue as it was", foot, moved.get(1));
+        // Two cues on two top lines (WebVTT line:0 and line:1): they move together and keep their spacing.
+        Cue second = new Cue.Builder().setText("in her second year,").setLine(0.15f, Cue.LINE_TYPE_FRACTION)
+            .setLineAnchor(Cue.ANCHOR_TYPE_START).setPosition(0.5f).setPositionAnchor(Cue.ANCHOR_TYPE_MIDDLE).build();
+        List<Cue> both = lowered(List.of(top, second));
+        assertEquals("the higher under the pill row", at(row)[1] + row.getHeight() + 16, cueTopPx(sv, both.get(0)), 1);
+        assertEquals("the spacing kept", 0.15f - 0.08f, both.get(1).line - both.get(0).line, 1e-4f);
+        callInstanceMethod(player, "showCues", ClassParameter.from(List.class, List.of(top)));
+        shot("top-subs-under-continue-without");
+        // The wait over: back where the film puts it.
+        RoomPlayUi.INSTANCE.show(plain(true));
+        idle(400);
+        assertSame("nothing at the top: no change", top, lowered(List.of(top)).get(0));
+        done();
+        // Sam buffering, no wait: the chip under the faces at the top right.
+        open(play(people(true, Presence.BUFFERING), null, null, null, List.of(), List.of(), false, false), false);
+        sv = subs("x");
+        idle(50);
+        View stack = getField(layer(), "stackBox");
+        assertEquals(View.VISIBLE, ((View) getField(layer(), "offNote")).getVisibility());
+        moved = lowered(List.of(top));
+        assertEquals("under the chip", at(stack)[1] + stack.getHeight() + 16, cueTopPx(sv, moved.get(0)), 1);
+        callInstanceMethod(player, "showCues", ClassParameter.from(List.class, List.of(top)));
+        shot("top-subs-under-face-chip");
+        done();
+        // The normal player: as the film places it.
+        open(null, false);
+        subs("x");
+        idle(50);
+        assertSame(top, lowered(List.of(top)).get(0));
+        callInstanceMethod(player, "showCues", ClassParameter.from(List.class, List.of(top)));
+        shot("top-subs-normal-player"); // where the film puts it, for comparison
+        host.finish();
+    }
+
+    /** "Your preferred track isn't available." answers itself after 8 s, keeping the current track as Keep Current does, and never
+     *  comes back for this title in this room. */
+    @Test public void theTrackCardKeepsTheCurrentTrackAfterEightSeconds() throws Exception {
+        animations(false);
+        open(plain(true), false);
+        recordPlayer();
+        RoomPlayUi.INSTANCE.show(with(people(true, W), new RoomNotice(20, NoticeKind.TRACK_MISSING, null, null), false, java.util.Set.of(), null, null, null, false));
+        idle(50);
+        assertNotNull(inCard("Your preferred track isn’t available."));
+        idle(7_900);
+        assertEquals("still up at 7.9 s", 1, showing());
+        idle(200);
+        assertEquals("gone at 8 s", 0, showing());
+        assertFalse("the current track kept: no menu", (Boolean) getField(player, "menuOpen"));
+        RoomPlayUi.INSTANCE.show(with(people(true, W), new RoomNotice(21, NoticeKind.TRACK_MISSING, null, null), false, java.util.Set.of(), null, null, null, false));
+        idle(50);
+        assertEquals("never again for this title", 0, showing());
+        done();
+        // Answered at 2 s: its timer is dead, and a card that comes after it stays past the 8 s.
+        open(plain(true), false);
+        RoomPlayUi.INSTANCE.show(with(people(true, W), new RoomNotice(20, NoticeKind.TRACK_MISSING, null, null), false, java.util.Set.of(), null, null, null, false));
+        idle(2_000);
+        clickInCard("Keep Current");
+        idle(50);
+        RoomPlayUi.INSTANCE.show(with(people(true, W), null, false, java.util.Set.of(), SCAN, null, null, false));
+        idle(50);
+        assertNotNull(inCard("Scan to Pair"));
+        idle(7_000);
+        assertNotNull("the pairing card stays", inCard("Scan to Pair"));
+        assertEquals(1, showing());
+        done();
+        // The room left at 2 s: nothing fires after.
+        open(plain(true), false);
+        RoomPlayUi.INSTANCE.show(with(people(true, W), new RoomNotice(20, NoticeKind.TRACK_MISSING, null, null), false, java.util.Set.of(), null, null, null, false));
+        idle(2_000);
+        RoomPlayUi.INSTANCE.show(null);
+        idle(8_000);
+        assertEquals("the card went with the room", 0, showing());
+        assertNull(getField(player, "room"));
+        done();
+    }
+
+    /** While the Catching Up notice says it at the top, the corner chip "Catching Up" goes; it comes back after the notice. */
+    @Test public void theCatchingUpNoticeTakesTheCornerChip() throws Exception {
+        animations(false);
+        open(play(people(false, Presence.CATCHING_UP), null, new RoomNotice(3, NoticeKind.CATCHING_UP, SAM_S, 4_263_000L), null, List.of(), List.of(), false, false), false);
+        View chip = getField(layer(), "offNote");
+        assertNotNull(find(root, "Catching Up"));
+        assertEquals("the pill says it: no chip", View.GONE, chip.getVisibility());
+        shot("catching-up-no-chip");
+        idle(3_000);
+        assertEquals("the notice over: the chip back", View.VISIBLE, chip.getVisibility());
+        shot("catching-up-chip-back");
+        done();
+    }
+
+    /** The people-count note under the faces with the controls up: "Watch Party · 4" (owner's rename). Frame for the designer. */
+    @Test public void thePeopleCountSaysWatchParty() throws Exception {
+        animations(false);
+        open(plain(true), false);
+        controls(button("playPause"));
+        idle(400);
+        assertNotNull(find(root, "Watch Party · 4"));
+        assertNull(find(root, "Watching Together · 4"));
+        shot("watch-party-count");
         done();
     }
 }

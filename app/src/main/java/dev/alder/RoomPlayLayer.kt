@@ -160,7 +160,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
     override fun onDetachedFromWindow() {
         RoomPlayUi.unlisten(redraw)
         bridge?.safe(false, false)
-        removeCallbacks(noticeOff); removeCallbacks(chatTick); removeCallbacks(liftBack); removeCallbacks(trayIdle); lift.cancel()
+        removeCallbacks(noticeOff); removeCallbacks(chatTick); removeCallbacks(liftBack); removeCallbacks(trayIdle); removeCallbacks(trackKept); lift.cancel()
         removeCallbacks(pruneTask); retarget = true; slide.cancel(); retarget = false
         removeCallbacks(joinedOff); joinedLately = false; calmer.end()
         dropCard()
@@ -250,7 +250,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         if (departed) close()
         stillMeant(s) // a stale menu goes first, so the card owed next (the track) can take its place in this pass
         if (panel == RoomButton.REACT && !panelBox.hasFocus() && beside?.hasFocus() != true) close() // the controls came up over the tray alone and took the remote
-        stack(s); notice(s)
+        notice(s); stack(s) // the notice first: the Catching Up one takes the chip under the faces
         reactions(s); chat(s); cards(s)
         // People says it (the new host's count) itself: the top centre hides under it.
         if (waitRow.visibility != GONE) waitRow.visibility = if (panel == RoomButton.PEOPLE) INVISIBLE else VISIBLE
@@ -430,9 +430,11 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         }
         val shown = controlsShown()
         val off = s.off
-        // The wait alert or this TV's connection pill says it: no note under the faces meanwhile (a paused wait has none).
-        val waiting = (s.hold != null && !s.hold.paused) || s.link != null
-        // "Watching Together · 4" with the controls; whoever is held up in their place, controls or not.
+        // The wait alert, this TV's connection pill or the Catching Up notice says it: no note under the faces meanwhile (a paused
+        // wait has none). Any Catching Up notice will do: the pill then says "Catching Up" whoever it names.
+        val waiting = (s.hold != null && !s.hold.paused) || s.link != null ||
+            (off?.presence == Presence.CATCHING_UP && timed?.kind == NoticeKind.CATCHING_UP)
+        // "Watch Party · 4" with the controls; whoever is held up in their place, controls or not.
         together.visibility = if (shown && off == null && !waiting) VISIBLE else GONE
         together.text = screen.getString(R.string.rp_watching_n, s.viewers.size)
         offNote.visibility = if (off == null || waiting) GONE else VISIBLE
@@ -496,7 +498,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         val n = s.notice
         if (n != null && n.serial != noticeSerial) {
             noticeSerial = n.serial
-            if (n.kind == NoticeKind.TRACK_MISSING) trackDue = true else arm(n) // the card waits its turn (cards)
+            if (n.kind == NoticeKind.TRACK_MISSING) trackDue = !trackSeen else arm(n) // the card waits its turn (cards), once
         }
         top(s)
         wake(s) // after arm: the pill just armed may name someone
@@ -516,7 +518,21 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         postDelayed(noticeOff, if (n.kind == NoticeKind.ONLY_HOST) NOTICE_LONG_MS else NOTICE_MS)
     }
 
-    private fun showNotice() { drawn?.let { top(it) } }
+    /** The pill came or went: the chip under the faces ([stack]) and top-placed subtitles ([topClear]) follow. */
+    private fun showNotice() { drawn?.let { top(it); stack(it); changed(it) } }
+
+    /**
+     * The lowest point, in this layer's px, of what the room shows across the top: the pill row (and its choices) while it is up, and
+     * the chip under the faces; 0 with neither (the faces at rest don't count). Subtitles the film places at the top go below it.
+     */
+    fun topClear(): Int {
+        var y = if (waitUp) (waitRow.layoutParams as LayoutParams).let { it.topMargin + it.height } else 0
+        if (stackBox.visibility == VISIBLE && offNote.visibility == VISIBLE) {
+            if (stackBox.isLayoutRequested || stackBox.measuredHeight == 0) stackBox.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
+            y = maxOf(y, (stackBox.layoutParams as LayoutParams).topMargin + stackBox.measuredHeight)
+        }
+        return y
+    }
 
     /** What the pill says: [key] tells one content from another (a count alone changes in place, [count]). Its [look] (the
      *  words with their faces, and the paddings) is made only when it is drawn, not on every render that keeps the same key. */
@@ -1318,6 +1334,10 @@ internal class RoomPlayLayer @JvmOverloads constructor(
     private var answered: String? = null
     /** "Your preferred track isn't available." is owed: it waits for any other card or question to go, and stays owed until answered. */
     private var trackDue = false
+    /** It was answered, or answered itself (Keep Current) after [TRACK_CARD_MS]: never again for this title in this room, for as
+     *  long as this player screen (and so this layer) lasts; a new player screen (Lower Quality, a reopened source) starts afresh. */
+    private var trackSeen = false
+    private val trackKept = Runnable { if (cardKey == TRACK) card?.dismiss() }
     private var pairingUp = false
     /** Exit or Continue Alone was chosen on Leave Room? while the connection was lost: until the room answers (or the connection
      *  comes back) nothing of the room's shows: no card, wait, line at the top, chat, reaction, corner or panel. */
@@ -1343,7 +1363,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
             if (card !== d) return@setOnDismissListener // the room took it down; nobody answered it
             card = null; cardKey = null
             if (key.startsWith(PAIR)) answered = key
-            if (key == TRACK) trackDue = false
+            if (key == TRACK) { trackDue = false; trackSeen = true; removeCallbacks(trackKept) }
             sync()
         }
         sync()
@@ -1403,6 +1423,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
                 else -> trackCard()
             }
         }
+        if (now == TRACK) { removeCallbacks(trackKept); postDelayed(trackKept, TRACK_CARD_MS) } // the room plays on behind it
     }
 
     /** Room Closed: Exit (also Back) or Continue Alone, over the whole picture. */
@@ -1790,6 +1811,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         const val RUN_W = 280 // dp: a run of ten emoji and its count
         const val RUN_H = 23
         const val TRAY_IDLE_MS = 4_000L
+        const val TRACK_CARD_MS = 8_000L // "Your preferred track isn't available." answers itself (Keep Current) after this
         const val TRAY_ALONE = 20 // dp: the tray's bottom edge alone (where the buttons' is), and over the timeline row
         const val TRAY_WITH_BAR = 100
         const val PANEL_BOTTOM = 95 // dp: the Chat card's bottom edge, above the buttons

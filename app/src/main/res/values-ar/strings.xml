@@ -1002,7 +1002,7 @@
     <string name="rp_surprised">مندهش</string>
     <string name="rp_sad">حزين</string>
     <string name="rp_applause">تصفيق</string>
-    <string name="rp_watching_n">مشاهدة جماعية · %1$d</string>
+    <string name="rp_watching_n">حفلة المشاهدة · %1$d</string>
     <string name="rp_name_buffering">%1$s يحمّل</string>
     <string name="rp_name_catching_up">%1$s يلحق بالركب</string>
     <string name="rp_name_reconnecting">%1$s يعيد الاتصال</string>
