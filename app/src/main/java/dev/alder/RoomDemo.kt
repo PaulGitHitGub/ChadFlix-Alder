@@ -16,7 +16,8 @@ import android.view.Window
  *
  * It is on only in an experimental build: the app's versionName must contain "demo" (a release build never has it), and only
  * while no real room session has set [RoomUi.actions]. TO REMOVE IT: delete this file and the one line `installRoomDemo(this)`
- * in `App.onCreate` (Crashes.kt). Nothing else refers to it.
+ * in `App.onCreate` (Crashes.kt), with RoomPlayDemo.kt and everything its own removal note lists (the player's lines, the
+ * Demo as Guest row and strings, the tests). Nothing else refers to it.
  *
  * Host: Watch Together on a title, Choose a Source, Use Source: the first time the room is made (Checking Source… then Creating
  * Room…) and people join, check their file and press Ready by themselves (one has a file ready but never presses Ready, so
@@ -28,7 +29,7 @@ import android.view.Window
  * Any other code joins like 5163.
  * Slice 4: the room opens on the lobby (faces line up as people join; the host reads out the code). At the end of
  * the countdown the player opens for the room's movie as Play on the title page does, with RoomPlayDemo's friends, chat and
- * People ([RoomPlayDemo.start], you the host); Movie Finished shows when the player closes (End for Everyone or Back). Choose Another Movie searches the app's own movie
+ * People ([RoomPlayDemo.start], you what you are in the lobby); Movie Finished shows when the player closes (End for Everyone or Back). Choose Another Movie searches the app's own movie
  * search ("none" finds nothing, "fail" is Search Unavailable) and opens the real Sources list; the first file fails to load,
  * Try Again works, and Use This Movie brings everyone back to a lobby with the new movie.
  * Demo as Guest (Quick Settings, a "demo" build's row only; owner, 2026-12-17): while On you are a guest all the way. Use Source
@@ -103,6 +104,7 @@ internal object RoomDemo : RoomActions {
     private var change: RoomLobby.Change? = null
     private var pick: RoomMoviePicker.State? = null
     private var prepares = 0 // Use Source on Choose Another Movie's list: the first fails, the rest load
+    private var launches = 0 // each countdown's player launch has its own token
 
     private fun after(ms: Long, step: () -> Unit) {
         val mine = run
@@ -112,7 +114,7 @@ internal object RoomDemo : RoomActions {
     private fun reset() {
         run++; tick++; seconds = 0; cancelled = false; matching = false; noMatch = false; muted = emptySet()
         late = null; finished = null; change = null; pick(null); prepares = 0 // each room fails its first new-movie file once
-        RoomPlayDemo.opening = null // a player this room was opening but never got to is not the room's any more
+        RoomPlayDemo.opening = null; RoomPlayDemo.onClosed = null // a player this room was opening but never got to is not the room's any more
     }
 
     private fun profile() = Profiles.active(app)
@@ -297,8 +299,9 @@ internal object RoomDemo : RoomActions {
     private fun playMovie() {
         RoomPlayDemo.lobbyHost = host
         RoomPlayDemo.onClosed = { ended -> if (ended) leaveRoom() else movieOver() }
-        RoomPlayDemo.opening = title.id // this launch only: any other Play is an ordinary movie
-        app.startActivity(playIntent(app, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        val token = "${title.id}#${++launches}" // this launch only: no other Play's intent has it, so any other is an ordinary movie
+        RoomPlayDemo.opening = token
+        app.startActivity(playIntent(app, title).putExtra("demoRoom", token).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     /** The intent Play on the title page starts (DetailsActivity.openSources), for the room's [movie]. */

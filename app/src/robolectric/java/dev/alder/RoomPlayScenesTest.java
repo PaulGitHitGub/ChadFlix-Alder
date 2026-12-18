@@ -160,12 +160,15 @@ public class RoomPlayScenesTest {
         return dir == null ? null : BitmapFactory.decodeFile(new File(dir, name).getPath());
     }
 
+    private Intent demoLaunch; // the look-only demo: the intent the next player is made from, as the demo's countdown launched it
+
     /** The player in [state] (null: playing alone), the picture under it, paused or not; laid out on the 1920 x 1080 screen. */
     private void open(RoomPlay state, boolean paused) {
         RoomPlayUi.INSTANCE.show(state);
         playing[0] = !paused;
         player = Robolectric.buildActivity(PlayerActivity.class, new Intent().putExtra("type", "movie").putExtra("id", "tt0816692")
             .putExtra("videoId", "tt0816692").putExtra("name", "Interstellar")).get();
+        if (demoLaunch != null) { RoomPlayDemo.INSTANCE.start(player, demoLaunch, null); demoLaunch = null; } // as its onCreate asks
         setField(player, "player", fakePlayer());
         setField(player, "view", new PlayerView(player));
         setField(player, "started", true);
@@ -830,9 +833,11 @@ public class RoomPlayScenesTest {
     @Test public void theDemoRoomRunsItsScriptAndLeaves() throws Exception {
         animations(false);
         RoomPlayUi.INSTANCE.setActions(null);
-        RoomPlayDemo.INSTANCE.begin(RuntimeEnvironment.getApplication(), true);
+        RoomPlayDemo.INSTANCE.setLobbyHost(true); RoomPlayDemo.INSTANCE.setOpening("t"); // as the lobby demo's countdown opens it, the host
+        demoLaunch = new Intent().putExtra("demoRoom", "t");
+        open(null, false);
         assertTrue("you host the first one", RoomPlayUi.INSTANCE.getState().getCanSeek());
-        open(RoomPlayUi.INSTANCE.getState(), false);
+        assertTrue(RoomPlayDemo.INSTANCE.owns(player));
         recordPlayer();
         idle(2_100);
         assertNotNull("a friend's line comes up", find(root, "This part gets me every time"));
@@ -857,6 +862,26 @@ public class RoomPlayScenesTest {
         idle(RoomPlayKt.NOTICE_MS + 100);
         assertNull("and the room goes", RoomPlayUi.INSTANCE.getState());
         assertNull(layer());
+        host.finish();
+    }
+
+    /** Review SHOULD 2, at the player's own gate (buildControls and the room layer): a second player made while the demo
+     *  room is up in another one (Switch to 1080p makes the new player before the old one is gone) is an ordinary player. */
+    @Test public void aSecondPlayerBesideTheDemoRoomsHasNoDockAndNoLayer() throws Exception {
+        animations(false);
+        RoomPlayUi.INSTANCE.setActions(null);
+        Application first = RuntimeEnvironment.getApplication(); // stands for the first player's screen
+        RoomPlayDemo.INSTANCE.setLobbyHost(true); RoomPlayDemo.INSTANCE.setOpening("t");
+        RoomPlayDemo.INSTANCE.start(first, new Intent().putExtra("demoRoom", "t"), null);
+        assertNotNull("the room is up", RoomPlayUi.INSTANCE.getState());
+        open(RoomPlayUi.INSTANCE.getState(), false); // a player from a title-page intent, the room's state still up
+        assertFalse(RoomPlayDemo.INSTANCE.owns(player));
+        assertTrue("no React, Chat or People", ((List<?>) getField(player, "roomButtons")).isEmpty());
+        assertNull("no room layer", layer());
+        RoomPlayDemo.INSTANCE.stop(player); // its closing leaves the room to the first
+        assertNotNull(RoomPlayUi.INSTANCE.getState());
+        RoomPlayDemo.INSTANCE.stop(first);
+        assertNull(RoomPlayUi.INSTANCE.getState());
         host.finish();
     }
 

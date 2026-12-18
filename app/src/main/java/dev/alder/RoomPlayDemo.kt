@@ -1,6 +1,7 @@
 package dev.alder
 
 import android.content.Context
+import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import androidx.media3.common.Player
@@ -15,9 +16,23 @@ import androidx.media3.common.Player
  *
  * It is on only while slice 2's lobby demo is (RoomDemo.install: the versionName contains "demo", which a release build never
  * has) and no real room session has set [RoomPlayUi.actions]; the player checks that before touching this object. Only the
- * player the lobby demo opened is in the room ([opening]): every other Play, from a title page, Continue Watching, Next Episode
- * or a resume, is an ordinary movie with nothing of the room (owner, 2026-12-17). TO REMOVE IT: delete this file and the two `RoomPlayDemo` lines in PlayerActivity (onCreate and
- * onDestroy). Nothing else refers to it.
+ * player the lobby demo opened is in the room: its launch carries a one-shot token (the `demoRoom` extra, [opening]) that no
+ * title page, Continue Watching, Next Episode or resume intent has, so every other Play is an ordinary movie with nothing of
+ * the room (owner, 2026-12-17). A player that hands the room's movie to a new one (no preferred source or a failed source to
+ * the Sources list, Switch to 1080p) hands the room over too ([handOff]); any other close ends it.
+ *
+ * TO REMOVE IT: delete this file and, with it,
+ * - PlayerActivity: the `RoomPlayDemo.start` line in onCreate, the `RoomPlayDemo.stop` line in onDestroy, `demoRoomHere()`
+ *   and its two uses (the room layer in onCreate, the dock in buildControls), `demoHandOff()` and its four calls (onFallback
+ *   twice, the failed source's Sources list, lowerQuality);
+ * - RoomDemo.kt (the lobby demo, which sets [lobbyHost], [onClosed] and [opening] and holds [demoAsGuest]) and its
+ *   `installRoomDemo(this)` line in App.onCreate (Crashes.kt);
+ * - Demo as Guest: the `demoGuest` row in SettingsActivity (the two lines after Join Room's), `"demoGuest"` in
+ *   QuickSettings.OPTIONAL, and the strings `demo_guest` and `demo_guest_hint` in all 8 locales;
+ * - the tests DemoCountdownPlaysTest, DemoGuestTest, DemoHoldPausesTest and DemoEscBackTest, and the cases that name
+ *   RoomDemo, RoomPlayDemo or demoGuest in QuickSettingsTest, RoomPlayScenesTest, RoomScenesTest, RoomScenes4Test and
+ *   RoomAdapterTest.
+ * Nothing else refers to it.
  *
  * You are what you were in the lobby: the host of a room you made (Continue Without on the wait alert, Remove in People, End
  * for Everyone on Leave Room?, seek and skip as usual), a guest in one you joined by code (the timeline is the host's: seeking
@@ -69,16 +84,32 @@ internal object RoomPlayDemo : RoomPlayActions {
 
     private var owner: Context? = null
 
-    /** The lobby demo's countdown is opening the player for this title id: that one launch is the room's, and no other. */
+    /** The token of the one player launch that is the room's (the lobby demo's countdown, or a [handOff]): that launch's
+     *  intent carries it as `demoRoom`, and no other intent does. */
     var opening: String? = null
+    private var token: String? = null // the room's player's own, for a hand-off
 
-    /** A movie ([id]) opens in a demo build (the player asks only while slice 2's RoomDemo is on): it opens in the fake room
-     *  only if the lobby demo is opening it ([opening], used up here), in the lobby's role ([lobbyHost]), or as a guest
-     *  whatever the lobby said with Demo as Guest On. Any other movie plays as usual. */
-    fun start(context: Context, id: String?, player: Player? = null) {
-        if (opening == null || opening != id) return
+    /** A movie opens in a demo build (the player asks only while slice 2's RoomDemo is on) on [screen], from [intent]: it is
+     *  in the fake room only if that intent carries the token of the launch the lobby demo made ([opening], used up here), in
+     *  the lobby's role ([lobbyHost]), or as a guest whatever the lobby said with Demo as Guest On. Any other movie, the same
+     *  title from its title page included, plays as usual. */
+    fun start(screen: Context, intent: Intent, player: Player? = null) {
+        val mine = intent.getStringExtra("demoRoom")
+        if (opening == null || opening != mine) return
         opening = null
-        begin(context, lobbyHost && !demoAsGuest(context), player)
+        begin(screen, lobbyHost && !demoAsGuest(screen), player)
+        if (owner === screen) token = mine
+    }
+
+    /** [screen] is the player the room is in. A second player made while the room is up (a hand-off's, before the first is
+     *  gone) is not, and gets nothing of the room. */
+    fun owns(screen: Context) = RoomPlayUi.actions === this && owner === screen
+
+    /** [screen], the room's player, is closing to open the same movie in a new player (the Sources list, a lower quality): the
+     *  launch it makes now (its own intent's extras, so the same token) is the room's again, and [stop] keeps the lobby as it
+     *  is. Nothing to hand over once the room is left or closed. */
+    fun handOff(screen: Context) {
+        if (owns(screen) && token != null && RoomPlayUi.state?.let { it.viewers.isNotEmpty() && !it.closed } == true) opening = token
     }
 
     /** Set by the lobby demo when its countdown opens the player: you are what you were in the lobby ([lobbyHost]), and when it
@@ -88,11 +119,10 @@ internal object RoomPlayDemo : RoomPlayActions {
     private var always = false // Demo as Guest: never the host, whoever leaves
     private var ended = false // the pretend host ended the room
 
-    @JvmOverloads
-    fun begin(context: Context, host: Boolean, player: Player? = null) {
+    private fun begin(context: Context, host: Boolean, player: Player?) {
         if (RoomPlayUi.actions != null && RoomPlayUi.actions !== this) return
         RoomPlayUi.actions = this
-        owner = context
+        owner = context; token = null
         release()
         this.player?.removeListener(touch)
         this.player = player?.also { it.addListener(touch) }
@@ -108,16 +138,17 @@ internal object RoomPlayDemo : RoomPlayActions {
         script()
     }
 
-    /** The movie closed: the room goes with it. */
+    /** The movie closed: the room goes with it, and the lobby hears, unless this player handed the room on ([handOff]). */
     fun stop(context: Context) {
-        if (RoomPlayUi.actions !== this || owner !== context) return
-        owner = null
+        if (!owns(context)) return
+        val handed = token != null && opening == token
+        owner = null; token = null
         run++
         player?.removeListener(touch)
         player = null
         holding = false
         RoomPlayUi.show(null)
-        onClosed?.also { onClosed = null }?.invoke(ended)
+        if (!handed) onClosed?.also { onClosed = null }?.invoke(ended)
     }
 
     private fun after(ms: Long, step: () -> Unit) {

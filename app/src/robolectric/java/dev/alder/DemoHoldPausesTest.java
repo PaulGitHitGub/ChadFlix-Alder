@@ -32,7 +32,8 @@ public class DemoHoldPausesTest {
         RoomPlayUi.INSTANCE.setActions(null);
         player = new ExoPlayer.Builder(app).build();
         player.setPlayWhenReady(true);
-        RoomPlayDemo.INSTANCE.begin(app, true, player);
+        RoomPlayDemo.INSTANCE.setLobbyHost(true); RoomPlayDemo.INSTANCE.setOpening("t");
+        RoomPlayDemo.INSTANCE.start(app, new android.content.Intent().putExtra("demoRoom", "t"), player); // as the lobby demo's countdown opens it, the host
     }
 
     @Test public void theWaitPausesTheMovieAndTheCountdownResumesIt() {

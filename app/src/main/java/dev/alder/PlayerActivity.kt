@@ -944,7 +944,7 @@ class PlayerActivity : Screen() {
         upNextPanel = FrameLayout(this).apply { visibility = View.GONE }
         stillPanel = FrameLayout(this).apply { visibility = View.GONE }
         quiet = intent.getIntExtra("quiet", 0)
-        if (!isTrailer && RoomUi.actions is RoomDemo) RoomPlayDemo.start(this, intent.getStringExtra("id"), player) // look-only demo builds only (RoomDemo.install), and only the movie its lobby opened
+        if (!isTrailer && RoomUi.actions is RoomDemo) RoomPlayDemo.start(this, intent, player) // look-only demo builds only (RoomDemo.install), and only the launch its lobby made
         controls = buildControls()
         loading = buildLoading()
         stallPanel = FrameLayout(this).apply { visibility = View.GONE }
@@ -975,7 +975,7 @@ class PlayerActivity : Screen() {
             addView(stillPanel, FrameLayout.LayoutParams(-1, -1))
             addView(skip, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, dp(PAD), dp(PAD + 40)) })
         }
-        if (roomButtons.isNotEmpty() && RoomPlayUi.state != null) buildRoom()
+        if (roomButtons.isNotEmpty() && RoomPlayUi.state != null && demoRoomHere()) buildRoom()
         setContentView(screen)
         val initialId = metaId
         background({
@@ -1331,11 +1331,13 @@ class PlayerActivity : Screen() {
                     }
                     if (paused || stopped) {
                         pendingForegroundAction = {
+                            demoHandOff()
                             startActivity(showSources)
                             finish()
                         }
                         return@resolve
                     }
+                    demoHandOff()
                     startActivity(showSources)
                     finish()
                 }
@@ -1885,6 +1887,7 @@ class PlayerActivity : Screen() {
             showLoading(failureMessage(R.string.player_source_failed_choose, reason, advice = false))
             return
         }
+        demoHandOff()
         startActivity(Intent(this, StreamsActivity::class.java).putExtras(intent).putExtra("pick", true)
             .putExtra("message", failureMessage(R.string.player_source_failed_choose, reason, advice = false))
             .putExtra("startOver", false)
@@ -2111,12 +2114,19 @@ class PlayerActivity : Screen() {
         card.getChildAt(2).requestFocus()
     }
 
+    /** Look-only demo builds only: no pretend room, or this is the player it is in (never a second player made beside it). */
+    private fun demoRoomHere() = RoomPlayUi.actions !is RoomPlayDemo || RoomPlayDemo.owns(this)
+
+    /** Look-only demo builds only: this player is closing to open its movie in a new one, which takes the pretend room over. */
+    private fun demoHandOff() { if (RoomPlayUi.actions is RoomPlayDemo) RoomPlayDemo.handOff(this) }
+
     /** Continue at the same second with one quality step lower. */
     private fun lowerQuality() {
         val height = sources[at].stream.height
         val lower = lowerSourceHeight(height) ?: return
         val resume = player.currentPosition
         player.stop() // the decoders are free for the new player ([playNext])
+        demoHandOff()
         startActivity(Intent(this, newPlayerScreen(Settings.alwaysList(this))).putExtras(intent).apply {
             removeExtra("picked"); removeExtra("pick"); removeExtra("sources") // the new player finds its own
         }.putExtra("maxHeight", lower).putExtra("startOver", false).putExtra("resumeAt", resume))
@@ -3151,7 +3161,7 @@ class PlayerActivity : Screen() {
             }
         }
 
-        if (!isTrailer && RoomPlayUi.state != null && (RoomPlayUi.actions as? RoomPlayerBridge)?.let { it.screen === this } != false)
+        if (!isTrailer && RoomPlayUi.state != null && (RoomPlayUi.actions as? RoomPlayerBridge)?.let { it.screen === this } != false && demoRoomHere())
             return buildDock()
         audioButton = button(getString(R.string.player_audio_subtitles), R.drawable.ic_subtitles) { enterMenu() }
         val streamButton = button(getString(R.string.player_change_stream), R.drawable.ic_sources) { changeStream() }
