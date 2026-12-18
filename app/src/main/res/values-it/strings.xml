@@ -949,7 +949,7 @@
     <string name="rp_press_play">Premi Riproduci per continuare.</string>
     <string name="rp_waiting_for">In attesa di %1$s</string>
     <string name="rp_continue_without">Continua senza di loro</string>
-    <string name="rp_pair_hint">Associa il telefono per scrivere messaggi.</string>
+    <string name="rp_pair_hint">Associa il telefono per chattare.</string>
     <string name="rp_type_on_phone">Scrivi sul telefono.</string>
     <string name="rp_pair_phone">Associa telefono</string>
     <string name="rp_disconnect_phone">Disconnetti telefono</string>

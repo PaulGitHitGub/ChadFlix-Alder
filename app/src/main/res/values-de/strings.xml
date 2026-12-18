@@ -941,7 +941,7 @@
     <string name="rp_press_play">Drücke Wiedergabe, um fortzufahren.</string>
     <string name="rp_waiting_for">Warten auf %1$s</string>
     <string name="rp_continue_without">Ohne sie weiter</string>
-    <string name="rp_pair_hint">Koppel dein Handy, um Nachrichten zu schreiben.</string>
+    <string name="rp_pair_hint">Koppel dein Handy zum Chatten.</string>
     <string name="rp_type_on_phone">Schreib auf deinem Handy.</string>
     <string name="rp_pair_phone">Handy koppeln</string>
     <string name="rp_disconnect_phone">Handy trennen</string>

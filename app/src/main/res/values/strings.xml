@@ -946,7 +946,7 @@
     <string name="rp_press_play">Press Play to continue.</string>
     <string name="rp_waiting_for">Waiting for %1$s</string>
     <string name="rp_continue_without">Continue Without</string>
-    <string name="rp_pair_hint">Pair your phone to type messages.</string>
+    <string name="rp_pair_hint">Pair your phone to chat.</string>
     <string name="rp_type_on_phone">Type on your phone.</string>
     <string name="rp_pair_phone">Pair Phone</string>
     <string name="rp_disconnect_phone">Disconnect Phone</string>

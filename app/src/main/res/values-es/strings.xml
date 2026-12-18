@@ -949,7 +949,7 @@
     <string name="rp_press_play">Pulsa Reproducir para continuar.</string>
     <string name="rp_waiting_for">Esperando a %1$s</string>
     <string name="rp_continue_without">Continuar sin ellos</string>
-    <string name="rp_pair_hint">Vincula tu teléfono para escribir mensajes.</string>
+    <string name="rp_pair_hint">Vincula tu teléfono para chatear.</string>
     <string name="rp_type_on_phone">Escribe en tu teléfono.</string>
     <string name="rp_pair_phone">Vincular teléfono</string>
     <string name="rp_disconnect_phone">Desconectar teléfono</string>

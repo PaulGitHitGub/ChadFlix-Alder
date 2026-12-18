@@ -941,7 +941,7 @@
     <string name="rp_press_play">जारी रखने के लिए चलाएँ दबाएँ।</string>
     <string name="rp_waiting_for">%1$s का इंतज़ार</string>
     <string name="rp_continue_without">उनके बिना जारी रखें</string>
-    <string name="rp_pair_hint">संदेश लिखने के लिए अपना फ़ोन जोड़ें।</string>
+    <string name="rp_pair_hint">चैट करने के लिए अपना फ़ोन जोड़ें।</string>
     <string name="rp_type_on_phone">अपने फ़ोन पर लिखें।</string>
     <string name="rp_pair_phone">फ़ोन जोड़ें</string>
     <string name="rp_disconnect_phone">फ़ोन हटाएँ</string>

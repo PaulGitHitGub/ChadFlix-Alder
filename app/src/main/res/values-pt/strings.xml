@@ -949,7 +949,7 @@
     <string name="rp_press_play">Aperte Reproduzir para continuar.</string>
     <string name="rp_waiting_for">Esperando %1$s</string>
     <string name="rp_continue_without">Continuar sem eles</string>
-    <string name="rp_pair_hint">Pareie seu celular para digitar mensagens.</string>
+    <string name="rp_pair_hint">Pareie seu celular para conversar.</string>
     <string name="rp_type_on_phone">Digite no seu celular.</string>
     <string name="rp_pair_phone">Parear celular</string>
     <string name="rp_disconnect_phone">Desconectar celular</string>
