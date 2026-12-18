@@ -85,7 +85,7 @@ public class DemoGuestRoomTest {
     }
 
     @Test public void theHostNeverWearsYourColourAndTheRoomHasTheLobbysPeople() throws Exception {
-        pickAsGuest();
+        Stream picked = pickAsGuest();
         List<Seat> seats = RoomUi.INSTANCE.getState().getSeats();
         Seat you = null;
         for (Seat s : seats) if (s.getYou()) you = s;
@@ -100,6 +100,14 @@ public class DemoGuestRoomTest {
         idle(10_100);
         Intent started = shadowOf(app).getNextStartedActivity();
         assertNotNull(started);
+        // End to end (exp12, review SHOULD 3): the file picked in the lobby is the one the room's player loads, straight to the
+        // player as the file list's pick, not a Best Match of its own. PlayerActivity.onCreate reads "sources" this way.
+        assertEquals("straight to the player", PlayerActivity.class.getName(), started.getComponent().getClassName());
+        org.json.JSONArray sources = new org.json.JSONArray(started.getStringExtra("sources"));
+        assertEquals("that file alone", 1, sources.length());
+        Stream loaded = Stream.Companion.read(sources.getJSONObject(0));
+        assertEquals("the lobby's pick", picked.getUrl(), loaded.getUrl());
+        assertEquals(picked.getFilename(), loaded.getFilename());
         player = new ExoPlayer.Builder(app).build();
         RoomPlayDemo.INSTANCE.start(app, started, player);
         List<Seat> room = new ArrayList<>();
