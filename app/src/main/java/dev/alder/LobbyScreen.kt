@@ -209,8 +209,10 @@ class LobbyActivity : Screen() {
             if (s.matching) seat.isFocusable = false // while the TV finds its copy the circles are all there is: nothing to stop on
         }
         // Right from the last seat to stop on stays there: past it are only open places, and the search would jump up to the buttons.
+        // Left from the first likewise (a host's own seat before it is not one to stop on).
+        val firstSeat = seats.firstOrNull { it.isFocusable }
         val lastSeat = seats.lastOrNull { it.isFocusable }
-        seats.forEach { it.nextFocusRightId = if (it === lastSeat) it.id else View.NO_ID }
+        seats.forEach { it.nextFocusRightId = if (it === lastSeat) it.id else View.NO_ID; it.nextFocusLeftId = if (it === firstSeat) it.id else View.NO_ID }
         // The seat the remote was on stopped being one to stop on (a guest left, it became yours): the nearest that still is.
         if (onSeat >= 0 && !seats[onSeat].isFocusable) {
             val near = seats.indices.filter { seats[it].isFocusable }.minByOrNull { Math.abs(it - onSeat) }

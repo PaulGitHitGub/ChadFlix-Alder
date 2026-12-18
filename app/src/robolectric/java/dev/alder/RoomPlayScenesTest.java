@@ -4521,20 +4521,28 @@ public class RoomPlayScenesTest {
     }
 
     /** The Catching Up chip never shows for a catch-up the pill has said: not under the pill, not as it fades, not in the moment
-     *  between the pill going and the catch-up ending (exp12 TV check: 0.2 s as the demo's catch-up ends). A later catch-up
-     *  nobody announced has its chip. */
+     *  between the pill going and the catch-up ending (exp12 TV check: 0.2 s as the demo's catch-up ends). Still on 2 s after the
+     *  pill has gone, the catch-up gets its chip back (fixes-tv-main N2). A later catch-up nobody announced has its chip. */
     @Test public void theCatchingUpChipWaitsForThePillToGo() throws Exception {
         animations(false);
         RoomPlay catching = play(people(false, Presence.CATCHING_UP), null, new RoomNotice(3, NoticeKind.CATCHING_UP, SAM_S, 4_263_000L), null, List.of(), List.of(), false, false);
         open(catching, false);
         View chip = getField(layer(), "offNote");
         View row = getField(layer(), "waitRow");
-        for (int t = 0; t < 2_800; t += 100) { idle(100); assertEquals("no chip at " + t + " ms", View.GONE, chip.getVisibility()); }
-        assertEquals("the pill gone", View.GONE, row.getVisibility());
+        for (int t = 0; row.getVisibility() != View.GONE; t += 50) {
+            assertTrue("the pill goes", t < 4_000);
+            idle(50);
+            assertEquals("no chip at " + t + " ms", View.GONE, chip.getVisibility());
+        }
+        long gone = android.os.SystemClock.uptimeMillis();
         RoomPlayUi.INSTANCE.show(play(people(false, Presence.CATCHING_UP), null, null, null, List.of(), List.of(), false, false));
         idle(200);
         assertEquals("still catching up, the pill gone: no chip", View.GONE, chip.getVisibility());
         shot("catching-up-no-chip-after-pill");
+        idle(gone + 1_800 - android.os.SystemClock.uptimeMillis()); // 1.8 s after the pill went (the shot above waits too)
+        assertEquals("not yet", View.GONE, chip.getVisibility());
+        idle(300);
+        assertEquals("still catching up 2 s on: the chip back", View.VISIBLE, chip.getVisibility());
         RoomPlayUi.INSTANCE.show(play(people(false, W), null, null, null, List.of(), List.of(), false, false));
         idle(50);
         assertEquals("caught up", View.GONE, chip.getVisibility());
@@ -4655,6 +4663,27 @@ public class RoomPlayScenesTest {
         assertEquals("Info still fading: still over it", above, (Float) getField(sv, "bottomPaddingFraction"), 0.001f);
         idle(400);
         assertEquals("gone: back", resting, (Float) getField(sv, "bottomPaddingFraction"), 0.001f);
+        done();
+    }
+
+    /** The menu open as the controls hide (5 s with no key in a room): the subtitles go down once the controls have gone, not
+     *  before them, and end where they sit with no controls. */
+    @Test public void subtitlesGoDownWithTheControlsWhenAMenuGoesWithThem() throws Exception {
+        animations(false);
+        open(plain(true), false);
+        androidx.media3.ui.SubtitleView sv = subs("Ladies and gentlemen, boys,", "the light of knowledge.");
+        controls(button("playPause"));
+        callInstanceMethod(player, "hideControls", ClassParameter.from(boolean.class, true));
+        idle(400);
+        float bare = getField(sv, "bottomPaddingFraction"); // the controls gone, no menu
+        controls(button("audioButton"));
+        callInstanceMethod(player, "openMenu");
+        idle(400);
+        assertTrue("over the menu", (Float) getField(sv, "bottomPaddingFraction") > bare);
+        callInstanceMethod(player, "hideControls", ClassParameter.from(boolean.class, true));
+        idle(400);
+        assertEquals(View.GONE, ((View) getField(player, "controls")).getVisibility());
+        assertEquals("where they sit with no controls", bare, (Float) getField(sv, "bottomPaddingFraction"), 0.001f);
         done();
     }
 }

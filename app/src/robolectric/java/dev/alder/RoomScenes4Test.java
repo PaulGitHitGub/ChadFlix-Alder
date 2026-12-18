@@ -428,6 +428,7 @@ public class RoomScenes4Test {
         assertTrue(seats.get(2).isFocused());
         assertSame("Right stays on Priya", seats.get(2), seats.get(2).focusSearch(View.FOCUS_RIGHT));
         assertSame("Right from Sam is Priya", seats.get(2), seats.get(1).focusSearch(View.FOCUS_RIGHT));
+        assertSame("Left stays on Sam: the host's own seat before him is not one to stop on", seats.get(1), seats.get(1).focusSearch(View.FOCUS_LEFT));
         // Someone joins: the end moves on to them.
         RoomUi.INSTANCE.show(hostRoom("sam:READY", "priya:CHECKING", "jordan:JOINED"));
         idle(50);
