@@ -6,6 +6,19 @@ internal data class RoomViewer(
     val host: Boolean, val you: Boolean
 )
 
+/**
+ * The languages a room's film starts in on its host's TV. [subs] "" is subtitles off. [foreign]: the host's Settings say
+ * Foreign Only, so the lines show in full only when the audio is in another language (forced lines alone when it is in this one).
+ * On the wire [subs] and [foreign] are one word ([wireSubs]): "en", "en:foreign" or "".
+ */
+data class RoomLanguages(val audio: String, val subs: String, val foreign: Boolean = false) {
+    val wireSubs get() = if (foreign) subs + FOREIGN else subs
+    companion object {
+        private const val FOREIGN = ":foreign"
+        fun wire(audio: String, subs: String) = RoomLanguages(audio, subs.removeSuffix(FOREIGN), subs.endsWith(FOREIGN))
+    }
+}
+
 /** The lobby's start countdown, as the service's COUNTDOWN (watch-worker/src/reduce.js). */
 internal const val ROOM_COUNTDOWN_MS = 10_000L
 

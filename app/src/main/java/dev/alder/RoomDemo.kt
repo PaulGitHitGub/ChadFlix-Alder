@@ -222,8 +222,6 @@ internal object RoomDemo : RoomActions {
         publish()
     }
 
-    override fun audioAndSubtitles() {} // the player's menu is a later slice
-
     // ---------------------------------------------------------------- guest
 
     override fun join(code: String) {

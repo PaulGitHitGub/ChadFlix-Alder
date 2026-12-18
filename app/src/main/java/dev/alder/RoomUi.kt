@@ -121,7 +121,6 @@ internal interface RoomActions {
     /** The host's Cancel during the countdown. A guest's Not Ready there is [toggleReady]. */
     fun cancelStart(shown: RoomState)
     fun chooseAnotherFile()
-    fun audioAndSubtitles()
     /** Confirmed: the screen asked first (Leave Room?). */
     fun leaveRoom()
     /** Confirmed: the screen asked first (End for Everyone on Leave Room?). */

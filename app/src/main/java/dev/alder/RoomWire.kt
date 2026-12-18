@@ -11,6 +11,7 @@ internal object RoomWire {
     private val handle = Regex("[A-Za-z0-9_-]{21}[AQgw]")
     val movie = Regex("tt[0-9]{7,10}")
     private val invite = Regex("[0-9]{4}")
+    private val language = Regex("[a-z]{2,3}(-[A-Z]{2})?")
     private val visible = Regex("[\\p{L}\\p{N}\\p{S}]")
     private val unsafe = Regex("[\\p{Cc}\\p{Cs}\\p{Cf}\\p{Zl}\\p{Zp}]")
     // Match the Worker's ASCII classes even on Android's Unicode regex engine.
@@ -60,6 +61,10 @@ internal object RoomWire {
 
     fun validName(s: String) = s.trim() == s && displayName(s) && visible.containsMatchIn(s) &&
         !reserved.containsMatchIn(Normalizer.normalize(s, Normalizer.Form.NFKC))
+
+    private val subtitles = Regex("(${language.pattern}(:foreign)?)?")
+    /** A film's audio language and its subtitles' ([RoomLanguages.wireSubs]), as [Languages.code] writes them. */
+    fun validLanguages(audio: String, subs: String) = language.matches(audio) && subtitles.matches(subs)
 
     fun validFile(id: String, timing: RoomTiming) =
         movie.matches(id) && timing.duration in 1..21600000 && timing.fpsMilli in 1..1000000
@@ -123,11 +128,13 @@ internal object RoomWire {
                 m.has("movie") -> "proof movie duration fpsMilli name"
                 m.has("name") -> "proof name"
                 else -> "proof"
-            }
+            } + if (m.has("level")) " level" else "" // what this TV takes, said to a service that takes that
             // The presser's own frame, when a bound decoder pressed Pause.
             type == "PAUSE" && m.has("media") -> "id g rev media"
             else -> outgoing[type]
         }
+            // The languages the host's film starts in: on its START, and on STATE to a TV that said it takes them.
+            ?.let { if ((type == "START" || server && type == "STATE") && m.has("audio")) "$it audio subs" else it }
         require(schema != null)
         val keys = if (schema.isEmpty()) emptyList() else schema.split(' ')
         require(m.length() == keys.size + 2)
@@ -141,6 +148,8 @@ internal object RoomWire {
                 "text" -> v is String // Drop content rejected locally without disrupting playback.
                 "movie" -> movie.matches(v as String)
                 "code" -> invite.matches(v as String)
+                "audio" -> language.matches(v as String)
+                "subs" -> subtitles.matches(v as String)
                 "duration" -> number(v, 1, 21600000)
                 "action" -> if (type == "PHONE") v == "offer" || v == "cancel" || v == "revoke" else v == "new"
                 "challenge" -> handle.matches(v as String)

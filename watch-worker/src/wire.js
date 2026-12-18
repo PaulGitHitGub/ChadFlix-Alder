@@ -13,8 +13,10 @@ export const validRoute = v => typeof v === "string" && /^[\w-]{21}[AQgw]$/.test
 export const frame = (type, fields = {}) => ({ v: 1, type, ...fields });
 export const error = (reason, id, retryMs = 1000) => frame("ERROR", { reason, id, retryMs: reason === "throttled" ? retryMs : 0 });
 // What this service accepts, so a newer TV never sends an older one a frame it drops the seat
-// for. Level 2 takes the presser's frame on PAUSE. A reply without the header is level 1.
-export const LEVEL = 2;
+// for. Level 2 takes the presser's frame on PAUSE. Level 3 takes the TV's own level on ATTACH
+// and the host's languages on START (subtitles: a language, that language with ":foreign"
+// for the host's Foreign Only, or "" for off). A reply without the header is level 1.
+export const LEVEL = 3;
 export const json = data => Response.json(data, { headers: { "Cache-Control": "no-store", "Wire-Level": String(LEVEL) } });
 
 const positive = n => Number.isSafeInteger(n) && n > 0 && n < Number.MAX_SAFE_INTEGER;
@@ -22,7 +24,10 @@ const name = s => typeof s === "string" && s.trim() === s && [...s].length <= 24
   /[\p{L}\p{N}\p{S}]/u.test(s) && !/[\p{Cc}\p{Cs}\p{Cf}\p{Zl}\p{Zp}]/u.test(s) &&
   !/^(host|you|system|server|admin)$|:\/\/|www\./i.test(s.normalize("NFKC"));
 const social = { CHAT: "id text", REACT: "id emoji" };
+const language = s => typeof s === "string" && /^[a-z]{2,3}(-[A-Z]{2})?$/.test(s);
 const fields = {
+  level: positive, audio: language,
+  subs: s => s === "" || (typeof s === "string" && language(s.replace(/:foreign$/, ""))),
   emoji: n => Number.isInteger(n) && n >= 0 && n < 6, text: s => typeof s === "string",
   route: validRoute, member: positive, proof: validRoute, g: positive, rev: positive, id: positive, term: positive,
   code: s => typeof s === "string" && /^[0-9]{4}$/.test(s),
@@ -70,6 +75,9 @@ export function parse(text, phase) {
   const keys = allowed[m.type] ? allowed[m.type].split(" ") : [];
   // The presser's own frame. Optional, so a TV from before this field still pauses.
   if (m.type === "PAUSE" && allowed === tvCommands && Object.hasOwn(m, "media")) keys.push("media");
+  // What the TV itself takes, and the languages the host's film starts in. Optional the same way.
+  if (m.type === "ATTACH" && Object.hasOwn(m, "level")) keys.push("level");
+  if (m.type === "START" && Object.hasOwn(m, "audio")) keys.push("audio", "subs");
   if (Object.keys(m).length !== keys.length + 2) return error("invalid");
   for (const k of keys) {
     if (!Object.hasOwn(m, k) || !fields[k](m[k], m.type)) return error(k === "name" ? "badName" : "invalid");

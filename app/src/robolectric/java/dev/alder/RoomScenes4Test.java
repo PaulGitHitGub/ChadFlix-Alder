@@ -93,7 +93,6 @@ public class RoomScenes4Test {
         public void start(RoomState shown) { calls.add("start"); }
         public void cancelStart(RoomState shown) { calls.add("cancelStart"); }
         public void chooseAnotherFile() { calls.add("chooseAnotherFile"); }
-        public void audioAndSubtitles() { calls.add("audioAndSubtitles"); }
         public void leaveRoom() { calls.add("leaveRoom"); }
         public void endRoom() { calls.add("endRoom"); }
         public void chooseAnotherMovie() { calls.add("chooseAnotherMovie"); }

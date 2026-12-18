@@ -323,7 +323,6 @@
     <string name="size_large">Grande</string>
     <string name="size_extra_large">Muito grande</string>
     <string name="color">Cor</string>
-    <string name="subtitles_off">Legendas desativadas</string>
     <string name="audio_mono">Mono</string>
     <string name="audio_stereo">Estéreo</string>
     <string name="audio_channels">%1$d canais</string>

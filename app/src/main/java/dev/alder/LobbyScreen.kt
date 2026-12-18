@@ -1,10 +1,5 @@
 package dev.alder
 
-import androidx.media3.common.C
-import androidx.media3.common.TrackSelectionOverride
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.ui.DefaultTrackNameProvider
-
 import android.app.Dialog
 import android.os.Bundle
 import android.view.Gravity
@@ -300,7 +295,6 @@ class LobbyActivity : Screen() {
         return listOf(
             Spec("ready", getString(if (ready) R.string.room_not_ready else R.string.room_ready),
                 s.updating || s.seconds > 0 || (me?.status != SeatStatus.FILE_READY && !ready), true) { a?.toggleReady(s) },
-            Spec("audio", getString(R.string.player_audio_subtitles), false, false) { a?.audioAndSubtitles() },
             Spec("leave", getString(R.string.room_leave), false, false) { askLeave() })
     }
 
@@ -426,39 +420,6 @@ class LobbyActivity : Screen() {
 
     /** Leave Room? ([askLeaveRoom]): a host with nobody else here gets Stay or Leave Room, which ends the room. */
     internal fun askLeave(stay: (() -> Unit)? = null) { askLeaveRoom(stay)?.let(::show) }
-
-    /** Change only this TV's paused copy. Recheck ownership if the title moved under the list. */
-    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-    internal fun chooseRoomTracks(player: ExoPlayer, current: () -> Boolean) {
-        val names = DefaultTrackNameProvider(resources)
-        val rows = mutableListOf<String>()
-        val actions = mutableListOf<() -> Unit>()
-        val checked = mutableSetOf<Int>()
-        val groups = player.currentTracks.groups
-        for (type in listOf(C.TRACK_TYPE_AUDIO, C.TRACK_TYPE_TEXT)) {
-            if (type == C.TRACK_TYPE_TEXT) {
-                if (groups.none { it.type == type && it.isSelected }) checked.add(rows.size)
-                rows.add(getString(R.string.subtitles_off))
-                actions.add {
-                    player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
-                        .clearOverridesOfType(type).setTrackTypeDisabled(type, true).build()
-                }
-            }
-            val section = getString(if (type == C.TRACK_TYPE_AUDIO) R.string.tab_audio else R.string.tab_subtitles)
-            for (group in groups.filter { it.type == type }) {
-                for (i in 0 until group.length) {
-                    if (!group.isTrackSupported(i)) continue
-                    if (group.isTrackSelected(i)) checked.add(rows.size)
-                    rows.add("$section · " + names.getTrackName(group.getTrackFormat(i)))
-                    actions.add {
-                        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
-                            .setTrackTypeDisabled(type, false).setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, i)).build()
-                    }
-                }
-            }
-        }
-        choose(getString(R.string.player_audio_subtitles), rows, checkedRows = checked) { if (current()) actions[it]() }
-    }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         // A press that moves or uses the remote. Not the release of the OK that opened the lobby, nor the volume.

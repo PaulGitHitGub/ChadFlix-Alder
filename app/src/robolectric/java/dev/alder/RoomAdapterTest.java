@@ -17,8 +17,10 @@ import org.robolectric.RuntimeEnvironment;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowDialog;
+import org.robolectric.util.ReflectionHelpers.ClassParameter;
 import static org.junit.Assert.*;
 import static org.robolectric.Shadows.shadowOf;
+import static org.robolectric.util.ReflectionHelpers.callInstanceMethod;
 import static org.robolectric.util.ReflectionHelpers.getField;
 
 /** Real screen events, session, clock, lobby and playback. Only the network and media open are fixtures. */
@@ -82,6 +84,7 @@ public class RoomAdapterTest extends RoomActivityFixture {
     }
 
     private void handshake(boolean host) {
+        getLink().setLevel(level);
         getLink().grant();
         getLink().welcome(1);
         getLink().view(1, 1);
@@ -304,17 +307,345 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertEquals(1,released);
     }
 
-    @Test public void guestCanTurnSubtitlesOffBeforeReadyWithoutStartingPlayback() {
+    // ---- The lobby's Audio & Subtitles is gone (owner 2026-12-18): a guest's film starts in the host's languages.
+
+    private void setting(String key, String value) {
+        app.getSharedPreferences("settings", 0).edit().putString(Settings.INSTANCE.profileKey(app, key), value).commit();
+    }
+
+    @Test public void theGuestsLobbyHasReadyAndLeaveRoomAndNoAudioAndSubtitles() {
         adapter.join("0042");
         handshake(false);
         complete.invoke(prepared());
         roster(false, "fileReady", false, 5);
-        button("audio").performClick();
-        assertTrue(ShadowDialog.getLatestDialog().isShowing());
-        ShadowDialog.getLatestDialog().getCurrentFocus().performClick();
-        assertTrue(trackChoices.disabledTrackTypes.contains(androidx.media3.common.C.TRACK_TYPE_TEXT));
-        assertFalse(playing);
-        assertTrue(sent("READY").isEmpty());
+        assertNotNull(button("ready"));
+        assertNotNull(button("leave"));
+        assertNull(button("audio"));
+        assertEquals(2, ((android.view.ViewGroup) button("ready").getParent()).getChildCount());
+        assertTrue("the paused copy's tracks are left alone", trackChoices.overrides.isEmpty() && trackChoices.disabledTrackTypes.isEmpty());
+    }
+
+    private RoomLanguages starts(String id) { return Settings.INSTANCE.startLanguages(app, id); }
+
+    /** What the host's own player starts in: picked for the title before, else Settings. Off is "". Foreign Only is its own
+     *  mode in the Settings language, whatever the audio's, and never off. */
+    @Test public void theHostsStartLanguagesAreItsPlayersOwn() {
+        setting("audioLang", "fr");
+        setting("subLang", "de");
+        assertEquals(new RoomLanguages("fr", "de", false), starts(film.getId()));
+        setting("subPref", "off");
+        assertEquals(new RoomLanguages("fr", "", false), starts(film.getId()));
+        setting("subPref", "foreign");
+        assertEquals(new RoomLanguages("fr", "de", true), starts(film.getId()));
+        setting("subLang", "fr");
+        assertEquals("the audio's own language: forced lines, not off", new RoomLanguages("fr", "fr", true), starts(film.getId()));
+        Settings.INSTANCE.pickedInPlayer(app, film.getId(), "ja", null, null, null, null);
+        assertEquals(new RoomLanguages("ja", "fr", true), starts(film.getId()));
+        Settings.INSTANCE.pickedInPlayer(app, film.getId(), null, "pt-BR", null, null, null);
+        assertEquals("picked for the title: full subtitles", new RoomLanguages("ja", "pt-BR", false), starts(film.getId()));
+        Settings.INSTANCE.pickedInPlayer(app, film.getId(), null, "", null, null, null);
+        assertEquals("Off picked for this title", new RoomLanguages("ja", "", false), starts(film.getId()));
+        assertEquals("another title: Settings", new RoomLanguages("fr", "fr", true), starts("tt7654321"));
+    }
+
+    /** A track that names no language, picked for this film: the host's player shows it, so Start never says off. */
+    @Test public void aSubtitlePickedWithNoLanguageIsNotSentAsOff() {
+        setting("audioLang", "fr");
+        setting("subLang", "de");
+        setting("subPref", "off");
+        Settings.INSTANCE.pickedInPlayer(app, film.getId(), null, null, film.getId(), "file:7", null);
+        assertEquals(new RoomLanguages("fr", "de", false), starts(film.getId()));
+        // Off picked earlier for the title, then the unnamed track: the same.
+        Settings.INSTANCE.pickedInPlayer(app, "tt7654321", null, "", "tt7654321", "", null);
+        assertEquals(new RoomLanguages("fr", "", false), starts("tt7654321"));
+        Settings.INSTANCE.pickedInPlayer(app, "tt7654321", null, null, "tt7654321", "file:7", null);
+        assertEquals(new RoomLanguages("fr", "de", false), starts("tt7654321"));
+        setting("subPref", "foreign");
+        assertEquals("the exact track plays in full", new RoomLanguages("fr", "de", false), starts("tt7654321"));
+    }
+
+    @Test public void theHostsStartCarriesItsLanguagesAndItsOwnPlayerKeepsItsOwn() throws Exception {
+        level = 3;
+        Settings.INSTANCE.pickedInPlayer(app, film.getId(), "ja", "", null, null, null);
+        host();
+        assertEquals(3, getLink().getSent().get(0).getInt("level"));
+        roster(true, "fileReady", true, 5);
+        button("start").performClick();
+        assertEquals("ja", sent("START").get(0).getString("audio"));
+        assertEquals("", sent("START").get(0).getString("subs"));
+        filmStarts(1, ",\"audio\":\"ja\",\"subs\":\"\"");
+        assertNotNull(session.getSnapshot().getLanguages());
+        assertNull("the host follows nobody", adapter.hostLanguages());
+    }
+
+    @Test public void anOlderServiceGetsAPlainStart() throws Exception {
+        Settings.INSTANCE.pickedInPlayer(app, film.getId(), "ja", "", null, null, null);
+        host(); // the fixture's service is level 2
+        assertFalse(getLink().getSent().get(0).has("level"));
+        roster(true, "fileReady", true, 5);
+        button("start").performClick();
+        assertEquals(1, sent("START").size());
+        assertFalse(sent("START").get(0).has("audio") || sent("START").get(0).has("subs"));
+    }
+
+    private int level = 2;
+    private ExoPlayer real;
+    private ActivityController<PlayerActivity> watching;
+
+    @After public void closeGuestPlayer() {
+        if (watching != null) watching.destroy();
+        if (real != null) real.release();
+    }
+
+    /** A track as a file names it: its language tag ("jpn", "es-419", "und"), then "forced" for the forced flag or else its
+     *  label ("SDH", "Signs (Forced)"). The whole of [named] is the track's id, which the tests tell the picked track by. */
+    private static androidx.media3.common.Tracks.Group track(String mime, String named) {
+        String[] parts = named.split(" ", 2);
+        androidx.media3.common.Format.Builder format = new androidx.media3.common.Format.Builder().setId(named)
+            .setSampleMimeType(mime).setLanguage(parts[0]);
+        if (parts.length > 1 && parts[1].equals("forced")) format.setSelectionFlags(androidx.media3.common.C.SELECTION_FLAG_FORCED);
+        else if (parts.length > 1) format.setLabel(parts[1]);
+        return new androidx.media3.common.Tracks.Group(new androidx.media3.common.TrackGroup(format.build()), false,
+            new int[]{androidx.media3.common.C.FORMAT_HANDLED}, new boolean[]{false});
+    }
+
+    private androidx.media3.common.Tracks copyTracks;
+    private final List<androidx.media3.common.Player.Listener> copyListeners = new java.util.ArrayList<>();
+
+    /** A guest's own paused copy: a real decoder but for what a file would give it, its length and these tracks. */
+    private ExoPlayer copy(List<String> audio, List<String> subtitles) {
+        real = new ExoPlayer.Builder(app).build();
+        List<androidx.media3.common.Tracks.Group> groups = new java.util.ArrayList<>();
+        for (String named : audio) groups.add(track(androidx.media3.common.MimeTypes.AUDIO_AAC, named));
+        for (String named : subtitles) groups.add(track(androidx.media3.common.MimeTypes.APPLICATION_SUBRIP, named));
+        androidx.media3.common.Tracks tracks = copyTracks = new androidx.media3.common.Tracks(groups);
+        return (ExoPlayer) java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{ExoPlayer.class},
+            (proxy, method, args) -> {
+                switch (method.getName()) {
+                    case "getCurrentTracks": return tracks;
+                    case "getDuration": return 80000L;
+                    case "getPlaybackState": return androidx.media3.common.Player.STATE_READY;
+                    case "isCurrentMediaItemSeekable": return true;
+                    case "isCurrentMediaItemLive": return false;
+                    case "addListener": copyListeners.add((androidx.media3.common.Player.Listener) args[0]); break;
+                    case "removeListener": copyListeners.remove(args[0]); break;
+                }
+                try { return method.invoke(real, args); }
+                catch (java.lang.reflect.InvocationTargetException e) { throw e.getCause(); }
+            });
+    }
+
+    /** The id ([track]) of the track the player chose of this type; null with the type switched off or nothing chosen. */
+    private String chosen(int type) {
+        androidx.media3.common.TrackSelectionParameters choices = real.getTrackSelectionParameters();
+        if (choices.disabledTrackTypes.contains(type)) return null;
+        for (androidx.media3.common.TrackSelectionOverride override : choices.overrides.values())
+            if (override.getType() == type) return override.mediaTrackGroup.getFormat(0).id;
+        return null;
+    }
+
+    /**
+     * The real pick: the copy's tracks reach every listener of the guest's player, as a file's do, so the player's own
+     * choice of audio and subtitle track runs on them. [audioTrack] and [subtitleTrack] are the ids ([track]) it must land on;
+     * a null [subtitleTrack] is no subtitles showing.
+     */
+    private PlayerActivity assertPlays(String languages, List<String> audio, List<String> subtitles, String audioTrack, String subtitleTrack) {
+        PlayerActivity player = guestStarts(languages, audio, subtitles);
+        for (androidx.media3.common.Player.Listener listener : new java.util.ArrayList<>(copyListeners)) listener.onTracksChanged(copyTracks);
+        assertEquals(audioTrack, chosen(androidx.media3.common.C.TRACK_TYPE_AUDIO));
+        assertEquals(subtitleTrack, chosen(androidx.media3.common.C.TRACK_TYPE_TEXT));
+        return player;
+    }
+
+    /** The countdown runs out on a start by [host]; [languages] is what the service adds to STATE for a TV that takes it. */
+    private void filmStarts(int host, String languages) {
+        getLink().receive("HOST", "\"member\":" + host + ",\"term\":1,\"previous\":1,\"until\":0");
+        getLink().receive("PEOPLE", "\"g\":1,\"seq\":6,\"members\":[[1,\"Jo\",\"fileReady\",true,true],[2,\"Jo\",\"fileReady\",true,true]]");
+        getLink().receive("STATE", "\"g\":1,\"rev\":2,\"mode\":\"running\",\"cause\":\"start\",\"media\":0,\"actor\":" + host +
+            ",\"at\":" + (now() + 4000) + ",\"until\":" + (now() + 84000) + languages);
+        tick(4000);
+    }
+
+    /** A guest whose Settings say French audio and German subtitles, with a copy holding these tracks, as the room's film starts. */
+    private PlayerActivity guestStarts(String languages, List<String> audio, List<String> subtitles) {
+        setting("audioLang", "fr");
+        setting("subLang", "de");
+        level = 3;
+        adapter.join("0042");
+        handshake(false);
+        complete.invoke(new RoomFile(film, source("First"), new Opened("", Map.of(), null, 8000, () -> Unit.INSTANCE),
+            copy(audio, subtitles), new DialogueAudioProcessor(), null, true, new RoomTiming(80000, 23976), null));
+        roster(false, "fileReady", true, 5);
+        filmStarts(2, languages);
+        Intent intent = shadowOf(lobby.get()).getNextStartedActivity();
+        assertEquals(PlayerActivity.class.getName(), intent.getComponent().getClassName());
+        watching = Robolectric.buildActivity(PlayerActivity.class, intent).create();
+        assertFalse("the room's player is up", watching.get().isFinishing());
+        return watching.get();
+    }
+
+    private void assertStartsIn(String audio, String subtitles, PlayerActivity player) {
+        androidx.media3.common.TrackSelectionParameters choices = real.getTrackSelectionParameters();
+        assertEquals(List.of(audio), choices.preferredAudioLanguages);
+        assertEquals(audio, getField(player, "wantAudio"));
+        boolean subsOn = getField(player, "subsOn");
+        assertEquals(!subtitles.isEmpty(), subsOn);
+        assertEquals(subtitles.isEmpty(), choices.disabledTrackTypes.contains(androidx.media3.common.C.TRACK_TYPE_TEXT));
+        if (!subtitles.isEmpty()) {
+            assertEquals(List.of(subtitles), choices.preferredTextLanguages);
+            assertEquals(subtitles, getField(player, "wantSub"));
+        }
+    }
+
+    private static final String JA_ES = ",\"audio\":\"ja\",\"subs\":\"es\"", JA_OFF = ",\"audio\":\"ja\",\"subs\":\"\"";
+
+    @Test public void aGuestsFilmStartsInTheHostsAudioAndSubtitleLanguages() {
+        // The copy has the host's Japanese and Spanish, and neither of the guest's own French and German.
+        PlayerActivity player = guestStarts(JA_ES, List.of("jpn", "en"), List.of("spa"));
+        assertEquals(new RoomLanguages("ja", "es", false), adapter.hostLanguages());
+        assertStartsIn("ja", "es", player);
+        assertFalse("what plays is there: no Your Preferred Track Isn't Available", trackMissing());
+    }
+
+    @Test public void theHostsSubtitlesOffIsCarriedToAGuestWhoHasThemOn() {
+        assertStartsIn("ja", "", guestStarts(JA_OFF, List.of("fr", "ja"), List.of("de", "es")));
+        assertFalse(trackMissing());
+    }
+
+    @Test public void aCopyWithoutTheHostsLanguagesStartsInTheGuestsOwn() {
+        PlayerActivity player = guestStarts(JA_ES, List.of("fr", "en"), List.of("de", "en"));
+        assertStartsIn("fr", "de", player);
+        assertFalse("its own are there", trackMissing());
+    }
+
+    @Test public void eachLanguageFallsBackByItself() {
+        // The host's Japanese is in this copy, their Spanish subtitles are not: Japanese with the guest's own German.
+        assertStartsIn("ja", "de", guestStarts(JA_ES, List.of("fr", "ja"), List.of("de", "en")));
+    }
+
+    @Test public void aCopyWithNeitherTheHostsNorTheGuestsLanguagesSaysATrackIsMissing() {
+        PlayerActivity player = guestStarts(JA_ES, List.of("en"), List.of("en"));
+        assertStartsIn("fr", "de", player);
+        assertTrue(trackMissing());
+    }
+
+    @Test public void anOlderHostOrServiceLeavesTheGuestItsOwnLanguages() {
+        PlayerActivity player = guestStarts("", List.of("fr", "ja"), List.of("de", "es"));
+        assertNull(adapter.hostLanguages());
+        assertStartsIn("fr", "de", player);
+    }
+
+    /** After the start the player's own Audio & Subtitles changes this TV alone: nothing goes to the room, and the room's later
+     *  states (they still carry the languages the film started in) change nothing here. */
+    @Test public void aChangeInThePlayersMenuStaysOnThisTvAndTheRoomNeverUndoesIt() {
+        PlayerActivity player = guestStarts(JA_ES, List.of("fr", "ja"), List.of("de", "es"));
+        assertStartsIn("ja", "es", player);
+        int frames = getLink().getSent().size();
+        callInstanceMethod(player, "pickSubtitle", ClassParameter.from(int.class, 0), ClassParameter.from(List.class, List.of()),
+            ClassParameter.from(androidx.media3.common.Tracks.Group.class, null)); // Off, in the menu
+        callInstanceMethod(player, "pickAudio", ClassParameter.from(androidx.media3.common.Tracks.Group.class,
+            track(androidx.media3.common.MimeTypes.AUDIO_AAC, "fr")), ClassParameter.from(String.class, "fr"));
+        assertTrue(real.getTrackSelectionParameters().disabledTrackTypes.contains(androidx.media3.common.C.TRACK_TYPE_TEXT));
+        assertEquals("fr", getField(player, "wantAudio"));
+        assertEquals("nothing sent to the room", frames, getLink().getSent().size());
+        // The host pauses: the state still says ja and es.
+        getLink().receive("STATE", "\"g\":1,\"rev\":3,\"mode\":\"paused\",\"cause\":\"pause\",\"media\":2000,\"actor\":2,\"at\":" + now() + ",\"until\":0" + JA_ES);
+        assertEquals(new RoomLanguages("ja", "es", false), adapter.hostLanguages());
+        assertTrue(real.getTrackSelectionParameters().disabledTrackTypes.contains(androidx.media3.common.C.TRACK_TYPE_TEXT));
+        assertEquals("fr", getField(player, "wantAudio"));
+        assertEquals(1, real.getTrackSelectionParameters().overrides.size());
+        assertFalse(session.getClosed());
+    }
+
+    // ---- The player's own pick, on tracks named as files name them (review S3). The guest's Settings: French, German, On.
+
+    private static final String JA_EN = ",\"audio\":\"ja\",\"subs\":\"en\"", EN_FOREIGN = ",\"audio\":\"en\",\"subs\":\"en:foreign\"";
+
+    @Test public void theGuestsPlayerPicksTheTracksInTheHostsLanguages() {
+        assertPlays(JA_ES, List.of("fre", "jpn", "eng"), List.of("ger", "spa", "eng"), "jpn", "spa");
+    }
+
+    @Test public void aRegionalTrackIsTheHostsLanguage() {
+        assertPlays(JA_ES, List.of("fr", "ja-JP"), List.of("de", "es-419"), "ja-JP", "es-419");
+    }
+
+    @Test public void portugalsTrackFollowsAHostInBrazilian() {
+        assertPlays(",\"audio\":\"pt-BR\",\"subs\":\"pt-BR\"", List.of("fre", "por"), List.of("ger", "por"), "por", "por");
+    }
+
+    @Test public void aTrackThatNamesNoLanguageIsNotTheHosts() {
+        assertPlays(JA_ES, List.of("und", "fre"), List.of("und", "ger"), "fre", "ger");
+    }
+
+    @Test public void aForcedTrackAloneIsNotTheHostsFullSubtitles() {
+        // The host has English subtitles on. This copy's only English track is the forced one: the guest's own German, in full.
+        assertPlays(JA_EN, List.of("jpn"), List.of("eng forced", "ger"), "jpn", "ger");
+    }
+
+    @Test public void aTrackLabelledForcedAloneIsNotTheHostsFullSubtitlesEither() {
+        assertPlays(JA_EN, List.of("jpn"), List.of("eng Signs & Songs (Forced)", "ger"), "jpn", "ger");
+    }
+
+    @Test public void aForcedTrackAloneWithoutTheGuestsOwnSaysATrackIsMissing() {
+        assertPlays(JA_EN, List.of("jpn"), List.of("eng forced"), "jpn", null);
+        assertTrue(trackMissing());
+    }
+
+    @Test public void theHostsFullSubtitlesAreTheFullTrackNotTheForcedOne() {
+        assertPlays(JA_EN, List.of("jpn"), List.of("eng forced", "eng", "ger"), "jpn", "eng");
+    }
+
+    @Test public void anSdhTrackIsTheHostsLanguage() {
+        PlayerActivity player = assertPlays(JA_EN, List.of("jpn"), List.of("ger", "eng SDH"), "jpn", "eng SDH");
+        assertStartsIn("ja", "en", player);
+        assertFalse(trackMissing());
+    }
+
+    // ---- The host's Foreign Only is its own mode (review S1): this TV applies it to its own audio, in the host's language.
+
+    @Test public void theHostsForeignOnlyShowsItsForcedLinesNotOff() {
+        PlayerActivity player = assertPlays(EN_FOREIGN, List.of("fre", "eng"), List.of("ger", "eng", "eng forced"), "eng", "eng forced");
+        assertEquals(new RoomLanguages("en", "en", true), adapter.hostLanguages());
+        assertStartsIn("en", "en", player);
+    }
+
+    @Test public void theHostsForeignOnlyTakesAForcedTrackAlone() {
+        assertPlays(EN_FOREIGN, List.of("eng"), List.of("ger", "eng forced"), "eng", "eng forced");
+        assertFalse(trackMissing());
+    }
+
+    @Test public void theHostsForeignOnlyWithNoForcedTrackShowsNothingAsOnTheHostsTv() {
+        assertPlays(EN_FOREIGN, List.of("eng"), List.of("ger", "eng"), "eng", null);
+    }
+
+    @Test public void theHostsForeignOnlyShowsTheFullLinesWhenThisTvsAudioIsAnotherLanguage() {
+        // No English audio in this copy: the guest's own French plays, so English subtitles show in full.
+        assertPlays(EN_FOREIGN, List.of("fre"), List.of("ger", "eng forced", "eng"), "fre", "eng");
+    }
+
+    @Test public void theHostsForeignOnlyFallsBackToTheGuestsOwnSetting() {
+        // No English subtitles at all: the guest's own German, On.
+        assertStartsIn("en", "de", assertPlays(EN_FOREIGN, List.of("eng"), List.of("ger", "ger forced"), "eng", "ger"));
+    }
+
+    @Test public void theHostsFullSubtitlesStandOverTheGuestsOwnForeignOnly() {
+        setting("subPref", "foreign");
+        assertPlays(",\"audio\":\"de\",\"subs\":\"de\"", List.of("fre", "ger"), List.of("ger forced", "ger"), "ger", "ger");
+    }
+
+    @Test public void theGuestsOwnForeignOnlyStandsWhereTheCopyLacksTheHostsSubtitles() {
+        setting("subPref", "foreign");
+        // The host's Spanish isn't here. The guest's own: Foreign Only in German, and German is what plays, so the forced lines.
+        assertPlays(",\"audio\":\"de\",\"subs\":\"es\"", List.of("fre", "ger"), List.of("ger", "ger forced"), "ger", "ger forced");
+    }
+
+    @Test public void theHostsSubtitlesOffShowNoneWhateverTheCopyHas() {
+        assertPlays(JA_OFF, List.of("fre", "jpn"), List.of("ger", "eng forced", "jpn"), "jpn", null);
+    }
+
+    private boolean trackMissing() {
+        RoomPlay play = RoomPlayUi.INSTANCE.getState();
+        return play != null && play.getNotice() != null && play.getNotice().getKind() == NoticeKind.TRACK_MISSING;
     }
 
     @Test public void hostPreparationReusesThePlayersMatchingPausedSource() {

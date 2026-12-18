@@ -319,7 +319,6 @@
     <string name="size_large">बड़ा</string>
     <string name="size_extra_large">बहुत बड़ा</string>
     <string name="color">रंग</string>
-    <string name="subtitles_off">सबटाइटल बंद</string>
     <string name="audio_mono">मोनो</string>
     <string name="audio_stereo">स्टीरियो</string>
     <string name="audio_channels">%1$d चैनल</string>
