@@ -94,7 +94,8 @@ public class CwPosterTest {
         for (JSONObject e : entries) items.add(item(home, e));
         for (int i = 0; i < entries.size(); i++) assertEquals("saved entry " + i + " untouched", before.get(i), entries.get(i).toString());
 
-        String[] shown = {NORMAL, PLAIN, LETTERBOXD, CUSTOM, RATED, RATED, null};
+        // posterhd: a title saved without a poster gets MetaHub's for its IMDb id (Library.newItem), not the 16:9 art.
+        String[] shown = {NORMAL, PLAIN, LETTERBOXD, CUSTOM, RATED, RATED, "https://images.metahub.space/poster/small/tt0000006/img"};
         String[] fallback = {null, RATED, null, null, null, null, null};
         for (int i = 0; i < shown.length; i++) {
             assertEquals("poster " + i, shown[i], getField(items.get(i), "poster"));
@@ -252,6 +253,76 @@ public class CwPosterTest {
             assertSame(plain, shown(card));
         } finally {
             gone.remove(PLAIN);
+        }
+    }
+
+    /**
+     * posterhd (owner, .26): two Continue Watching cards showed the title's 16:9 art, decoded at the poster's width and stretched
+     * about 2.9x, because their saved poster was empty or failed. MetaHub's poster now comes first; the art only when it fails too.
+     */
+    private static final String SAVED7 = "https://image.tmdb.org/t/p/w342/gone7.jpg";
+    private static final String PLAIN7 = "https://images.metahub.space/poster/small/tt0000007/img";
+    private static final String ART7 = "https://images.metahub.space/background/large/tt0000007/img";
+
+    @Test public void aTitleSavedWithoutAPosterKeepsMetaHubs() throws Exception {
+        assertEquals(PLAIN7, Library.INSTANCE.newItem("tt0000007:1:2", "series", "Seven", null).getString("poster"));
+        assertEquals(PLAIN7, Library.INSTANCE.newItem("tt0000007", "movie", "Seven", " ").getString("poster"));
+        assertEquals(SAVED7, Library.INSTANCE.newItem("tt0000007", "movie", "Seven", SAVED7).getString("poster"));
+        assertEquals("", Library.INSTANCE.newItem("kitsu:1", "movie", "Anime", null).getString("poster"));
+    }
+
+    @Test public void anEmptySavedPosterShowsMetaHubsNotTheArt() throws Exception {
+        MainActivity home = home();
+        JSONObject e = entry("tt0000007", "Seven", SAVED7).put("poster", ""); // saved by a build before this one
+        Object item = item(home, e);
+        assertEquals(PLAIN7, getField(item, "poster"));
+        assertNull(getField(item, "posterFallback"));
+        MediaCardView card = continueRow(home, List.of(item)).get(0);
+        card.setArtUrl(ART7);
+        Bitmap plain = poster(0xFF2E4A62, "SEVEN", false);
+        show(List.of(card), Map.of(PLAIN7, plain, ART7, poster(0xFF101040, "ART", false)));
+        assertSame(plain, shown(card));
+        assertEquals("", e.getString("poster")); // nothing saved is changed
+    }
+
+    @Test public void aFailingSavedPosterShowsMetaHubsThenTheArt() throws Exception {
+        java.util.Set<String> gone = getField(Images.INSTANCE, "gone");
+        MainActivity home = home();
+        Object item = item(home, entry("tt0000007", "Seven", SAVED7));
+        assertEquals(SAVED7, getField(item, "poster"));
+        assertEquals(PLAIN7, getField(item, "posterBackup"));
+        Bitmap plain = poster(0xFF2E4A62, "SEVEN", false), art = poster(0xFF101040, "ART", false);
+
+        // The saved poster fails: MetaHub's shows, without the name drawn over it.
+        MediaCardView failing = continueRow(home, List.of(item)).get(0);
+        failing.setArtUrl(ART7);
+        failInFlight(SAVED7, failing);
+        show(List.of(failing), Map.of(PLAIN7, plain, ART7, art));
+        for (int i = 0; i < 100 && shown(failing) == null; i++) { Thread.sleep(20); shadowOf(Looper.getMainLooper()).idle(); }
+        assertSame(plain, shown(failing));
+        kotlin.Lazy<View> name = getField(failing, "nameMade");
+        if (name.isInitialized()) assertNotEquals(View.VISIBLE, name.getValue().getVisibility());
+        ((Map<?, ?>) getField(Images.INSTANCE, "inFlight")).clear();
+
+        try {
+            // Found missing earlier this session (the 'gone' set holds that address only): MetaHub's at once, no request.
+            gone.add(SAVED7);
+            MediaCardView known = continueRow(home, List.of(item)).get(0);
+            known.setArtUrl(ART7);
+            show(List.of(known), Map.of(PLAIN7, plain, ART7, art));
+            assertSame(plain, shown(known));
+            assertFalse(gone.contains(PLAIN7));
+
+            // MetaHub's fails too: only then the art.
+            MediaCardView both = continueRow(home, List.of(item)).get(0);
+            both.setArtUrl(ART7);
+            failInFlight(PLAIN7, both);
+            show(List.of(both), Map.of(ART7, art));
+            for (int i = 0; i < 100 && shown(both) == null; i++) { Thread.sleep(20); shadowOf(Looper.getMainLooper()).idle(); }
+            assertSame(art, shown(both));
+        } finally {
+            gone.remove(SAVED7);
+            ((Map<?, ?>) getField(Images.INSTANCE, "inFlight")).clear();
         }
     }
 

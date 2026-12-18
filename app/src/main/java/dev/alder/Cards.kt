@@ -193,6 +193,7 @@ internal class MediaCardView(
 
     var onImageFailed: (() -> Unit)? = null
     var posterFallback: String? = null
+    var posterBackup: String? = null // ChadFlix: MetaHub's poster, after [posterFallback] and before the art
     var payload: Any? = null
     var onRequestMeta: (() -> Unit)? = null
     var wantsMeta = false // ChadFlix: asks for its details on [load] even with its pictures in (a waiting show's corner)
@@ -1073,7 +1074,7 @@ internal class MediaCardView(
         wanted = true
         shownUrl = url
         shownWide = false
-        Images.load(url, image, widthPx, orElse = posterFallback, look = pictureLook, tagByVariant = true, failed = { shownUrl = null }) {
+        Images.load(url, image, widthPx, orElse = posterFallback ?: posterBackup, thenElse = posterBackup.takeIf { posterFallback != null }, look = pictureLook, tagByVariant = true, failed = { shownUrl = null }) {
             if (nameMade.isInitialized()) nameView.visibility = View.INVISIBLE
             if (titleShadeMade.isInitialized()) titleShade.visibility = View.GONE
             image.alpha = 1f
@@ -1149,8 +1150,10 @@ internal class MediaCardView(
             face.alpha = 1f
         }
         var now = true // from memory: no fade, it's simply there
-        val fallbackArt = posterFallback?.takeIf { url == posterUrl } ?: artUrl?.takeIf { it != url && !wide }
-        Images.load(url, image, imageWidth, orElse = fallbackArt, wide = backdrop, look = pictureLook, tagByVariant = true, keep = rebind, failed = {
+        // A poster that fails: the saved one, then MetaHub's, and only then the title's art (16:9, soft in a poster card).
+        val art = artUrl?.takeIf { it != url && !wide }
+        val behind = (if (url == posterUrl) listOfNotNull(posterFallback, posterBackup, art) else listOfNotNull(art)).distinct()
+        Images.load(url, image, imageWidth, orElse = behind.getOrNull(0), thenElse = behind.getOrNull(1), wide = backdrop, look = pictureLook, tagByVariant = true, keep = rebind, failed = {
             if (retryOnFailure) {
                 android.util.Log.w("Alder", "search poster failed: ${android.net.Uri.parse(url).host ?: "none"}" +
                     if (retry) ", trying again" else "")
@@ -1167,7 +1170,7 @@ internal class MediaCardView(
             }
         }) {
             if (live) fitLogo()
-            val showTitle = (posterFallback == null || loadedUrl != posterFallback) && cardNeedsTitle(live, wide, loadedUrl, posterUrl)
+            val showTitle = (posterFallback == null || loadedUrl != posterFallback) && (posterBackup == null || loadedUrl != posterBackup) && cardNeedsTitle(live, wide, loadedUrl, posterUrl)
             if (showTitle) titleShade.visibility = View.VISIBLE
             else if (titleShadeMade.isInitialized()) titleShade.visibility = View.GONE
             val keepingLogo = rebind && logoMade.isInitialized() && logoView.visibility == View.VISIBLE
