@@ -254,6 +254,8 @@ abstract class Screen : Activity() {
      * back, the focused one too (nothing moves then).
      */
     internal var cinemaCards = false
+    /** Cards here say a film's release by TMDB's dates alone, whatever the add-ons have ([releaseWord]): Search. */
+    internal open val cinemaByDates get() = false
     private val remark = Runnable { if (cinemaCards) CinemaOnly.remark(window.decorView); verdictsChanged() }
     /** A film's [CinemaOnly] verdict changed (the title page swaps Play and Notify Me). */
     internal open fun verdictsChanged() {}

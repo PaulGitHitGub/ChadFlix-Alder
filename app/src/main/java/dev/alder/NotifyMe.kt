@@ -99,6 +99,13 @@ internal fun Screen.digitalDate(day: Long, today: Long): String {
     return relativeDay(day, today)?.let { getString(R.string.notify_when, label, it) } ?: label
 }
 
+/**
+ * "In Theaters on Fri, Dec 18 (Tomorrow)": the day an announced film opens ([CinemaOnly.Slate.opens]) while that's still to come,
+ * where its home release has no date yet; null without one (then the date is TBD).
+ */
+internal fun Screen.opensLine(id: String, today: Long): String? = CinemaOnly.slate(id)?.opens?.takeIf { it > today }
+    ?.let { getString(R.string.cal_on, getString(R.string.notify_in_theaters), digitalDate(it, today)) }
+
 /** A saved film's two poster corner lines (design C 4, tbd-C d2): Watch Now over its source, else its date or status. */
 internal fun Screen.notifyCorner(f: NotifyFilm, inTheaters: Boolean, today: Long = localEpochDay()): Pair<String, String> = when {
     f.show != null -> getString(f.show.status) to getString(R.string.notify_me)
@@ -108,7 +115,9 @@ internal fun Screen.notifyCorner(f: NotifyFilm, inTheaters: Boolean, today: Long
     f.day != null && f.day >= today -> java.time.LocalDate.ofEpochDay(f.day).releaseDate("MMMd") to
         (relativeDay(f.day, today) ?: "")
     inTheaters -> getString(R.string.notify_in_theaters) to getString(R.string.notify_date_tbd)
-    else -> getString(R.string.notify_upcoming) to getString(R.string.notify_date_tbd)
+    else -> CinemaOnly.slate(f.id)?.opens?.takeIf { it > today } // "In Theaters" over "Dec 18": its opening day, known
+        ?.let { getString(R.string.notify_in_theaters) to java.time.LocalDate.ofEpochDay(it).releaseDate("MMMd") }
+        ?: (getString(R.string.notify_upcoming) to getString(R.string.notify_date_tbd))
 }
 
 /** Saves [title] for Notify Me, or stops it: no prompt; the title page's pill, or a poster's bell, shows which. */

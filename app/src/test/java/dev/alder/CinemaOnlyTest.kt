@@ -258,12 +258,20 @@ class CinemaOnlyTest {
         assertNull(judge(year - 2, year, dates(), today) { error("old film") })
     }
 
-    @Test fun aPremiereAnywhereOrTheatricalOpeningCountsAsReleased() {
-        for (type in 1..3) {
+    // Until 2026-12-17 a premiere or opening anywhere counted here too; now the TV's own country's opening decides, when it has one.
+    @Test fun aPremiereOrOpeningCountsAsReleasedWhereTheFilmHasOpened() {
+        for (type in 2..3) {
             val answer = dates(Triple("FR", type, "2026-12-07"), Triple("US", 3, "2027-01-01"))
-            assertEquals(CinemaOnly.OUT, judgeWith(answer, 1)!!.first)
-            assertEquals(CinemaOnly.HIDDEN, judgeWith(answer, 0)!!.first)
+            for (region in listOf("FR", "JP")) { // Japan lists no date: the first anywhere
+                assertEquals(CinemaOnly.OUT, judge(year, year, answer, today, region) { 1 }!!.first)
+                assertEquals(CinemaOnly.HIDDEN, judge(year, year, answer, today, region) { 0 }!!.first)
+            }
+            assertEquals(CinemaOnly.HIDDEN, judge(year, year, answer, today, "US") { error("not open in the US") }!!.first)
         }
+        // A premiere ahead of every opening opens it nowhere; with no opening listed at all it still counts, as before.
+        val premiere = dates(Triple("FR", 1, "2026-12-07"), Triple("US", 3, "2027-01-01"))
+        for (region in listOf("FR", "US")) assertEquals(CinemaOnly.HIDDEN, judge(year, year, premiere, today, region) { error("premiere") }!!.first)
+        assertEquals(CinemaOnly.OUT, judge(year, year, dates(Triple("FR", 1, "2026-12-07")), today, "US") { 1 }!!.first)
         assertEquals(CinemaOnly.OUT, judge(year, year, dates(Triple("GB", 4, "2026-12-07")), today) { error("out") }!!.first)
     }
 
@@ -350,6 +358,66 @@ class CinemaOnlyTest {
         assertFalse(onThisDevice("not a url"))
     }
 
+    // TMDB's dates on 2026-12-17 for the two films the owner found in Search and on Home's Movies page: a US premiere and
+    // other countries' openings behind them, the US opening a day ahead, no home date.
+    private val abroadFirst = dates(Triple("US", 1, "2026-12-14"), Triple("FR", 3, "2026-12-16"), Triple("GB", 2, "2026-12-15"),
+        Triple("US", 3, "2026-12-18"))
+
+    @Test fun aFilmOpenAbroadButNotHereYetIsUnreleasedWhateverTheAddOnsSay() {
+        val dec17 = epochDay("2026-12-17")!!
+        // Before: in cinemas somewhere, so the add-ons were asked, and one source (or one slow add-on) showed it everywhere.
+        assertEquals(Release.CINEMAS, release(abroadFirst, dec17, "FR")!!.first)
+        assertEquals(Release.UNRELEASED, release(abroadFirst, dec17, "US")!!.first)
+        for (streams in listOf(0, 3, null))
+            assertEquals(CinemaOnly.HIDDEN, judge(year, year, abroadFirst, dec17, "US") { error("add-ons asked: $streams") }!!.first)
+        // Its opening day: in theaters only, and the add-ons decide as before (none ready: hidden; unknown: shown).
+        assertEquals(Release.CINEMAS, release(abroadFirst, dec17 + 1, "US")!!.first)
+        assertEquals(CinemaOnly.HIDDEN, judge(year, year, abroadFirst, dec17 + 1, "US") { 0 }!!.first)
+        assertEquals(CinemaOnly.OUT, judge(year, year, abroadFirst, dec17 + 1, "US") { 2 }!!.first)
+        assertEquals(CinemaOnly.OPEN, judge(year, year, abroadFirst, dec17 + 1, "US") { null }!!.first)
+        // A country with no date of its own goes by the first anywhere; a home date reached anywhere is still out.
+        assertEquals(Release.CINEMAS, release(abroadFirst, dec17, "JP")!!.first)
+        val early = dates(Triple("US", 3, "2026-12-18"), Triple("FR", 4, "2026-12-10"))
+        assertEquals(Release.OUT, release(early, dec17, "US")!!.first)
+        // No date at all: undated, the add-ons' answer decides.
+        assertEquals(Release.UNDATED, release(JSONObject().put("results", JSONArray()), dec17, "US")!!.first)
+    }
+
+    @Test fun aCardSaysInTheatersOnlyOrUpcomingAndSearchGoesByTheDatesAlone() {
+        val dec17 = epochDay("2026-12-17")!!
+        val now = dec17 * CinemaOnly.DAY_MS
+        fun check(state: String, opens: Long?, slated: Boolean? = null, next: Long? = null) = CinemaOnly.Check(state, next, now,
+            opens = opens, slate = slated?.let { CinemaOnly.Slate(it, next, opens) })
+        fun word(c: CinemaOnly.Check?, search: Boolean) = releaseWord(c, now, dec17, search)
+        // Only in theaters, nothing ready: the same words on every screen.
+        val cinema = check(CinemaOnly.HIDDEN, dec17 - 20, slated = true)
+        assertEquals(R.string.in_cinemas, word(cinema, search = false))
+        assertEquals(R.string.in_cinemas, word(cinema, search = true))
+        // Not open yet (with a date, or none): "Upcoming", where it was a plain poster.
+        for (opens in listOf(dec17 + 1, null)) for (search in listOf(false, true))
+            assertEquals(R.string.notify_upcoming, word(check(CinemaOnly.HIDDEN, opens, slated = true), search))
+        // An add-on answered with a source, or didn't answer: Search still goes by TMDB's dates; lists and rows show it plain.
+        for (state in listOf(CinemaOnly.OUT, CinemaOnly.OPEN)) {
+            assertEquals(R.string.in_cinemas, word(check(state, dec17 - 20, slated = true), search = true))
+            assertEquals(R.string.notify_upcoming, word(check(state, dec17 + 1, slated = true), search = true))
+            assertNull(word(check(state, dec17 - 20, slated = true), search = false))
+        }
+        // Streaming: its home date reached (the slate off), or reached today though the check is older.
+        assertNull(word(check(CinemaOnly.OUT, dec17 - 60, slated = false), search = true))
+        assertNull(word(check(CinemaOnly.OUT, dec17 - 60, slated = true, next = dec17), search = true))
+        assertEquals(R.string.in_cinemas, word(check(CinemaOnly.OUT, dec17 - 60, slated = true, next = dec17 + 1), search = true))
+        // Unknown: never checked, checked with no dates read, or a hidden verdict gone stale. A plain poster.
+        assertNull(word(null, search = true))
+        assertNull(word(check(CinemaOnly.OPEN, null), search = true))
+        assertNull(releaseWord(CinemaOnly.Check(CinemaOnly.HIDDEN, null, now - CinemaOnly.STALE_MS, opens = dec17 - 20), now, dec17, false))
+        // The real dates, end to end: hidden and "Upcoming" on the 17th, "In Theaters Only" from the 18th.
+        val slate = slateOf(abroadFirst, dec17)
+        assertTrue(slate.on(dec17))
+        val film = CinemaOnly.Check(judge(year, year, abroadFirst, dec17, "US") { 5 }!!.first, null, now, opens = opensOn(abroadFirst, "US"), slate = slate)
+        assertEquals(R.string.notify_upcoming, word(film, search = true))
+        assertEquals(R.string.in_cinemas, releaseWord(film, now + CinemaOnly.DAY_MS, dec17 + 1, true))
+    }
+
     /** Verdicts on disk for a new profile, read with [CinemaOnly.load]; each test has its own profile ids. */
     private fun withSaved(test: (dir: java.io.File) -> Unit) {
         val old = Http.saved
@@ -392,7 +460,7 @@ class CinemaOnlyTest {
         }
     }
 
-    @Test fun typedSearchKeepsShownCardsThenFiltersBeforeTheLimitOnTheNextSearch() = withSaved {
+    @Test fun typedSearchFindsAHiddenFilmAndTheCatalogueStillLeavesItOut() = withSaved {
         val now = System.currentTimeMillis()
         val y = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).get(java.util.Calendar.YEAR)
         val a = profile()
@@ -402,13 +470,13 @@ class CinemaOnlyTest {
         CinemaOnly.load(a, "key")
         val hidden = film("tt1", y)
         val fresh = film("tt2", y)
-        assertEquals(listOf(hidden), searchMovies(listOf(hidden), setOf("movie:tt1"), 1))
-        assertTrue(searchMovies(listOf(hidden), null, 1).isEmpty())
-        assertTrue(searchMovies(listOf(film("tmdb:11", y), film("tmdb:22", y)), null, 2).isEmpty())
+        // Typed by name, it's found (its card says why it can't be played: [releaseWord]); the rows still leave it out.
+        assertTrue(leftOut(hidden))
+        assertEquals(listOf(hidden), searchMovies(listOf(hidden), 1))
         val tmdb = film("tmdb:33", y)
-        val movies = searchMovies(listOf(hidden, fresh, tmdb, film("tt3", y)), null, 2)
-        assertEquals(listOf(fresh, tmdb), movies)
-        CinemaOnly.note(movies)
+        val show = Meta(JSONObject().put("id", "tt9").put("type", "series"))
+        assertEquals(listOf(hidden, fresh), searchMovies(listOf(show, hidden, fresh, tmdb, film("tt3", y)), 2))
+        CinemaOnly.note(listOf(fresh, tmdb))
         assertEquals(listOf("tt2" to y, "tmdb:33" to y), CinemaOnly.takePending())
         val list = Watchlist("Saved", listOf(WatchTitle("tt1", "movie", "Saved film", null, null)))
         assertEquals("tt1", list.page(0, 0).metas!!.single().id)

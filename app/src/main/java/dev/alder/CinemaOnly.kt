@@ -8,8 +8,8 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * ChadFlix: Home discovery and Search leave out unreleased films and those only in cinemas with no ready source ([judge]).
- * Lists and More Like This keep them. Failed checks show the film. Verdicts are kept per profile by IMDb or TMDB id
+ * ChadFlix: Home discovery and Search's catalogue leave out unreleased films and those only in cinemas with no ready source ([judge]).
+ * Lists, More Like This and a typed search keep them, marked ([mark]). Failed checks show the film. Verdicts are kept per profile by IMDb or TMDB id
  * and applied when a row is built, so a card never leaves a row on screen. The checks run on one low-priority
  * thread once Home has drawn ([start]).
  */
@@ -206,8 +206,9 @@ object CinemaOnly {
     }
 
     /**
-     * Marks [card] "In Theaters Only" when its film [hides] and is in theaters by now ([saysInTheaters]; the poster cards where a
-     * hidden film still shows: lists, More Like This, results already on screen), with the widened card's "Streaming in 5 Days", else
+     * Marks [card] "In Theaters Only" when its film [hides] and is in theaters by now, or "Upcoming" before it opens
+     * ([releaseWord]; the poster cards where a hidden film still shows: lists, More Like This, Search, which goes by TMDB's
+     * dates alone), with the widened card's "Streaming in 5 Days", else
      * "Watched" when it's [Watched] ([markOf]); else clears it. The one place a card is marked
      * ([MediaCardView.markCinema] draws it), and again by [remark] once a verdict changes. [id] an IMDb id, or "tmdb:<id>".
      */
@@ -226,10 +227,12 @@ object CinemaOnly {
         }
         val tmdb = id.removePrefix("tmdb:").takeIf { it != id }?.toIntOrNull() // Search's catalogue and filmographies
         val imdb = if (tmdb == null) id else byTmdb[tmdb]
-        val check = imdb?.let { checks[it] }?.takeIf { saysInTheaters(it, System.currentTimeMillis(), today()) }
+        // A film not yet out has no IMDb id asked for: its verdict is under its TMDB id ([check]).
+        val release = releaseWord(checks[imdb ?: id], System.currentTimeMillis(), today(), (card.context as? Screen)?.cinemaByDates == true)
+        val check = if (release != null) checks[imdb ?: id] else null
         // A film being watched again ([Library.rewatching]) shows as any started film: [Watched.has] leaves it out.
         val seen = card.finishedHere || imdb?.let(Watched::has) == true || (tmdb != null && Watched.hasTmdb(tmdb))
-        val word = markOf(check != null, seen)
+        val word = release ?: markOf(false, seen)
         // Nothing new: the line is formatted only when the verdict's day, or today's countdown, changed.
         val digital = check?.digitalDay
         val day = if (digital == null) NO_DAY else streamingKey(digital, today())
@@ -465,7 +468,9 @@ object CinemaOnly {
             checks[key] = check
             // A card's mark follows: it comes, goes, or its date moves.
             val before = was != null && hidden(was, now)
-            if (before != (state == HIDDEN) || (before && (was?.digitalDay != digital || was?.opens != check.opens))) changed()
+            val today = localEpochDay(now)
+            if (before != (state == HIDDEN) || (before && (was?.digitalDay != digital || was?.opens != check.opens)) ||
+                (was?.slate?.on(today) == true) != (check.slate?.on(today) == true)) changed() // Search's cards go by the slate ([releaseWord])
             if (slate != null) { slates.remove(key); slates.remove(asked) } // the check's own slate from now on
             if (key != asked) {
                 checks.remove(asked)
@@ -522,6 +527,17 @@ internal fun hidden(check: CinemaOnly.Check, now: Long) = check.state == CinemaO
  */
 internal fun saysInTheaters(check: CinemaOnly.Check, now: Long, today: Long) =
     hidden(check, now) && check.opens.let { it != null && it <= today }
+
+/**
+ * What a film's card says of its release ([CinemaOnly.mark]): "In Theaters Only" once it has opened ([CinemaOnly.Check.opens]),
+ * "Upcoming" before, while it's [hidden]. With [byDates] (Search: the owner typed its name, so it shows whatever the add-ons
+ * say) also while its release is still to come by TMDB's dates alone ([CinemaOnly.Slate.on], as its title page goes). null: neither.
+ */
+internal fun releaseWord(check: CinemaOnly.Check?, now: Long, today: Long, byDates: Boolean): Int? = when {
+    check == null || !(hidden(check, now) || (byDates && check.slate?.on(today) == true)) -> null
+    check.opens.let { it != null && it <= today } -> R.string.in_cinemas
+    else -> R.string.notify_upcoming
+}
 
 /**
  * The first day TMDB's `release_dates` [answer] has the film in theaters (types 2 and 3; a premiere, type 1, isn't): in
@@ -582,11 +598,12 @@ internal enum class Release { UNDATED, UNRELEASED, CINEMAS, OUT, OTHER }
 
 /**
  * TMDB's `release_dates` [answer] on [today] (the TV's calendar day): [Release.OUT] when a digital, physical or TV date (types
- * 4–6) in any country is today or before; [Release.UNDATED] with no dates, [Release.UNRELEASED] with only future dates.
- * [Release.CINEMAS] when a theatrical date (types 1–3) falls in the last
+ * 4–6) in any country is today or before; [Release.UNDATED] with no dates, [Release.UNRELEASED] with only future dates,
+ * or before it opens in [region] ([opensOn]) though a premiere or another country's run has begun (owner 2026-12-17: a film
+ * two days into its run abroad and a day before its US one was asked of the add-ons, and shown). [Release.CINEMAS] when a theatrical date (types 1–3) falls in the last
  * [CinemaOnly.THEATRICAL_DAYS] or later; else [Release.OTHER]. With the first digital date still to come. null: no data.
  */
-internal fun release(answer: JSONObject?, today: Long): Pair<Release, Long?>? {
+internal fun release(answer: JSONObject?, today: Long, region: String = Tmdb.region): Pair<Release, Long?>? {
     val theatrical = mutableListOf<Long>()
     val home = mutableListOf<Long>()
     val countries = answer?.optJSONArray("results") ?: return null
@@ -604,7 +621,7 @@ internal fun release(answer: JSONObject?, today: Long): Pair<Release, Long?>? {
     val next = home.filter { it > today }.minOrNull()
     return when {
         home.any { it <= today } -> Release.OUT
-        theatrical.none { it <= today } -> Release.UNRELEASED
+        theatrical.none { it <= today } || opensOn(answer, region)?.let { it > today } == true -> Release.UNRELEASED
         theatrical.any { it >= today - CinemaOnly.THEATRICAL_DAYS } -> Release.CINEMAS
         else -> Release.OTHER
     } to next
@@ -614,9 +631,9 @@ internal fun release(answer: JSONObject?, today: Long): Pair<Release, Long?>? {
  * A recent film ([year]) is hidden before any listed release, or when it's undated or only in cinemas and [streams] (the add-ons' count,
  * null when unknown) is 0. Returns the state and TMDB's next digital date, or null for an old film (not checked).
  */
-internal fun judge(year: Int?, thisYear: Int, answer: JSONObject?, today: Long, streams: () -> Int?): Pair<String, Long?>? {
+internal fun judge(year: Int?, thisYear: Int, answer: JSONObject?, today: Long, region: String = Tmdb.region, streams: () -> Int?): Pair<String, Long?>? {
     if (!recent(year, thisYear)) return null
-    val (release, digital) = release(answer, today) ?: return CinemaOnly.OPEN to null
+    val (release, digital) = release(answer, today, region) ?: return CinemaOnly.OPEN to null
     return when (release) {
         Release.OUT -> CinemaOnly.OUT
         Release.UNRELEASED -> CinemaOnly.HIDDEN

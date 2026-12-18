@@ -4398,7 +4398,7 @@ class MainActivity : Screen() {
             f.day != null && f.day >= today -> (if (notifyInTheaters(f)) getString(R.string.in_cinemas) else getString(R.string.notify_upcoming)) to
                 getString(R.string.notify_digital, digitalDate(f.day, today))
             notifyInTheaters(f) -> getString(R.string.in_cinemas) to getString(R.string.notify_release_tbd)
-            else -> getString(R.string.notify_upcoming) to getString(R.string.notify_release_tbd)
+            else -> getString(R.string.notify_upcoming) to (opensLine(f.id, today) ?: getString(R.string.notify_release_tbd))
         }
         val line = factsLine(status, detail, f.year)
         // Design C 3 / t4: the status Tungsten, a confirmed tier or date too (a TBD date or a tier not reconfirmed muted), the dots quieter.

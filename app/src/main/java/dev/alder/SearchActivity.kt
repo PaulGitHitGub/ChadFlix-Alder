@@ -70,11 +70,8 @@ internal fun voiceErrorName(code: Int): String = when (code) {
 
 internal fun <T> searchAnswersInAddonOrder(answers: Array<List<T>?>): List<T> = answers.filterNotNull().flatten()
 
-/** Keep this search's cards across late answers, even if its only film just got a hidden verdict. */
-internal fun searchMovies(ranked: List<Meta>, shown: Set<String>?, limit: Int) =
-    ranked.asSequence().filter { it.type == "movie" }.filter {
-        !CinemaOnly.hides(it.id) || shown?.contains("movie:${it.id}") == true
-    }.take(limit).toList()
+/** A film typed by name is found even while it's hidden from the rows: its card says why ([CinemaOnly.mark], owner 2026-12-17). */
+internal fun searchMovies(ranked: List<Meta>, limit: Int) = ranked.asSequence().filter { it.type == "movie" }.take(limit).toList()
 
 /** Search's Keyboard | Voice capsule in [room] px: which words show and the items' sides. Whole while it fits; else Keyboard is its
  *  icon alone, then Voice too; then the two icons' sides narrow from [pad] to [minPad] at least. An item is its sides, its
@@ -98,6 +95,7 @@ internal fun capsuleFit(room: Int, keyWords: Float, voiceWords: Float?, icon: In
 class SearchActivity : ExploreScreen() {
     private var ai: AskAi? = null
     override val aiSearch get() = ai != null
+    override val cinemaByDates get() = true
     private lateinit var input: EditText // the header's words: the typed query, or the catalogue's name as a hint
     private lateinit var recentBox: LinearLayout
     private lateinit var keyboard: LinearLayout
@@ -2201,7 +2199,7 @@ class SearchActivity : ExploreScreen() {
                 val ranked = rankSearchTitles(found, query, rating = { it.rating?.toDoubleOrNull() }) { it.name }
                 val movies = getString(R.string.tab_movies)
                 val sections = linkedMapOf(
-                    movies to searchMovies(ranked, shownGroups[movies]?.ids, PER_TYPE),
+                    movies to searchMovies(ranked, PER_TYPE),
                     getString(R.string.tab_shows) to ranked.filter { it.type == "series" }.take(PER_TYPE))
                     .filterValues { it.isNotEmpty() }
                 // The posters come first, so a card never shows and then goes: the rows wait for them, though never past the
@@ -2305,7 +2303,7 @@ class SearchActivity : ExploreScreen() {
                 if (top) { firstResult = null; movedDown = true } // Right from the keys lands on the top row's first title
                 resultGroup(label, top)
             }
-            CinemaOnly.note(list) // queue new films without waiting; a hidden verdict applies on the next search
+            CinemaOnly.note(list) // queue new films without waiting; a verdict marks its card as it arrives ([CinemaOnly.remark])
             list.forEach { meta ->
                 val rail = shown.rail
                 if (rail.cards.size < PER_TYPE && shown.ids.add("${meta.type}:${meta.id}"))
