@@ -820,6 +820,57 @@ public class RoomScenesTest {
         assertEquals("COUNTING", phase(a));
     }
 
+    @Test public void aBackHeldWhileTheRoomAnswersNeverClosesTheLobbyAndAsksOnce() throws Exception {
+        LobbyActivity a = startCount(true);
+        second(true, 9);
+        until(1500);
+        a.dispatchKeyEvent(new KeyEvent(0, 0, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, 0));
+        until(1700);
+        RoomUi.INSTANCE.show(reference(true, 0, true)); // the room answers before the remote's repeats start
+        until(2000);
+        assertEquals("LOBBY", phase(a));
+        for (int r = 1; r < 6; r++) a.dispatchKeyEvent(new KeyEvent(0, 500 + r * 50L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, r));
+        a.dispatchKeyEvent(new KeyEvent(0, 800, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK, 0));
+        until(3000);
+        assertFalse("the lobby stays", a.isFinishing());
+        assertEquals("once", List.of("cancelStart"), calls);
+        assertEquals("one Leave Room?", 1, ShadowDialog.getShownDialogs().size());
+        Dialog ask = ShadowDialog.getLatestDialog();
+        assertTrue(ask.isShowing());
+        assertNotNull(find(ask.getWindow().getDecorView(), "Leave Room?"));
+    }
+
+    @Test public void backAgainWhileTheLobbyComesBackKeepsItsOwnLeaveRoom() throws Exception {
+        LobbyActivity a = startCount(true);
+        for (int n = 9; n >= 4; n--) second(true, n);
+        until(6200);
+        press(a, KeyEvent.KEYCODE_BACK);
+        until(6400);
+        RoomUi.INSTANCE.show(reference(true, 0, true));
+        until(6700);
+        assertEquals("LOBBY", phase(a));
+        press(a, KeyEvent.KEYCODE_BACK); // before the page's fade ends
+        Dialog first = ShadowDialog.getLatestDialog();
+        assertTrue(first.isShowing());
+        until(7500);
+        assertSame("the page's end does not open a second one", first, ShadowDialog.getLatestDialog());
+        assertTrue("and the user's card stays", first.isShowing());
+        assertEquals(1, ShadowDialog.getShownDialogs().size());
+    }
+
+    @Test public void yourLinkDroppingAfterZeroLeavesThePlayerOpening() throws Exception {
+        LobbyActivity a = startCount(true);
+        for (int n = 9; n >= 0; n--) second(true, n);
+        until(10200);
+        assertEquals("HANDOFF", phase(a));
+        RoomUi.INSTANCE.show(reference(true, 0, false, "RECONNECTING"));
+        until(11200);
+        assertEquals("no lobby over the opening player", "HANDOFF", phase(a));
+        assertEquals(0f, alpha(a, "page"), .001f);
+        until(16900);
+        assertEquals("the 6 s net still covers a player that never opens", "LOBBY", phase(a));
+    }
+
     @Test public void aHostChangeMidCountMovesTheWayOutToNotReady() throws Exception {
         LobbyActivity a = startCount(true);
         TextView hint = getField(a, "hint");

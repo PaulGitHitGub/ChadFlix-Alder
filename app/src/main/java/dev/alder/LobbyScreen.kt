@@ -46,7 +46,8 @@ class LobbyActivity : Screen() {
     private var askAfter = false
     private val sleepHint = Runnable { hintUp = false; fade(hint, 0f, PAGE_MS, ease = EASE_IN) }
     private val hidePage = Runnable { if (phase != Phase.LOBBY) page.visibility = View.INVISIBLE } // gone: its seats stop drawing
-    private val leaveWhenBack = Runnable { if (phase == Phase.LOBBY && !isFinishing && !isDestroyed) askLeave() }
+    // A card the user opened meanwhile (Back again while the page came back) stays; no second Leave Room? over it.
+    private val leaveWhenBack = Runnable { if (phase == Phase.LOBBY && card?.isShowing != true && !isFinishing && !isDestroyed) askLeave() }
     // A player that never opens: the held picture gives way to the lobby rather than stay dark with no words.
     private val noPlayer = Runnable {
         if (phase == Phase.HANDOFF && !handedOff && !isFinishing && !isDestroyed) RoomUi.state?.let { restore(it, smooth = true, cancelled = false) }
@@ -434,7 +435,8 @@ class LobbyActivity : Screen() {
         // Leave Room? follows a Back that stopped the start; a start that went ahead anyway (the stop came too late) just goes.
         val stopped = s.cancelled || (!s.isHost && s.you?.status != SeatStatus.READY)
         // Your own link dropped (host or guest): the lobby with your Reconnecting seat, the count again when it is back.
-        val off = stopped || s.you?.status == SeatStatus.RECONNECTING || s.late != null || s.matching || s.noMatch ||
+        // Not once 0 has handed off: the player is opening over this picture (the 6 s net covers one that never does).
+        val off = stopped || (s.you?.status == SeatStatus.RECONNECTING && phase != Phase.HANDOFF) || s.late != null || s.matching || s.noMatch ||
             (s.ref as? RoomLobby)?.mode == "lobby"
         if (!off) { handOff(); return true } // 0: the player opens on this picture; no lobby word comes back
         val ask = leaveAfterStop && stopped
@@ -630,14 +632,15 @@ class LobbyActivity : Screen() {
     }
 
     /** Back asks about leaving, as Leave Room does; during the count it stops the start, then asks (once the lobby is back).
-     *  Counting, every Back is taken, a held one's repeats too: none may reach the Activity and close the lobby. */
+     *  Every Back is taken, a held one's repeats too in any phase (the room may answer mid-hold): none may reach the Activity
+     *  and close the lobby. */
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_BACK && phase == Phase.COUNTING) {
-            if (event.repeatCount == 0 && !stopSent) { leaveAfterStop = true; stopSent = true; hint.removeCallbacks(sleepHint); stopStart() }
-            return true
-        }
-        if (keyCode == KeyEvent.KEYCODE_BACK && event.repeatCount == 0) { askLeave(); return true }
-        return super.onKeyDown(keyCode, event)
+        if (keyCode != KeyEvent.KEYCODE_BACK) return super.onKeyDown(keyCode, event)
+        if (event.repeatCount > 0) return true
+        if (phase == Phase.COUNTING) {
+            if (!stopSent) { leaveAfterStop = true; stopSent = true; hint.removeCallbacks(sleepHint); stopStart() }
+        } else askLeave()
+        return true
     }
 
     companion object {
