@@ -19,6 +19,9 @@ internal class RoomAdapter(
         /** Reopens in a row before Source Unavailable stays: at once, after 1 and 2 s, as .26 opens a source three times. A
          *  dropped range or a short loss of the link is over by then; a copy still failing is not coming back by itself. */
         const val REOPENS = 3
+        /** A reopen that binds counts as working once the copy has played on this long: a copy that binds and fails at once
+         *  is the decoder wedging, and reopening it each time would never end. */
+        const val HELD_MS = 10000L
         const val LATE_TRY_MS = 30000L // after Source Unavailable, one try more by itself, for a TV nobody is near
         const val PICKS_SETTLE_MS = 1000L // a host stepping through the player's languages sends the one it stays on
 
@@ -203,7 +206,7 @@ internal class RoomAdapter(
     }
 
     /** The bound copy stopped getting there. Reopen its verified row at the room's position: at once, then after 1 and 2 s
-     *  ([REOPENS] failed tries in a row; a try that plays starts the count again, one after the card once it has held a minute). */
+     *  ([REOPENS] failed tries in a row; a try that plays [HELD_MS] starts the count again, one after the card a minute). */
     fun recover(owner: PlayerActivity, copy: RoomFile?): Boolean {
         val room = session ?: return false
         val view = room.snapshot ?: return false
@@ -211,7 +214,10 @@ internal class RoomAdapter(
         if (owner !== player || copy == null || !copy.matches(view) ||
             room.lobby?.inProgress != true || playback.controls == null) return false
         playback.detach()
-        if (room.loop.now() >= steadyAt) tries = 0
+        if (room.loop.now() >= steadyAt) {
+            tries = 0
+            lateTried = false
+        }
         recovering = copy
         reopen(room)
         changed(room)
@@ -518,13 +524,10 @@ internal class RoomAdapter(
         } ?: return room.leave()
         if (recovering != null) {
             recovering = null
-            steadyAt = room.loop.now() + 60000
-            // Review 14: only failed tries count. A reopen that plays starts them again, so a slow evening of drops is not
-            // stopped by its fourth. A try after the card that plays is not counted afresh until it has held a minute.
-            if (!afterCard) {
-                tries = 0
-                lateTried = false
-            }
+            // Review 14: only failed tries count. A reopen that plays on for 10 s starts them again, so a slow evening of drops
+            // is not stopped by its fourth; one that fails inside those 10 s was a failed try. A try after the card that plays
+            // is not counted afresh until it has held a minute.
+            steadyAt = room.loop.now() + if (afterCard) 60000 else HELD_MS
             afterCard = false
         }
         bridge?.checkTracks(prepared.decoder.currentTracks, hostLanguages())

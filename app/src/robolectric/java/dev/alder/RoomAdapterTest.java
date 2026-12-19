@@ -1884,9 +1884,10 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertFalse(playUI.getState().getRetry());
     }
 
-    /** Review 14 (M1): only failed tries count. Four drops in a row whose reopens all play are each reopened at once, and
-     *  three failed tries still end on the card. (A reopen that played used to count, and the fourth drop showed the card.) */
-    @Test public void reopensThatPlayDoNotCountTowardTheCard() {
+    /** Review 14 (M1): only failed tries count. Four drops in a row whose reopens all play on for 10 s are each reopened at
+     *  once, and three failed tries still end on the card. (A reopen that played used to count, and the fourth drop showed
+     *  the card.) */
+    @Test public void reopensThatPlayDoNotCountTowardTheCard() throws Exception {
         playFilm();
         tick(1000);
         for (int i = 1; i <= 4; i++) {
@@ -1898,7 +1899,10 @@ public class RoomAdapterTest extends RoomActivityFixture {
             complete.invoke(prepared());
             back("catching");
             assertNotNull(session.getPlayback());
-            pass(5000);
+            runningFrom = session.getSnapshot().getState().getLong("at") - 1000; // this decoder now follows the room
+            tick(100);
+            back("watching");
+            pass(RoomAdapter.HELD_MS);
         }
         session.getPlayback().ended(true);
         back("loading");
@@ -1909,6 +1913,30 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertFalse(playUI.getState().getRetry());
         complete.invoke(null);
         assertTrue("three failed tries: Source Unavailable", playUI.getState().getRetry());
+    }
+
+    /** A copy that binds and fails at once, again and again, is the decoder wedging: each of those binds is a failed try, and
+     *  the fourth failure ends on Source Unavailable instead of reopening forever. */
+    @Test public void aCopyThatBindsThenFailsAtOnceEndsOnTheCard() {
+        playFilm();
+        tick(1000);
+        long[] waits = {0, 1000, 2000};
+        for (long wait : waits) {
+            Function1<? super RoomFile, Unit> open = complete;
+            session.getPlayback().ended(true);
+            back("loading");
+            pass(wait);
+            assertNotSame("reopened", open, complete);
+            assertFalse(playUI.getState().getRetry());
+            complete.invoke(prepared());
+            back("catching");
+            assertNotNull(session.getPlayback());
+            pass(500); // fails well inside 10 s of the bind
+        }
+        Function1<? super RoomFile, Unit> last = complete;
+        session.getPlayback().ended(true);
+        assertTrue("the fourth failure: Source Unavailable", playUI.getState().getRetry());
+        assertSame("no fourth reopen", last, complete);
     }
 
     /** Review 14 (S3): after Source Unavailable, the room's link coming back is one try more by itself, with the same row. */
