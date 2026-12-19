@@ -365,20 +365,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
 
     // ------------------------------------------------------------------ the corner
 
-    /** Draw order only (the layout keeps its order): fully ash faces first, then any face with colour in it, so a lit face's
-     *  edge and ring are never under a grey neighbour's rim. Each group keeps today's order (later on top). */
-    private val faces = object : LinearLayout(screen) {
-        init { clipChildren = false; isChildrenDrawingOrderEnabled = true }
-        private fun ash(j: Int) = (getChildAt(j) as RoomFace).calm >= 1f
-        override fun getChildDrawingOrder(childCount: Int, drawingPosition: Int): Int {
-            var ashes = 0
-            for (j in 0 until childCount) if (ash(j)) ashes++
-            val first = drawingPosition < ashes
-            var left = if (first) drawingPosition else drawingPosition - ashes
-            for (j in 0 until childCount) if (ash(j) == first && left-- == 0) return j
-            return drawingPosition
-        }
-    }
+    private val faces = FaceStack(screen)
     private val together = note()
     private val offNote = note()
     /** A join or a leave, or the stack's first showing: every face is lit for [NOTICE_MS]. */
@@ -390,7 +377,10 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         interpolator = Screen.EASE_OUT
         addUpdateListener {
             val t = it.animatedFraction // the primitive fraction: no boxed Float a frame
-            for (i in 0 until faces.childCount) (faces.getChildAt(i) as RoomFace).run { calm = calmFrom + (calmTo - calmFrom) * t }
+            // The end lands exactly on calmTo, so a face can never stay a hair short of rest (lit, and out of order) for good.
+            for (i in 0 until faces.childCount) (faces.getChildAt(i) as RoomFace).run {
+                calm = if (t >= 1f) calmTo else calmFrom + (calmTo - calmFrom) * t
+            }
         }
     }
 
@@ -432,6 +422,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
                 background.alpha = if (ring == Ring.AWAY) 0 else 255 // an away face is see-through (38%): no dark backing under it
             }
         }
+        faces.restack() // an away face's neighbours are cut by its whole circle
         val shown = controlsShown()
         val off = s.off
         // The wait alert, this TV's connection pill or the Catching Up notice says it: no note under the faces meanwhile (a paused
