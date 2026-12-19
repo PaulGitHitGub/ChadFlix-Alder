@@ -172,6 +172,8 @@ class LobbyActivity : Screen() {
             setOnClickListener { pressStop() }
         }
         setContentView(FrameLayout(this).apply {
+            // Like the player: the TV's screensaver would stop a waiting host's lobby, and the room would drop them.
+            keepScreenOn = true
             addView(scene, FrameLayout.LayoutParams(-1, -1))
             addView(blur, FrameLayout.LayoutParams(-1, -1))
             addView(scrimView, FrameLayout.LayoutParams(-1, -1))

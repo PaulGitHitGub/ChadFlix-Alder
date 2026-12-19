@@ -290,6 +290,13 @@ public class RoomScenesTest {
         return a;
     }
 
+    /** A host waiting for friends: the TV's screensaver must not stop the lobby, or the room drops them. */
+    @Test public void theLobbyKeepsTheScreenOn() throws Exception {
+        LobbyActivity a = lobby(host(0, false), null);
+        android.view.ViewGroup content = a.findViewById(android.R.id.content);
+        assertTrue(content.getChildAt(0).getKeepScreenOn());
+    }
+
     @Test public void trimmedLogosStayLeftAndCentreOnTheSameLine() throws Exception {
         for (int[] size : new int[][]{{480, 62}, {204, 136}}) {
             Bitmap padded = Bitmap.createBitmap(size[0]+20, size[1]+40, Bitmap.Config.ARGB_8888);
