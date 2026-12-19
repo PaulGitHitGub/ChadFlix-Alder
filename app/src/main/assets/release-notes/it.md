@@ -1,12 +1,20 @@
 ## 1.4-chadflix.28
 
 ### Novità
-<!-- Spotlight -->
-- **Serata Cinema.** Guarda un film in sincrono con gli amici, ognuno sulla sua TV. Apri una stanza con **Serata Cinema** nella pagina di un film, dopo **Trailer**. **Entra con un codice.** Gli amici inseriscono il **Codice della Stanza** in **Entra nella Stanza**, primo in **Impostazioni rapide**. Tutti premono **Pronto**, poi l’host preme **Avvia per Tutti**. **L’host sposta il film.** Chiunque può mettere in pausa o riprodurre. Solo l’host può saltare o muoversi nel film. **Chat e reazioni.** Premi **Reagisci** per inviare una reazione. Per la **Chat**, premi **Associa telefono** e scansiona il suo codice con il telefono. I volti nell’angolo mostrano chi sta guardando. **Impostazioni → Profilo e add-on → Entra nella Stanza**
-- **Da sapere.** Una stanza accoglie fino a sei persone. Tutti hanno bisogno di questa versione di ChadFlix o di una più recente. Chi è nella stanza vede il nome del tuo profilo e il film che stai guardando.
+<!-- Spotlight: whats-new/28-lobby.webp -->
+- **Serata Cinema.** Guarda un film in sincrono con gli amici, ognuno sulla sua TV.
+  <!-- Detail: whats-new/28-host.webp -->
+  - **Organizza una Serata Cinema.** Seleziona **Serata Cinema** nella pagina di un film, dopo **Trailer**. Sei tu l’host.
+  <!-- Detail: whats-new/28-join.webp -->
+  - **Entra con un codice.** Gli amici inseriscono il **Codice della Stanza** in **Entra nella Stanza**, primo in **Impostazioni rapide**. Tutti premono **Pronto**, poi l’host preme **Avvia per Tutti**. **Impostazioni → Profilo e add-on → Entra nella Stanza**
+  <!-- Detail: whats-new/28-controls.webp -->
+  - **L’host sposta il film.** Chiunque può mettere in pausa o riprodurre. Solo l’host può saltare o muoversi nel film, e gli ospiti vedono **Solo l’host può spostare il film.**
+  <!-- Detail: whats-new/28-chat.webp -->
+  - **Chat e reazioni.** Premi **Reagisci** per inviare una reazione. Per la **Chat**, premi **Associa telefono** e scansiona il suo codice con il telefono. I volti nell’angolo mostrano chi sta guardando.
+  - **Da sapere.** Una stanza accoglie fino a sei persone. Tutti hanno bisogno di questa versione di ChadFlix o di una più recente. Chi è nella stanza vede il nome del tuo profilo e il film che stai guardando.
 
 ### Più facile da usare
-<!-- Spotlight -->
+<!-- Spotlight: whats-new/28-player.webp -->
 - **Pulsanti del player più in basso.** Nel player, la barra del tempo e i pulsanti ora stanno più vicini al bordo inferiore dello schermo, per ogni film e serie.
 - **Nuovi colori dei profili.** I profili ora sono arancione, verde, blu, viola e rosa, con iniziali bianche.
 - **«Finisce alle» in oro.** **Finisce alle** nella pagina di un titolo ora è dorato.
@@ -14,18 +22,19 @@
 ## 1.4-chadflix.27
 
 ### Novità
-<!-- Spotlight -->
+<!-- Spotlight: whats-new/27-bell.webp -->
 - **Una campanella per le notifiche.** La campanella accanto a **Impostazioni** in **Home**, **Cerca** e **Calendario** elenca i film **Ora disponibile** e i **Nuovi episodi** di **Avvisami**.
-<!-- Spotlight -->
+<!-- Spotlight: whats-new/27-calendar.webp -->
 - **Film o TV nel Calendario.** Passa da **Film** a **TV** accanto a **Filtri**. I pulsanti ora stanno su due righe corte e ogni profilo ricorda la sua scelta.
 
 ### Più facile da usare
-<!-- Spotlight -->
+<!-- Spotlight: whats-new/27-theaters.webp -->
 - **I film al cinema lasciano Nuove uscite.** I film ancora solo al cinema ora escono dalle righe come **Nuove uscite**, e **Cerca** li segna con **Solo al cinema**. Un film con una buona copia da vedere in streaming mostra **Al cinema · Stream disponibile**.
-<!-- Spotlight -->
+<!-- Spotlight: whats-new/27-player.webp -->
 - **Pulsanti del player più chiari.** Diventa bianco solo il pulsante su cui sei. **Pausa** mantiene un anello sottile quando sei su un altro pulsante.
 
 ### Correzioni
+<!-- Detail: whats-new/27-continue.webp -->
 - **Continua a guardare più nitido.** Le locandine di **Continua a guardare** sono più nitide, e il tempo rimanente appare solo sulla locandina su cui sei.
 - **Contatore amici su Letterboxd.** Il numero di nuove attività degli **Amici** ora sta sull’angolo del logo **Letterboxd**, come quello della campanella.
 

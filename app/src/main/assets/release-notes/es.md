@@ -1,12 +1,20 @@
 ## 1.4-chadflix.28
 
 ### Novedades
-<!-- Spotlight -->
-- **Noche de Cine.** Mira una película sincronizada con tus amigos, cada uno en su tele. Abre una sala con **Noche de Cine** en la página de una película, después de **Tráiler**. **Únete con un código.** Tus amigos escriben el **Código de la Sala** en **Unirse a la Sala**, lo primero en **Ajustes rápidos**. Todos pulsan **Listo** y luego el anfitrión pulsa **Empezar para Todos**. **El anfitrión mueve la película.** Cualquiera puede pausar o reproducir. Solo el anfitrión puede saltar o moverse por la película. **Chat y reacciones.** Pulsa **Reaccionar** para enviar una reacción. Para el **Chat**, pulsa **Vincular teléfono** y escanea su código con tu teléfono. Las caras de la esquina muestran quién está mirando. **Configuración → Perfil y complementos → Unirse a la Sala**
-- **Conviene saber.** Una sala admite hasta seis personas. Todos necesitan esta versión de ChadFlix o una más nueva. Quienes están en la sala ven el nombre de tu perfil y la película que estás viendo.
+<!-- Spotlight: whats-new/28-lobby.webp -->
+- **Noche de Cine.** Mira una película sincronizada con tus amigos, cada uno en su tele.
+  <!-- Detail: whats-new/28-host.webp -->
+  - **Organiza una Noche de Cine.** Selecciona **Noche de Cine** en la página de una película, después de **Tráiler**. Tú eres el anfitrión.
+  <!-- Detail: whats-new/28-join.webp -->
+  - **Únete con un código.** Tus amigos escriben el **Código de la Sala** en **Unirse a la Sala**, lo primero en **Ajustes rápidos**. Todos pulsan **Listo** y luego el anfitrión pulsa **Empezar para Todos**. **Configuración → Perfil y complementos → Unirse a la Sala**
+  <!-- Detail: whats-new/28-controls.webp -->
+  - **El anfitrión mueve la película.** Cualquiera puede pausar o reproducir. Solo el anfitrión puede saltar o moverse por la película, y los invitados ven **Solo el anfitrión puede mover la película.**
+  <!-- Detail: whats-new/28-chat.webp -->
+  - **Chat y reacciones.** Pulsa **Reaccionar** para enviar una reacción. Para el **Chat**, pulsa **Vincular teléfono** y escanea su código con tu teléfono. Las caras de la esquina muestran quién está mirando.
+  - **Conviene saber.** Una sala admite hasta seis personas. Todos necesitan esta versión de ChadFlix o una más nueva. Quienes están en la sala ven el nombre de tu perfil y la película que estás viendo.
 
 ### Más fácil de usar
-<!-- Spotlight -->
+<!-- Spotlight: whats-new/28-player.webp -->
 - **Botones del reproductor más abajo.** En el reproductor, la línea de tiempo y los botones ahora quedan más cerca del borde inferior de la pantalla, en todas las películas y series.
 - **Nuevos colores de perfil.** Los perfiles ahora vienen en naranja, verde, azul, violeta y rosa, con iniciales blancas.
 - **«Termina a las» en dorado.** **Termina a las** en la página de un título ahora es dorado.
@@ -14,18 +22,19 @@
 ## 1.4-chadflix.27
 
 ### Novedades
-<!-- Spotlight -->
+<!-- Spotlight: whats-new/27-bell.webp -->
 - **Una campana para las notificaciones.** La campana junto a **Configuración** en **Inicio**, **Buscar** y **Calendario** muestra las películas **Ya disponible** y los **Nuevos episodios** de **Avisarme**.
-<!-- Spotlight -->
+<!-- Spotlight: whats-new/27-calendar.webp -->
 - **Películas o TV en el Calendario.** Cambia entre **Películas** y **TV** junto a **Filtros**. Los botones ahora van en dos filas cortas y cada perfil guarda su elección.
 
 ### Más fácil de usar
-<!-- Spotlight -->
+<!-- Spotlight: whats-new/27-theaters.webp -->
 - **Las películas en cines salen de Novedades.** Las películas que solo están en cines ya no aparecen en filas como **Novedades**, y **Buscar** las marca con **Solo en cines**. Si hay una buena copia para ver en streaming, dice **En cines · Stream disponible**.
-<!-- Spotlight -->
+<!-- Spotlight: whats-new/27-player.webp -->
 - **Botones del reproductor más claros.** Solo el botón en el que estás se pone blanco. **Pausa** conserva un aro fino mientras estás en otro botón.
 
 ### Correcciones
+<!-- Detail: whats-new/27-continue.webp -->
 - **Seguir viendo más nítido.** Los pósteres de **Seguir viendo** se ven más nítidos, y el tiempo restante solo aparece en el póster en el que estás.
 - **Contador de amigos en Letterboxd.** El número de actividades nuevas de tus **Amigos** ahora está en la esquina del logo de **Letterboxd**, como el de la campana.
 

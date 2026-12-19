@@ -9,7 +9,6 @@
     <string name="action_try_again">حاول مرة أخرى</string>
     <string name="action_got_it">فهمت</string>
     <string name="finding_sources">جارٍ البحث عن مصادر…</string>
-    <string name="key_browse">تصفح</string>
     <string name="key_back">رجوع</string>
     <string name="key_exit">خروج</string>
 
@@ -25,9 +24,12 @@
     <string name="whats_new_no_notes">لا توجد ملاحظات للإصدار %1$s.</string>
     <string name="whats_new_version">الإصدار %1$s</string>
     <string name="whats_new_preview">معاينة الإصدار</string>
-    <string name="whats_new_example_player">مثال على مشغّل خارجي</string>
     <string name="whats_new_group">جديد</string>
-    <string name="whats_new_highlights_short">أبرز التغييرات</string>
+    <string name="whats_new_earlier">الإصدارات السابقة</string>
+    <string name="whats_new_part">الجزء %1$d من %2$d</string>
+    <string name="whats_new_parts">%1$d أجزاء</string>
+    <string name="whats_new_next">التالي</string>
+    <string name="whats_new_count">%1$d من %2$d</string>
 
     <!-- Home -->
     <string name="tab_home">الرئيسية</string>

@@ -143,7 +143,7 @@ class ScreenDesignTest {
         val changes = changesFor(log, "Unreleased")
         assertEquals(listOf("External player"), showcaseHighlights(changes).map { it.title })
         assertEquals(listOf(null, "whats-new/sources.webp", null, null), changes.map { it.detailImage })
-        assertEquals(listOf(PlayerExample("VLC", "whats-new/player-icon.webp"), null, null, null), changes.map { it.player })
+        assertEquals(4, changes.size) // an old Player marker is read as nothing: the entry stays, as text
         assertEquals(listOf("Settings → Streams → Video player", null, "Audio & subtitles → Sync & Style → Picture", null),
             changes.map { it.settingsPath })
         assertEquals(listOf("Choose an installed player.", "Find more sources.", "Choose **Zoom**.",
@@ -151,6 +151,66 @@ class ScreenDesignTest {
         val titleCase = changesFor("## 2.0\n- **Preview.** See it. **Audio & Subtitles → Appearance → Position**", "2.0").single()
         assertEquals("Audio & Subtitles → Appearance → Position", titleCase.settingsPath)
         assertEquals("See it.", titleCase.summary)
+    }
+
+    @Test fun whatsNewReadsStoriesWithParts() {
+        val log = """## 2.0
+            |### New
+            |<!-- Spotlight: whats-new/a.webp -->
+            |- **Party.** One line.
+            |  <!-- Detail: whats-new/b.webp -->
+            |  - **Host.** Press it.
+            |  <!-- Spotlight: whats-new/c.webp -->
+            |  - **Join.** Enter the code. **Settings → Rooms → Join**
+            |  - **Good to Know.** Facts.
+            |
+            |  > **Back in the Room.** GitHub only.
+            |    - **Deeper.** GitHub only too.
+            |  ![A picture](docs/x.webp)
+            |### Easier to use
+            |  - **Stray.** Indented right after a heading.
+            |<!-- Spotlight -->
+            |- **Plain.** Text.
+            |  - **Part of Plain.** It follows.
+        """.trimMargin()
+        val changes = changesFor(log, "2.0")
+        assertEquals(listOf("Party", "Stray", "Plain"), changes.map { it.title })
+        val party = changes[0]
+        assertEquals(listOf("Host", "Join", "Good to Know"), party.parts.map { it.title })
+        assertEquals("whats-new/a.webp", party.image)
+        assertEquals(listOf("whats-new/b.webp", null, null), party.parts.map { it.detailImage })
+        assertEquals(listOf(null, null, null), party.parts.map { it.image }) // a Spotlight above a part is ignored
+        assertTrue(party.parts.none { it.spotlight })
+        assertEquals("Settings → Rooms → Join", party.parts[1].settingsPath)
+        assertEquals("Enter the code.", party.parts[1].summary)
+        assertEquals("New", party.parts[0].group)
+        assertFalse((changes + party.parts).any { "Back in the Room" in it.text || "Deeper" in it.text || "picture" in it.text })
+        assertEquals("Easier to use", changes[1].group)
+        assertTrue(changes[1].parts.isEmpty())
+        assertEquals(listOf("Part of Plain"), changes[2].parts.map { it.title })
+        // A story with parts is one Spotlight; its parts are never counted.
+        assertEquals(listOf("Party", "Plain"), showcaseHighlights(changes).map { it.title })
+        assertEquals(listOf(true, false, true), changes.map { it.spotlight })
+    }
+
+    @Test fun whatsNewPicturesShipForTheLastTwoReleases() {
+        // Every picture the .28 and .27 notes name is in the app, in all 8 languages, and each translation has English's shape.
+        val root = listOf(java.io.File("."), java.io.File("..")).first { java.io.File(it, "CHANGELOG.md").isFile }
+        val log = java.io.File(root, "CHANGELOG.md").readText()
+        val assets = java.io.File(root, "app/src/main/assets/whats-new").list()!!.map { "whats-new/$it" }
+        for (version in listOf("1.4-chadflix.28", "1.4-chadflix.27")) {
+            fun shape(notes: String) = changesFor(notes, version).map { c ->
+                listOf(c.spotlight, c.image, c.detailImage, c.parts.map { listOf(it.detailImage, it.image) })
+            }
+            val english = shape(log)
+            val named = changesFor(log, version).flatMap { c -> listOf(c.image, c.detailImage) + c.parts.map { it.detailImage } }.filterNotNull()
+            assertTrue(version, named.size >= 5)
+            named.forEach { assertTrue("$version names a missing $it", it in assets) }
+            for (language in listOf("ar", "de", "es", "fr", "hi", "it", "pt")) {
+                val notes = java.io.File(root, "app/src/main/assets/release-notes/$language.md").readText()
+                assertEquals("$version $language", english, shape(notes))
+            }
+        }
     }
 
     @Test fun newestChadFlixSpotlightsMatchTheRelease() {
@@ -165,21 +225,23 @@ class ScreenDesignTest {
         val spotlights = changesFor(log, version).filter { it.spotlight }
         assertTrue("$version has no Spotlight", spotlights.isNotEmpty())
         if (version == "1.4-chadflix.28") {
-            // Watch Party is one Spotlight: its points are bold-led sentences in its text (the app reads no sub-bullets).
+            // Watch Party is one Spotlight with five parts (B, 2026-12-19); Back in the Room stays on GitHub.
             assertEquals(listOf("Watch Party", "Player Buttons Sit Lower"), spotlights.map { it.title })
-            assertTrue(listOf("**Join with a Code.**", "**The Host Moves the Movie.**", "**Chat and Reactions.**")
-                .all { it in spotlights[0].summary })
-            assertEquals("Good to Know", changesFor(log, version)[1].title)
-            assertFalse("GitHub-only", changesFor(log, version).any { "Back in the Room" in it.text })
+            assertEquals(listOf("Host a Watch Party", "Join with a Code", "The Host Moves the Movie", "Chat and Reactions", "Good to Know"),
+                spotlights[0].parts.map { it.title })
             for (language in listOf("en", "ar", "de", "es", "fr", "hi", "it", "pt")) {
                 val notes = if (language == "en") log else java.io.File(root, "app/src/main/assets/release-notes/$language.md").readText()
                 val entries = changesFor(notes, build)
                 assertEquals(language, changesFor(notes, version).map { it.text }, entries.map { it.text })
-                assertEquals(language, 5, entries.size)
-                assertEquals(language, listOf(0, 2), entries.indices.filter { entries[it].spotlight })
-                if (language == "en") assertEquals("Settings → Profile & Add-ons → Join Room", entries[0].settingsPath)
-                assertTrue(language, entries.all { it.title.isNotBlank() && it.summary.isNotBlank() })
-                assertTrue(language, entries.all { it.image == null && it.detailImage == null && it.player == null })
+                assertEquals(language, 4, entries.size)
+                assertEquals(language, listOf(0, 1), entries.indices.filter { entries[it].spotlight })
+                assertEquals(language, listOf(5, 0, 0, 0), entries.map { it.parts.size })
+                assertFalse(language, (entries + entries[0].parts).any { "Back in the Room" in it.text || "Reconnecting" in it.text })
+                if (language == "en") assertEquals("Settings → Profile & Add-ons → Join Room", entries[0].parts[1].settingsPath)
+                assertTrue(language, (entries + entries[0].parts).all { it.title.isNotBlank() && it.summary.isNotBlank() })
+                assertEquals(language, listOf("whats-new/28-lobby.webp", "whats-new/28-player.webp", null, null), entries.map { it.image })
+                assertEquals(language, listOf("whats-new/28-host.webp", "whats-new/28-join.webp", "whats-new/28-controls.webp",
+                    "whats-new/28-chat.webp", null), entries[0].parts.map { it.detailImage })
             }
             return
         }
@@ -194,7 +256,6 @@ class ScreenDesignTest {
                 assertEquals(language, listOf(0, 1, 2, 3), entries.indices.filter { entries[it].spotlight })
                 assertTrue(language, entries.all { it.settingsPath == null })
                 assertTrue(language, entries.all { it.title.isNotBlank() && it.summary.isNotBlank() })
-                assertTrue(language, entries.all { it.image == null && it.detailImage == null && it.player == null })
             }
             return
         }
@@ -209,7 +270,7 @@ class ScreenDesignTest {
                 assertEquals(language, listOf(0, 1, 2, 3), entries.indices.filter { entries[it].spotlight })
                 if (language == "en") assertEquals("Settings → Customize Home", entries.first().settingsPath)
                 assertTrue(language, entries.all { it.title.isNotBlank() && it.summary.isNotBlank() })
-                assertTrue(language, entries.all { it.image == null && it.detailImage == null && it.player == null })
+                assertTrue(language, entries.all { it.image == null && it.detailImage == null })
             }
             return
         }
@@ -225,7 +286,7 @@ class ScreenDesignTest {
                 if (language == "en") assertEquals(listOf(3), entries.indices.filter { entries[it].settingsPath != null })
                 if (language == "en") assertEquals("Settings → Customize Home → Tabs", entries[3].settingsPath)
                 assertTrue(language, entries.all { it.title.isNotBlank() && it.description.isNotBlank() })
-                assertTrue(language, entries.all { it.image == null && it.detailImage == null && it.player == null })
+                assertTrue(language, entries.all { it.image == null && it.detailImage == null })
             }
             return
         }
@@ -241,7 +302,7 @@ class ScreenDesignTest {
                 if (language == "en") assertEquals(listOf(1, 3), entries.indices.filter { entries[it].settingsPath != null })
                 if (language == "en") assertEquals("Settings → Advanced → Preview Quality", entries[3].settingsPath) // moved there 2026-12-16
                 assertTrue(language, entries.all { it.title.isNotBlank() && it.description.isNotBlank() })
-                assertTrue(language, entries.all { it.image == null && it.detailImage == null && it.player == null })
+                assertTrue(language, entries.all { it.image == null && it.detailImage == null })
             }
             return
         }
@@ -256,7 +317,7 @@ class ScreenDesignTest {
                 assertEquals(language, 9, entries.size)
                 assertEquals(language, listOf(0, 1, 2, 3, 5), entries.indices.filter { entries[it].spotlight })
                 assertTrue(language, entries.all { it.title.isNotBlank() && it.description.isNotBlank() })
-                assertTrue(language, entries.all { it.image == null && it.detailImage == null && it.player == null })
+                assertTrue(language, entries.all { it.image == null && it.detailImage == null })
             }
             return
         }
