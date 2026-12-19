@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0E0C0A">
+  <title>Watch Party</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/phone.css">
+  <script defer src="/phone.js"></script>
+</head>
+<body>
+  <main>
+    <section id="idle" hidden>
+      <h1>Watch Party</h1>
+      <p>Scan the code on your TV.</p>
+    </section>
+    <section id="reconnecting" hidden>
+      <h1>Watch Party</h1>
+      <p>Reconnecting…</p>
+    </section>
+    <section id="check" hidden>
+      <p class="eyebrow">Watch Party</p>
+      <h1>Check the Number</h1>
+      <p>Your TV should show the same number.</p>
+      <output id="comparison" dir="ltr"></output>
+      <div class="row">
+        <button id="cancel">Cancel</button>
+        <button id="approve" class="main">Pair</button>
+      </div>
+    </section>
+    <section id="expired" hidden>
+      <p class="eyebrow">Watch Party</p>
+      <h1>Pairing Expired</h1>
+      <p id="retryHint">The code expired.</p>
+      <button id="retry" class="main">Try Again</button>
+      <button id="dismiss">Cancel</button>
+    </section>
+    <section id="chat" hidden>
+      <header>
+        <h1>Chat</h1>
+        <span id="profile" dir="auto"></span>
+      </header>
+      <div id="log">
+        <p id="waiting">Waiting for Playback</p>
+        <div id="messages" aria-live="polite"></div>
+      </div>
+      <div id="picker" role="group" aria-label="React" hidden>
+        <button aria-label="Like"><img src="emoji/like.png" alt=""></button><button aria-label="Love"><img src="emoji/love.png" alt=""></button>
+        <button aria-label="Laugh"><img src="emoji/laugh.png" alt=""></button><button aria-label="Surprised"><img src="emoji/surprised.png" alt=""></button>
+        <button aria-label="Sad"><img src="emoji/sad.png" alt=""></button><button aria-label="Applause"><img src="emoji/applause.png" alt=""></button>
+      </div>
+      <input id="draft" dir="auto" aria-label="Message" placeholder="Message" enterkeyhint="done" autocomplete="off" maxlength="50">
+      <p id="left" class="hint" aria-live="polite" hidden></p>
+      <p class="hint">Don’t share personal information or links.</p>
+      <p id="error" role="alert"></p>
+      <button id="send" class="main" disabled>Send</button>
+      <div class="row">
+        <button id="react" aria-expanded="false" aria-controls="picker" disabled>React</button>
+        <button id="disconnect">Disconnect</button>
+      </div>
+    </section>
+    <section id="disconnected" hidden>
+      <p class="eyebrow">Watch Party</p>
+      <h1>Phone Disconnected</h1>
+      <p><span id="tvStopped" hidden>Your TV stopped this pairing. </span>Scan the code on the TV to pair again.</p>
+      <button id="closePage" class="main">Close</button>
+    </section>
+  </main>
+</body>
+</html>

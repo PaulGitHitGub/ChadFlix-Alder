@@ -82,6 +82,7 @@ class MkvChaptersTest {
         val fileBuffer = ebmlHeader + segment
         val result = MkvChapters.parseChaptersFromBuffer(fileBuffer)
 
+        assertEquals(result, MkvChapters.fetch("synthetic", first = fileBuffer))
         assertEquals(2, result.size)
         assertEquals(0L, result[0].startMs)
         assertEquals("Prologue", result[0].title)

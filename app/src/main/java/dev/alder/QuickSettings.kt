@@ -5,16 +5,26 @@ import org.json.JSONArray
 
 /** Ordered references to settings. Values still belong to each setting's original preference. */
 internal class QuickSettings(private val prefs: SharedPreferences, private val key: String, private val known: (String) -> Boolean) {
+    // Keep the optional pins out of the original list so a plain build can't erase their positions.
+    private val profile = "@" + key.substringAfter('@')
+    private val optional = OPTIONAL.filter(known)
     private val saved = prefs.getString(key, null)
     private val items = runCatching { JSONArray(saved ?: "[]").strings() }.getOrDefault(emptyList())
-        .filter(known).distinct().toMutableList()
+        .filter { it !in OPTIONAL && known(it) }.distinct().toMutableList()
     val ids: List<String> get() = items
 
     init {
-        if (saved != null && saved != JSONArray(items).toString()) save()
+        val cleaned = JSONArray(items).toString()
+        if (saved != null && saved != cleaned) prefs.edit().putString(key, cleaned).apply()
+        // First by default, -1 after removal; the lowest place goes in first, so each lands where it was saved.
+        optional.map { it to prefs.getInt(it + profile, 0) }.filter { it.second >= 0 }.sortedBy { it.second }
+            .forEach { (id, index) -> items.add(index.coerceAtMost(items.size), id) }
     }
 
-    private fun save() = prefs.edit().putString(key, JSONArray(items).toString()).apply()
+    private fun save() = prefs.edit().apply {
+        putString(key, JSONArray(items.filterNot { it in OPTIONAL }).toString())
+        optional.forEach { putInt(it + profile, items.indexOf(it)) }
+    }.apply()
 
     fun add(id: String) {
         if (id in items || !known(id)) return
@@ -38,5 +48,10 @@ internal class QuickSettings(private val prefs: SharedPreferences, private val k
         items.add(to, items.removeAt(from))
         save()
         return true
+    }
+
+    private companion object {
+        /** Rows only some builds have: Join Room (rooms on) and Demo as Guest (a "demo" build, RoomDemo.kt). */
+        val OPTIONAL = listOf("joinRoom", "demoGuest")
     }
 }

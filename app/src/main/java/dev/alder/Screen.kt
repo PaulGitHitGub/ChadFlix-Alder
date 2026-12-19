@@ -346,6 +346,7 @@ abstract class Screen : Activity() {
             textSize = sp
             setTextColor(color)
             typeface = if (bold || serif) fonts.semiBold else fonts.medium // ChadFlix: Alder's serif headings in Inter too
+            if (textWiden != 1f) textScaleX = textWiden
             LEADING[sp]?.let { lead ->
                 val want = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, lead, resources.displayMetrics)
                 setLineSpacing(want - paint.getFontMetricsInt(null), 1f)
@@ -537,8 +538,9 @@ abstract class Screen : Activity() {
     private fun mood() = rounded(BASE, 0)
 
     /** Black on white with the standard 4-module quiet zone, whole pixels per module so it stays sharp. */
-    protected fun qrBitmap(text: String, maxPx: Int): Bitmap {
-        val m = Qr.encode(text)
+    @JvmOverloads
+    protected fun qrBitmap(text: String, maxPx: Int, pairing: Boolean = false): Bitmap {
+        val m = Qr.encode(text, pairing)
         val n = m.size + 8
         val px = maxOf(1, maxPx / n)
         val bmp = Bitmap.createBitmap(n * px, n * px, Bitmap.Config.RGB_565)
@@ -553,8 +555,16 @@ abstract class Screen : Activity() {
 
     internal fun rounded(color: Int, radiusDp: Int) = GradientDrawable().apply { setColor(color); cornerRadius = dp(radiusDp).toFloat() }
 
-    internal fun pickerSurface(): Drawable = LayerDrawable(arrayOf(
-        rounded(0xF01E1A16.toInt(), 14).apply { setStroke(dp(1), GLASS_EDGE) }, Highlight(dp(14).toFloat())
+    /** The shade over the art while a movie loads: the player's first frame, and the lobby's last one (its countdown hands off to it). */
+    internal fun loadingShade() = FrameLayout(this).apply {
+        fun layer(o: GradientDrawable.Orientation, vararg colors: Int) = View(context).apply { background = GradientDrawable(o, colors) }
+        addView(layer(GradientDrawable.Orientation.LEFT_RIGHT, 0xEB0E0C0A.toInt(), 0x990E0C0A.toInt(), 0x330E0C0A), FrameLayout.LayoutParams(-1, -1))
+        addView(layer(GradientDrawable.Orientation.BOTTOM_TOP, 0xF70E0C0A.toInt(), 0xB30E0C0A.toInt(), 0x000E0C0A), FrameLayout.LayoutParams(-1, -1))
+        addView(layer(GradientDrawable.Orientation.TOP_BOTTOM, 0x8C0E0C0A.toInt(), 0x000E0C0A), FrameLayout.LayoutParams(-1, dp(120), Gravity.TOP))
+    }
+
+    internal fun pickerSurface(radiusDp: Int = 14): Drawable = LayerDrawable(arrayOf(
+        rounded(0xF01E1A16.toInt(), radiusDp).apply { setStroke(dp(1), GLASS_EDGE) }, Highlight(dp(radiusDp).toFloat())
     ))
 
     /** House Lights' single glass recipe; focus brightens the face (no rim: dots are the only indicator). */
@@ -2041,6 +2051,8 @@ abstract class Screen : Activity() {
         }
         private var loadedFonts: Fonts? = null // main thread only
         private const val WHATS_NEW_HERO_CACHE_SIZE = 2
+        /** Tests only: every word drawn this much wider, as a TV's glyphs are (the rig draws Inter 4 to 7% narrower). */
+        @JvmField var textWiden = 1f
         const val PAD = 48
         const val TILE_RADIUS = 8
         const val GLASS_INSET = 28 // dp a glass panel sits in from the screen's edges
@@ -2094,9 +2106,9 @@ abstract class Screen : Activity() {
         const val SERIF_TITLE = 21f
         const val SERIF_NAME = 15.5f
         const val BODY = 14.5f
-        private const val PICKER_HEADING_SP = 15f
+        internal const val PICKER_HEADING_SP = 15f
         private const val PICKER_TITLE_SP = 14f
-        private const val PICKER_ROW_SP = 13.5f
+        internal const val PICKER_ROW_SP = 13.5f
         private const val MESSAGE_W = 236 // a list's title and message wrap here: the old 276 dp list less its padding
         private const val LIST_MAX_W = 480 // the widest a pick list gets
         const val SMALL = 12.5f
@@ -2187,8 +2199,8 @@ internal fun showcaseHighlights(changes: List<Change>): List<Change> =
 internal fun changesFor(changelog: String, version: String): List<Change> {
     val lines = changelog.lines()
     fun heading(of: String) = lines.indexOfFirst { it.trim() == "## $of" }.takeIf { it >= 0 }
-    // A test build (1.4-chadflix.17-audit7, -rc1, -b15A) reads its release's section.
-    val start = heading(version) ?: heading(version.replace(Regex("""-(?:(?:rc|audit|tp\d|b\d|trailers\d)\w*|[a-z]+\d+[A-Z]?)$"""), "")) ?: return emptyList()
+    // A test build (1.4-chadflix.17-audit7, -rc1, -b15A, -wt-staging14) reads its release's section.
+    val start = heading(version) ?: heading(version.replace(Regex("""-(?:wt-staging\d*|(?:rc|audit|tp\d|b\d|trailers\d)\w*|[a-z]+\d+[A-Z]?)$"""), "")) ?: return emptyList()
     var group: String? = null
     var spotlight = false
     var image: String? = null

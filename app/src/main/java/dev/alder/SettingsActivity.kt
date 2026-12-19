@@ -99,7 +99,7 @@ object Settings {
         listOf(
             "release", "dub", "audioLang", "audioFallback", "subLang", "subPref", "hidden", "blurThumbnails",
             "hiddenRows", "hiddenRowsMoved", "startTab", "showMovies", "showShows", "showLive", "showLibrary",
-            "watchlists", "likedParts", "quickSettings", "tabOrder", "featuredHome", "recentSubLangs", "recentAudioLangs", "hideWatched", "foreignVotes", EPISODE_ALERTS,
+            "watchlists", "likedParts", "quickSettings", "joinRoom", "tabOrder", "featuredHome", "recentSubLangs", "recentAudioLangs", "hideWatched", "foreignVotes", EPISODE_ALERTS,
         ).forEach { remove("$it@$profileId") }
         prefs.all.keys.filter { (it.startsWith("title:") || it.startsWith("showTab:") || it.startsWith("rowOrder:") ||
             it.startsWith("rowsOn:") || it.startsWith("rowsKnown:") || it.startsWith("showing:") ||
@@ -172,6 +172,21 @@ object Settings {
     fun audioLanguage(c: Context): String = prefs(c).getString(profileKey(c, "audioLang"), prefs(c).getString("audioLang", ""))
         .orEmpty().ifEmpty { Languages.code(Locale.getDefault().toLanguageTag()) ?: "en" }
     fun preferredAudio(c: Context, metaId: String?): String = metaId?.let { titleChoice(c, it)?.audio } ?: audioLanguage(c)
+    /**
+     * The languages the film [metaId] starts in on this TV, as the player works them out: picked in its menu for the title
+     * before, else Settings (Foreign Only there is its own mode, never off). A Watch Party's host sends these with Start.
+     */
+    fun startLanguages(c: Context, metaId: String): RoomLanguages {
+        val choice = titleChoice(c, metaId)
+        // A subtitle picked for this very film plays, even one whose track names no language: no Off stands over it.
+        val exact = choice?.subtitle != null && choice.subtitleVideo == metaId
+        val remembered = choice?.subtitles?.takeUnless { it.isEmpty() && exact }
+        val pref = subPref(c)
+        val subs = remembered ?: if (pref == "off" && !exact) "" else subtitleLanguage(c)
+        val audio = preferredAudio(c, metaId)
+        return RoomLanguages(Languages.code(audio) ?: audio, Languages.code(subs) ?: subs,
+            foreign = remembered == null && !exact && pref == "foreign")
+    }
     fun fallbackAudio(c: Context): String = prefs(c).getString(profileKey(c, "audioFallback"), "en").orEmpty()
     /** Two-letter code of the subtitles to start with: the TV's language unless one is picked. */
     fun subtitleLanguage(c: Context): String = prefs(c).getString(profileKey(c, "subLang"), "")
@@ -200,6 +215,9 @@ object Settings {
         return positionForSize(saved, blackBarFits(subtitleSize(c)))
     }
     fun setSubtitlePosition(c: Context, position: String) = prefs(c).edit().putString("subPosition", position).apply()
+    /** Watch Party: the chat's corner on this TV, per profile ([ChatCorner]'s key); Bottom Left unless picked (owner 2026-12-17). */
+    fun chatPosition(c: Context): String = prefs(c).getString(profileKey(c, "chatPosition"), null).orEmpty()
+    fun setChatPosition(c: Context, key: String) = prefs(c).edit().putString(profileKey(c, "chatPosition"), key).apply()
 
     fun recentSubtitles(c: Context): List<String> = runCatching {
         val raw = prefs(c).getString(profileKey(c, "recentSubLangs"), null) ?: return emptyList()
@@ -823,6 +841,11 @@ class SettingsActivity : Screen() {
                 add("appLanguage", ::appLanguageRow)
             }
             Group.PROFILE -> Profiles.active(this)?.let { me ->
+                if (RoomUi.available) add("joinRoom") {
+                    actionRow(getString(R.string.room_join), "", "${getString(R.string.room_joining_as)} ${me.name}.", openOnRight = true) {
+                        startActivity(Intent(this, JoinRoomActivity::class.java))
+                    }
+                }
                 add("shareStreams") {
                     choiceRow(Choice("shareStreams", getString(R.string.share_streams), getString(R.string.share_streams_hint),
                         listOf(false to off, true to on)), read = { Profiles.sharesStreams(this, me.id) },
@@ -851,6 +874,8 @@ class SettingsActivity : Screen() {
                     }
                 }
                 option(Choice("showFps", getString(R.string.show_fps), getString(R.string.show_fps_hint), listOf(false to off, true to on)))
+                if (Updates.mine(this).contains("demo")) // look-only demo builds only (RoomDemo.kt reads it); Quick Settings shows it first
+                    option(Choice("demoGuest", getString(R.string.demo_guest), getString(R.string.demo_guest_hint), listOf(false to off, true to on)))
             }
             Group.CUSTOMIZE -> {
                 option(Choice("startTab", getString(R.string.default_tab), getString(R.string.default_tab_hint),

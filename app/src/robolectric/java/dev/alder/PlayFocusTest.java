@@ -28,27 +28,26 @@ import static org.robolectric.util.ReflectionHelpers.callInstanceMethod;
 import static org.robolectric.util.ReflectionHelpers.setField;
 
 /**
- * White means the remote is on it, and nothing else: the player's buttons are glass at rest and white only when focused.
+ * White means the remote is on it, and nothing else: the player's buttons are glass at rest and white only when focused, and
+ * Pause has the ring (design/playfocus Option B). Since the normal player bar became the dock (owner 2026-12-18) these are the
+ * dock's pills (PlayerActivity.pill, ringed as buildDock rings Pause).
  * With -PvoiceArt (the design folder, for still.jpg) and -PvoiceFrames, the button row is saved as build-play/seek/other.png.
  */
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk=29, application=Application.class, qualifiers="w960dp-h540dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class PlayFocusTest {
-    private static TextView button(PlayerActivity player, boolean primary) {
-        return button(player, "Pause", R.drawable.ic_pause, primary);
+    private static RoomPill button(PlayerActivity player, boolean primary) {
+        return button(player, R.string.player_pause, R.drawable.ic_pause, primary);
     }
 
-    private static TextView button(PlayerActivity player, String label, int icon, boolean primary) {
+    /** A dock pill as buildDock makes it; [primary] is Pause, ringed at rest. */
+    private static RoomPill button(PlayerActivity player, int words, int icon, boolean primary) {
         Function0<kotlin.Unit> click = () -> kotlin.Unit.INSTANCE;
-        return callInstanceMethod(player, "button", ClassParameter.from(String.class, label),
-            ClassParameter.from(int.class, icon), ClassParameter.from(boolean.class, primary),
-            ClassParameter.from(Function0.class, click));
-    }
-
-    private static View cell(PlayerActivity player, TextView button, boolean primary) {
-        return callInstanceMethod(player, "buttonCell", ClassParameter.from(TextView.class, button),
-            ClassParameter.from(boolean.class, primary));
+        RoomPill pill = callInstanceMethod(player, "pill", ClassParameter.from(int.class, words),
+            ClassParameter.from(int.class, icon), ClassParameter.from(Function0.class, click));
+        if (primary) pill.setRing(true);
+        return pill;
     }
 
     private static void focus(TextView button, boolean on) { button.getOnFocusChangeListener().onFocusChange(button, on); }
@@ -65,12 +64,14 @@ public class PlayFocusTest {
         return fill == HomeStyle.WHITE || fill == Screen.TEXT;
     }
 
-    /** True when the button's icon is drawn dark (BASE, for a white disc); false when light (TEXT, for glass). */
+    /** True when the button's icon is drawn dark (BASE, for a white pill); false when light (white, for glass). */
     private static boolean darkIcon(TextView button) {
-        Drawable icon = button.getForeground();
+        Drawable icon = button.getCompoundDrawablesRelative()[0];
         Bitmap b = Bitmap.createBitmap(112, 112, Bitmap.Config.ARGB_8888);
+        Rect was = icon.copyBounds();
         icon.setBounds(0, 0, 112, 112);
         icon.draw(new Canvas(b));
+        icon.setBounds(was);
         for (int y = 0; y < 112; y++) for (int x = 0; x < 112; x++) {
             int pixel = b.getPixel(x, y);
             if (pixel >>> 24 == 255) return (pixel & 0xFF) < 0x80;
@@ -80,7 +81,7 @@ public class PlayFocusTest {
 
     @Test public void theIconIsDarkOnWhiteAndLightOnGlass() {
         var player = Robolectric.buildActivity(PlayerActivity.class).get();
-        TextView playPause = button(player, true), other = button(player, false);
+        RoomPill playPause = button(player, true), other = button(player, false);
         assertFalse(darkIcon(playPause));
         assertFalse(darkIcon(other));
         focus(other, true);
@@ -97,9 +98,9 @@ public class PlayFocusTest {
         other.setFocusableInTouchMode(true);
         assertTrue(playPause.requestFocus());
         assertTrue(darkIcon(playPause));
-        Drawable pause = playPause.getForeground();
+        Drawable pause = playPause.getCompoundDrawablesRelative()[0];
         callInstanceMethod(player, "showPlayIntent", ClassParameter.from(boolean.class, false));
-        assertNotSame(pause, playPause.getForeground());
+        assertNotSame(pause, playPause.getCompoundDrawablesRelative()[0]);
         assertTrue("Play's new icon is light on the white disc", darkIcon(playPause));
         assertTrue(other.requestFocus());
         assertFalse(playPause.isFocused());
@@ -113,7 +114,7 @@ public class PlayFocusTest {
 
     @Test public void whiteMeansFocusAndNothingElse() {
         var player = Robolectric.buildActivity(PlayerActivity.class).get();
-        TextView playPause = button(player, true), other = button(player, false);
+        RoomPill playPause = button(player, true), other = button(player, false);
         assertFalse("Play/Pause is white at rest", white(playPause.getBackground()));
         assertFalse(white(other.getBackground()));
 
@@ -124,10 +125,12 @@ public class PlayFocusTest {
         assertFalse(white(other.getBackground()));
 
         Drawable rest = playPause.getBackground();
-        // The main control's ring: a third layer with no fill, which the others don't have.
-        assertEquals(3, ((LayerDrawable) rest).getNumberOfLayers());
-        assertEquals(2, ((LayerDrawable) other.getBackground()).getNumberOfLayers());
-        GradientDrawable ring = (GradientDrawable) ((LayerDrawable) rest).getDrawable(2);
+        // Pause's ring: the others' glass with a layer over it that has no fill, which the others don't have.
+        assertEquals(2, ((LayerDrawable) rest).getNumberOfLayers());
+        assertEquals("the same glass under the ring", ((LayerDrawable) other.getBackground()).getNumberOfLayers(),
+            ((LayerDrawable) ((LayerDrawable) rest).getDrawable(0)).getNumberOfLayers());
+        assertTrue("the others are the glass alone", ((LayerDrawable) other.getBackground()).getDrawable(1) instanceof LayerDrawable);
+        GradientDrawable ring = (GradientDrawable) ((LayerDrawable) rest).getDrawable(1);
         assertEquals(0, ring.getColor().getDefaultColor());
         focus(playPause, true);
         Drawable lit = playPause.getBackground();
@@ -138,7 +141,8 @@ public class PlayFocusTest {
         assertSame(lit, playPause.getBackground());
     }
 
-    /** The button row as buildControls lays it out, over the design's film still and bottom shade, for the design gate. */
+    /** The dock's left pills (Pause, Audio & Subtitles, Info) as buildDock lays them out, over the design's film still and bottom
+     *  shade, for the design gate. */
     @Test public void frames() throws Exception {
         String dir = System.getProperty("voiceFrames"), art = System.getProperty("voiceArt");
         org.junit.Assume.assumeTrue(dir != null && art != null);
@@ -146,28 +150,20 @@ public class PlayFocusTest {
         for (String scene : new String[]{"play", "seek", "other"}) {
             var player = Robolectric.buildActivity(PlayerActivity.class).get();
             float dp = player.getResources().getDisplayMetrics().density;
-            TextView stream = button(player, player.getString(R.string.player_change_stream), R.drawable.ic_sources, false);
-            TextView audio = button(player, player.getString(R.string.player_audio_subtitles), R.drawable.ic_subtitles, false);
-            TextView playPause = button(player, player.getString(R.string.player_pause), R.drawable.ic_pause, true);
-            TextView info = button(player, player.getString(R.string.player_info), R.drawable.ic_info, false);
-            LinearLayout row = new LinearLayout(player), left = new LinearLayout(player), right = new LinearLayout(player);
-            for (LinearLayout l : new LinearLayout[]{row, left, right}) { l.setClipChildren(false); l.setClipToPadding(false); }
-            row.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.TOP);
-            left.setGravity(Gravity.END | Gravity.TOP);
-            right.setGravity(Gravity.START | Gravity.TOP);
-            left.addView(cell(player, stream, false));
-            left.addView(cell(player, audio, false));
-            var rule = new LinearLayout.LayoutParams((int) dp, (int) (22 * dp));
-            rule.topMargin = (int) (14 * dp); rule.setMarginEnd((int) (10 * dp));
-            View a = new View(player); a.setBackgroundColor(Screen.GLASS_EDGE); left.addView(a, rule);
-            rule = new LinearLayout.LayoutParams((int) dp, (int) (22 * dp));
-            rule.topMargin = (int) (14 * dp); rule.setMarginStart((int) (10 * dp));
-            View b = new View(player); b.setBackgroundColor(Screen.GLASS_EDGE); right.addView(b, rule);
-            right.addView(cell(player, info, false));
-            row.addView(left, new LinearLayout.LayoutParams(0, -2, 1f));
-            row.addView(cell(player, playPause, true));
-            row.addView(right, new LinearLayout.LayoutParams(0, -2, 1f));
-            if (scene.equals("play")) { focus(playPause, true); playPause.setScaleX(1.06f); playPause.setScaleY(1.06f); }
+            RoomPill playPause = button(player, true);
+            RoomPill audio = button(player, R.string.player_audio_subtitles, R.drawable.ic_subtitles, false);
+            RoomPill info = button(player, R.string.player_info, R.drawable.ic_info, false);
+            info.setText("");
+            RoomPill stream = button(player, R.string.player_change_stream, R.drawable.ic_sources, false);
+            LinearLayout row = new LinearLayout(player);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding((int) (60 * dp), 0, (int) (60 * dp), 0);
+            for (RoomPill p : new RoomPill[]{playPause, audio, info}) {
+                var lp = new LinearLayout.LayoutParams(-2, -2); lp.setMarginEnd((int) (10 * dp)); row.addView(p, lp);
+            }
+            row.addView(new View(player), new LinearLayout.LayoutParams(0, 1, 1f));
+            row.addView(stream, new LinearLayout.LayoutParams(-2, -2));
+            if (scene.equals("play")) focus(playPause, true);
             if (scene.equals("other")) focus(stream, true);
             int w = 1920, h = (int) (76 * dp);
             row.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));

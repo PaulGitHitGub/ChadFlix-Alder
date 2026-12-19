@@ -154,7 +154,8 @@ public class VoiceTest {
             DetailsActivity page = Robolectric.buildActivity(DetailsActivity.class, details).get();
             setField(page, "key", "fixture");
             callInstanceMethod(page, "openSources", ClassParameter.from(String.class, "tt0000000"), ClassParameter.from(boolean.class, false),
-                ClassParameter.from(String.class, null), ClassParameter.from(String.class, null), ClassParameter.from(boolean.class, false));
+                ClassParameter.from(String.class, null), ClassParameter.from(String.class, null), ClassParameter.from(boolean.class, false),
+                ClassParameter.from(boolean.class, false)); // ordinary solo playback
             Intent play = shadowOf(page).getNextStartedActivity();
             assertEquals(rated, play.getStringExtra("poster"));
             var player = Robolectric.buildActivity(PlayerActivity.class, play).create();
@@ -970,6 +971,26 @@ public class VoiceTest {
             advance(500);
             assertTrue(keyboard.isFocused());
             assertEquals(keyboard.getId(), ((View)getField(page,"heroButton")).getNextFocusUpId());
+        }
+    }
+
+    /** Watch Party pass 10: the picker opened from Search's avatar renamed the profile, and the avatar kept the old initial
+     *  (Search is not rebuilt when its picker comes back, as Home is). */
+    @Test public void theAvatarTakesARenamedProfilesInitialWhenThePickerComesBack() throws Exception {
+        catalogs();
+        Profile me = Profiles.INSTANCE.add(app, "Justin", "key-j", Profiles.INSTANCE.getCOLORS()[0]);
+        Profiles.INSTANCE.setActive(app, me.getId());
+        try (var regular = Robolectric.buildActivity(SearchActivity.class)) {
+            var page = regular.create().get();
+            setField(page, "searched", ""); // skip the catalogue request
+            regular.start().resume().visible().windowFocusChanged(true);
+            TextView avatar = getField(page, "avatar");
+            assertEquals("J", avatar.getText().toString());
+            Profiles.INSTANCE.update(app, me.getId(), "Nova", null, false, null);
+            callInstanceMethod(page, "onActivityResult", ClassParameter.from(int.class, 391),
+                ClassParameter.from(int.class, android.app.Activity.RESULT_OK), ClassParameter.from(Intent.class, null));
+            assertEquals("N", avatar.getText().toString());
+            assertTrue(avatar.isFocused());
         }
     }
 

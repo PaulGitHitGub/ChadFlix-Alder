@@ -135,6 +135,7 @@ internal enum class HeroControlFocus {
     GUIDE,
     SIMILAR,
     TRAILER,
+    TOGETHER, // Watch Party, after Trailer
     START_OVER,
     LIST,
     WATCHLIST,
@@ -193,14 +194,15 @@ internal fun resolveHeroFocusTarget(
         HeroFocusState(HeroControlFocus.PLAY)
     }
     HeroControlFocus.GUIDE, HeroControlFocus.SIMILAR, HeroControlFocus.PLAY, HeroControlFocus.LIST, HeroControlFocus.WATCHLIST,
-    HeroControlFocus.INFO -> saved
+    HeroControlFocus.INFO, HeroControlFocus.TOGETHER -> saved // Together: [heroFocusView] falls back to Play without the button
 }
 
 /**
- * The title page's word buttons, left to right: Play (or Resume), Trailer, then More Episodes (the owner's order). A caught-up show leads
- * with More Episodes in Play's place ([play] is then [guide]), so it stays first.
+ * The title page's word buttons, left to right: Play (or Resume), Trailer, Watch Party, then Sources or More Episodes. A
+ * caught-up show leads with More Episodes in Play's place ([play] is then [guide]), so it stays first.
  */
-internal fun <T : Any> titlePills(play: T, trailer: T?, guide: T?): List<T> = listOfNotNull(play, trailer, guide).distinct()
+internal fun <T : Any> titlePills(play: T, trailer: T?, guide: T?, together: T? = null): List<T> =
+    listOfNotNull(play, trailer, together, guide).distinct()
 
 /** Only the Trailer button reorders IMDb streams. Previews share the original list from [orderTrailerStreams]. */
 internal fun titleTrailerStreams(streams: List<Stream>, quality: Int): List<Stream> =
@@ -309,12 +311,9 @@ class DetailsActivity : Screen() {
     // ChadFlix: "Ends at 9:42 PM" at the top left, in place of the clock at the top right. 0 = runtime unknown, hidden.
     private var endsLeftMs = 0L
     private val endsAt by lazy { text("", SMALL, color = TEXT_2).apply { maxLines = 1; visibility = View.INVISIBLE } }
-    private val endsTick = object : Runnable {
-        override fun run() {
-            showEnds()
-            if (shownVerdict != null) verdictsChanged() // past midnight a date can be reached: Play takes Notify Me's place
-            root.postDelayed(this, 60_000 - (System.currentTimeMillis() + endsLeftMs) % 60_000) // when the end time's minute turns
-        }
+    private val endsTick = EndsTick({ root }, { endsLeftMs }) {
+        showEnds()
+        if (shownVerdict != null) verdictsChanged() // past midnight a date can be reached: Play takes Notify Me's place
     }
     private lateinit var hero: FrameLayout
     private lateinit var heroArt: ImageView
@@ -463,6 +462,7 @@ class DetailsActivity : Screen() {
     private var similarButton: TextView? = null
     private lateinit var playButton: TextView
     private var trailerButton: TextView? = null
+    private var togetherButton: TextView? = null // Watch Party, after Trailer
     private var startOverButton: TextView? = null
     private lateinit var infoOverlay: FrameLayout
     private var guideOpen = false
@@ -684,6 +684,8 @@ class DetailsActivity : Screen() {
                 HeroFocusState(HeroControlFocus.PLAY)
             trailerButton?.let { focused === it || isInside(focused, it) } == true ->
                 HeroFocusState(HeroControlFocus.TRAILER)
+            togetherButton?.let { focused === it || isInside(focused, it) } == true ->
+                HeroFocusState(HeroControlFocus.TOGETHER)
             startOverButton?.let { focused === it || isInside(focused, it) } == true ->
                 HeroFocusState(HeroControlFocus.START_OVER)
             ::listButton.isInitialized && (focused === listButton || isInside(focused, listButton)) ->
@@ -698,6 +700,7 @@ class DetailsActivity : Screen() {
         HeroControlFocus.GUIDE -> guideButton ?: playButton
         HeroControlFocus.SIMILAR -> similarButton ?: playButton
         HeroControlFocus.TRAILER -> trailerButton ?: if (::playButton.isInitialized) playButton else null
+        HeroControlFocus.TOGETHER -> togetherButton ?: if (::playButton.isInitialized) playButton else null
         HeroControlFocus.START_OVER -> startOverButton ?: if (::playButton.isInitialized) playButton else null
         HeroControlFocus.LIST -> if (::listButton.isInitialized) listButton else null
         HeroControlFocus.WATCHLIST -> if (::watchlistButton.isInitialized) watchlistButton else null
@@ -765,6 +768,7 @@ class DetailsActivity : Screen() {
         castStripSlot = null
         plot = null
         trailerButton = null
+        togetherButton = null
         startOverButton = null
         hero.removeAllViews()
         endsLeftMs = 0L
@@ -1052,7 +1056,7 @@ class DetailsActivity : Screen() {
         // More Episodes, its Up to Date line between the two rows), and the cast under those.
         if (unairedNext != null && episodic) guideButton?.let { playButton = it }
         // A film that can't be watched yet leads with Notify Me in Play's place (designs C and tbd-C); Sources follows unless it
-        // hasn't opened anywhere. A watchable film has no Notify Me button: Play, Trailer.
+        // hasn't opened anywhere. Watchable films use Play, Trailer and, when eligible, Watch Party.
         updateBell = null
         if (type == "movie" && awaiting && resumeAt == 0L) {
             val off = getString(R.string.notify_me)
@@ -1088,7 +1092,12 @@ class DetailsActivity : Screen() {
                 onCardHold { openSources(metaId, startOver = false) }
             }
         }
-        val actions = titlePills(playButton, trailerButton, guideButton)
+        // Watch Party: a released film with a public id, while the room service is wired in; Host Movie opens first.
+        val together = if (!awaiting && canHost(type, metaId)) Profiles.active(this)?.let { me ->
+            titleAction(getString(R.string.room_watch_together), rest = rest).apply { setOnClickListener { hostMovieCard(me) { RoomUi.movie = togetherMovie(); openSources(metaId, startOver = false, pick = true, together = true) } } }
+        } else null
+        togetherButton = together
+        val actions = titlePills(playButton, trailerButton, guideButton, together)
         val icons = listOfNotNull(startOver, listButton, watchlistButton, similarButton)
         icons.forEach { it.id = View.generateViewId() }
         rowWords = text("", SMALL, color = TEXT_2).onArt().apply {
@@ -1142,7 +1151,7 @@ class DetailsActivity : Screen() {
             button.setOnFocusChangeListener { v, has ->
                 style.onFocusChange(v, has)
                 if (has) {
-                    upFrom = when (v) { trailerButton -> HeroControlFocus.TRAILER; guideButton -> HeroControlFocus.GUIDE; else -> HeroControlFocus.PLAY }
+                    upFrom = when (v) { trailerButton -> HeroControlFocus.TRAILER; guideButton -> HeroControlFocus.GUIDE; togetherButton -> HeroControlFocus.TOGETHER; else -> HeroControlFocus.PLAY }
                     icons.forEach { it.nextFocusDownId = v.id }
                     castChips.forEach { it.nextFocusUpId = v.id }
                     // Only the ways back are remembered: from a face to this button, from this button to its icon.
@@ -1172,6 +1181,7 @@ class DetailsActivity : Screen() {
     private fun titleAction(label: String, height: Int = BUTTON_H, sidePadding: Int = 16, rest: (() -> android.graphics.drawable.Drawable)? = null) = text(label, SMALL * 1.1f, bold = true).apply {
         isFocusable = true
         gravity = Gravity.CENTER_VERTICAL
+        if (android.os.Build.VERSION.SDK_INT >= 26) defaultFocusHighlightEnabled = false
         minHeight = dp(height)
         setPadding(dp(sidePadding), 0, dp(sidePadding), 0)
         if (rest != null) { maxLines = 1; background = rest() }
@@ -2171,7 +2181,7 @@ class DetailsActivity : Screen() {
      */
     private fun linkCast() {
         if (!::playButton.isInitialized || castChips.isEmpty()) return
-        val pills = titlePills(playButton, trailerButton, guideButton)
+        val pills = titlePills(playButton, trailerButton, guideButton, togetherButton)
         val up = rememberedPill(pills, heroFocusView(HeroFocusState(upFrom)))
         castChips.forEach { it.nextFocusUpId = up.id }
         pills.forEach { it.nextFocusDownId = View.NO_ID }
@@ -2588,7 +2598,15 @@ class DetailsActivity : Screen() {
         }.isFailure) choose(getString(R.string.action_trailer), listOf(getString(R.string.action_ok)), getString(R.string.trailer_no_app)) {}
     }
 
-    private fun openSources(videoId: String, startOver: Boolean, next: String? = null, label: String? = null, pick: Boolean = false) {
+    /** What the room's lobby says about this title: the room is made for it, and the file list searches its sources. */
+    private fun togetherMovie(): RoomMovie {
+        val m = meta
+        val facts = listOfNotNull(m?.year?.take(4), m?.genres?.firstOrNull(), m?.runtime?.takeIf { it.isNotBlank() }?.let(::runtime))
+        Tmdb.saveBackdropLater(metaId, type) // the room's picture on every TV, kept by the time the lobby opens ([RoomAdapter.roomArt])
+        return RoomMovie(metaId, m?.name ?: name, certificate, facts, m?.logo, Tmdb.savedBackdrop(metaId) ?: m?.background)
+    }
+
+    private fun openSources(videoId: String, startOver: Boolean, next: String? = null, label: String? = null, pick: Boolean = false, together: Boolean = false) {
         if (resolvingStreams != null) return
         if (notifyFilm != null) NotifyChecks.cancel() // it leaves Notify Me once the player shows its first picture
         val m = meta
@@ -2600,7 +2618,7 @@ class DetailsActivity : Screen() {
         val minutes = video?.let { episodeMinutes(it.runtime, savedMs) } ?: 0L
         val intent = Intent(this, StreamsActivity::class.java)
             .putExtra("type", type).putExtra("id", metaId).putExtra("name", m?.name ?: name).putExtra("poster", m?.poster ?: poster)
-            .putExtra("videoId", videoId).putExtra("nextVideoId", nextId).putExtra("startOver", startOver).putExtra("pick", pick)
+            .putExtra("videoId", videoId).putExtra("nextVideoId", nextId).putExtra("startOver", startOver).putExtra("pick", pick).putExtra("together", together)
             .putExtra("background", Tmdb.savedBackdrop(metaId) ?: m?.background) // the kept title-free one first (review-rc6)
             .putExtra("label", listOfNotNull(m?.name ?: name, short).joinToString("  ·  "))
             // For the sources page: the title's logo, the episode's still and "S1 E3 · OutKast".
@@ -2629,25 +2647,20 @@ class DetailsActivity : Screen() {
             endsAt.text = dated ?: getString(R.string.notify_release_tbd)
             return
         }
-        endsAt.setTextColor(TEXT_2)
-        endsAt.typeface = mediumFace
-        val left = endsLeftMs
-        endsAt.visibility = if (left > 0) View.VISIBLE else View.INVISIBLE
-        if (left <= 0) return
-        endsAt.text = HomeStyle.endsAt(this, System.currentTimeMillis() + left)
+        // The Home facts line's gold, as the lobby draws it.
+        endsAt.visibility = if (HomeStyle.showEndsAt(endsAt, endsLeftMs, mediumFace, semiBoldFace)) View.VISIBLE else View.INVISIBLE
     }
 
     override fun onResume() {
         super.onResume()
         if (!::root.isInitialized) return
-        root.removeCallbacks(endsTick)
         endsTick.run()
     }
 
     override fun onPause() {
         // Back to Search or a grid without visiting Home first.
         if (type == "series") meta?.videos?.let { videos -> item?.let { Watched.series(key, listOf(it), videos) } }
-        if (::root.isInitialized) root.removeCallbacks(endsTick)
+        if (::root.isInitialized) endsTick.stop()
         cancelStreamResolution()
         super.onPause()
     }

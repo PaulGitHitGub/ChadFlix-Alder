@@ -1,0 +1,12 @@
+{
+  "allow": [
+    "omg.no", "wait.what", "Mr.Smith is great", "Check the data: wow", "that file: lol",
+    "secret: he dies", "my password: is long", "token = abc", "A1今天和同学一起去看了一部非常有趣的电影真的很想和朋友们再看一遍"
+  ],
+  "block": [
+    "example.org", "SITE.COM!", "host.unlisted/path", "ＷＷＷ．example", "http://fixture.invalid",
+    "data:text/plain,fixture", "file:/fixture", "file://fixture", "javascript:fixture", "127.0.0.1",
+    "<b>Hi</b>", "token=fixture", "Bearer fixture", "api_key: fixture", "secret = synthetic123",
+    "A9A9A9A9A9A9A9A9A9A9A9A9A9A9A9A9"
+  ]
+}

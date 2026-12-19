@@ -1929,7 +1929,6 @@ class MainActivity : Screen() {
     private var lastAddons: List<Addon> = emptyList()
     private lateinit var navBar: LinearLayout
     private lateinit var settingsGear: ImageView
-
     /** A page's name in the top bar; OK on it opens it, or goes down into it when it's already open. */
     private fun navItem(p: Page) = text(pageName(p), HomeStyle.TAB_SP).apply {
         id = View.generateViewId()

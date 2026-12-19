@@ -1,5 +1,6 @@
 package dev.alder
 
+import android.app.Dialog
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
@@ -29,6 +30,18 @@ private const val PICKED_REQUEST = 1 // a source picked here plays; it comes bac
 class StreamsActivity : Screen() {
     private val sourcesTint by lazy { intent.getIntExtra("highlightTint", 0) }
     private val pick by lazy { intent.getBooleanExtra("pick", false) || Settings.alwaysList(this) }
+
+    /** Watch Together: the list in pick mode, to choose the file a room will watch ([FilePick.kt]); the same rows as ever. */
+    private val together by lazy { intent.getBooleanExtra("together", false) && RoomUi.available }
+    private var roomMovie: RoomMovie? = null
+    private val replacing by lazy { together && intent.getBooleanExtra("roomReplace", false) }
+    private val togetherSteps = { showStep() }
+    private var stepCard: Dialog? = null
+    private var stepFor: RoomStep? = null
+    private val forMovie by lazy { intent.getBooleanExtra(ANOTHER_MOVIE, false) } // Choose Another Movie's list, for the movie its host chose
+    private var answering = false // the room has this list's file (a step showed): its answer, the step back to null, is the lobby
+    private var pickFor: RoomMoviePicker.Step? = null // the picker's step its card is for
+    private var lastPicked: Stream? = null
 
     private val asAddonWrites by lazy { Settings.addonText(this) }
     private lateinit var audioPill: Pill
@@ -65,6 +78,7 @@ class StreamsActivity : Screen() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (replacing && (RoomUi.actions as? RoomAdapter)?.picking != true) return finish()
         val key = authKey ?: return finish()
         val type = intent.getStringExtra("type") ?: "movie"
         val videoId = intent.getStringExtra("videoId")!!
@@ -82,6 +96,10 @@ class StreamsActivity : Screen() {
         val where = episode?.split("·")?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
         val runtime = intent.getStringExtra("runtime")?.takeIf { it.isNotBlank() }?.let(::runtime)
         val info = column(Gravity.START).apply {
+            if (together) {
+                addView(text(R.string.room_choose_file, SERIF_TITLE, bold = true))
+                return@apply
+            }
             val episodeTitle = where.drop(1).joinToString(" · ").takeIf { it.isNotBlank() }
             addView(text(episodeTitle ?: name, SERIF_TITLE, bold = true).apply {
                 maxLines = 2; ellipsize = TextUtils.TruncateAt.END // a long name at Large wraps rather than cut (tv-second)
@@ -159,6 +177,7 @@ class StreamsActivity : Screen() {
             })
         })
         val tv = Device.of(this)
+        if (together) { roomMovie = RoomUi.movie; RoomUi.listen(togetherSteps) }
 
         // Start the bounded TMDb lookup alongside source discovery. Automatic playback never waits for it.
         var originalReady = original != null
@@ -332,6 +351,12 @@ class StreamsActivity : Screen() {
                 }
             }
         }
+    }
+
+    override fun onDestroy() {
+        if (together) RoomUi.unlisten(togetherSteps)
+        stepCard?.dismiss()
+        super.onDestroy()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -516,6 +541,7 @@ class StreamsActivity : Screen() {
             }
             alpha = if (s.height in 1..719) .48f else 1f
             setOnClickListener {
+                if (together) return@setOnClickListener pickedTogether(s)
                 val chosen = JSONArray(listOf(s.toJson())).toString()
                 // Opened from the player (Change stream): it's still there, paused, and plays this from the same second.
                 if (intent.getBooleanExtra("fromPlayer", false)) {
@@ -544,6 +570,56 @@ class StreamsActivity : Screen() {
         failedLine = messageText(message).also {
             panel.addView(it, panel.indexOfChild(scroll), LinearLayout.LayoutParams(-1, -2).apply { leftMargin = dp(16); topMargin = dp(8) })
         }
+    }
+
+    /** The room's answer to Use Source: its card over the list, then the lobby once the room is made. */
+    private fun showStep() {
+        if (isFinishing || isDestroyed) return
+        // The picker closed (a new movie, or back to Movie Finished): the page under goes on.
+        if (forMovie) return RoomUi.picker?.let(::showPick) ?: finish()
+        val step = RoomUi.step
+        if (replacing && (RoomUi.actions as? RoomAdapter)?.picking != true) return finish()
+        if (!replacing && step == null && RoomUi.state != null) {
+            if (!answering) return // the room changed while the host still chooses (someone joined): the list stays
+            startActivity(Intent(this, LobbyActivity::class.java)) // a new room opens straight on its lobby
+            return finish() // Back from the lobby (after Leave Room) lands on the title page
+        }
+        if (stepFor == step) return
+        stepCard?.dismiss(); stepCard = null; stepFor = step
+        if (step != null) answering = true
+        // The card's own button closed it: forget it, so the next step shows its card even when it is the same one.
+        val close = { stepCard = null; stepFor = null; RoomUi.step(null) }
+        // Back to choosing, or to a retry whose own steps wait for the room's answer again: the list stays.
+        val cancel = { answering = false; close() }
+        stepCard = when (step) {
+            RoomStep.CHECKING, RoomStep.CREATING -> stepCard(step, first = {
+                cancel()
+                RoomUi.actions?.cancelCreate()
+                if (replacing && (RoomUi.actions as? RoomAdapter)?.picking == true) finish()
+            })
+            RoomStep.BAD_FILE -> stepCard(step, first = { cancel() })
+            RoomStep.UNAVAILABLE, RoomStep.BUSY -> stepCard(step, first = { cancel(); RoomUi.actions?.retryCreate() }, second = { cancel() })
+            RoomStep.UPDATE -> stepCard(step, first = { close(); finish() })
+            else -> null
+        }
+    }
+
+    /** Choose Another Movie's file list: its card for the picker's step; Back to Movies (or Back past the list) closes it. */
+    private fun showPick(p: RoomMoviePicker.State) {
+        if (p.step < RoomMoviePicker.Step.SOURCES) return finish()
+        if (p.step == pickFor) return
+        pickFor = p.step
+        stepCard?.dismiss()
+        stepCard = moviePickCard(p) { lastPicked?.let { RoomUi.actions?.useFile(it) } }
+    }
+
+    /**
+     * OK on a file. A new room asks Use This Source? first. Another movie for the room opens the file on this TV straight away
+     * (Bring Everyone Back to the Lobby? asks after), except a torrent: it asks first, as it can share the network address.
+     */
+    private fun pickedTogether(s: Stream) {
+        val use = { if (!forMovie) RoomUi.movie = roomMovie; lastPicked = s; RoomUi.actions?.useFile(s); Unit }
+        if (forMovie && s.torrent == null) use() else confirmFile(s.torrent != null, use)
     }
 
     /** Settings › Source list › As the add-on writes it: the add-on's own lines, as Stremio shows them. */
@@ -621,6 +697,7 @@ class StreamsActivity : Screen() {
 
     companion object {
         internal const val RESULT_CREDITS = RESULT_FIRST_USER
+        internal const val ANOTHER_MOVIE = "anotherMovie" // opened by Choose Another Movie (RoomFinish.kt)
         private const val TRY = 3
         private val ADDON_ICONS = listOf("👤", "💾", "⚙") // Torrentio's seeders, size and provider
         private val SIZE_WORDS = Regex("""\d[\d.,]*\s?(?:[GMT]i?B)\b""", RegexOption.IGNORE_CASE)

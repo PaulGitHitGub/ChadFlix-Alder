@@ -17,11 +17,17 @@ android {
         targetSdk = 36
         versionCode = 37
         versionName = "1.4-chadflix.27-rc1"
+        testInstrumentationRunner = "dev.alder.MatchProbe"
         // TVs are ARM; the x86 builds of ffmpeg's native code would only add size.
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
     }
 
     compileOptions { isCoreLibraryDesugaringEnabled = true }
+    // A custom list replaces AAPT's defaults. Keep them and omit OkHttp's unused cookie data.
+    androidResources.ignoreAssetsPatterns += listOf(
+        "!.svn", "!.git", "!.ds_store", "!*.scc", ".*", "<dir>_*", "!CVS", "!thumbs.db",
+        "!picasa.ini", "!*~", "PublicSuffixDatabase.list"
+    )
 
     // Release key lives outside the repo; keystore.properties (git-ignored) points at it. Without that file
     // (a fresh clone) release builds fall back to the debug key, so anyone can still build and sideload.
@@ -111,6 +117,15 @@ dependencies {
         exclude(group = "org.mozilla", module = "rhino-engine") // desktop javax.script adapter
     }
     implementation(files(torrentEngine))
+    implementation("com.squareup.okhttp3:okhttp:5.4.0")
+    // Pin the runtime additions and version upgrades from the Android variant.
+    constraints {
+        implementation("com.squareup.okio:okio:3.18.1")
+        implementation("androidx.startup:startup-runtime:1.2.0")
+        implementation("androidx.tracing:tracing:1.0.0")
+        implementation("androidx.annotation:annotation:1.10.0")
+        implementation("org.jetbrains.kotlin:kotlin-stdlib:2.2.21")
+    }
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("androidx.media3:media3-exoplayer:$media3")
     implementation("androidx.media3:media3-exoplayer-hls:$media3") // live and sports addons stream HLS

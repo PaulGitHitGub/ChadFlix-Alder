@@ -37,6 +37,16 @@ class ProfilesActivity : Screen() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // ChadFlix: the app's icon while this TV holds a seat in a Watch Party (Home or sleep, then the icon). Android puts
+        // this screen on top of the room's, and opening Home from here clears them: the player closes and the seat is given
+        // up. Stepping aside leaves the room's screen in front, as when the app is brought forward, and it takes its seat back.
+        val ownWayIn = intent.extras?.let { it.containsKey("signIn") || it.containsKey(UNLOCK) || it.containsKey("pick") } == true
+        val returningToRoom = !isTaskRoot && RoomUi.state?.noMatch == false && !ownWayIn && !hasValidTitleId(intent)
+        if (returningToRoom) {
+            finish()
+            @Suppress("DEPRECATION") overridePendingTransition(0, 0) // no move between two screens of which one never shows
+            return
+        }
         val profiles = Profiles.all(this)
         // Home found this profile signed out: straight to its sign-in, the profile and its settings kept.
         // The activity is exported, so the extra is untrusted: enter() still asks for the PIN, and a profile that
@@ -217,7 +227,7 @@ class ProfilesActivity : Screen() {
     private fun tile(profile: Profile?, last: TextView?, focused: () -> Unit): View {
         val add = profile == null
         val face = text(if (add) "+" else profile?.name?.take(1)?.uppercase().orEmpty(), if (add) 42f else 48f,
-            serif = !add, color = if (add) TEXT_2 else BASE).apply {
+            serif = !add, color = if (add) TEXT_2 else TEXT).apply {
             gravity = Gravity.CENTER
             alpha = 0.6f
             background = GradientDrawable().apply {
@@ -436,11 +446,12 @@ class ProfilesActivity : Screen() {
         val marks = mutableListOf<View>()
         // The picked colour's tick is the app's one tick, ic_check (D25), not a typed glyph.
         fun tick(on: Boolean) = if (!on) null else android.graphics.drawable.InsetDrawable(
-            getDrawable(R.drawable.ic_check)!!.mutate().apply { setTint(BASE) }, dp(8))
+            getDrawable(R.drawable.ic_check)!!.mutate().apply { setTint(TEXT) }, dp(8))
         Profiles.COLORS.forEachIndexed { index, color ->
             val mark = View(this).apply {
                 foreground = tick(draftColor == color)
                 isFocusable = true
+                if (android.os.Build.VERSION.SDK_INT >= 26) defaultFocusHighlightEnabled = false // the gold ring alone shows focus
                 fun face(focused: Boolean) = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL; setColor(color)
                     if (focused) setStroke(dp(2), TUNGSTEN)
@@ -698,7 +709,7 @@ class ProfilesActivity : Screen() {
     private fun onboardingButton(label: String) = pill(label).quietPill() // A-811 + A-905: lit only with the remote, not beside the keyboard
 
     private fun onboardingAvatar(initial: String, size: Int, color: Int = draftColor) = text(initial, if (size > 50) 36f else 15f,
-        serif = true, color = BASE).apply {
+        serif = true, color = TEXT).apply {
         gravity = Gravity.CENTER
         background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL

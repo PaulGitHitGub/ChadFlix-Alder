@@ -22,10 +22,14 @@ import dev.alder.Screen.Companion.TEXT
  */
 internal class DrainButton(
     context: Context,
-    private val label: String,
+    words: String,
     detail: String?,
     bold: Typeface,
     medium: Typeface,
+    // The Watch Party's choices set these; the defaults are Skip Intro's and Next Episode's.
+    textSp: Float = 15f,
+    private val heightDp: Float = 44f,
+    padDp: Float = 22f,
     /** The share of the timer gone, 0 to 1, read on each redraw while the button shows. */
     private val full: LoadingType.Readiness,
 ) : View(context) {
@@ -34,17 +38,18 @@ internal class DrainButton(
 
     @Suppress("DEPRECATION") // as LoadingType: text follows the font scale
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = bold; textSize = 15f * resources.displayMetrics.scaledDensity; shader = edge(BASE, TEXT)
+        typeface = bold; textSize = textSp * resources.displayMetrics.scaledDensity; shader = edge(BASE, TEXT); textScaleX = Screen.textWiden
     }
-    private val detailPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = medium; textSize = labelPaint.textSize; shader = edge(INK_DETAIL, TEXT_DETAIL) }
+    private val detailPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = medium; textSize = labelPaint.textSize; shader = edge(INK_DETAIL, TEXT_DETAIL); textScaleX = labelPaint.textScaleX }
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = edge(TEXT, DARK) }
     private val edgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = dp(1f); color = EDGE }
     private val radius = dp(12f)
-    private val padding = dp(22f)
-    private val rtl = TextDirectionHeuristics.FIRSTSTRONG_LTR.isRtl(label, 0, label.length)
+    private val padding = dp(padDp)
+    private val rtl = TextDirectionHeuristics.FIRSTSTRONG_LTR.isRtl(words, 0, words.length)
     private val detailText = detail?.let { if (rtl) "$it · " else " · $it" }
-    private val labelWidth = labelPaint.measureText(label)
     private val detailWidth = detailText?.let(detailPaint::measureText) ?: 0f
+    private val label = words
+    private val labelWidth = labelPaint.measureText(label)
     private val box = RectF()
     private var textY = 0f // the label's baseline, centring it
     // With animations off the fill still tells the time, in one-second steps.
@@ -74,11 +79,13 @@ internal class DrainButton(
 
     init {
         isFocusable = true
-        contentDescription = listOfNotNull(label, detail).joinToString(", ")
+        contentDescription = listOfNotNull(words, detail).joinToString(", ")
     }
 
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =
-        setMeasuredDimension(Math.ceil((labelWidth + detailWidth + 2 * padding).toDouble()).toInt(), dp(44f).toInt())
+    // An exact width (stretched across a card) is taken as given; the label stays centred on it.
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) = setMeasuredDimension(
+        if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(widthMeasureSpec)
+        else Math.ceil((labelWidth + detailWidth + 2 * padding).toDouble()).toInt(), dp(heightDp).toInt())
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         val inset = dp(0.5f) // half the 1 dp edge

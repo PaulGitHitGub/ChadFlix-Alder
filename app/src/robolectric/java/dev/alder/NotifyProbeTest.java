@@ -698,7 +698,8 @@ public class NotifyProbeTest {
         // The title page: held Play (Sources, then Back) and Play (a player that fails, or is left before its picture).
         for (boolean pick : new boolean[]{true,false}) {
             callInstanceMethod(a,"openSources",ClassParameter.from(String.class,"tt2"),ClassParameter.from(boolean.class,false),
-                ClassParameter.from(String.class,null),ClassParameter.from(String.class,null),ClassParameter.from(boolean.class,pick));
+                ClassParameter.from(String.class,null),ClassParameter.from(String.class,null),ClassParameter.from(boolean.class,pick),
+                ClassParameter.from(boolean.class,false));
             Intent next = shadowOf(a).getNextStartedActivity();
             assertEquals(pick ? StreamsActivity.class.getName() : PlayerActivity.class.getName(),next.getComponent().getClassName());
             assertNotNull(own(a).getList().find("tt2"));

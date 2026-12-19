@@ -13,14 +13,20 @@ class Profile(val id: String, val name: String, val color: Int, val authKey: Str
  */
 object Profiles {
     const val MAX = 5
-    val COLORS = intArrayOf(0xFFF3D9B1.toInt(), 0xFFC98E6A.toInt(), 0xFF8FA39A.toInt(), 0xFFA6A2BD.toInt(), 0xFFD3A66B.toInt())
+    /** Jewel (owner 2026-12-17): orange, green, blue, violet, rose; a profile's initial sits on it in white (Screen.TEXT). */
+    val COLORS = intArrayOf(0xFFD2692B.toInt(), 0xFF2E9A62.toInt(), 0xFF3D76D6.toInt(), 0xFF8B5FD1.toInt(), 0xFFCE4C76.toInt())
+    /** The pastel palette before Jewel, slot for slot: a profile saved with one keeps its slot. */
+    private val OLD_COLORS = intArrayOf(0xFFF3D9B1.toInt(), 0xFFC98E6A.toInt(), 0xFF8FA39A.toInt(), 0xFFA6A2BD.toInt(), 0xFFD3A66B.toInt())
+
+    /** A saved colour in today's palette: an old one moves to its slot's new colour, anything else to the first. */
+    internal fun colorOf(saved: Int): Int = saved.takeIf { it in COLORS } ?: COLORS.getOrNull(OLD_COLORS.indexOf(saved)) ?: COLORS[0]
 
     fun all(context: Context): List<Profile> = readProfiles(prefs(context))
 
     internal fun readProfiles(prefs: SharedPreferences): List<Profile> {
         migrate(prefs)
         return JSONArray(prefs.getString("profiles", "[]")).objects()
-            .map { Profile(it.getString("id"), it.getString("name"), it.getInt("color").takeIf { c -> c in COLORS } ?: COLORS[0],
+            .map { Profile(it.getString("id"), it.getString("name"), colorOf(it.getInt("color")),
                 // "credential": profiles saved by a newer build (modular accounts) after a downgrade; reading only "authKey" crashed launch.
                 it.optString("authKey").ifEmpty { it.getString("credential") }, it.optString("pin").ifEmpty { null }) }
     }
