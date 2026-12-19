@@ -10,7 +10,7 @@ import java.util.concurrent.atomic.AtomicInteger
 /**
  * ChadFlix: Home discovery and Search's catalogue leave out unreleased films and those only in cinemas, by TMDB's dates; the
  * add-ons are asked only for a good copy of a film in theaters ([EARLY]: shown, marked) and about a film with no dates ([judge]).
- * Lists, More Like This and a typed search keep them, marked ([mark]). Failed checks show the film. Verdicts are kept per profile by IMDb or TMDB id
+ * Lists, More Like This and a typed search keep them, marked ([mark]). Failed checks show the film, unless its dates hide it (then asked again sooner). Verdicts are kept per profile by IMDb or TMDB id
  * and applied when a row is built; one that hides a film later takes it out of the discovery rows on screen ([onChange]). The checks
  * run on one low-priority thread once Home has drawn ([start]).
  */
@@ -27,10 +27,10 @@ object CinemaOnly {
     internal const val NOTED_MS = 2 * RECHECK_MS // a timed recheck only for films a screen asked about lately ([wanted])
     /** A hidden verdict with no opening day (the add-ons' word alone) not checked again for this long (the app was closed) shows the film until it is. */
     internal const val STALE_MS = 48 * 3600_000L
-    /** Each stream add-on's wait; one that doesn't answer in time makes the film "unknown", so it shows. */
+    /** Each stream add-on's wait on the queue (the title page's: [Addon.STREAM_WAIT]); one that doesn't answer makes the copy "unknown". */
     internal const val SOURCES_WAIT_MS = 15_000
-    /** The title page's own check waits as long as Sources does (Addon.STREAM_WAIT): its thread holds up nothing else. */
-    internal const val PAGE_WAIT_MS = 45_000
+    /** Hourly asks after an add-on didn't answer ([recheckIn]) before the film goes back to every four hours: a dead add-on isn't asked forever. */
+    internal const val UNKNOWN_RETRIES = 3
     /** A film hidden in theaters is asked again when its title page opens, once its verdict is this old ([pageAsks]). */
     internal const val PAGE_RECHECK_MS = 10 * 60_000L
     /** Only films from last year onwards are checked. */
@@ -73,6 +73,7 @@ object CinemaOnly {
     private val timers = ConcurrentHashMap<String, ScheduledFuture<*>>()
     /** When a row, Search or a title page last asked about each film: only those are checked again on a timer ([wanted]). */
     private val noted = ConcurrentHashMap<String, Long>()
+    private val unknowns = ConcurrentHashMap<String, Int>() // each film's add-on asks in a row with no answer ([UNKNOWN_RETRIES])
     private val pending = mutableListOf<Pair<String, Int>>() // asked before [start]; guarded by this
     private val queued = AtomicInteger()
     @Volatile private var dirty = false
@@ -119,7 +120,7 @@ object CinemaOnly {
             sources = null
             timers.values.forEach { it.cancel(false) }
             timers.clear(); checks.clear(); byTmdb.clear(); asked.clear(); pending.clear(); slates.clear(); answers.clear(); owners.clear(); asking.clear()
-            noted.clear()
+            noted.clear(); unknowns.clear()
             dirty = false
             kept.keys().forEach { id ->
                 val c = kept.optJSONObject(id) ?: return@forEach
@@ -426,7 +427,7 @@ object CinemaOnly {
         // one finds a fresh verdict ([queue]) and stops. One already running is waited for, not asked again.
         if (check == null || pageAsks(check, System.currentTimeMillis(), today()) || id in asked) {
             val mine = asked.add(id)
-            try { owning(id) { if (checks[id] === check) check(id, y, PAGE_WAIT_MS) } } finally { if (mine) asked.remove(id) }
+            try { owning(id) { if (checks[id] === check) check(id, y, Addon.STREAM_WAIT) } } finally { if (mine) asked.remove(id) }
             onWorker {} // saved with the others once the queue drains
         }
         return line(context, id)
@@ -489,7 +490,10 @@ object CinemaOnly {
         var copyUnknown = false // the add-ons were asked and didn't answer (a timeout, an error, no IMDb id)
         val (state, digital) = judge(year, thisYear(), answer, localEpochDay(now)) { good ->
             imdb = imdb ?: Tmdb.movieImdb(tmdbId!!.toInt())
-            imdb?.let { runCatching { sources?.invoke(it, good, wait) }.getOrNull() }.also { if (it == null) copyUnknown = true }
+            // Each add-on's own failure is logged in [countStreams]; what fails before them (their list, the film's IMDb id) here.
+            if (imdb == null) warn("cinema check: no IMDb id")
+            imdb?.let { runCatching { sources?.invoke(it, good, wait) }.onFailure { e -> warn("cinema check: add-on list failed: ${e.javaClass.simpleName}") }.getOrNull() }
+                .also { if (it == null) copyUnknown = true }
         } ?: return
         val key = imdb ?: asked
         val today = localEpochDay(now)
@@ -522,7 +526,12 @@ object CinemaOnly {
             dirty = true
             // A film out with a source but still slated (a copy ahead of its date) is asked again until its date: its title page goes by the slate.
             if (state == OUT && check.slate?.slated != true) timers.remove(key)?.cancel(false)
-            else later(key, year, spread(key, recheckIn(was, check, now, copyUnknown)))
+            else {
+                // An add-on with no answer: asked again in about an hour, [UNKNOWN_RETRIES] times in a row, then every four.
+                val retry = copyUnknown && state == HIDDEN && unknowns.merge(key, 1, Int::plus)!! <= UNKNOWN_RETRIES
+                if (!copyUnknown) unknowns.remove(key)
+                later(key, year, spread(key, recheckIn(was, check, now, retry), retry))
+            }
         }
     }
 
@@ -531,13 +540,19 @@ object CinemaOnly {
         {
             val s = try {
                 addon.streams("movie", imdb, allowTorrents = supportsTorrentPlayback, timeoutMs = wait, missingIsEmpty = false)
-            } catch (e: Exception) { // the add-on's name and the failure's kind only: never its URL (it can hold a key)
-                android.util.Log.w("Alder", "cinema check: ${addon.name} failed for $imdb: ${e.javaClass.simpleName}")
+            } catch (e: Exception) { // the add-on's name and the failure's kind only: never its URL (it can hold a key), nor the film
+                warn("cinema check: ${addon.name} failed: ${(e as? HttpError)?.let { "HTTP ${it.code}" } ?: e.javaClass.simpleName}")
                 throw e
             }
             if (good) goodCount(s.playable, tv) else readyCount(s.playable, tv)
         }
     })
+
+    /** A line in logcat; a unit test (no Android) has none. */
+    private fun warn(message: String) { runCatching { android.util.Log.w("Alder", message) } }
+
+    /** Whether the title page's [lookup] will ask the add-ons now, not just read the verdict ([pageAsks]). Memory only. */
+    internal fun pageAsks(id: String) = checks[id]?.let { pageAsks(it, System.currentTimeMillis(), today()) } ?: true || id in asked
 
     internal fun save() {
         val profileId = profile ?: return
@@ -735,9 +750,10 @@ internal fun nextIn(check: CinemaOnly.Check, now: Long): Long {
 /**
  * A routine timer pushed up to 10% later by the film's own id, so films first checked together (the first Home after an
  * update, a wake) don't all ask the add-ons again in the same minute. Never past a streaming date's midnight ([nextIn]).
+ * A [retry] after an add-on didn't answer ([CinemaOnly.SECOND_ASK_MS]) is spread too: films failed together, one rate limit.
  */
-internal fun spread(id: String, delayMs: Long) =
-    if (delayMs < CinemaOnly.RECHECK_MS) delayMs
+internal fun spread(id: String, delayMs: Long, retry: Boolean = false) =
+    if (delayMs < CinemaOnly.RECHECK_MS && !(retry && delayMs >= CinemaOnly.SECOND_ASK_MS)) delayMs
     else delayMs + (((id.hashCode() * -1640531535).toLong() and 0xffffffffL) * (delayMs / 10) ushr 32) // the hash mixed: ids differ by a letter
 
 /**

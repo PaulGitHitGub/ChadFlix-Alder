@@ -342,6 +342,7 @@ class DetailsActivity : Screen() {
     private var note: TextView? = null
     private var updateBell: (() -> Unit)? = null // the Notify Me button's look, set or not
     private var waitingForCinema = false // a recent film's first verdict: the column waits for it (at most REVEAL_WAIT_MS)
+    private var askingCinema = false // the page's own check is asking the add-ons: its note doesn't yet say they had nothing
 
     /**
      * Notify Me takes Play's place while the film's release is still to come, by TMDB's dates alone ([CinemaOnly.Slate], owner
@@ -405,7 +406,7 @@ class DetailsActivity : Screen() {
         val words = when {
             upcoming -> getString(R.string.notify_off_upcoming)
             months != null -> resources.getQuantityString(R.plurals.notify_off_far, months, months)
-            day == null && slate?.opens?.let { it <= today } == true -> getString(R.string.notify_off_theaters)
+            day == null && slate?.opens?.let { it <= today } == true -> if (askingCinema) "" else getString(R.string.notify_off_theaters)
             else -> getString(R.string.notify_off_dated)
         }
         return words to TEXT_2
@@ -614,8 +615,11 @@ class DetailsActivity : Screen() {
                 waitingForCinema = profileId != null && CinemaOnly.waitsForDates(m.id, year)
                 // On the app's pool: TMDB alone, never behind an add-on still answering an earlier page's check.
                 if (waitingForCinema) background({ CinemaOnly.dates(m.id, year) }) { cinemaAnswered() }
-                if (profileId != null) background({ CinemaOnly.lookup(this, key, profileId, m.id, year) },
-                    CinemaOnly.titlePage) { verdictsChanged() }
+                askingCinema = profileId != null && CinemaOnly.pageAsks(m.id)
+                if (profileId != null) background({ CinemaOnly.lookup(this, key, profileId, m.id, year) }, CinemaOnly.titlePage) {
+                    if (askingCinema) { askingCinema = false; movieNote().let { (words, color) -> note?.apply { text = words; setTextColor(color) } } }
+                    verdictsChanged()
+                }
             }
             if (!trailerRequested && m.id.startsWith("tt")) {
                 trailerRequested = true

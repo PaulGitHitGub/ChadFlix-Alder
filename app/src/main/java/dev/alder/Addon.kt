@@ -290,9 +290,9 @@ class Addon(val descriptor: JSONObject) {
     private fun saved(vararg path: String, maxAgeMs: Long? = null) =
         Http.savedAnswer(url(path), maxAgeMs = maxAgeMs)?.let { runCatching { JSONObject(it) }.getOrNull() }
 
-    private companion object {
-        val catalogSearchPool by lazy { Images.newestFirst(8) } // lazy: unit tests make Addons without Android
-        const val STREAM_WAIT = 45_000 // ms
+    internal companion object {
+        private val catalogSearchPool by lazy { Images.newestFirst(8) } // lazy: unit tests make Addons without Android
+        const val STREAM_WAIT = 45_000 // ms: Sources' wait, and the title page's cinema check ([CinemaOnly.lookup])
     }
 }
 
