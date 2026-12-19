@@ -131,8 +131,10 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertEquals(1, ui.getState().getSeconds());
         tick(1000);
         assertEquals("0 holds the player's first frame: no lobby words come back", "HANDOFF", phase());
-        Intent intent = shadowOf(lobby.get()).getNextStartedActivity();
+        org.robolectric.shadows.ShadowActivity.IntentForResult opened = shadowOf(lobby.get()).getNextStartedActivityForResult();
+        Intent intent = opened.intent;
         assertEquals(PlayerActivity.class.getName(), intent.getComponent().getClassName());
+        assertNoWindowAnimation(opened);
         assertNull(intent.getStringExtra("sources"));
         assertEquals("the player opens on the lobby's art", "https://art.test/film", intent.getStringExtra("background"));
         screen.setIntent(intent);
@@ -556,11 +558,42 @@ public class RoomAdapterTest extends RoomActivityFixture {
             copy(audio, subtitles), new DialogueAudioProcessor(), null, true, new RoomTiming(80000, 23976), null));
         roster(false, "fileReady", true, 5);
         filmStarts(2, languages);
-        Intent intent = shadowOf(lobby.get()).getNextStartedActivity();
+        org.robolectric.shadows.ShadowActivity.IntentForResult opened = shadowOf(lobby.get()).getNextStartedActivityForResult();
+        Intent intent = opened.intent;
         assertEquals(PlayerActivity.class.getName(), intent.getComponent().getClassName());
+        assertNoWindowAnimation(opened);
         watching = Robolectric.buildActivity(PlayerActivity.class, intent).create();
         assertFalse("the room's player is up", watching.get().isFinishing());
         return watching.get();
+    }
+
+    /** Pass 14, report item 2: the lobby's held picture went to black (the player's window style dims the screen behind it, then
+     *  fades the player up), then the player's art came back for a few frames and went. The hand-off is two equal pictures:
+     *  no window animation, ActivityOptions' custom animation with no enter or exit animation. */
+    private static void assertNoWindowAnimation(org.robolectric.shadows.ShadowActivity.IntentForResult opened) {
+        assertNotNull("the player is started with its own options", opened.options);
+        assertEquals("a custom window animation", 1 /* ActivityOptions.ANIM_CUSTOM */, opened.options.getInt("android:activity.animType"));
+        assertEquals("no enter animation", 0, opened.options.getInt("android:activity.animEnterRes", -1));
+        assertEquals("no exit animation", 0, opened.options.getInt("android:activity.animExitRes", -1));
+    }
+
+    /** Pass 14, report item 2: the room's player opens on the lobby's picture (its art under the loading shade) and keeps it until the
+     *  film's first frame is on screen, as any start does. It used to start fading the art in onCreate, so the art was gone by
+     *  the time the window showed and the paused black frame was left. */
+    @Test public void theRoomsPlayerHoldsTheLobbysPictureUntilTheFilmsFirstFrame() {
+        PlayerActivity player = guestStarts(JA_ES, List.of("jpn", "en"), List.of("spa"));
+        watching.start().resume().visible(); // on screen: a view's animations run only once it is attached
+        assertEquals("the lobby's art", "https://art.test/film", player.getIntent().getStringExtra("background"));
+        View art = getField(player, "backdropArt"), shade = getField(player, "backdropShade");
+        idle(1500); // far past the 300 ms fade that used to start in onCreate
+        assertEquals(View.VISIBLE, art.getVisibility());
+        assertEquals(1f, art.getAlpha(), 0f);
+        assertEquals(View.VISIBLE, shade.getVisibility());
+        assertEquals("the loading shade, as the lobby's last second", 1f, shade.getAlpha(), 0f);
+        for (androidx.media3.common.Player.Listener listener : new java.util.ArrayList<>(copyListeners)) listener.onRenderedFirstFrame();
+        idle(400); // the player's own fade from the art (instant on this rig)
+        assertEquals(View.GONE, art.getVisibility());
+        assertEquals(View.GONE, shade.getVisibility());
     }
 
     private void assertStartsIn(String audio, String subtitles, PlayerActivity player) {

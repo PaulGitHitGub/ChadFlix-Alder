@@ -447,7 +447,9 @@ internal class RoomAdapter(
             .putExtra("id", prepared.movie.id).putExtra("videoId", prepared.movie.id)
             .putExtra("name", movie?.title ?: prepared.movie.title)
             // The lobby's art under the player's shade: its first frame is the countdown's last one (the same cached picture).
-            .putExtra("background", movie?.art ?: prepared.movie.art))
+            .putExtra("background", movie?.art ?: prepared.movie.art),
+            // So no window animation either: the player's own (the lobby dimmed to black, the player faded up) blinked between two equal pictures.
+            android.app.ActivityOptions.makeCustomAnimation(from, 0, 0).toBundle())
         // A player not come after NO_PLAYER_MS: with the lobby still up, its own net brings the lobby back and the viewer stays
         // in the room. The hand-off stays open, so a slow player that comes later still takes the film (and the lobby goes, as
         // on any hand-off). With no lobby left to come back to, leave.

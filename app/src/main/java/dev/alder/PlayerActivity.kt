@@ -656,7 +656,8 @@ class PlayerActivity : Screen() {
         opened = file.opened
         started = true
         prepared = true
-        dismissBackdrop()
+        // The art stays until the film's first frame is on screen ([onRenderedFirstFrame]), as on any start: the room's
+        // first one is the countdown's last picture, and gone at once it left the paused black frame behind it.
     }
 
     /** Main thread, after reading the host's already-open header off main. */
@@ -1081,6 +1082,7 @@ class PlayerActivity : Screen() {
                 if (roomExit != null) {
                     traceRoomVideo("firstFrame")
                     roomPlayback?.mediaChanged()
+                    dismissBackdrop()
                     return
                 }
                 traceExit("firstFrame")
