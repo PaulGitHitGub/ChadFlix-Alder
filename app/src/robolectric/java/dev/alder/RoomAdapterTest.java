@@ -1556,6 +1556,33 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertEquals("revoke",sent("PHONE").get(1).getString("action"));
     }
 
+    /** The adapter the app installs hands its build's service to the session: the phone's link is on it. */
+    @Test public void theInstalledAdapterPairsThePhoneOnItsBuildsService() {
+        for (String[] build : new String[][]{{"1.4-chadflix.28-rc1", "https://chadflix-watch.chadflix-watch.workers.dev"},
+                {"1.4-chadflix.28-wt-staging", "https://chadflix-watch-staging.chadflix-watch.workers.dev"}}) {
+            ui.setActions(null);
+            RoomFaultTest.label(app, build[0]);
+            RoomAdapter.Companion.install(app);
+            RoomAdapter installed = (RoomAdapter) ui.getActions();
+            app.unregisterActivityLifecycleCallbacks(installed);
+            Function1<RoomSession.Listener, RoomSession> connect = getField(installed, "connect");
+            RoomSession real = connect.invoke(this);
+            // Its link and clock are the fixture's; the origin is what install() gave it.
+            org.robolectric.util.ReflectionHelpers.setField(real, "loop", this);
+            org.robolectric.util.ReflectionHelpers.setField(real, "connect",
+                (Function1<RoomLink.Events, RoomLink>) events -> { Fake next = new Fake(events); getLinks().add(next); return next; });
+            org.robolectric.util.ReflectionHelpers.setField(this, "room", real);
+            real.join("Jo", "0042");
+            getLink().online(1);
+            real.getPair().offer();
+            getLink().receive("PAIR_OFFER", "\"id\":1,\"challenge\":\"" + value(11,16) + "\",\"until\":4100");
+            getLink().receive("ACK", "\"id\":1");
+            assertEquals(build[0], build[1] + "/#1.p." + value(1,16) + "." + value(11,16), real.getPair().getState().getLink());
+            real.leave();
+            RoomFault.INSTANCE.remove(app);
+        }
+    }
+
     @Test public void pairingFitsBothOriginsWithoutChangingOrdinaryQrLimits() {
         String origin = RoomAdapter.Companion.origin("1.4-chadflix.28-wt-staging");
         String text = origin + "/#1.p." + value(1,16) + "." + value(2,16);

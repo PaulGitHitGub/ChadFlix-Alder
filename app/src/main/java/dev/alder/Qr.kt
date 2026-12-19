@@ -54,6 +54,7 @@ internal object Qr {
     fun encode(text: String, pairing: Boolean = false): Array<BooleanArray> {
         val bytes = text.toByteArray()
         // The staging pairing URL is 108 bytes. Version 6-L keeps the same 41 × 41 layout.
+        // Production's is 100 bytes: the ordinary 6-M, the same size.
         val low = pairing && bytes.size in 107..134
         val v = if (low) 5 else DATA.indices.firstOrNull { bytes.size + 2 <= DATA[it] }
             ?: throw IllegalArgumentException("text too long for a QR code here")

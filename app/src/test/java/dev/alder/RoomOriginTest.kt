@@ -8,7 +8,7 @@ class RoomOriginTest {
     private val staging = "https://chadflix-watch-staging.chadflix-watch.workers.dev"
 
     @Test fun releaseRcAndTestCopiesJoinProduction() {
-        for (version in listOf("1.4-chadflix.28", "1.4-chadflix.28-rc1", "1.4-chadflix.28-rc1ab")) {
+        for (version in listOf("1.4-chadflix.28", "1.4-chadflix.28-rc1", "1.4-chadflix.28-rc1ab", "1.4-chadflix.28-rc1ab100", "1.4-chadflix.28-exp15")) {
             assertEquals(version, production, RoomAdapter.origin(version))
             assertFalse(version, RoomAdapter.staging(version)) // no adb fault switch
         }
@@ -22,7 +22,7 @@ class RoomOriginTest {
     }
 
     @Test fun demoBuildsInstallNothing() {
-        for (version in listOf("1.4-chadflix.28-demo", "1.4-chadflix.28-demo-wt-staging")) {
+        for (version in listOf("1.4-chadflix.28-demo", "1.4-chadflix.28-demo-nc50", "1.4-chadflix.28-demo-wt-staging")) {
             assertNull(version, RoomAdapter.origin(version))
             assertFalse(version, RoomAdapter.staging(version))
         }
