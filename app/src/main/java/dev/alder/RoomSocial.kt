@@ -71,11 +71,14 @@ internal class RoomSocial(private val session: RoomSession, private val changed:
         if (!participating(session.lobby) || (chat == chatSafe && reactions == reactionsSafe && hold == held)) return
         chatSafe = chat
         reactionsSafe = reactions
+        if (held && !hold) { // the hold is over: the kept lines get a normal life from now, shown or not ([prune] ages them out)
+            val now = session.loop.now()
+            for (i in queued.indices) queued[i] = queued[i].let { Event(it.seq, it.member, it.name, it.value, now, now + CHAT_MS + CHAT_WAIT_MS) }
+        }
         held = hold
         var moved = prune()
-        if (!held && chatSafe && !chatHidden && queued.isNotEmpty()) { // the hold is over: every kept line shows now, oldest first
-            val now = session.loop.now()
-            lines = lines + queued.map { Event(it.seq, it.member, it.name, it.value, now, now + CHAT_MS + CHAT_WAIT_MS) }
+        if (!held && chatSafe && !chatHidden && queued.isNotEmpty()) { // every kept line still alive shows now, oldest first
+            lines = lines + queued
             queued.clear()
             scheduleExpiry()
             moved = true

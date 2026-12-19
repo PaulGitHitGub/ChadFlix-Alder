@@ -40,6 +40,7 @@ internal class RoomPlayerBridge(
     fun detach() {
         if (!active) return
         holdUntil(0)
+        session.social.safeAreas(false, false, false) // no hold left on: the layer's own call comes after this, inactive
         exit.changed = null
         RoomPlayUi.actions = null
         RoomPlayUi.show(null)

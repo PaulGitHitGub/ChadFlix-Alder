@@ -229,6 +229,26 @@ internal class RoomSocialTest : RoomPlaybackFixture() {
         assertTrue(social.lines.isEmpty())
     }
 
+    /** The hold keeps lines only while the card is up: from its end they have a normal life, shown or not. */
+    @Test fun keptLinesAgeFromTheHoldsEndEvenIfTheChatCannotShowYet() {
+        start()
+        social.safeAreas(false, false, hold = true)
+        chat(1, "kept")
+        tick(5_000)
+        social.safeAreas(false, false, hold = false) // the card went under the controls: the chat cannot show yet
+        val ended = time
+        tick(CHAT_MS)
+        social.safeAreas(true, true, hold = false) // still within a line's life: it shows, timed from the hold's end
+        assertEquals(listOf("kept"), social.lines.map { it.value })
+        assertEquals(ended + CHAT_MS + CHAT_WAIT_MS, social.lines.single().expiresAt)
+        social.safeAreas(false, false, hold = true)
+        chat(2, "too old")
+        social.safeAreas(false, false, hold = false)
+        tick(CHAT_MS + CHAT_WAIT_MS) // minutes later, in a real room
+        social.safeAreas(true, true, hold = false)
+        assertTrue("a kept line past its life does not pop up late", social.lines.none { it.value == "too old" })
+    }
+
     @Test fun aHeldLineFromSomeoneMutedHiddenOrOnANewFilmIsDropped() {
         start()
         social.safeAreas(false, false, hold = true)

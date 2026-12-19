@@ -210,7 +210,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         val target = bridge ?: return
         val s = drawn ?: return
         val safe = height > 0 && !departed && !s.alone && s.link == null && !s.closed && !covered()
-        target.safe(safe && !chatHidden(s), safe && chatBottom() != null && storyShown == null, storyShown != null)
+        target.safe(safe && !chatHidden(s), safe && chatBottom() != null && !storyHolds(), storyHolds())
     }
 
     /** Still in a room (not yet the last word, "Watching on Your Own"). */
@@ -312,8 +312,8 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         if ((code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT || code == KeyEvent.KEYCODE_DPAD_UP ||
                 code == KeyEvent.KEYCODE_DPAD_DOWN) && linkFocused()) return false
         // The Story So Far up over the bare picture: OK, Back and Down close it, and only that (OK never pauses the room, Down
-        // brings no controls). The key's repeats and release do nothing more.
-        if (code == storyKey) { if (!down) storyKey = 0; return true }
+        // brings no controls). The key's repeats and release do nothing more; a fresh press is a new key (its release may never come).
+        if (code == storyKey) { if (down && e.repeatCount == 0) storyKey = 0 else { if (!down) storyKey = 0; return true } }
         if (down && e.repeatCount == 0 && !shown && !open && storyShown != null && !storyAside && (code == KeyEvent.KEYCODE_DPAD_CENTER ||
                 code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_DPAD_DOWN)) {
             storyKey = code
@@ -859,10 +859,10 @@ internal class RoomPlayLayer @JvmOverloads constructor(
     val chatUp get() = upTill > SystemClock.uptimeMillis()
 
     /** Typed lines can't show: also while the controls are up (reaction lines stay, above the timeline). */
-    private fun chatHidden(s: RoomPlay) = s.alone || departed || s.hideChat || covered() || controlsShown() || chatBottom() == null || storyShown != null
+    private fun chatHidden(s: RoomPlay) = s.alone || departed || s.hideChat || covered() || controlsShown() || chatBottom() == null || storyHolds()
 
     /** Reaction lines can't show (Hide Reactions is their own setting): they go, and presses meanwhile are not kept. */
-    private fun rxHidden(s: RoomPlay) = s.alone || departed || s.hideReactions || covered() || chatBottom() == null || storyShown != null
+    private fun rxHidden(s: RoomPlay) = s.alone || departed || s.hideReactions || covered() || chatBottom() == null || storyHolds()
 
     /** The chat stack's distance from the bottom: its usual place, or above the subtitles; null when they leave no room for it. */
     private fun chatBottom(): Int? {
@@ -1285,15 +1285,20 @@ internal class RoomPlayLayer @JvmOverloads constructor(
     private var storyPlayed = 0L // ms of picture played with it up
     private var storySince = 0L // when the run under way began (uptime); 0: not counting
     private var storyKey = 0 // the key that closed it: its repeats and release do nothing more
+    private var storyGoing = false // fading out after a close: the chat in a top corner (under it) waits for the fade's end
     private var ghost: RecapCard? = null // the lobby's card in its own place, fading out as this one fades in
     private val storyTick = Runnable { placeStory() }
 
     private fun same(a: RoomRecap?, b: RoomRecap?) = a != null && b != null && a.at == b.at && a.text == b.text
 
+    /** The chat waits (lines kept, reactions not shown): the card is up, or still fading out over a top corner's chat. */
+    private fun storyHolds() = storyShown != null || (storyGoing && corner.top)
+
     private fun story(s: RoomPlay) {
         val r = s.recap?.takeUnless { s.alone || s.closed || departed || same(it, storyDone) }
         if (r == null) { if (storyShown != null) dropStory(); return } // none, a new film, out of the room: gone at once
-        val busy = covering || menus()
+        // The missing-track card answers itself in a few seconds: the card stays under it (its 30 s wait, [storyClock]).
+        val busy = (panel != null && panel != RoomButton.REACT) || (card != null && cardKey != TRACK) || asking || menus()
         if (!same(r, storyShown)) {
             if (storyShown != null) dropStory()
             if (busy) { storyDone = r; actions?.recapClosed(); return } // came while a menu or panel was open: not shown
@@ -1303,7 +1308,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
             }
             v.bind(screen, r.text, r.at)
             v.visibility = VISIBLE; v.alpha = 0f
-            storyShown = r; storyPlayed = 0L; storySince = 0L; storyAside = false
+            storyShown = r; storyPlayed = 0L; storySince = 0L; storyAside = false; storyGoing = false
             fadeStory(v, 1f, Screen.PAGE_MS)
             if (r.handoff && animationsOn()) handoff(r) // the lobby's card fades out in its place as this one fades in
         }
@@ -1323,43 +1328,50 @@ internal class RoomPlayLayer @JvmOverloads constructor(
             .withEndAction { g.visibility = GONE }.start()
     }
 
-    /** Stepped aside while the top centre's row reaches within 16 px of it, back when it goes; then the 30 s count. */
+    /** Stepped aside while the top centre's row overlaps it (a short Paused by beside it keeps it), back when it goes; then
+     *  the 30 s count. */
     private fun placeStory() {
         val v = story ?: return
         if (storyShown == null) return
-        val edge = screen.dp(RecapCard.GAP_DP + 8) + RecapCard.width(screen)
+        val edge = screen.dp(RecapCard.GAP_DP) + RecapCard.width(screen) // the card's own far edge
         val aside = waitUp && waitRow.visibility == VISIBLE && waitRow.width > 0 &&
             if (corner.right) waitRow.right > width - edge else waitRow.left < edge
         if (aside != storyAside) { storyAside = aside; fadeStory(v, if (aside) 0f else 1f, Screen.PAGE_MS) }
         storyClock()
     }
 
-    /** The 30 s: picture playing here, the card up and not aside, the link up. Counted in runs, so pauses hold it. */
+    /** The 30 s: picture playing here, the card up and not aside, no track card over it, the link up. Counted in runs, so
+     *  pauses hold it. */
     private fun storyClock() {
         removeCallbacks(storyTick)
         val now = SystemClock.uptimeMillis()
         if (storySince != 0L) { storyPlayed += now - storySince; storySince = 0L }
         if (storyShown == null) return
         if (storyPlayed >= STORY_MS) { closeStory(STORY_FADE_MS); sync(); return }
-        if (!storyAside && drawn?.link == null && playing()) { storySince = now; postDelayed(storyTick, STORY_MS - storyPlayed) }
+        if (!storyAside && card == null && drawn?.link == null && playing()) { storySince = now; postDelayed(storyTick, STORY_MS - storyPlayed) }
     }
 
     /** The picture started or stopped on this TV (the player says): the 30 s count follows. */
     fun picture() { if (storyShown != null) storyClock() }
 
-    /** Closed for good on this TV: it fades out over [ms] and the chat comes back at once. */
+    /** Closed for good on this TV: it fades out over [ms]. The chat comes back at once in a bottom corner, at the fade's end in
+     *  a top one (it would rise through the card). */
     private fun closeStory(ms: Long) {
         val v = story ?: return
         storyDone = storyShown ?: return
         storyShown = null; storySince = 0L
+        storyGoing = animationsOn()
         removeCallbacks(storyTick)
-        fadeStory(v, 0f, ms) { if (storyShown == null) v.visibility = GONE }
+        fadeStory(v, 0f, ms) {
+            if (storyShown == null) v.visibility = GONE
+            if (storyGoing) { storyGoing = false; sync() }
+        }
         actions?.recapClosed()
     }
 
     /** Gone at once (a new film, out of the room, the screen closing). */
     private fun dropStory() {
-        storyShown = null; storySince = 0L; storyAside = false
+        storyShown = null; storySince = 0L; storyAside = false; storyGoing = false; storyKey = 0
         removeCallbacks(storyTick)
         for (v in arrayOf(story, ghost)) v?.run { animate().cancel(); alpha = 0f; visibility = GONE }
     }

@@ -4180,6 +4180,7 @@ class PlayerActivity : Screen() {
     private fun openMenu() {
         if (menuOpen || isTrailer || !shown) return
         menuOpen = true
+        room?.sync() // a recap card closes for good
         closeSkip(passOn = false, instant = true) // not over the opening menu; back when it closes
         main.removeCallbacks(hideTask)
         armPanelIdle()
@@ -4782,6 +4783,7 @@ class PlayerActivity : Screen() {
         if (isTrailer || !shown) return
         val refresh = infoOpen
         infoOpen = true
+        room?.sync() // a recap card closes for good
         closeSkip(passOn = false, instant = true) // not over the opening pop-up; back when it closes
         main.removeCallbacks(hideTask)
         armPanelIdle()
