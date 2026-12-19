@@ -301,7 +301,9 @@ public class RoomScenes4Test {
     }
 
     private LinearLayout recapCard(LobbyActivity a) { return getField(a, "recap"); }
-    private TextView recapBody(LobbyActivity a) { return getField(a, "recapBody"); }
+    private TextView recapBody(LobbyActivity a) { return ((RecapCard) recapCard(a)).getBody(); }
+    /** The heading's words: the first view of its row. */
+    private static TextView head(LinearLayout card) { return (TextView) ((ViewGroup) card.getChildAt(0)).getChildAt(0); }
 
     private static boolean anyFocusable(View v) {
         if (v.isFocusable()) return true;
@@ -326,6 +328,48 @@ public class RoomScenes4Test {
         }
     }
 
+    /** The design's own sample (design/recap-persist texts.mjs TYP), "Up to 1:08:00". */
+    static final String TYP = "Cooper and the crew of the Endurance are stranded on a water planet near a black hole, where one hour costs seven years. A giant wave has taken one of them, and the rest race back to the ship. Earlier, a widowed farmer and former pilot left his daughter on a dying Earth to lead a mission through a wormhole near Saturn, in search of a new home.";
+    static final long TYP_AT = 4_300_000L;
+
+    private RoomState persist(String alex) {
+        return room("Interstellar", seats("alex", "alex:" + alex, "sam:FILE_READY", "priya:READY"),
+            new RoomLate(4_360_000L, false, TYP, TYP_AT), null, null);
+    }
+
+    /** Design gate step 3 (design/recap-persist): r2-lobby-card, r2-lobby-catching and r2-lobby-large, under the references' names. */
+    @Test public void persistLobbyScenes() throws Exception {
+        LobbyActivity a = lobby(persist("FILE_READY"), null);
+        assertEquals("The Story So Far  \u00b7  Up to 1:08:00", head(recapCard(a)).getText().toString());
+        assertEquals(0, recapBody(a).getLayout().getEllipsisCount(recapBody(a).getLineCount() - 1));
+        shot("r2-lobby-card", a.getWindow().getDecorView(), null);
+        end();
+        a = lobby(persist("READY"), null);
+        shot("r2-lobby-catching", a.getWindow().getDecorView(), null);
+        end();
+        RuntimeEnvironment.setFontScale(1.15f);
+        a = lobby(persist("FILE_READY"), null);
+        LinearLayout card = recapCard(a);
+        int[] at = new int[2];
+        card.getLocationInWindow(at);
+        assertEquals("the whole card 1.15 times, from the same corner", 810, card.getWidth(), 1);
+        assertEquals(1824, at[0] + card.getWidth());
+        assertEquals(96, at[1]);
+        shot("r2-lobby-large", a.getWindow().getDecorView(), null);
+        end();
+    }
+
+    /** Let into the film, the lobby keeps the card as it is (no flash with none) until the player covers the page. */
+    @Test public void theCardStaysAsTheFilmTakesOver() throws Exception {
+        LobbyActivity a = lobby(persist("READY"), null);
+        LinearLayout card = recapCard(a);
+        assertEquals(1f, card.getAlpha(), 0f);
+        RoomUi.INSTANCE.show(RoomFixturesKt.intoFilm(persist("READY")));
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(View.VISIBLE, card.getVisibility());
+        assertEquals(1f, card.getAlpha(), 0f);
+    }
+
     @Test public void noRecapNoCard() throws Exception {
         LobbyActivity a = lobby(lateRoom("FILE_READY", false), null);
         assertEquals(View.GONE, recapCard(a).getVisibility());
@@ -337,19 +381,20 @@ public class RoomScenes4Test {
         LinearLayout card = recapCard(a);
         assertEquals(View.VISIBLE, card.getVisibility());
         assertEquals(1f, card.getAlpha(), 0f);
-        assertEquals("The Story So Far  \u00b7  Up to 1:06:00", ((TextView) card.getChildAt(0)).getText().toString());
+        assertEquals("The Story So Far  \u00b7  Up to 1:06:00", head(card).getText().toString());
+        assertEquals("no hint in the lobby", 1, ((ViewGroup) card.getChildAt(0)).getChildCount());
         TextView body = recapBody(a);
         assertEquals(RECAP, body.getText().toString());
-        assertEquals("25 px text for about 90 words", 25f, body.getTextSize(), .01f);
-        assertTrue("fits in ten lines", body.getLineCount() <= 10);
-        assertEquals(0, body.getLayout().getEllipsisCount(body.getLineCount() - 1));
-        assertEquals("the facts line is whole at Normal text", 0, ((TextView) getField(a, "factsText")).getLayout().getEllipsisCount(0));
-        // Where the sheet puts it: x 1008, y 96, 816 wide, clear of the seats (their box starts at 650).
+        assertEquals("25 px text", 25f, body.getTextSize(), .01f);
+        assertEquals("at most eight lines", 8, body.getMaxLines());
+        // Where the compact card sits (design/recap-persist): x 1120 to 1824, y 96, clear of the seats (their box starts at 650).
         int[] at = new int[2];
         card.getLocationInWindow(at);
-        assertEquals(1008, at[0]);
+        assertEquals(1120, at[0]);
         assertEquals(96, at[1]);
-        assertEquals(816, card.getWidth());
+        assertEquals(704, card.getWidth());
+        assertEquals("32 px padding", 32, card.getPaddingLeft());
+        assertEquals("16 px from the heading's row to the text", 16, body.getTop() - card.getChildAt(0).getBottom());
         assertEquals("the heading's 40 px line", 40, card.getChildAt(0).getHeight());
         assertTrue("bottom " + (at[1] + card.getHeight()), at[1] + card.getHeight() <= 602);
         // Not a place for the remote: Ready has it, Up and Right from the buttons never reach the card.
@@ -365,12 +410,12 @@ public class RoomScenes4Test {
         assertTrue("Up from Leave Room stays", leaveUp == null || leaveUp == leave);
     }
 
-    @Test public void theLongestRecapStepsDownAndEndsInAnEllipsisInsideTheCard() throws Exception {
+    @Test public void theLongestRecapEndsInAnEllipsisAtEightLinesInsideTheCard() throws Exception {
         LobbyActivity a = lobby(lateRecap("FILE_READY", false, LONGEST), null);
         TextView body = recapBody(a);
-        assertEquals("22 px step", 22f, body.getTextSize(), .01f);
-        assertEquals(11, body.getLineCount());
-        assertTrue("cut with an ellipsis", body.getLayout().getEllipsisCount(10) > 0);
+        assertEquals("no step-down", 25f, body.getTextSize(), .01f);
+        assertEquals(8, body.getLineCount());
+        assertTrue("cut with an ellipsis", body.getLayout().getEllipsisCount(7) > 0);
         LinearLayout card = recapCard(a);
         int[] at = new int[2];
         card.getLocationInWindow(at);
@@ -393,7 +438,7 @@ public class RoomScenes4Test {
             int[] f = new int[2];
             facts.getLocationInWindow(f);
             assertTrue("the facts line ends 48 px short of the card, at " + (f[0] + facts.getWidth()), f[0] + facts.getWidth() <= 960);
-            TextView head = (TextView) card.getChildAt(0);
+            TextView head = head(card);
             assertTrue("the heading's line is whole: " + head.getHeight() + " < " + head.getLayout().getHeight(),
                 head.getHeight() >= head.getLayout().getHeight());
             assertEquals("no ellipsis in the heading", 0, head.getLayout().getEllipsisCount(0));
@@ -490,7 +535,7 @@ public class RoomScenes4Test {
         pacedFrames();
         LobbyActivity a = lobby(lateRoom("FILE_READY", false), null);
         LinearLayout card = recapCard(a);
-        TextView head = (TextView) card.getChildAt(0);
+        TextView head = head(card);
         RoomUi.INSTANCE.show(lateRecap("FILE_READY", false, RECAP));
         frames(400);
         assertEquals(1f, card.getAlpha(), 0f);
@@ -499,7 +544,7 @@ public class RoomScenes4Test {
         frames(100);
         assertEquals("no second fade", 1f, card.getAlpha(), 0f);
         assertEquals(LONGEST, recapBody(a).getText().toString());
-        assertEquals(22f, recapBody(a).getTextSize(), .01f);
+        assertEquals(25f, recapBody(a).getTextSize(), .01f);
         // Mid-fade: the fade lands at 1 before the words change, so nothing lays out while it runs.
         RoomUi.INSTANCE.show(lateRoom("FILE_READY", false));
         RoomUi.INSTANCE.show(lateRecap("FILE_READY", false, RECAP));

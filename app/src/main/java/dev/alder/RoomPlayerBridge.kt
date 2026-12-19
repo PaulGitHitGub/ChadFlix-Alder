@@ -8,7 +8,9 @@ import androidx.media3.common.Tracks
 
 /** One foreground player. Keep the displayed authority and private phone offer here, never in an intent. */
 internal class RoomPlayerBridge(
-    val screen: PlayerActivity, private val exit: RoomExit, private val retryFile: () -> Unit
+    val screen: PlayerActivity, private val exit: RoomExit, private val retryFile: () -> Unit,
+    /** The Story So Far for this film, until it closes for good ([recapClosed]). */
+    private val recap: () -> RoomRecap? = { null }, private val recapGone: () -> Unit = {},
 ) : RoomPlayActions {
     private val session get() = exit.session
     private var roster: RoomLobby? = null
@@ -164,11 +166,13 @@ internal class RoomPlayerBridge(
         RoomPlayUi.show(RoomPlay(viewers, pause, notice, hold, chat, reactions, social.chatHidden, social.reactionsHidden,
             pair.paired, viewers.mapNotNull { it.seat.id.takeIf { id -> social.isMuted(id.toLong()) } }.toSet(),
             pairing, away, retry = retry, canContinueAlone = exit.canPlayAlone,
-            localCatchUpOnly = cause == "continue" || lobby.mode == "hold" && cause != "buffer", code = session.invitation.orEmpty()))
+            localCatchUpOnly = cause == "continue" || lobby.mode == "hold" && cause != "buffer", code = session.invitation.orEmpty(),
+            recap = recap()))
     }
 
-    fun safe(chat: Boolean, reactions: Boolean) {
-        if (active) session.social.safeAreas(chat, reactions)
+    /** [hold]: The Story So Far holds the chat ([RoomSocial.safeAreas]). */
+    @JvmOverloads fun safe(chat: Boolean, reactions: Boolean, hold: Boolean = false) {
+        if (active) session.social.safeAreas(chat, reactions, hold)
     }
 
     /** [host]: what a guest's film started in ([RoomAdapter.hostLanguages]). One this copy has, as the player counts it, is what plays, so nothing is missing. */
@@ -224,6 +228,7 @@ internal class RoomPlayerBridge(
         RoomPlayUi.show(solo)
         screen.window.decorView.postDelayed({ if (RoomPlayUi.state === solo) detach() }, NOTICE_MS)
     }
+    override fun recapClosed() = recapGone()
     override fun endRoom() {
         if (exit.state.layer == RoomExit.Layer.BASE) exit.askLeave() // asked while the link was out, which is back
         exit.confirmEnd(exit.state)

@@ -102,6 +102,8 @@ internal class RoomAdapter(
     // The Story So Far: the film it was asked for (once per film), what came back, and the job's ticket.
     private var recapG = 0L
     private var recap: Pair<String, Long>? = null // the text and the room's cut it stops at
+    private var recapClosed = false // closed for good in the film (a key, its 30 s, a menu): no player screen shows it again
+    private var recapHandoff = false // the lobby showed it as it opened the player: that player's card cross-fades from the lobby's
     @Volatile private var recapTicket = 0 // a new one stops the job's work: read on the pool before each network step
 
     private var bridge: RoomPlayerBridge? = null
@@ -456,7 +458,6 @@ internal class RoomAdapter(
         // From ten minutes and a second (the room's own clock may be a little behind this TV's); a host never gets one.
         if (late != null && recapG != view.g && late.position >= RecapText.FROM_MS + 1000 && !view.isHost && session.recapOffered)
             startRecap(session, view)
-        else if (late == null && recapG == view.g) recapTicket++ // in the film, or no longer waiting: the job stops
         if (late?.paused == false && !lateTick) {
             lateTick = true
             session.later(1000) {
@@ -488,19 +489,21 @@ internal class RoomAdapter(
         enterPlayer()
     }
 
-    // The Story So Far (level 5): once per film, for a TV that came in ten minutes or more after the start, while it waits to
-    // press Ready. Its English add-on subtitles, read as the player would read them; nothing past the room's own cut leaves
-    // this TV. Every failure is silent: no block.
+    // The Story So Far (level 5): once per film, for a TV that came in ten minutes or more after the start, asked while it waits
+    // to press Ready; Ready does not stop it (design/recap-persist: a late one shows in the film). Its English add-on subtitles,
+    // read as the player would read them; nothing past the room's own cut leaves this TV. Every failure is silent: no block.
+    // Leaving and a new film stop it; its own deadline bounds the rest.
     private fun startRecap(room: RoomSession, view: RoomSession.Snapshot) {
         recapG = view.g
         recap = null
+        recapClosed = false; recapHandoff = false
         val ticket = ++recapTicket
         val key = Profiles.active(app)?.authKey ?: return
         val id = view.title.getString("movie")
         val duration = view.title.getLong("duration")
         val stream = file?.source?.stream
         val lang = RecapText.language(Settings.appLanguage(app).ifEmpty { app.resources.configuration.locales[0].toLanguageTag() })
-        fun alive() = ticket == recapTicket && session === room && room.snapshot?.g == view.g && room.lobby?.waiting == true
+        fun alive() = ticket == recapTicket && session === room && room.snapshot?.g == view.g
         Screen.pool.execute {
             val (cues, meta) = runCatching { recapSource(key, id, duration, stream) { ticket == recapTicket } }.getOrNull() ?: return@execute
             RecapText.lap("fileReady")
@@ -573,6 +576,7 @@ internal class RoomAdapter(
         retried = transfer != null // a new start gets its own one retry
         givenUp = null
         transfer = prepared
+        recapHandoff = filmRecap(room, false) != null // the lobby's card is up as the player opens
         from.startActivity(Intent(from, PlayerActivity::class.java).putExtra(ENTRY, true)
             .putExtra("id", prepared.movie.id).putExtra("videoId", prepared.movie.id)
             .putExtra("name", movie?.title ?: prepared.movie.title)
@@ -598,9 +602,15 @@ internal class RoomAdapter(
         givenUp = null
         player = owner
         lobbyScreen?.finish()
-        bridge = RoomPlayerBridge(owner, exit, ::retryMatch).also { it.attach() }
+        val handoff = recapHandoff
+        recapHandoff = false
+        bridge = RoomPlayerBridge(owner, exit, ::retryMatch, { filmRecap(room, handoff) }, { recapClosed = true }).also { it.attach() }
         return pending
     }
+
+    /** The Story So Far for the film [room] plays now, until it closes for good on this TV. */
+    private fun filmRecap(room: RoomSession, handoff: Boolean): RoomRecap? =
+        recap?.takeIf { !recapClosed && recapG == room.snapshot?.g }?.let { RoomRecap(it.first, it.second, handoff) }
 
     fun resumePlayer(owner: PlayerActivity) {
         if (owner === player) enterPlayer()
@@ -669,7 +679,6 @@ internal class RoomAdapter(
     override fun toggleReady(shown: RoomState) {
         val lobby = current(shown) ?: return
         if (lobby.seconds > 0 && !lobby.canWithdraw) return
-        if (lobby.waiting) recapTicket++ // a late guest's Ready: the recap job stops
         if (lobby.canWithdraw || file != null) session?.ready(lobby, !lobby.canWithdraw)
     }
 
@@ -862,6 +871,7 @@ internal class RoomAdapter(
         lateTick = false
         recapG = 0
         recap = null
+        recapClosed = false; recapHandoff = false
         recapTicket++
         waitingForCode = null
         noCode = false

@@ -1211,6 +1211,7 @@ class PlayerActivity : Screen() {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (roomExit != null) {
                     if (isPlaying) dismissBackdrop()
+                    room?.picture() // The Story So Far counts its 30 s only while the picture plays
                     roomPlayback?.mediaChanged()
                     return
                 }
@@ -3573,6 +3574,8 @@ class PlayerActivity : Screen() {
             exitPlayer = { player.pause(); roomExit?.exit() ?: actOnExit(ExitAction.LEAVE) }, // silent at once, not when the player has gone
             openAudio = { showControls(audioButton); enterMenu() },
             qr = { words, px -> qrBitmap(words, px, pairing = roomExit != null) },
+            menus = { menuOpen || infoOpen || exitPanel != null },
+            playing = { player.isPlaying },
             seekBar = { if (!shown) { barOnly = true; showControls(null) } })
         layer.beside = skip
         room = layer

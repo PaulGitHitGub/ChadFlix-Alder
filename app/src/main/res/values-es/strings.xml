@@ -1086,6 +1086,7 @@
     <string name="room_paused_at">En pausa en %1$s</string>
     <string name="room_recap_title">La Historia hasta Ahora</string>
     <string name="room_recap_up_to">Hasta %1$s</string>
+    <string name="room_recap_hint">OK para Cerrar</string>
     <string name="room_catching_up">Alcanzando</string>
     <plurals name="room_closes_in">
         <item quantity="one">La sala se cierra en %1$d min.</item>

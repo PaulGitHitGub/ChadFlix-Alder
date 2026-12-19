@@ -53,6 +53,10 @@ internal val REACTIONS = listOf(R.drawable.emoji_like to R.string.rp_like, R.dra
     R.drawable.emoji_laugh to R.string.rp_laugh, R.drawable.emoji_surprised to R.string.rp_surprised,
     R.drawable.emoji_sad to R.string.rp_sad, R.drawable.emoji_applause to R.string.rp_applause)
 
+/** A late guest's The Story So Far in the film (design/recap-persist): its [text], the room's cut [at] it stops at, and
+ *  [handoff]: the lobby showed it as the player opened, so the lobby's card cross-fades to the film's. */
+internal data class RoomRecap(val text: String, val at: Long, val handoff: Boolean = false)
+
 internal data class RoomPlay @JvmOverloads constructor(
     val viewers: List<Viewer>,
     val pausedBy: Pause? = null,
@@ -76,6 +80,8 @@ internal data class RoomPlay @JvmOverloads constructor(
     private val localCatchUpOnly: Boolean = false,
     /** The room's code, for the host's People panel (empty for a guest, or until the server sends it). */
     val code: String = "",
+    /** The Story So Far, while this TV may still show it in the film (null: none, or it has closed for good). */
+    val recap: RoomRecap? = null,
 ) {
     val you get() = viewers.firstOrNull { it.seat.you }
     val host get() = viewers.firstOrNull { it.seat.host }?.seat
@@ -119,6 +125,8 @@ internal interface RoomPlayActions {
     fun continueAlone()
     /** End for Everyone on the host's Leave Room?. */
     fun endRoom()
+    /** The Story So Far closed for good on this TV (a key, its 30 s, a menu): no player screen shows it again. */
+    fun recapClosed() {}
 }
 
 internal object RoomPlayUi {
