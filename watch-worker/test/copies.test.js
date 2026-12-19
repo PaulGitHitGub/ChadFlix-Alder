@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { title, world } from "../test-support/world.js";
+import { pair, title, world } from "../test-support/world.js";
 import { parse } from "../src/wire.js";
 import { COUNTDOWN } from "../src/reduce.js";
 
@@ -97,11 +97,11 @@ test("one a second and four a film for each guest, and a new film starts over wi
   assert.equal(reason(guest), "throttled", "one a second");
   for (let id = 3; id <= 5; id++) {
     w.tick(1000);
-    await copies(guest, id);
+    await copies(guest, id, id % 2 ? cuts.slice(1) : cuts); // each one other than the last: the same again is free
     assert.equal(guest.last("ACK").id, id);
   }
   w.tick(1000);
-  await copies(guest, 6);
+  await copies(guest, 6, cuts.slice(0, 1));
   assert.equal(reason(guest), "throttled", "four for this film");
   assert.equal(heard(host).length, 4);
 
@@ -152,4 +152,59 @@ test("a level 4 TV made host hears no cuts, and a guest that leaves takes its cu
   w.tick(1000);
   await copies(again, 2);
   assert.equal(reason(again), "unavailable");
+});
+
+test("the same cuts again cost nothing, and a flood of them drops the seat as any command does", async t => {
+  const { w, host, guests: [guest] } = await lobbyOf(t, [5, 5]);
+  for (let id = 1; id <= 6; id++) {
+    await copies(guest, id);
+    assert.equal(guest.last("ACK").id, id, "a new link sends them again from memory");
+    w.tick(1000);
+  }
+  assert.equal(heard(host).length, 6);
+  await copies(guest, 7, cuts.slice(1));
+  await copies(guest, 8, cuts.slice(1));
+  assert.equal(reason(guest), "throttled");
+  await copies(guest, 9, cuts.slice(1));
+  await copies(guest, 10, cuts.slice(1));
+  assert.ok(guest.closed, "three refusals in a row");
+});
+
+test("cuts never reach a paired phone, a held guest's are handed over and a gone one's are not", async t => {
+  const { w, open, host, guests: [first, held, gone] } = await lobbyOf(t, [5, 5, 5, 5]);
+  w.env.PAIR = { limit: () => ({ success: true }) };
+  let id = 1;
+  const phone = await pair(w, open.route, host, (ws, type, fields) =>
+    ws.sendFrame(type, type === "ATTACH" ? fields : { id: id++, ...fields }));
+  await copies(held, 1);
+  await copies(gone, 1, cuts.slice(1));
+  assert.equal(heard(host).length, 2);
+  assert.ok(!phone.frames.some(m => m.type === "COPIES"));
+  await gone.sendFrame("LEAVE", { id: 2 });
+  await host.sendFrame("LEAVE", { id: id++ });
+  w.tick(15000);
+  await held.lose();
+  w.tick(15000);
+  await first.object.instance.alarm();
+  assert.equal(first.last("HOST").member, 2);
+  assert.deepEqual(heard(first).map(m => m.member), [3], "the held guest's, not the one that left");
+});
+
+// The alarm turn that drops a seat goes on as before level 5: the roster change advances the timeline, nothing more.
+test("a guest dropped as the film ends advances the film once", async t => {
+  const w = world(t), h = await w.host(undefined, 25000);
+  const guest = await w.attach(await w.join(h.code), { name: "Jo" });
+  await guest.sendFrame("STATUS", { id: 1, g: 1, rev: 1, phase: "fileReady", rtt: 40 });
+  await guest.sendFrame("READY", { id: 2, g: 1, rev: 1, value: true });
+  await h.ws.sendFrame("START", { id: 1, g: 1, rev: 1, term: 1, seq: h.ws.last("PEOPLE").seq, exclude: [] });
+  w.tick(20000);
+  await h.ws.sendFrame("PING", { a: 1, rev: h.ws.last("STATE").rev });
+  w.tick(15000);
+  const before = h.ws.frames.length;
+  const advance = t.mock.method(h.ws.object.instance, "advance");
+  await h.ws.object.instance.alarm();
+  assert.equal(advance.mock.callCount(), 1);
+  const states = h.ws.frames.slice(before).filter(m => m.type === "STATE");
+  assert.equal(states.length, 1);
+  assert.equal(states[0].mode, "finished");
 });

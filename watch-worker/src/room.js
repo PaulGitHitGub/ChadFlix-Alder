@@ -168,8 +168,8 @@ export class Room {
     }
     if (!r.members.length) return this.close("empty");
     if (changed) this.rosterChanged(now, null, 0, outside);
-    if (next) this.handOver();
     else if (r.timeline.wakeAt && now >= r.timeline.wakeAt) this.advance(now);
+    if (next) this.handOver();
     if (r.idle && now >= r.idle) return this.close("idle");
   }
 
@@ -487,8 +487,10 @@ export class Room {
     if (seat.number === r.host || !(seat.level >= 5)) return "forbidden";
     if (r.timeline.state.mode !== "lobby") return "stale";
     const sent = seat.copies?.g === r.title.g ? seat.copies.sent : 0;
-    if (sent >= 4) return "throttled";
-    seat.copies = { g: r.title.g, list: m.copies, sent: sent + 1 };
+    // The same cuts again (a guest's new link sends them from memory) cost nothing: the one a second still bounds them.
+    const same = sent && JSON.stringify(seat.copies.list) === JSON.stringify(m.copies);
+    if (sent >= 4 && !same) return "throttled";
+    seat.copies = { g: r.title.g, list: m.copies, sent: same ? sent : sent + 1 };
     return this.relayCopies(seat) ? undefined : "unavailable";
   }
 
@@ -503,7 +505,7 @@ export class Room {
   handOver() {
     const r = this.live;
     if (r.timeline.state.mode !== "lobby") return;
-    for (const m of r.members) if (m.number !== r.host && m.copies?.g === r.title.g && !this.relayCopies(m)) return;
+    for (const m of r.members) if (m.number !== r.host && m.copies?.g === r.title.g && !this.relayCopies(m)) break;
   }
 
   preparation(seat, m, now) {
