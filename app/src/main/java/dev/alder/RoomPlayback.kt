@@ -84,6 +84,8 @@ internal class RoomPlayback(
         const val BEHIND = 150L
         // How long a wait that has run out still stands for this TV, with no word from the room.
         const val HEARD = 2000L
+        // Catch-ups at the farthest lead that may still come late before this copy is given up on (re-check 14, S3).
+        const val FAR_AIMS = 6
     }
 
     private val generation = view.g
@@ -109,6 +111,7 @@ internal class RoomPlayback(
     private var aim = -1L
     private var aimRev = 0L
     private var aims = 0
+    private var farAims = 0 // catch-ups in a row aimed at the farthest lead, since this TV was last in step
     private var fillBy = 0L
     private var newRange = false
     private var seekLead = session.landings.lead()
@@ -522,8 +525,10 @@ internal class RoomPlayback(
                 // Behind a moving room: aim ahead of it with what the last landing taught. A landing that got to its aim
                 // and only came late is a slow range, not a broken copy: like .26's player it waits it out (Catching Up)
                 // and aims again with the lead it just learned. A reopen would cost the decoder and the same range again
-                // (review 14). Three aims in a row that land nowhere near where they went are this copy's trouble.
-                if (running && lead <= 0) return if (aims < 3 || aim >= 0 && abs(position - aim) <= 200) catchUp(v, target, now) else miss(v)
+                // (review 14). Three aims in a row that land nowhere near where they went are this copy's trouble, and so
+                // are [FAR_AIMS] that needed the farthest lead and still came late: landings over 25 s, for good.
+                val landedLate = aim >= 0 && abs(position - aim) <= 200 && farAims < FAR_AIMS
+                if (running && lead <= 0) return if (aims < 3 || landedLate) catchUp(v, target, now) else miss(v)
                 // A still target missed after a seek to it is this copy's trouble.
                 if (!force && checkingUntil != 0L) return miss(v)
                 if (catching && !hold) status(v, "catching")
@@ -533,6 +538,7 @@ internal class RoomPlayback(
             aligned = true
             aim = -1
             aims = 0
+            farAims = 0
             drift.interrupt(now)
             sampleAt = now + 2000
         }
@@ -594,7 +600,9 @@ internal class RoomPlayback(
             if (aimRev == v.rev) session.landings.slowOpen()
             deck.reopenFellShort(short, seekLead)
         }
-        val to = minOf(if (aims++ == 0 && buffered(near)) near else target + seekLead, duration - 1)
+        val fromBuffer = aims++ == 0 && buffered(near)
+        farAims = if (!fromBuffer && seekLead >= RoomLandings.FARTHEST) farAims + 1 else 0
+        val to = minOf(if (fromBuffer) near else target + seekLead, duration - 1)
         seek(to, now)
         aim = to
         aimRev = v.rev

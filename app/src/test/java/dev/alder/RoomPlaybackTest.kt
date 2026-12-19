@@ -47,7 +47,9 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         var seekGrowth = 0L // each seek's landing takes this much longer than the one before
         override val position get() = base + if (playing) time - since else 0
         var ahead = 0L
-        override val buffered get() = position + ahead
+        var fills = false // a landing's bytes keep coming, a second of film a second, as on a slow range that never stops
+        var seekAt = 0L
+        override val buffered get() = position + ahead + if (fills && buffering) time - seekAt else 0
         override var buffering = false
         override val ready get() = !buffering
         override val playing get() = play && ready
@@ -88,6 +90,7 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         override fun discardScrub() { discarded++ }
         override fun seek(position: Long) {
             seeks += position
+            seekAt = time
             if (frozen) return
             if (seekMs > 0) {
                 buffering = true
@@ -218,6 +221,27 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         assertTrue(player.play)
         live(1000)
         assertTrue(abs(player.position - room.positionMs()) <= 100)
+    }
+
+    /** Re-check 14 (S3): landings that reach their aims but always take longer than the farthest lead (30 s, bytes coming all
+     *  along) would catch up for good. Six in a row aimed at the farthest lead and still late end as one miss (a reopen). */
+    @Test fun sixLateLandingsAtTheFarthestLeadEndAsOneMiss() {
+        bind()
+        film()
+        player.recovers = 0
+        player.seekMs = 30000
+        player.fills = true
+        player.base = 598000
+        timeline(2, "running", "continue", 600000, actor = 0, phase = "catching")
+        for (i in 1..4000) {
+            ack()
+            live(100)
+            if (player.recovers > 0) break
+        }
+        assertEquals(1, player.recovers)
+        // The first aim with what this TV knew (1 s), then 25 s, the farthest, six times: seven landings, all on their aims.
+        assertEquals(7, player.seeks.size)
+        assertEquals(7, player.timings.size)
     }
 
     /** A copy whose aims land nowhere near where they went (the decoder never moves) is still reopened after three. */
