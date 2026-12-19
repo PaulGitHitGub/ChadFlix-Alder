@@ -398,5 +398,7 @@ internal const val DOCK_SEEK_ROOM = 11 // dp: the dot, focused (8), and its shad
 internal const val DOCK_SEEK_BOTTOM = 66 // dp from the screen's bottom to the timeline row (y 904-948 at 1080)
 internal const val DOCK_SEEK_H = 22
 internal const val DOCK_PILL_H = 36 // dp: the dock's 72 px pills, 40 px over the bottom edge
+internal const val DOCK_ROW_BOTTOM = 20 // dp: the pills' row over the screen's bottom; the timeline alone (a guest's) sits there too
+internal const val DOCK_BAR_DROP = DOCK_SEEK_BOTTOM - DOCK_ROW_BOTTOM // 46 dp, 92 px: the timeline alone, down onto the row's bottom
 internal const val DOCK_MENU_BOTTOM = DOCK_SEEK_BOTTOM + DOCK_SEEK_H / 2 + 20 // 97: 20 over the line
 internal const val DOCK_INFO_BOTTOM = DOCK_SEEK_BOTTOM + DOCK_SEEK_H + 48 // 136: 48 over the row

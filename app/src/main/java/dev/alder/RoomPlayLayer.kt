@@ -720,6 +720,11 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         }
     }
 
+    /** Px the player's timeline is drawn lower (alone, on a guest's TV): who moved the movie stays on it. */
+    var barDrop: Float
+        get() = markBox.translationY
+        set(value) { markBox.translationY = value }
+
     private fun TextView.onArt() = apply { setShadowLayer(screen.dp(4).toFloat(), screen.dp(1).toFloat(), screen.dp(1).toFloat(), 0xFF000000.toInt()) }
 
     // ------------------------------------------------------------------ the choices

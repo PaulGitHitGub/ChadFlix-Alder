@@ -5958,4 +5958,173 @@ public class RoomPlayScenesTest {
         shot("guestseek-after");
         done();
     }
+
+    // ---------------------------------------------------------------- the timeline alone, lower; review-guestbar.md
+
+    private View timeRow() { return getField(player, "timeRow"); }
+    private int bottomOf(View v) { return where(v)[1] + v.getHeight(); }
+
+    /** Owner 2026-12-19: alone, the timeline sits where the row's bottom is (40 px over the screen's bottom, 92 px lower than
+     *  with the row), with the room's mark of who moved it; the full dock is as ever. No slide: it draws there. */
+    @Test public void theTimelineAloneSitsOnTheRowsBottom() throws Exception {
+        open(plain(false), false);
+        controls(button("playPause"));
+        idle(400);
+        int rowBottom = bottomOf(dockRow()), barBottom = bottomOf(timeRow());
+        assertEquals("the row: 40 px over the bottom", 1040, rowBottom);
+        assertEquals("the timeline with the row: 132 px over the bottom", 948, barBottom);
+        done();
+        open(plain(false), false);
+        RoomPlayUi.INSTANCE.show(hostMoved(false));
+        landing(false);
+        idle(400);
+        assertTrue(barOnly());
+        assertEquals("alone, 92 px lower", 92f, timeRow().getTranslationY(), 0f);
+        assertEquals("on the row's bottom", rowBottom, bottomOf(timeRow()));
+        assertEquals("the mark of who moved it goes with it", 92f, layer().getBarDrop(), 0f);
+        down(KeyEvent.KEYCODE_DPAD_DOWN);
+        idle(400);
+        assertFalse(barOnly());
+        assertEquals("the full dock as ever", barBottom, bottomOf(timeRow()));
+        assertEquals(rowBottom, bottomOf(dockRow()));
+        assertEquals(0f, layer().getBarDrop(), 0f);
+        done();
+        // A guest's Left: the same place; a room pause over it brings the row and the timeline back up.
+        open(plain(false), false);
+        down(KeyEvent.KEYCODE_DPAD_LEFT);
+        idle(400);
+        assertEquals(rowBottom, bottomOf(timeRow()));
+        callInstanceMethod(player, "showControls", ClassParameter.from(View.class, button("playPause")));
+        idle(400);
+        assertEquals(barBottom, bottomOf(timeRow()));
+        done();
+    }
+
+    /** M1: the host skips again while the timeline is up alone: it stays alone (no shade, no row, no focus) and times out. */
+    @Test public void aSecondHostMoveKeepsTheTimelineAlone() throws Exception {
+        open(plain(false), false);
+        RoomPlayUi.INSTANCE.show(hostMoved(false));
+        landing(false);
+        landing(true);
+        idle(2_000);
+        landing(false);
+        idle(50);
+        assertTrue(shown());
+        assertTrue("still alone", barOnly());
+        assertEquals(View.INVISIBLE, dockRow().getVisibility());
+        assertEquals("no shade", View.GONE, ((View) getField(player, "pausedShade")).getVisibility());
+        assertNull("no focus", ((ViewGroup) getField(player, "controls")).findFocus());
+        landing(true);
+        idle(4_000);
+        assertTrue("the 5 s start again from the second landing", shown());
+        idle(1_500);
+        assertFalse(shown());
+        done();
+    }
+
+    /** M2: a held Right (or Fast Forward): its repeats leave the timeline alone up, and it goes 5 s on. */
+    @Test public void aHeldSeekKeyLeavesTheTimelineUp() throws Exception {
+        for (int code : new int[]{KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD}) {
+            open(plain(false), false);
+            down(code);
+            for (int i = 1; i <= 6; i++) {
+                player.dispatchKeyEvent(new KeyEvent(0, 0, KeyEvent.ACTION_DOWN, code, i));
+                idle(100);
+            }
+            idle(400);
+            assertTrue(KeyEvent.keyCodeToString(code) + ": still up", shown() && barOnly());
+            assertEquals(1f, ((View) getField(player, "controls")).getAlpha(), 0f);
+            idle(5_000);
+            assertFalse(shown());
+            done();
+        }
+    }
+
+    /** S1: a guest's Left in a paused room, after Back took the controls away: the timeline alone, gone after 5 s all the same. */
+    @Test public void aGuestsLeftInAPausedRoomTimesOut() throws Exception {
+        open(plain(false), false);
+        RoomPlayUi.INSTANCE.show(play(people(false, W), new Pause(MAYA_HOST, AT), null, null, List.of(), List.of(), false, false));
+        landing(false);
+        idle(400);
+        assertTrue("the paused controls", shown() && !barOnly());
+        callInstanceMethod(player, "hideControls", ClassParameter.from(boolean.class, true));
+        idle(400);
+        down(KeyEvent.KEYCODE_DPAD_LEFT);
+        idle(400);
+        assertTrue(shown() && barOnly());
+        idle(5_000);
+        assertFalse("the usual timeout, paused too", shown());
+        done();
+    }
+
+    /** S2: with animations off, the row comes back whole at once over the timeline alone, and the timeline alone ends gone. */
+    @Test public void theTimelineAloneWithAnimationsOff() throws Exception {
+        animations(false);
+        open(plain(false), false);
+        RoomPlayUi.INSTANCE.show(hostMoved(false));
+        landing(false);
+        idle(50);
+        assertTrue(barOnly());
+        callInstanceMethod(player, "showControls", ClassParameter.from(View.class, button("playPause")));
+        idle(20);
+        assertEquals(View.VISIBLE, dockRow().getVisibility());
+        assertEquals(1f, dockRow().getAlpha(), 0f);
+        assertEquals(0f, timeRow().getTranslationY(), 0f);
+        done();
+        open(plain(false), false);
+        down(KeyEvent.KEYCODE_DPAD_LEFT);
+        idle(5_100);
+        assertFalse(shown());
+        assertEquals(View.GONE, ((View) getField(player, "controls")).getVisibility());
+        done();
+    }
+
+    /** The lowest edge Media3 drew cue [n]'s words at, in screen px. */
+    private int inkBottom(androidx.media3.ui.SubtitleView sv) {
+        Bitmap b = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888);
+        root.draw(new Canvas(b));
+        View out = sv.getChildAt(0);
+        Object painter = ((List<?>) getField(out, "painters")).get(0);
+        android.text.StaticLayout t = getField(painter, "textLayout");
+        int top = getField(painter, "textTop");
+        return at(out)[1] + top + t.getHeight();
+    }
+
+    /** For the owner: the timeline alone, lower, with a subtitle up and with the chat at Bottom Left (its typed lines step aside
+     *  while the controls show, as ever; a reaction line stays above the timeline row). Subtitles keep their controls-up place. */
+    @Test public void theTimelineAloneLowerFrames() throws Exception {
+        open(plain(false), false);
+        RoomPlayUi.INSTANCE.show(hostMoved(false));
+        androidx.media3.ui.SubtitleView sv = subs("We have to leave before the window closes.");
+        landing(false);
+        landing(true);
+        idle(400);
+        assertTrue(barOnly());
+        assertTrue("the subtitle clears the timeline", inkBottom(sv) < where(timeRow())[1]);
+        shot("guestseek-after-sub");
+        done();
+        open(plain(false), false);
+        layer().pickCorner(ChatCorner.BOTTOM_LEFT);
+        RoomPlayUi.INSTANCE.show(play(people(false, W), null, new RoomNotice(7, NoticeKind.MOVED, MAYA_HOST, MOVED_AT), null,
+            designChat(1), List.of(new Reaction(4, PRIYA_S, 1)), false, false));
+        idle(400);
+        landing(false);
+        landing(true);
+        idle(400);
+        assertTrue(barOnly());
+        assertTrue("what shows of the chat ends above the timeline", inkAbove(chatBox(), where(timeRow())[1]));
+        shot("guestseek-after-chat");
+        done();
+    }
+
+    /** Every child of [box] that shows ends above [y]. */
+    private boolean inkAbove(View box, int y) {
+        if (!(box instanceof ViewGroup)) return bottomOf(box) <= y;
+        ViewGroup g = (ViewGroup) box;
+        for (int i = 0; i < g.getChildCount(); i++) {
+            View c = g.getChildAt(i);
+            if (c.getVisibility() == View.VISIBLE && c.getAlpha() > 0f && c.getHeight() > 0 && bottomOf(c) > y && !(c instanceof ViewGroup && inkAbove(c, y))) return false;
+        }
+        return true;
+    }
 }

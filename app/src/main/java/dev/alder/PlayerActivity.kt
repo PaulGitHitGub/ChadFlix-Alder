@@ -2600,8 +2600,9 @@ class PlayerActivity : Screen() {
         // host's Continue Without keeps the remote (no shade, no controls).
         val wait = !playWhenReady && roomWaits()
         waitPause = wait
-        // The host's move landing on a guest's TV that shows nothing: the timeline alone, no shade (nobody paused).
-        val move = !playWhenReady && !wait && !shown && roomMove()
+        // The host's move landing on a guest's TV that shows nothing, or the timeline alone already: the timeline alone, no shade
+        // (nobody paused).
+        val move = !playWhenReady && !wait && (!shown || barOnly) && roomMove()
         // Before the picture the wait (LoadingType) stays alone: no shade, controls or scrub bar over it.
         pausedShade.visibility = if (playWhenReady || !started || exitPanel != null || wait || move) View.GONE else View.VISIBLE
         (skip.getChildAt(0) as? DrainButton)?.running = playWhenReady
@@ -2637,9 +2638,13 @@ class PlayerActivity : Screen() {
         if (event.action == KeyEvent.ACTION_DOWN && (menuOpen || infoOpen)) armPanelIdle() // a key keeps an open menu up a while longer
         // The timeline alone after the host's move: the guest's own key is what it is with nothing up (the full controls when it
         // brings them, over the fading timeline); Back only takes the timeline away, as it takes the controls.
+        // A held key's repeats keep it up a while longer, as any key keeps the controls; Back with a room question up goes on to it.
+        if (barOnly && event.repeatCount > 0) { if (event.action == KeyEvent.ACTION_DOWN) showControls(null); return true }
         if (barOnly && event.action == KeyEvent.ACTION_DOWN) {
             hideControls(force = true)
-            if (event.keyCode == KeyEvent.KEYCODE_BACK) { exitKeyDown = KeyEvent.KEYCODE_UNKNOWN; return true } // its release: nothing
+            if (event.keyCode == KeyEvent.KEYCODE_BACK && roomExit?.state?.layer.let { it == null || it == RoomExit.Layer.BASE }) {
+                exitKeyDown = KeyEvent.KEYCODE_UNKNOWN; return true // its release: nothing
+            }
         }
         roomExit?.let { room ->
             val first = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && !event.isCanceled
@@ -3117,7 +3122,7 @@ class PlayerActivity : Screen() {
     private var markers = emptyList<Marker>()
     private var mkvChapters = emptyList<MkvChapter>()
     private var shownBadges = emptyList<PlayerBadge>()
-    private val hideTask = Runnable { hideControls() }
+    private val hideTask = Runnable { hideControls(force = barOnly) } // the timeline alone goes in a paused room too
     // In a room (exp11 TV check): an open menu or Info goes with the controls after [HIDE] with no key, as the bar alone does, so
     // one opened by passing over its button never sits over the room's film. The player alone keeps them up, as .26 does.
     private val panelIdle = Runnable { if (room?.inRoom == true && (menuOpen || infoOpen) && player.playWhenReady) hideControls(force = true) }
@@ -3431,7 +3436,7 @@ class PlayerActivity : Screen() {
             addView(menuLayer, FrameLayout.LayoutParams(-1, -1))
             addView(infoLayer, FrameLayout.LayoutParams(-1, -1))
             addView(row, FrameLayout.LayoutParams(-1, dp(DOCK_PILL_H), Gravity.BOTTOM).apply {
-                leftMargin = dp(PAD); rightMargin = dp(PAD); bottomMargin = dp(20)
+                leftMargin = dp(PAD); rightMargin = dp(PAD); bottomMargin = dp(DOCK_ROW_BOTTOM)
             })
         }
     }
@@ -3672,17 +3677,26 @@ class PlayerActivity : Screen() {
             placeCaptions() // keep captions above the seek bar and buttons
             fadeControls(1f, animate = false) // left faded if they hid while Position was docked
             controls.visibility = View.VISIBLE
-            dockRow?.run { animate().cancel(); alpha = 1f; visibility = if (barOnly) View.INVISIBLE else View.VISIBLE } // the timeline in its own place, the row left out
+            dockRow?.run { animate().cancel(); alpha = 1f; visibility = if (barOnly) View.INVISIBLE else View.VISIBLE } // the row left out
+            dropBar(barOnly) // alone: the timeline down where the row's bottom is (owner 2026-12-19)
             controls.enter(FOCUS_MS).alpha(1f).start()
             updateProgress()
             if (!barOnly) (focus ?: playPause).requestFocus()
             room?.sync()
         } else {
             // Over the timeline alone, a call that gives the remote somewhere (a pause, a menu) brings the row: it fades in.
-            if (barOnly && focus != null) { barOnly = false; dockRow?.run { alpha = 0f; visibility = View.VISIBLE; enter(FOCUS_MS).alpha(1f).start() } }
+            if (barOnly && focus != null) { barOnly = false; dropBar(false); dockRow?.run { alpha = 0f; visibility = View.VISIBLE; enter(FOCUS_MS).alpha(1f).start() } }
             focus?.requestFocus()
         }
-        if (player.playWhenReady && !panelUp()) main.postDelayed(hideTask, HIDE)
+        if ((player.playWhenReady || barOnly) && !panelUp()) main.postDelayed(hideTask, HIDE)
+    }
+
+    /** The timeline alone sits [DOCK_BAR_DROP] lower, on the row's bottom, with the room's mark of who moved it; whole, in its own
+     *  place. A jump, never a slide. */
+    private fun dropBar(down: Boolean) {
+        val px = if (down) dp(DOCK_BAR_DROP).toFloat() else 0f
+        timeRow?.translationY = px
+        room?.barDrop = px
     }
 
     private fun hideControls(force: Boolean = false) {
