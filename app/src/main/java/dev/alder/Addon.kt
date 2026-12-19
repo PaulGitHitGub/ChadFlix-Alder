@@ -512,6 +512,60 @@ internal val CAMERA_TAG = Regex(
         """cam(?![ ._-]+[\[(]?(?:19|20)\d{2}(?!\d))|(?<!\.)ts|ts(?![ \t]*$)|tc|""" +
         """tele[ ._-]?(?:sync|cine)|(?:dvd[ ._-]?)?scr(?:eener)?|pre[ ._-]?dvd(?:rip)?)(?![\p{L}\d])""")
 
+// ChadFlix: the good-copy rule's own reading of a name (owner 2026-12-19), for the in-theaters verdict and Notify Me only.
+private val NAME_TOKEN = Regex("[\\p{L}\\p{N}]+")
+private val TAGS_FROM = Regex("(?:19|20)\\d\\d|\\d{3,4}[pi]|4k") // the year or resolution: the title's words end there
+private val GIVEAWAY = setOf("line", "hc", "hardcoded", "hardsub", "hardsubs", "newsource")
+private val VIDEO_EXT = Regex("(?i)\\.(?:mkv|mp4|avi|m4v|ts|m2ts|webm|mov)$")
+private val TRAILING_TAG = Regex("\\s*[\\[(]([^\\[\\]()]*)[\\])]\\s*$")
+private val YTS_TAG = Regex("(?i)^(?:yts|yify)\\b")
+private val YIFY_END = Regex("(?i)[ ._-]yify$")
+private val GROUP_TAIL = Regex("-([A-Za-z0-9][A-Za-z0-9_]{1,24})$")
+private val NOT_GROUP_FORM = Regex("\\d+p|\\d+bit|\\d+")
+private val NOT_GROUP = setOf("dl", "rip", "dlrip", "webrip", "webdl", "bdrip", "brrip", "hdrip", "dvdrip", "remux", "bluray", "web",
+    "hd", "ma", "x264", "x265", "h264", "h265", "hevc", "avc", "av1", "aac", "ac3", "dts", "ddp", "dd", "atmos", "truehd", "hdr",
+    "hdr10", "dv", "sdr", "uhd", "proper", "repack", "internal", "multi", "dual", "sub", "subs", "esub", "esubs", "dub", "dubbed",
+    "eng", "ita", "lat", "spa", "rus", "hin", "ger", "fre", "hq", "cam", "ts", "tc", "audio", "line", "unknown", "nogrp", "nogroup")
+
+/**
+ * Whether a line of [text] gives a copy away as one the camera tags miss: LINE audio, a NEW SOURCE, or hard-coded subtitles
+ * (HC, Hardcoded, Hardsub). Whole words after the year or resolution only (a line with neither counts whole), so a title's
+ * "The Thin Red Line" or "HC Andersen" and words like "Hacks" never match, nor the copy's own [group] at the end ("-HC").
+ */
+internal fun giveaway(text: String, group: String?): Boolean = text.lineSequence().any { line ->
+    val words = NAME_TOKEN.findAll(line.trimEnd().replace(VIDEO_EXT, "")).map { it.value.lowercase(Locale.ROOT) }.toList()
+    val tags = words.subList(words.indexOfFirst(TAGS_FROM::matches) + 1, words.size)
+        .let { if (group != null && it.lastOrNull() == group) it.dropLast(1) else it }
+    tags.indices.any { i -> tags[i] in GIVEAWAY || tags[i] == "new" && tags.getOrNull(i + 1) == "source" }
+}
+
+/**
+ * A release name's group, lowercased: "-FLUX" at its end, past the file extension and bracket tags ("-NTb[rarbg]"), YTS by its
+ * own tag ("[YTS.MX]", ".YIFY"), and the one before a Rutor re-upload's "-RGB". null (unknown) for none, or a tag ("-DL", "-x264").
+ */
+internal fun groupIn(name: String): String? {
+    var s = name.trim().replace(VIDEO_EXT, "")
+    while (true) {
+        val tag = TRAILING_TAG.find(s)?.takeIf { it.range.first > 0 } ?: break
+        if (YTS_TAG.containsMatchIn(tag.groupValues[1].trim())) return "yts"
+        s = s.substring(0, tag.range.first)
+    }
+    s = s.trimEnd(' ', '.', '_').replace(VIDEO_EXT, "")
+    if (YIFY_END.containsMatchIn(s)) return "yts"
+    val tail = GROUP_TAIL.find(s) ?: return null
+    val group = tail.groupValues[1].lowercase(Locale.ROOT)
+    if (group == "rgb") return groupIn(s.substring(0, tail.range.first))
+    return group.takeUnless { it in NOT_GROUP || NOT_GROUP_FORM.matches(it) }
+}
+
+/** The good-copy size floors, GB per hour of runtime (owner 2026-12-19; 1 GB is 1e9 bytes, as [sizeIn] reads it). Below 720p: none counts. */
+internal object GoodGbPerHour {
+    const val UHD = 2.0 // 2160p
+    const val FULL_HD = 0.8 // 1080p H.264, or no codec named
+    const val FULL_HD_HEVC = 0.5 // 1080p HEVC, x265 or AV1
+    const val HD = 0.35 // 720p
+}
+
 class Stream(
     val title: String, val description: String, val url: String, val headers: Map<String, String>,
     val size: Long, val filename: String?, val bingeGroup: String?,
@@ -588,8 +642,27 @@ class Stream(
      * A copy that counts as released ([CinemaOnly.EARLY], Notify Me; owner 2026-12-18): Web (WEB-DL, WEBRip), Blu-ray or a
      * Remux by their own tags, never a camera copy or screener. Untagged, HDRip, DVD and TV copies don't count, nor a
      * title's own "Web" ("Madame.Web.2024.HDRip") or a bare "UHD" (Sources' label calls that Blu-ray; not proof here).
+     * Owner 2026-12-19: nor one its names give away as LINE audio, a NEW SOURCE or hard-coded subtitles ([giveaway]).
      */
-    val goodCopy get() = !cam && (remux || bluray || WEB_COPY.containsMatchIn(words))
+    val goodCopy get() = !cam && (remux || bluray || WEB_COPY.containsMatchIn(words)) &&
+        group.let { g -> !giveaway(filename.orEmpty(), g) && !giveaway(title, g) && !giveaway(description, g) }
+
+    /** Its release group ([groupIn]) by the file name, else the add-on's first description line (Torrentio's torrent name). */
+    val group: String? get() = filename?.let(::groupIn) ?: groupIn(description.substringBefore('\n'))
+
+    /**
+     * Big enough to be what it says ([GoodGbPerHour] for its picture over [runtimeMin], owner 2026-12-19): no size, no
+     * runtime, or below 720p fails. Only the in-theaters verdict and Notify Me ask.
+     */
+    fun bigEnough(runtimeMin: Int?): Boolean {
+        val floor = when (height) {
+            2160 -> GoodGbPerHour.UHD
+            1080 -> if (hevc || av1) GoodGbPerHour.FULL_HD_HEVC else GoodGbPerHour.FULL_HD
+            720 -> GoodGbPerHour.HD
+            else -> return false
+        }
+        return size > 0 && runtimeMin != null && runtimeMin > 0 && size / 1e9 / (runtimeMin / 60.0) >= floor
+    }
     val releaseType get() = when {
         remux -> R.string.streams_full_bluray
         bluray -> R.string.streams_bluray

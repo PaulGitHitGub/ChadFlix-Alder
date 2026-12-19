@@ -14,8 +14,10 @@ class NotifyTest {
     private val prefs = ProfilesSyncTest.InMemoryPrefs()
     private val store = NotifyStore(prefs, "$NOTIFY_KEY@1")
     private fun link(name: String) = JSONObject().put("name", name).put("url", "https://media.invalid/file")
-    private fun answer(vararg entries: JSONObject) =
-        notifyAnswer(JSONObject().put("streams", JSONArray(entries.toList())).toString(), tv, true)
+    /** An add-on's answer for a two-hour film; each copy 8 GB unless it says its own size (the good-copy floors, 2026-12-19). */
+    private fun answer(vararg entries: JSONObject, runtime: Int? = 120) = notifyAnswer(JSONObject().put("streams", JSONArray(entries.map { e ->
+        e.apply { put("behaviorHints", (optJSONObject("behaviorHints") ?: JSONObject()).apply { if (!has("videoSize")) put("videoSize", 8_000_000_000L) }) }
+    })).toString(), tv, true, runtime)
 
     @Test fun camerasAndScreenersCannotHideBehindResolutionOrDescription() {
         for (tag in listOf("CAM", "CAMRip", "HD-Cam", "HQ_CAM", "HDCAMRip", "TS", "TSRip", "HDTS", "HQ TS",
@@ -36,8 +38,8 @@ class NotifyTest {
     }
 
     @Test fun transportStreamsAndMovieNamesStayEligible() {
-        for (name in listOf("Body.Cam.2020.1080p.WEB-DL.ts", "Cam (2018) BluRay.mkv", "Cameron.Camelot.2026.WEB-DL.DTS-HD.mkv",
-                "Inside.Out.2.2024.720p.WEBRip.x264", "The.Screenshots.2026.BDRip", "Movie.Remux", "Movie.2026.WEB.ts", "Movie.4K.BluRay"))
+        for (name in listOf("Body.Cam.2020.1080p.WEB-DL.ts", "Cam (2018) 1080p BluRay.mkv", "Cameron.Camelot.2026.1080p.WEB-DL.DTS-HD.mkv",
+                "Inside.Out.2.2024.720p.WEBRip.x264", "The.Screenshots.2026.1080p.BDRip", "Movie.1080p.Remux", "Movie.2026.1080p.WEB.ts", "Movie.4K.BluRay"))
             assertNotNull(name, answer(link(name)).hit)
         assertNull(answer(link("Movie.TS.1080p.ts")).hit)
     }
@@ -56,9 +58,34 @@ class NotifyTest {
             .map { Stream.from(JSONObject().put("name", it).put("url", "https://media.invalid/file"))!!.goodCopy })
     }
 
+    // Owner 2026-12-19: the in-theaters verdict's rule. Good copies big enough for the film's runtime, counted by release group.
+    @Test fun goodCopiesAreCountedByGroupOverTheRuntime() {
+        fun web(name: String, gb: Double = 8.0) = link("[RD+] Torrentio").put("description", "$name\n💾 $gb GB")
+            .put("behaviorHints", JSONObject().put("videoSize", (gb * 1e9).toLong()))
+        val flux = web("Film.2026.1080p.WEB-DL.H.264-FLUX")
+        val byndr = web("Film.2026.1080p.WEB-DL.H.264-BYNDR")
+        val both = answer(flux, byndr, web("Film.2026.2160p.WEB-DL.H.264-FLUX", 20.0))
+        assertEquals(setOf("flux", "byndr"), both.groups)
+        assertTrue(both.complete)
+        assertTrue(both.hit!!.description.startsWith("Film.2026.1080p.WEB-DL.H.264-FLUX")) // the first, for the label
+        // Two add-ons with a group each make two (NotifyCheck unions them); one group from every add-on is a clean miss there.
+        assertEquals(2, (answer(flux).groups + answer(byndr).groups).size)
+        assertEquals(1, (answer(flux).groups + answer(web("Film.2026.1080p.WEB-DL.DDP5.1.H.264-FLUX")).groups).size)
+        // Too small, or given away (HC, LINE): no hit, and a clean miss.
+        val miss = answer(web("Film.2026.1080p.WEB-DL-TINY", 0.5), web("Film.2026.1080p.HC.WEB-DL-DKS"), web("Film.2026.1080p.WEBRip.Multi.Line.Audio-SyncUP"))
+        assertNull(miss.hit)
+        assertTrue(miss.groups.isEmpty())
+        assertTrue(miss.complete)
+        // No runtime to judge by (D3 set to fail): not a miss, so yesterday's match stays.
+        val opaque = answer(flux, runtime = null)
+        assertNull(opaque.hit)
+        assertFalse(opaque.complete)
+        assertTrue(answer(web("Film.2026.1080p.HDRip-GRP"), runtime = null).complete) // not a good copy anyway: judged
+    }
+
     @Test fun downloadInANameIsNotAnUncachedTag() {
-        for (name in listOf("Direct Download 1080p WEB-DL", "Fast Download BluRay", "Instant Download 720p WEBRip",
-                "Download.2026.BluRay.x264.mkv", "The.Download.2025.WEB-DL", "Sprint.2026.1080p.BluRay", "Body Cam (2020) WEB-DL Direct Download")) {
+        for (name in listOf("Direct Download 1080p WEB-DL", "Fast Download 1080p BluRay", "Instant Download 720p WEBRip",
+                "Download.2026.1080p.BluRay.x264.mkv", "The.Download.2025.1080p.WEB-DL", "Sprint.2026.1080p.BluRay", "Body Cam (2020) 1080p WEB-DL Direct Download")) {
             assertNotNull(name, answer(link(name)).hit)
             assertNotNull(name, answer(link("Torrentio").put("description", name)).hit)
         }
@@ -69,7 +96,7 @@ class NotifyTest {
     @Test fun missesAreDistinctFromUnknownAndAHappyReplyWins() {
         assertTrue(answer().complete)
         for (bad in listOf("", "{}", """{"streams":null}""", """{"streams":[5]}""", """{"streams":{}}"""))
-            assertFalse(notifyAnswer(bad, tv, true).complete)
+            assertFalse(notifyAnswer(bad, tv, true, 120).complete)
         for (bad in listOf(link("Torrentio"), link("2160p HEVC"), link("4K AV1"), link("Webster"), link("WEB").put("url", "garbage"),
                 JSONObject().put("externalUrl", "https://media.invalid/movie"), JSONObject().put("ytId", "4K"))) {
             assertFalse(answer(bad).complete)
@@ -89,7 +116,7 @@ class NotifyTest {
         assertNotNull(answer(magnet("1080p WEB-DL 👤 10")).hit)
         val raw = magnet("1080p WEB-DL")
         assertNotNull(answer(raw).hit)
-        assertNull(notifyAnswer(JSONObject().put("streams", JSONArray().put(raw)).toString(), tv, false).hit)
+        assertNull(notifyAnswer(JSONObject().put("streams", JSONArray().put(raw)).toString(), tv, false, 120).hit)
     }
 
     @Test fun localFilesAndUnsupportedResourcesNeverReceiveIds() {

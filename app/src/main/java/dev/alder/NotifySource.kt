@@ -20,13 +20,16 @@ internal fun Addon.notifyEligible(imdb: String): Boolean {
         host != "[::1]" && host != "[0:0:0:0:0:0:0:1]" && host != "0.0.0.0"
 }
 
-internal data class NotifyAnswer(val hit: Stream? = null, val complete: Boolean = false)
+/** An add-on's answer: its first good copy ([hit], for the label), whether it could be read whole, and its good copies' [groups]. */
+internal data class NotifyAnswer(val hit: Stream? = null, val complete: Boolean = false, val groups: Set<String> = emptySet())
 
 // Parse both title and description before Stream.from's fallback loses one. A bad or opaque answer
 // cannot erase yesterday's match. A clean hit still wins over any number of incomplete answers.
-internal fun notifyAnswer(body: String, tv: Device, torrents: Boolean): NotifyAnswer {
+internal fun notifyAnswer(body: String, tv: Device, torrents: Boolean, runtimeMin: Int?): NotifyAnswer {
     val all = runCatching { JSONObject(body).getJSONArray("streams") }.getOrNull() ?: return NotifyAnswer()
     var complete = true
+    var hit: Stream? = null
+    val groups = HashSet<String>()
     for (i in 0 until all.length()) {
         if (Thread.currentThread().isInterrupted) return NotifyAnswer()
         val raw = all.optJSONObject(i)
@@ -46,10 +49,14 @@ internal fun notifyAnswer(body: String, tv: Device, torrents: Boolean): NotifyAn
             continue
         }
         // Owner 2026-12-18: only a Web, Blu-ray or Remux copy counts ([Stream.goodCopy]); an untagged "(other)" file is a miss.
+        // 2026-12-19: big enough for the film's runtime too, and its group counted (the verdict's rule); with no runtime known,
+        // one too small to judge leaves the answer incomplete, not a miss.
         if (!s.goodCopy) continue
-        return NotifyAnswer(s, true)
+        if (!s.bigEnough(runtimeMin)) { if (runtimeMin == null) complete = false; continue }
+        if (hit == null) hit = s
+        groups += s.group.orEmpty()
     }
-    return NotifyAnswer(complete = complete)
+    return NotifyAnswer(hit, complete, groups)
 }
 
 private fun Screen.sourceParts(s: Stream) = listOfNotNull(when (s.height) { 2160 -> "4K"; 0 -> null; else -> "${s.height}p" },
