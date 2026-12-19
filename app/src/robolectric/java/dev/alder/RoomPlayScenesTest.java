@@ -6082,6 +6082,33 @@ public class RoomPlayScenesTest {
     }
 
     /** The lowest edge Media3 drew cue [n]'s words at, in screen px. */
+    /** TV check 2026-12-19: a two-line cue the file puts at the foot (as SSA does) clears the timeline alone by 16 px while it is up;
+     *  once it has gone the cue is back where the file has it, and with the whole dock up it stays there, as ever. */
+    @Test public void aFootPlacedCueClearsTheTimelineAlone() throws Exception {
+        Cue foot = new Cue.Builder().setText("Don't you know what a phlegm-wad is?\nphlegm-wad?")
+            .setLine(0.98f, Cue.LINE_TYPE_FRACTION).setLineAnchor(Cue.ANCHOR_TYPE_END).build();
+        open(plain(false), false);
+        androidx.media3.ui.SubtitleView sv = subs(foot);
+        idle(400);
+        int bare = inkBottom(sv);
+        RoomPlayUi.INSTANCE.show(hostMoved(false));
+        landing(false);
+        landing(true);
+        idle(400);
+        assertTrue(barOnly());
+        int barTop = where(timeRow())[1];
+        assertTrue("where the file has it, it reaches the timeline alone", bare > barTop);
+        assertTrue("lifted clear, 16 px over it", inkBottom(sv) <= barTop - 16);
+        idle(6_000);
+        assertFalse(shown());
+        assertEquals("the timeline gone: back", bare, inkBottom(sv));
+        controls(button("playPause"));
+        idle(400);
+        assertFalse(barOnly());
+        assertEquals("the whole dock: unchanged", bare, inkBottom(sv));
+        done();
+    }
+
     private int inkBottom(androidx.media3.ui.SubtitleView sv) {
         Bitmap b = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888);
         root.draw(new Canvas(b));
