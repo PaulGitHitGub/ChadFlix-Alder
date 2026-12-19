@@ -121,7 +121,7 @@ internal object RoomWire {
     }
 
     /** Level 5: up to five distinct cuts, each `[duration, fpsMilli, fit]` with fit 0 too slow, 1 unknown, 2 fits. */
-    private fun copies(list: JSONArray): Boolean {
+    private fun validCopies(list: JSONArray): Boolean {
         if (list.length() > 5) return false
         for (i in 0 until list.length()) {
             val cut = list.get(i) as? JSONArray ?: return false
@@ -188,7 +188,7 @@ internal object RoomWire {
                 }
                 "phase" -> v in phase
                 "members" -> members(v as JSONArray)
-                "copies" -> copies(v as JSONArray)
+                "copies" -> validCopies(v as JSONArray)
                 "reason" -> v in (if (type == "ERROR") errors else closed)
                 "retryMs" -> when (m.get("reason")) {
                     "throttled" -> number(v, 1, 3600000)

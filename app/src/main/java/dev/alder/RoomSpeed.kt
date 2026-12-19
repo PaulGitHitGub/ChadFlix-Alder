@@ -18,6 +18,7 @@ internal object RoomSpeed {
     private const val COUNT = 2_000_000_000L
     private const val CAP = 3_000_000_000L
     private const val CAP_BYTES = 12L shl 20
+    private const val FIRST = 2_000_000_000L // first bytes later than this: the answer, not the line, was slow
 
     /** This process's live download estimate in bits a second ([RoomAdapter.install] wires the player's meter): a line it
      *  already knows can carry three times a copy needs no test. */
@@ -30,8 +31,13 @@ internal object RoomSpeed {
 
     private val http = Opener { url, start, end, headers, stopped ->
         MkvChapters.connect(url, start, end, headers, true, stopped, timeoutMs = 3000)?.let { c ->
-            object : java.io.FilterInputStream(c.inputStream) {
-                override fun close() = c.disconnect()
+            try {
+                object : java.io.FilterInputStream(c.inputStream) {
+                    override fun close() = c.disconnect()
+                }
+            } catch (e: java.io.IOException) {
+                c.disconnect()
+                throw e
             }
         }
     }
@@ -51,22 +57,28 @@ internal object RoomSpeed {
         val began = clock()
         fun stopped() = canceled() || clock() - began >= CAP
         val input = runCatching { opener.open(url, start, start + CAP_BYTES - 1, headers, ::stopped) }.getOrNull() ?: return 0
+        // The redirects and the wait for an answer are not the line: the ramp and the count start once it answers.
+        val opened = clock()
         return try {
             input.use {
                 val buffer = ByteArray(65536)
                 var total = 0L
                 var from = -1L
                 var fromBytes = 0L
-                var at = clock() - began
+                var first = -1L
+                var at = 0L
                 while (at < RAMP + COUNT && total < CAP_BYTES) {
                     if (canceled()) return 0
                     val read = input.read(buffer, 0, minOf(buffer.size.toLong(), CAP_BYTES - total).toInt())
                     if (read <= 0) break
                     total += read
-                    at = clock() - began
-                    if (at >= CAP) break
+                    val now = clock()
+                    at = now - opened
+                    if (first < 0) first = now - began
+                    if (now - began >= CAP) break
                     if (from < 0 && at >= RAMP) { from = at; fromBytes = total }
                 }
+                if (first !in 0..FIRST) return 0
                 // A copy that came faster than the ramp: everything over the whole time (it can only be less than the line).
                 if (from < 0 || at - from < RAMP / 2) total * 8_000_000_000L / maxOf(at, 1)
                 else (total - fromBytes) * 8_000_000_000L / (at - from)

@@ -25,7 +25,7 @@ internal data class RoomIdentity private constructor(val movie: String, val hash
     // [size]: the exact file length the fingerprint read (0 when unknown). [fit]: this TV's line for it ([RoomSpeed]).
     class Copy(val movie: String, val row: Stream, val timing: RoomTiming, val first: ByteArray,
                val salt: ByteArray, val check: String, val torrent: String?, val size: Long = 0) {
-        var fit = RoomSpeed.UNKNOWN
+        @Volatile var fit = RoomSpeed.UNKNOWN
     }
 
     /** [read]: every copy this pass read or already knew, matching or not, in rank order. */
@@ -83,11 +83,11 @@ internal data class RoomIdentity private constructor(val movie: String, val hash
             val began = System.nanoTime()
             fun stopped() = canceled() || System.nanoTime() - began >= 30_000_000_000L
             return select(rows, host, ::stopped) { row ->
-                known(known, row) ?: inspect(movie, row, URL(row.url), row.headers, expectedMs, previous, ::stopped)
+                knownCopy(known, row) ?: inspect(movie, row, URL(row.url), row.headers, expectedMs, previous, ::stopped)
             }
         }
 
-        private fun known(known: List<Copy>, row: Stream) = known.firstOrNull { it.row.url == row.url }
+        private fun knownCopy(known: List<Copy>, row: Stream) = known.firstOrNull { it.row.url == row.url }
 
         /** Level 5: every candidate copy this TV can read ([guestCandidates]), [known] ones without a second read, in rank
          *  order, within the same 30 s budget. What a guest reports to the room as its cuts, and the host's own to pick from. */
@@ -95,7 +95,7 @@ internal data class RoomIdentity private constructor(val movie: String, val hash
             val began = System.nanoTime()
             fun stopped() = canceled() || System.nanoTime() - began >= 30_000_000_000L
             return guestCandidates(rows).mapNotNull { row ->
-                known(known, row) ?: if (stopped()) null else runCatching {
+                knownCopy(known, row) ?: if (stopped()) null else runCatching {
                     inspect(movie, row, URL(row.url), row.headers, expectedMs, null, ::stopped)
                 }.getOrNull()
             }.toList()

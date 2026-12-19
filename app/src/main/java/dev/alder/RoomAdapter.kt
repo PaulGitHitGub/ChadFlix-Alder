@@ -574,7 +574,7 @@ internal class RoomAdapter(
         val from = lobbyScreen ?: return
         val title = movie ?: return
         val lobby = current(RoomUi.state ?: return) ?: return
-        if (!lobby.you.host || lobby.mode != "lobby" || picking || job != null || startCommand != null) return
+        if (!lobby.you.host || lobby.mode != "lobby" || picking || job != null || draftId != null || startCommand != null) return
         replacing = lobby
         RoomUi.movie = title
         from.startActivity(Intent(from, StreamsActivity::class.java)

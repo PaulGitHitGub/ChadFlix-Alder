@@ -25,9 +25,19 @@ internal class RoomCopiesTest : RoomFixture() {
         link.online()
         guest(level)
     }
+    // The wait outlasts a heartbeat: the room answers this TV's probes as it waits.
+    private fun waitAnswering(ms: Long) {
+        var left = ms
+        while (left > 0) {
+            val step = minOf(1000L, left)
+            tick(step)
+            left -= step
+            if (link.sent.any { it.getString("type") == "PING" }) link.pong()
+        }
+    }
     private fun ack(m: JSONObject) = link.receive("ACK", """"id":${m.getLong("id")}""")
 
-    @Test fun aGuestWithNoCopyOfTheHostsCutTellsTheHostsTvAndWaitsTwentySeconds() {
+    @Test fun aGuestWithNoCopyOfTheHostsCutTellsTheHostsTvAndWaitsForASwitch() {
         online()
         room.copies = movie to listOf(copy(other))
         room.matchGuest(room.snapshot!!, listOf(row), 0, null, { it.run() }) { fail() }
@@ -37,8 +47,8 @@ internal class RoomCopiesTest : RoomFixture() {
         assertEquals("[[90000,25000,1]]", sent.getJSONArray("copies").toString())
         ack(sent)
         assertTrue(room.awaitingCut && closes.isEmpty())
-        tick(RoomSession.SWITCH_WAIT - 1)
-        assertTrue(closes.isEmpty() && !link.stopped)
+        waitAnswering(RoomSession.SWITCH_WAIT - 1)
+        assertTrue(closes.isEmpty() && !link.stopped && links.size == 1)
         tick(1)
         assertEquals(listOf("noMatch"), closes)
         assertEquals("LEAVE", link.sent.last().getString("type"))
@@ -50,6 +60,17 @@ internal class RoomCopiesTest : RoomFixture() {
         room.matchGuest(room.snapshot!!, listOf(row), 0, null, { it.run() }) { fail() }
         tick()
         link.receive("ERROR", """"reason":"unavailable","retryMs":0,"id":${copies().single().getLong("id")}""")
+        assertEquals(listOf("noMatch"), closes)
+    }
+
+    @Test fun copiesRefusedForComingTooOftenKeepTheWait() {
+        online()
+        room.copies = movie to listOf(copy(other))
+        room.matchGuest(room.snapshot!!, listOf(row), 0, null, { it.run() }) { fail() }
+        tick()
+        link.receive("ERROR", """"reason":"throttled","retryMs":1000,"id":${copies().single().getLong("id")}""")
+        assertTrue(room.awaitingCut && closes.isEmpty())
+        waitAnswering(RoomSession.SWITCH_WAIT)
         assertEquals(listOf("noMatch"), closes)
     }
 

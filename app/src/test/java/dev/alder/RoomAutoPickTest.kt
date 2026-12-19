@@ -72,8 +72,8 @@ class RoomAutoPickTest {
         override fun close() { closed = true }
     }
     private fun mbps(rate: Double) = { _: Long -> (65536 * 8 / rate * 1000).toLong() } // ns for one 64 KB read
-    private fun measure(line: Line?, start: Long = 0) = RoomSpeed.rate(URL("https://fixture.invalid/a.mkv"), emptyMap(), start, { false },
-        { _, from, end, _, _ -> assertEquals(from + (12L shl 20) - 1, end); line }, { now[0] })
+    private fun measure(line: Line?, start: Long = 0, answerNs: Long = 0) = RoomSpeed.rate(URL("https://fixture.invalid/a.mkv"), emptyMap(), start, { false },
+        { _, from, end, _, _ -> assertEquals(from + (12L shl 20) - 1, end); now[0] += answerNs; line }, { now[0] })
 
     @Test fun theLineIsMeasuredAfterItsFirstHalfSecondForTwoSeconds() {
         val steady = Line(mbps(40.0))
@@ -99,6 +99,18 @@ class RoomAutoPickTest {
         measure(crawl)
         assertTrue(now[0] <= 3_600_000_000L)
         assertEquals(3L * 65536, crawl.served)
+    }
+
+    @Test fun aSlowAnswerIsNotASlowLine() {
+        // Redirects and a CDN slow to answer: the ramp and the count start once it answers.
+        assertEquals(40.0, measure(Line(mbps(40.0)), answerNs = 800_000_000L) / 1e6, 1.0)
+        now[0] = 0
+        assertTrue(measure(Line(mbps(1000.0)), answerNs = 800_000_000L) > 500e6)
+        now[0] = 0
+        // First bytes after 2 s say nothing about the line: unknown, never too slow.
+        assertEquals(0L, measure(Line(mbps(1000.0)), answerNs = 2_400_000_000L))
+        now[0] = 0
+        assertEquals(0L, measure(Line({ 2_100_000_000L })))
     }
 
     @Test fun noAnswerSaysNothingAndOnlyBigCopiesAreTested() {
@@ -166,6 +178,24 @@ class RoomAutoPickTest {
         val known = rows.map { copyOf(it) }
         assertEquals(known, RoomIdentity.inventory(movie, rows, 0, known) { fail(); false })
         assertEquals(known.take(1), RoomIdentity.inventory(movie, rows, 0, known.take(1)) { true })
+    }
+
+    private fun lobby(vararg seats: RoomViewer) = RoomLobby(1, 1, 1, 1, listOf(RoomViewer(1, "Host", "fileReady", true, false, true, true)) + seats,
+        "lobby", 0, false, null, null)
+
+    /** Review M1: a guest that became ready on the room's cut while the host's copy was checked and opened is never dropped. */
+    @Test fun theHostScoresTheRoomAsItStandsRightBeforeSwitching() {
+        val mine = listOf(copy(a, 1, "x"), copy(b, 1, "y"))
+        fun guest(n: Long, phase: String = "checking", ready: Boolean = false) = RoomViewer(n, "G$n", phase, ready, false, false, false)
+        // A and C lack the room's cut and have the host's other one; B is still checking and has said nothing.
+        val heard = mapOf(2L to listOf(cut(b)), 4L to listOf(cut(b)))
+        assertEquals(b, RoomAutoSwitch.target(a, mine, lobby(guest(2), guest(3), guest(4)), heard))
+        // Meanwhile B found the room's cut: file ready, or Ready. The same switch would drop it.
+        for (later in listOf(guest(3, "fileReady"), guest(3, "fileReady", ready = true)))
+            assertNull(RoomAutoSwitch.target(a, mine, lobby(guest(2), later, guest(4)), heard))
+        // B has the new cut too: still the switch.
+        assertEquals(b, RoomAutoSwitch.target(a, mine, lobby(guest(2), guest(3, "fileReady", ready = true), guest(4)),
+            heard + (3L to listOf(cut(a), cut(b)))))
     }
 
     @Test fun copiesOnTheWireAreUpToFiveDistinctCuts() {

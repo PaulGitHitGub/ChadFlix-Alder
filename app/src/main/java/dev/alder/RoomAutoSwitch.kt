@@ -18,7 +18,15 @@ internal class RoomAutoSwitch(
     /** The host is choosing by hand, a copy is on its way, or a start is pending. */
     private val busy: () -> Boolean
 ) {
-    companion object { const val BATCH_MS = 5000L }
+    companion object {
+        const val BATCH_MS = 5000L
+
+        /** The cut to switch to now, from the room as it stands ([RoomAutoPick.choose]): asked when deciding, and again
+         *  just before SET_TITLE, since a guest can have become ready on the room's cut in between. */
+        fun target(current: RoomTiming, mine: List<RoomIdentity.Copy>, lobby: RoomLobby, heard: Map<Long, List<RoomAutoPick.Cut>>) =
+            RoomAutoPick.choose(current, RoomIdentity.cuts(mine), lobby.seats.filter { !it.host }.associate { it.member to heard[it.member] },
+                lobby.seats.filter { !it.host && (it.ready || it.phase == "fileReady") }.map { it.member }.toSet())
+    }
 
     private class Work : Cancellable {
         @Volatile var stopped = false
@@ -33,6 +41,7 @@ internal class RoomAutoSwitch(
     private var job: Work? = null
     private var manual: String? = null
     private var heard = 0
+    private var heardAt = 0L
     private var ticket = 0
     private var due = false
     /** The host's best row of the cut best for everyone, for one tag on Choose Another Source; null keeps Best Match. */
@@ -59,19 +68,23 @@ internal class RoomAutoSwitch(
         best = null
     }
 
-    /** Every room update on the host's adapter. */
+    /** Every room update on the host's adapter. A decision put off (busy, copies still being read, a timer lost with the
+     *  link) is taken on the next update once the batch time is up. */
     fun changed(room: RoomSession, lobby: RoomLobby, view: RoomSession.Snapshot, title: RoomMovie) {
         if (movie != null && movie != title.id) reset()
+        if (lobby.mode == "finished") manual = null // the host's own choice held for that film; a rewatch starts over
         if (!view.isHost || lobby.mode != "lobby" || manual == title.id) return
         if (room.heardCount == heard) {
-            if (due && copies != null && !busy()) decide(room, title)
+            if (due && copies != null && !busy() && room.loop.now() >= heardAt + BATCH_MS) decide(room, title)
             return
         }
         heard = room.heardCount
+        heardAt = room.loop.now()
         val current = timing(view)
         // Only a guest missing the room's cut is worth reading this TV's copies for.
         if (lobby.seats.none { !it.host && room.heard[it.member]?.none { cut -> cut.timing.matches(current) } == true }) return
         if (copies == null && reading == null) read(room, title)
+        due = true
         val ask = ++ticket
         room.later(BATCH_MS) { if (ask == ticket) decide(room, title) }
     }
@@ -84,16 +97,17 @@ internal class RoomAutoSwitch(
         movie = id
         reading = work
         val expected = title.facts.maxOfOrNull { HomeStyle.runtimeMs(it) } ?: 0L
-        fun done(read: List<RoomIdentity.Copy>) {
+        // A failed lookup or read keeps nothing: the next report reads again.
+        fun done(read: List<RoomIdentity.Copy>?) {
             if (reading !== work) return
             reading = null
             copies = read
-            if (due) decide(room, title)
+            if (read != null && due && room.loop.now() >= heardAt + BATCH_MS) decide(room, title)
         }
         work.inner = StreamsResolver.resolve(app, "movie", id, id, Profiles.active(app)?.authKey, onPreferredReady = {}, onReady = {},
-            onFallback = { done(emptyList()) }, onRanked = { rows, _ ->
+            onFallback = { done(null) }, onRanked = { rows, _ ->
                 Screen.pool.execute {
-                    val read = runCatching { RoomIdentity.inventory(id, rows, expected, emptyList()) { work.stopped } }.getOrDefault(emptyList())
+                    val read = runCatching { RoomIdentity.inventory(id, rows, expected, emptyList()) { work.stopped } }.getOrNull()
                     main.post { done(read) }
                 }
             })
@@ -107,9 +121,7 @@ internal class RoomAutoSwitch(
         if (mine == null || busy()) { due = true; return }
         due = false
         val current = timing(view)
-        val guests = lobby.seats.filter { !it.host }.associate { it.member to room.heard[it.member] }
-        val holding = lobby.seats.filter { !it.host && (it.ready || it.phase == "fileReady") }.map { it.member }.toSet()
-        val target = RoomAutoPick.choose(current, RoomIdentity.cuts(mine), guests, holding)
+        val target = target(current, mine, lobby, room.heard)
         val cut = mine.filter { it.timing.matches(target ?: current) }
         best = cut.firstOrNull()?.row?.url
         if (target == null || cut.isEmpty()) return
@@ -129,10 +141,19 @@ internal class RoomAutoSwitch(
                     }
                     job = null
                     val now = room.snapshot
-                    if (result == null) return@prepare
-                    if (now?.g != g || !now.isHost || room.lobby?.mode != "lobby" || busy() || manual == title.id ||
-                        !result.timing.matches(target)) result.close()
-                    else send(copy.row, result)
+                    val lobbyNow = room.lobby
+                    if (result == null) return@prepare // a copy that fails to open is not tried again by itself
+                    if (now?.g != g || !now.isHost || lobbyNow?.mode != "lobby" || manual == title.id || !result.timing.matches(target)) {
+                        result.close()
+                        return@prepare
+                    }
+                    // Never drop a guest that became ready on the room's cut while this copy was checked and opened.
+                    if (busy() || target(current, mine, lobbyNow, room.heard)?.matches(target) != true) {
+                        result.close()
+                        due = true
+                        return@prepare
+                    }
+                    send(copy.row, result)
                 }
             }
         }

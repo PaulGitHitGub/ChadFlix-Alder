@@ -36,7 +36,7 @@ internal class RoomSession(
          *  TRACKS (4); a guest's cuts on COPIES, which a host takes (5). It says so on ATTACH to a service of that level. */
         const val LEVEL = 5
         /** Level 5: how long a guest that can play none of the host's copies waits for the host's TV to switch to a cut it has. */
-        const val SWITCH_WAIT = 20000L
+        const val SWITCH_WAIT = 40000L
 
         fun create(context: Context, origin: String, listener: Listener): RoomSession {
             val http = RoomSocket.client(context.applicationContext)
@@ -253,7 +253,8 @@ internal class RoomSession(
             }
             if (id == copiesId && pending.remove(id)) {
                 // The host's TV takes no cuts (older, or none during a handover), or the film moved on: as before level 5.
-                if (awaitingCut) finish("noMatch", leave = true)
+                // Refused only for coming too often, they reached the room before: the wait goes on.
+                if (awaitingCut && reason != "throttled") finish("noMatch", leave = true)
                 return
             }
             val remove = removeSent?.takeIf { it.first == id }
