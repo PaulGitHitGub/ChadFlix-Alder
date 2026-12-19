@@ -79,6 +79,8 @@ internal class RoomPlayLayer @JvmOverloads constructor(
     private val qr: (String, Int) -> Bitmap,
     /** Where the subtitles' words start, gap included: for one line ([now] false), or for the cues up now (at least one line). */
     private val cueTop: (now: Boolean) -> Int? = { captionTop() },
+    /** A guest's Left, Right, Fast Forward or Rewind over the picture: the player's timeline alone, with no buttons or focus. */
+    private val seekBar: () -> Unit = {},
 ) : FrameLayout(screen) {
     private val redraw = { render() }
     private val bold = screen.semiBoldFace
@@ -307,10 +309,12 @@ internal class RoomPlayLayer @JvmOverloads constructor(
             if (!down) { if (panel == RoomButton.REACT && trayAlone) closeAlone() else back() }
             return true
         }
-        // Left and Right over the picture are the player's: the bar comes up (a guest's on Pause, with the same notice).
-        val seek = code == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD || code == KeyEvent.KEYCODE_MEDIA_REWIND
+        // A guest's seek keys over the picture (owner 2026-12-19): the timeline alone, no buttons and no focus ([seekBar]), and the
+        // notice that only the host moves the movie. With the controls up, Left and Right are the row's.
+        val seek = code == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD || code == KeyEvent.KEYCODE_MEDIA_REWIND ||
+            !shown && (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT)
         if (guest && seek) {
-            if (down && e.repeatCount == 0) say(NoticeKind.ONLY_HOST)
+            if (down && e.repeatCount == 0) { say(NoticeKind.ONLY_HOST); if (!shown) seekBar() }
             return true
         }
         return null

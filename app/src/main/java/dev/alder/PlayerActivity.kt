@@ -2861,7 +2861,7 @@ class PlayerActivity : Screen() {
         }
         if (!shown && down) when (event.keyCode) {
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                // In a room: the host's timeline, one step on; a guest's Pause, and the notice that only the host moves the movie.
+                // In a room: the host's timeline, one step on (a guest's Left and Right are the room layer's: the timeline alone).
                 showControls(if (bar.isFocusable) bar else playPause)
                 if (room?.inRoom == true) scrub(if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) -SKIP else SKIP)
                 return true
@@ -3563,7 +3563,8 @@ class PlayerActivity : Screen() {
             changed = ::roomChanged,
             exitPlayer = { player.pause(); roomExit?.exit() ?: actOnExit(ExitAction.LEAVE) }, // silent at once, not when the player has gone
             openAudio = { showControls(audioButton); enterMenu() },
-            qr = { words, px -> qrBitmap(words, px, pairing = roomExit != null) })
+            qr = { words, px -> qrBitmap(words, px, pairing = roomExit != null) },
+            seekBar = { if (!shown) { barOnly = true; showControls(null) } })
         layer.beside = skip
         room = layer
         // Over the loading words too: they drew on top of Leave Room? and the panels (a question also hides them: underQuestion).

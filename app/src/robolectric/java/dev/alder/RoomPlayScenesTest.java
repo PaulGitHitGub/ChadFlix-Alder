@@ -393,13 +393,14 @@ public class RoomPlayScenesTest {
         shot("P1-controls-guest");
         callInstanceMethod(player, "hideControls", ClassParameter.from(boolean.class, true));
         idle(400);
-        press(KeyEvent.KEYCODE_MEDIA_FAST_FORWARD);
-        assertFalse("Fast Forward leaves the controls down", (Boolean) getField(player, "shown"));
+        down(KeyEvent.KEYCODE_MEDIA_FAST_FORWARD);
+        assertTrue("Fast Forward brings the timeline alone", (Boolean) getField(player, "barOnly"));
         down(KeyEvent.KEYCODE_DPAD_RIGHT);
         idle(700);
         assertFalse("no seek", calls.contains("seekTo"));
-        assertTrue("Right brings the bar up, on Pause", (Boolean) getField(player, "shown"));
-        assertTrue(button("playPause").isFocused());
+        assertTrue("Right brings the timeline up", (Boolean) getField(player, "shown"));
+        assertTrue("with no buttons", (Boolean) getField(player, "barOnly"));
+        assertFalse("and no focus on Pause", button("playPause").isFocused());
         assertNotNull(find(root, "Only the host can move the movie."));
         shot("P1-seek-blocked");
         idle(3200);
@@ -1854,7 +1855,8 @@ public class RoomPlayScenesTest {
         calls.clear();
         open(roomPlay(false, false, null, List.of(), List.of()), false);
         down(KeyEvent.KEYCODE_DPAD_LEFT);
-        assertTrue("a guest's bar comes up on Pause", button("playPause").isFocused());
+        assertTrue("a guest's timeline comes up alone", (Boolean) getField(player, "barOnly"));
+        assertFalse("with no focus on Pause", button("playPause").isFocused());
         assertEquals(-1L, (long) (Long) getField(player, "scrubTo"));
         assertNotNull(find(root, "Only the host can move the movie."));
         idle(2000);
@@ -5804,7 +5806,7 @@ public class RoomPlayScenesTest {
     /** The guest's own key over the timeline alone: what it is with nothing up. Left or Down bring the full controls with the remote
      *  on Play; Back only takes the timeline away (no Leave Room?); a room pause brings the row too. */
     @Test public void aGuestKeyOverTheBarOnlyGivesTheFullControls() throws Exception {
-        for (int code : new int[]{KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT}) {
+        for (int code : new int[]{KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_CENTER}) {
             open(plain(false), false);
             RoomPlayUi.INSTANCE.show(hostMoved(false));
             landing(false);
@@ -5820,6 +5822,19 @@ public class RoomPlayScenesTest {
             assertTrue("the remote on Play", button("playPause").isFocused());
             done();
         }
+        // Left over it: the timeline alone again, now with why (owner 2026-12-19).
+        open(plain(false), false);
+        RoomPlayUi.INSTANCE.show(hostMoved(false));
+        landing(false);
+        landing(true);
+        idle(400);
+        down(KeyEvent.KEYCODE_DPAD_LEFT);
+        idle(400);
+        assertTrue(shown());
+        assertTrue(barOnly());
+        assertFalse(button("playPause").isFocused());
+        assertNotNull(find(root, "Only the host can move the movie."));
+        done();
         open(plain(false), false);
         RoomPlayUi.INSTANCE.show(hostMoved(false));
         landing(false);
@@ -5869,6 +5884,60 @@ public class RoomPlayScenesTest {
         assertFalse(barOnly());
         assertEquals(View.VISIBLE, dockRow().getVisibility());
         assertTrue(button("playPause").isFocused());
+        done();
+    }
+
+    /** Owner 2026-12-19: a guest's Left, Right, Fast Forward or Rewind over the picture gives the timeline alone (no buttons, no
+     *  focus on Pause) with "Only the host can move the movie.", gone after the usual 5 s. OK and Down still bring the full
+     *  controls with the remote on Pause. */
+    @Test public void aGuestsSeekKeysGiveTheBarOnlyWithTheNotice() throws Exception {
+        for (int code : new int[]{KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_REWIND}) {
+            String name = KeyEvent.keyCodeToString(code);
+            open(plain(false), false);
+            down(code);
+            idle(400);
+            assertTrue(name, shown());
+            assertTrue(name, barOnly());
+            assertEquals(name + ": no buttons", View.INVISIBLE, dockRow().getVisibility());
+            assertNull(name + ": no focus", ((ViewGroup) getField(player, "controls")).findFocus());
+            assertNotNull(name + ": the notice", find(root, "Only the host can move the movie."));
+            assertFalse(name + ": nothing moved", calls.stream().anyMatch(c -> c.startsWith("seek")));
+            idle(5_000);
+            assertFalse(name + ": the usual timeout", shown());
+            done();
+        }
+        for (int code : new int[]{KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_DPAD_DOWN}) {
+            open(plain(false), false);
+            down(code);
+            idle(400);
+            assertTrue(shown());
+            assertFalse(barOnly());
+            assertEquals(View.VISIBLE, dockRow().getVisibility());
+            assertTrue("the remote on Pause", button("playPause").isFocused());
+            done();
+        }
+        // The host's own Left is unchanged: the timeline with the remote on it, one step on.
+        open(plain(true), false);
+        down(KeyEvent.KEYCODE_DPAD_LEFT);
+        idle(400);
+        assertTrue(shown());
+        assertFalse(barOnly());
+        assertEquals(View.VISIBLE, dockRow().getVisibility());
+        done();
+    }
+
+    /** For the owner: a guest's Left, before (the whole controls, the remote on Pause, the notice) and now. */
+    @Test public void guestLeftRightFrames() throws Exception {
+        open(plain(false), false);
+        callInstanceMethod(player, "showControls", ClassParameter.from(View.class, button("playPause"))); // what Left did before
+        layer().say(NoticeKind.ONLY_HOST);
+        idle(400);
+        shot("guestlr-before");
+        done();
+        open(plain(false), false);
+        down(KeyEvent.KEYCODE_DPAD_LEFT);
+        idle(400);
+        shot("guestlr-after");
         done();
     }
 
