@@ -1481,7 +1481,11 @@ class PlayerActivity : Screen() {
         rememberedSubtitles = code
         if (!code.isNullOrEmpty()) wantSub = code
         Settings.pickedInPlayer(this, metaId, subtitles = code, video = videoId, subtitle = pick)
+        roomPicked()
     }
+
+    /** In a room, a host's pick is what a TV that joins the film later starts in ([RoomAdapter.languagesPicked]). */
+    private fun roomPicked() { if (roomExit != null) (RoomUi.actions as? RoomAdapter)?.languagesPicked(metaId) }
 
     /** The deadline can switch sources even while a cancelled HTTP read is winding down. */
     private fun <T> lookupTrailer(work: () -> T, done: (Result<T>) -> Unit) {
@@ -3917,6 +3921,7 @@ class PlayerActivity : Screen() {
             wantAudio = it
             Settings.pickedInPlayer(this, metaId, audio = it)
             Settings.addRecentAudio(this, it)
+            roomPicked()
         }
     }
 

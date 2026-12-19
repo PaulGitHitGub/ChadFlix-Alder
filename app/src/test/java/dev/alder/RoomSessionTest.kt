@@ -209,6 +209,46 @@ internal class RoomSessionTest : RoomFixture() {
         assertTrue(closes.isEmpty())
     }
 
+    /** Pass 14: a TV that joins mid-film starts in the host's languages now. The host sends them (TRACKS) during a film only,
+     *  to a level 4 service only; a guest never does. */
+    @Test fun theHostsLanguagesNowGoOnTracksDuringAFilmToAServiceThatTakesThem() {
+        join()
+        link.level = 4
+        link.grant()
+        link.welcome()
+        link.view()
+        repeat(5) { if (it > 0) tick(150); link.pong() }
+        roster("$prepared,$otherHost", 4)
+        val italian = RoomLanguages("it", "")
+        assertNull("not in the lobby", room.tracks(italian))
+        val included = """[1,"Jo","fileReady",true,true],[2,"Jo","fileReady",true,true]"""
+        roster(included, 5, rev = 2, mode = "running", cause = "start", at = time - 1000)
+        assertNotNull(room.tracks(italian))
+        val sent = link.sent.last()
+        assertEquals("TRACKS", sent.getString("type"))
+        assertEquals(listOf("audio", "g", "id", "subs", "term", "type", "v"), sent.keys().asSequence().sorted().toList())
+        assertEquals("it", sent.getString("audio"))
+        assertEquals("", sent.getString("subs"))
+        assertEquals("en:foreign", room.tracks(RoomLanguages("en", "en", foreign = true))?.let { link.sent.last().getString("subs") })
+        assertNull("a code the wire would refuse", room.tracks(RoomLanguages("it", "Italian")))
+        roster(included, 6, host = 2, rev = 3, mode = "running", cause = "start", at = time - 1000)
+        assertNull("a guest's languages are its own", room.tracks(italian))
+        assertTrue(closes.isEmpty())
+    }
+
+    @Test fun aLevel3ServiceIsSentNoTracks() {
+        join()
+        link.level = 3
+        link.grant()
+        link.welcome()
+        link.view()
+        repeat(5) { if (it > 0) tick(150); link.pong() }
+        val included = """[1,"Jo","fileReady",true,true],[2,"Jo","fileReady",true,true]"""
+        roster(included, 5, rev = 2, mode = "running", cause = "start", at = time - 1000)
+        assertNull(room.tracks(RoomLanguages("it", "")))
+        assertTrue(link.sent.none { it.getString("type") == "TRACKS" })
+    }
+
     @Test fun anOlderServiceIsSentNoLevelAndNoLanguagesAndAStrangeCodeNeverCostsTheStart() {
         join()
         link.online() // the fixture's service is level 2
@@ -228,10 +268,10 @@ internal class RoomSessionTest : RoomFixture() {
     }
 
     /** The level said on ATTACH is the lower of the TV's and the service's: a newer service hears this TV's own, and a later
-     *  TV (level 4, say) on a level 3 service will still say 3, which that service takes. */
+     *  TV (level 5, say) on a level 4 service will still say 4, which that service takes. */
     @Test fun theTvSaysTheLowerOfItsOwnLevelAndItsServices() {
         join()
-        link.level = 4
+        link.level = 5
         link.grant()
         assertEquals(RoomSession.LEVEL, link.sent.single().getInt("level"))
     }

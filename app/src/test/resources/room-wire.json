@@ -9,6 +9,8 @@
   {"type":"START","v":1,"id":4,"term":1,"g":2,"rev":4,"seq":8,"exclude":[],"audio":"ja","subs":""},
   {"type":"START","v":1,"id":4,"term":1,"g":2,"rev":4,"seq":8,"exclude":[2],"audio":"pt-BR","subs":"en"},
   {"type":"START","v":1,"id":4,"term":1,"g":2,"rev":4,"seq":8,"exclude":[],"audio":"en","subs":"en:foreign"},
+  {"type":"TRACKS","v":1,"id":4,"g":2,"term":1,"audio":"it","subs":""},
+  {"type":"TRACKS","v":1,"id":4,"g":2,"term":1,"audio":"en","subs":"en:foreign"},
   {"type":"STATUS","v":1,"id":4,"g":2,"rev":4,"phase":"fileReady","rtt":70},
   {"type":"SEEK","v":1,"id":5,"term":1,"g":2,"rev":4,"media":7000},
   {"type":"PAUSE","v":1,"id":6,"g":2,"rev":4},

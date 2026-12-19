@@ -32,8 +32,9 @@ internal class RoomSession(
     companion object {
         /** How long the room holds the place of a TV whose link is down. */
         const val GRACE = 30000L
-        /** What this TV takes and sends: the host's languages, on START and STATE. It says so on ATTACH to a service of that level. */
-        const val LEVEL = 3
+        /** What this TV takes and sends: the host's languages, on START and STATE (3), and the host's languages now, mid-film, on
+         *  TRACKS (4). It says so on ATTACH to a service of that level. */
+        const val LEVEL = 4
 
         fun create(context: Context, origin: String, listener: Listener): RoomSession {
             val http = RoomSocket.client(context.applicationContext)
@@ -425,10 +426,19 @@ internal class RoomSession(
         val exclude = JSONArray()
         if (without) for (seat in shown.notReady) exclude.put(seat.member)
         // Both or neither, by design: the wire takes them as a pair, so one odd code leaves both out and Start still goes.
-        val tracks = languages?.takeIf { wireLevel >= LEVEL && RoomWire.validLanguages(it.audio, it.wireSubs) }
+        val tracks = languages?.takeIf { wireLevel >= 3 && RoomWire.validLanguages(it.audio, it.wireSubs) }
             ?.let { arrayOf<Pair<String, Any>>("audio" to it.audio, "subs" to it.wireSubs) } ?: emptyArray()
         return command("START", "g" to shown.g, "rev" to shown.rev, "term" to shown.term,
             "seq" to shown.seq, "exclude" to exclude, *tracks)
+    }
+
+    /** The host's languages now, mid-film ([languages] as at [start]): a TV that joins the film from here on starts in them. */
+    fun tracks(languages: RoomLanguages): Long? {
+        val view = snapshot ?: return null
+        val mode = view.state.getString("mode")
+        if (!view.isHost || wireLevel < LEVEL || mode == "lobby" || mode == "finished" ||
+            !RoomWire.validLanguages(languages.audio, languages.wireSubs)) return null
+        return command("TRACKS", "g" to view.g, "term" to view.term, "audio" to languages.audio, "subs" to languages.wireSubs)
     }
 
     fun cancelStart(shown: RoomLobby): Long? {

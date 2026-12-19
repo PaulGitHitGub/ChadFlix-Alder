@@ -24,12 +24,12 @@ test("PAUSE may carry the presser's frame, and only a TV's PAUSE may", () => {
 });
 
 test("every reply to a TV's POST says which fields this service takes", async t => {
-  assert.equal(json({}).headers.get("Wire-Level"), "3");
+  assert.equal(json({}).headers.get("Wire-Level"), "4");
   const w = world(t);
   const open = await w.request("open", { method: "POST", body: JSON.stringify({ v: 1, type: "CREATE" }),
     headers: { "Content-Type": "application/json", "CF-Connecting-IP": "test" } });
   assert.equal((await open.json()).type, "OPEN");
-  assert.equal(open.headers.get("Wire-Level"), "3");
+  assert.equal(open.headers.get("Wire-Level"), "4");
 });
 
 test("START may carry the host's two languages, both or neither, and ATTACH the TV's level", () => {
@@ -42,6 +42,14 @@ test("START may carry the host's two languages, both or neither, and ATTACH the 
   for (const audio of ["", "English", "EN", "e", 7, null, "en-us", "en\n", "en:foreign"]) assert.equal(input({ ...start, audio, subs: "" }), "ERROR");
   for (const subs of ["Spanish", "EN", 0, null, " ", ":foreign", "en:forced", "en:foreign:foreign", "en:foreign "]) assert.equal(input({ ...start, audio: "en", subs }), "ERROR");
   assert.equal(input({ ...start, type: "CANCEL_START", audio: "en", subs: "" }), "ERROR");
+  // Level 4: the host's languages now, mid-film, both always.
+  const tracks = { v: 1, type: "TRACKS", id: 5, g: 1, term: 1 };
+  for (const subs of ["", "it", "en:foreign"]) assert.equal(input({ ...tracks, audio: "it", subs }), "TRACKS");
+  assert.equal(input(tracks), "ERROR");
+  assert.equal(input({ ...tracks, audio: "it" }), "ERROR");
+  assert.equal(input({ ...tracks, subs: "" }), "ERROR");
+  assert.equal(input({ ...tracks, audio: "Italian", subs: "" }), "ERROR");
+  assert.equal(input({ ...tracks, audio: "it", subs: "", rev: 2 }), "ERROR");
   const attach = { v: 1, type: "ATTACH", proof: "A".repeat(22) };
   for (const fields of [{}, { name: "Jo" }, { name: "Jo", movie: "tt1234567", duration: 5000, fpsMilli: 24000 }]) {
     assert.equal(input({ ...attach, ...fields }, "attach"), "ATTACH");

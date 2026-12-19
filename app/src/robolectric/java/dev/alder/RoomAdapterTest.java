@@ -153,6 +153,34 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertTrue(getJobs().isEmpty());
     }
 
+    /** Pass 14, report item 3: the host's picks in the room's player (Italian, then subtitles Off) go to the room once they settle, so a
+     *  TV that joins or comes back mid-film starts in them, not in the film's start languages. One TRACKS for a run of picks. */
+    @Test public void theHostsPicksMidFilmAreWhatALateTvStartsIn() throws Exception {
+        level = 4;
+        host();
+        roster(true, "fileReady", true, 5);
+        button("start").performClick();
+        timeline(2, "running", "start", 0, 1, 1, 1, now()+4000, "fileReady", true);
+        alive(3000);
+        Intent intent = shadowOf(lobby.get()).getNextStartedActivity();
+        screen.setIntent(intent);
+        adapter.bind(screen, adapter.take(screen));
+        alive(2000);
+        callInstanceMethod(screen, "pickAudio", ClassParameter.from(androidx.media3.common.Tracks.Group.class,
+            track(androidx.media3.common.MimeTypes.AUDIO_AAC, "it")), ClassParameter.from(String.class, "it"));
+        alive(500);
+        callInstanceMethod(screen, "pickSubtitle", ClassParameter.from(int.class, 0), ClassParameter.from(List.class, List.of()),
+            ClassParameter.from(androidx.media3.common.Tracks.Group.class, null)); // Off
+        alive(900);
+        assertTrue("not while the host is still picking", sent("TRACKS").isEmpty());
+        alive(200);
+        assertEquals(1, sent("TRACKS").size());
+        org.json.JSONObject tracks = sent("TRACKS").get(0);
+        assertEquals("it", tracks.getString("audio"));
+        assertEquals("subtitles off", "", tracks.getString("subs"));
+        assertFalse(session.getClosed());
+    }
+
     /** Countdown deviation 8 (owner): a film that never opens gives way to the lobby after 6 s, and the viewer stays in the room.
      *  The adapter's own give-up on the untaken hand-off used to leave the room at 5 s, before the lobby's net. One more try at
      *  opening the player follows on the next room update, and no more after that. */

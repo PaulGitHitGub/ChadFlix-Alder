@@ -16,6 +16,7 @@ internal class RoomAdapter(
         private const val ORIGIN = "https://chadflix-watch-staging.chadflix-watch.workers.dev"
         const val ENTRY = "roomPlayback"
         const val CODE_RETRY_MS = 10_500L // past the server's 10 s cooldown shared by Invite and Remove
+        const val PICKS_SETTLE_MS = 1000L // a host stepping through the player's languages sends the one it stays on
 
         /** A staging build by its label: 1.4-chadflix.26-wt-staging or -wt-staging14. Never a demo. */
         fun staging(version: String) = "-wt-staging" in version && "demo" !in version
@@ -496,8 +497,19 @@ internal class RoomAdapter(
         bridge?.checkTracks(prepared.decoder.currentTracks, hostLanguages())
     }
 
-    /** What the host's film started in, which a guest's player starts in too. Null on the host's own TV, or when none came. */
+    /** What the host's film plays in (its start, then the host's own picks), which a guest's player starts in too. Null on the
+     *  host's own TV, or when none came. */
     fun hostLanguages() = session?.snapshot?.takeIf { !it.isHost }?.languages
+
+    private var picks = 0
+    /** The host picked an audio or subtitle language in the room's player: a TV that joins the film from now on starts in it,
+     *  read the way START's are. Nobody watching changes. A guest's picks are its own. */
+    fun languagesPicked(movieId: String) {
+        val room = session ?: return
+        if (room.snapshot?.isHost != true) return
+        val ticket = ++picks
+        room.later(PICKS_SETTLE_MS) { if (ticket == picks && session === room) room.tracks(Settings.startLanguages(app, movieId)) }
+    }
 
     private fun current(shown: RoomState) = session?.lobby?.takeIf { it === shown.ref }
 

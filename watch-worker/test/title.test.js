@@ -289,6 +289,40 @@ test("a late joiner, a pause and a reconnect all hear the languages the film sta
   assert.deepEqual(languages(again), { audio: "pt-BR", subs: "en:foreign" });
 });
 
+// Pass 14: the host changed to Italian audio with subtitles off mid-film, and a guest that rejoined started in the
+// film's start languages. The host's TRACKS (level 4) is what a TV joining from then on starts in.
+test("a late or returning TV hears the host's languages now, and the TVs already watching hear nothing", async t => {
+  const { w, open, host, guests: [guest], start } = await lobbyOf(t, [4, 4]);
+  await start(1, { audio: "en", subs: "en" });
+  w.tick(COUNTDOWN + 1000);
+  const frames = guest.frames.length;
+  await host.sendFrame("TRACKS", { id: 2, g: 1, term: 1, audio: "it", subs: "" });
+  assert.equal(host.last("ACK").id, 2);
+  assert.equal(guest.frames.length, frames, "nobody's player changes for them");
+  const late = await w.attach(await w.join(host.last("INVITATION").code), { name: "Sam", level: 3 });
+  assert.deepEqual(languages(late), { audio: "it", subs: "" });
+  const back = await w.attach(await w.resume(open, guest), { level: 4 });
+  assert.deepEqual(languages(back), { audio: "it", subs: "" });
+  await back.sendFrame("PAUSE", { id: 3, g: 1, rev: back.last("STATE").rev });
+  assert.deepEqual(languages(host), { audio: "it", subs: "" });
+});
+
+test("only the host sends its languages, only during a film, and a new film starts over", async t => {
+  const { w, host, guests: [guest], start } = await lobbyOf(t, [4, 4]);
+  await host.sendFrame("TRACKS", { id: 1, g: 1, term: 1, audio: "it", subs: "" });
+  assert.equal(host.last("ERROR").reason, "stale", "not in the lobby");
+  await start(2, { audio: "en", subs: "en" });
+  w.tick(COUNTDOWN + 1000);
+  await guest.sendFrame("TRACKS", { id: 3, g: 1, term: 1, audio: "it", subs: "" });
+  assert.equal(guest.last("ERROR").reason, "forbidden");
+  await host.sendFrame("TRACKS", { id: 3, g: 1, term: 2, audio: "it", subs: "" });
+  assert.equal(host.last("ERROR").reason, "stale", "an old term");
+  await host.sendFrame("TRACKS", { id: 4, g: 2, term: 1, audio: "it", subs: "" });
+  assert.equal(host.last("ERROR").reason, "stale", "another film");
+  await guest.sendFrame("PAUSE", { id: 4, g: 1, rev: guest.last("STATE").rev });
+  assert.deepEqual(languages(guest), { audio: "en", subs: "en" });
+});
+
 test("a host that sends no languages, a cancelled start and a new film carry none", async t => {
   const { w, host, guests: [guest], start } = await lobbyOf(t, [3, 3]);
   await start(1, { audio: "fr", subs: "fr" });

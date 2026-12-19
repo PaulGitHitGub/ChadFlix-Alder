@@ -15,8 +15,9 @@ export const error = (reason, id, retryMs = 1000) => frame("ERROR", { reason, id
 // What this service accepts, so a newer TV never sends an older one a frame it drops the seat
 // for. Level 2 takes the presser's frame on PAUSE. Level 3 takes the TV's own level on ATTACH
 // and the host's languages on START (subtitles: a language, that language with ":foreign"
-// for the host's Foreign Only, or "" for off). A reply without the header is level 1.
-export const LEVEL = 3;
+// for the host's Foreign Only, or "" for off). Level 4 takes TRACKS: the host's languages now,
+// mid-film, for a TV that joins the film later. A reply without the header is level 1.
+export const LEVEL = 4;
 export const json = data => Response.json(data, { headers: { "Cache-Control": "no-store", "Wire-Level": String(LEVEL) } });
 
 const positive = n => Number.isSafeInteger(n) && n > 0 && n < Number.MAX_SAFE_INTEGER;
@@ -53,7 +54,7 @@ const tvCommands = {
   PAUSE: "id g rev", PLAY: "id g rev", SEEK: "id g rev term media", SKIP: "id g rev term media",
   CONTINUE: "id g rev term",
   REACT: social.REACT,
-  START: "id g rev term seq exclude", CANCEL_START: "id g rev term",
+  START: "id g rev term seq exclude", CANCEL_START: "id g rev term", TRACKS: "id g term audio subs",
 };
 
 // Count separators outside strings before JSON.parse can mask a repeated key,

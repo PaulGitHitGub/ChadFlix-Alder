@@ -645,6 +645,13 @@ export class Room {
         if (seat.number !== r.host || r.grace) return send(ws, error("forbidden", m.id));
         if (m.term !== r.term) return send(ws, error("stale", m.id));
         if (m.type === "END") return this.close("ended");
+        if (m.type === "TRACKS") {
+          // The host's languages now: a TV that joins the film from here on starts in them (STATE). Nobody's
+          // player changes for them, so nothing is sent; they go with the film like START's.
+          if (["lobby", "finished"].includes(r.timeline.state.mode)) return send(ws, error("stale", m.id));
+          r.tracks = { audio: m.audio, subs: m.subs };
+          return send(ws, frame("ACK", { id: m.id }));
+        }
         if (m.type === "SET_TITLE" || m.type === "START" || m.type === "CANCEL_START") {
           const reason = m.type === "SET_TITLE" ? this.setTitle(m, Date.now()) : this.start(seat, m, Date.now());
           return send(ws, reason ? error(reason, m.id) : frame("ACK", { id: m.id }));

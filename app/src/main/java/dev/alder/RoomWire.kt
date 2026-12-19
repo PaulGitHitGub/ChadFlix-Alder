@@ -37,7 +37,7 @@ internal object RoomWire {
         "SET_TITLE" to "id term g rev movie duration fpsMilli", "STATUS" to "id g rev phase rtt",
         "REACT" to "id emoji",
         "READY" to "id g rev value", "START" to "id term g rev seq exclude",
-        "CANCEL_START" to "id term g rev", "PAUSE" to "id g rev", "PLAY" to "id g rev",
+        "CANCEL_START" to "id term g rev", "TRACKS" to "id g term audio subs", "PAUSE" to "id g rev", "PLAY" to "id g rev",
         "SEEK" to "id g rev term media", "SKIP" to "id g rev term media", "CONTINUE" to "id g rev term"
     )
     private val incoming = mapOf(
