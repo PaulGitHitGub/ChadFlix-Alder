@@ -5805,6 +5805,23 @@ public class RoomPlayScenesTest {
         done();
     }
 
+    /** A second host move while the first one's landing still holds this TV paused: the timeline alone stays 5 s from the
+     *  second move, not the first (Opus S3). */
+    @Test public void aSecondHostMoveDuringTheLandingRestartsTheBarsTimeout() throws Exception {
+        open(plain(false), false);
+        RoomPlayUi.INSTANCE.show(hostMoved(false));
+        landing(false);
+        idle(3_000);
+        assertTrue(shown() && barOnly());
+        RoomPlayUi.INSTANCE.show(play(people(false, W), null, new RoomNotice(8, NoticeKind.MOVED, MAYA_HOST, MOVED_AT + 30_000),
+            null, List.of(), List.of(), false, false));
+        idle(3_000);
+        assertTrue("5 s from the second move", shown() && barOnly());
+        idle(2_100);
+        assertFalse(shown());
+        done();
+    }
+
     /** The guest's own key over the timeline alone: what it is with nothing up. Left or Down bring the full controls with the remote
      *  on Play; Back only takes the timeline away (no Leave Room?); a room pause brings the row too. */
     @Test public void aGuestKeyOverTheBarOnlyGivesTheFullControls() throws Exception {

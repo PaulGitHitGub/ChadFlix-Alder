@@ -3098,6 +3098,7 @@ class PlayerActivity : Screen() {
     private var timeRow: View? = null
     private var dockRow: View? = null // the row of pills under the timeline
     private var barOnly = false // a guest's TV over the host's move: the controls up with the timeline only ([roomMove])
+    private var movedSerial = 0L // the last host move's notice ([roomChanged])
     private var roomShape = "" // what roomChanged last laid out
     private var waitPause = false // the pause on screen is a room's wait: playIntent left the shade and the controls out
     private val dimmed = mutableListOf<View>() // the other buttons, dimmed while the menu is open
@@ -3629,6 +3630,10 @@ class PlayerActivity : Screen() {
             (roomExit?.session?.let { it.lobby?.mode == "paused" } ?: (s?.pausedBy != null || s?.hold?.paused == true)))
             playIntent(false, 0)
         underQuestion(room?.asking == true)
+        // Each host seek or skip is a new Moved notice. One landing while the timeline is alone over the last one's hold (the
+        // decoder still paused, so no play intent comes) starts its 5 s again.
+        val moved = s?.notice?.takeIf { it.kind == NoticeKind.MOVED }?.serial
+        if (moved != null && moved != movedSerial) { movedSerial = moved; if (barOnly && shown) showControls(null) }
         if (shape == roomShape) return // most events change nothing here: no new layout under the controls' fade
         roomShape = shape
         val lost = currentFocus.let { it == null || !it.isShown }
