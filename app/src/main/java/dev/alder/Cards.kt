@@ -51,6 +51,10 @@ internal fun Screen.cornerTime(radius: Int, lineWidth: Int, heightDp: Int, showE
         gravity = Gravity.TOP or Gravity.RIGHT
         background = ShapeDrawable().apply { paint.shader = cornerShade(radius, height) }
         setPadding(inset, inset, inset, 0)
+        // Each line's 8 dp text shadow reaches past its own box (TextView widens its clip for it). Clipped to the box, it
+        // showed as a faint hard-edged rectangle on pale art (label gate step 5, A). The corner, its 8 dp inset too, holds it.
+        clipChildren = false
+        clipToPadding = false
         visibility = View.INVISIBLE
         // Fixed lines, words at the end: a new time or minute then redraws without a layout.
         fun line(sp: Float, color: Int) = footText(sp, true, color).apply { gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL }
