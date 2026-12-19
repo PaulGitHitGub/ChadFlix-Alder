@@ -1021,7 +1021,6 @@
     <string name="room_file_unavailable">Fonte Non Disponibile</string>
     <string name="room_reconnecting">Riconnessione</string>
     <string name="room_reconnecting_in">Riconnessione %1$s</string>
-    <string name="room_starting">Avvio Insieme…</string>
     <string name="room_start_cancelled">Avvio Annullato</string>
     <string name="room_waiting_everyone">In attesa che tutti siano pronti.</string>
     <!-- Watch Together: the person menu, confirmations, source list and join/create errors -->

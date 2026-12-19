@@ -1013,7 +1013,6 @@
     <string name="room_file_unavailable">Quelle Nicht Verfügbar</string>
     <string name="room_reconnecting">Verbindung Wird Hergestellt</string>
     <string name="room_reconnecting_in">Verbindung Wird Hergestellt %1$s</string>
-    <string name="room_starting">Gemeinsamer Start…</string>
     <string name="room_start_cancelled">Start Abgebrochen</string>
     <string name="room_waiting_everyone">Warte darauf, dass alle bereit sind.</string>
     <!-- Watch Together: the person menu, confirmations, source list and join/create errors -->

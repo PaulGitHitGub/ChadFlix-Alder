@@ -436,7 +436,9 @@ internal class RoomAdapter(
         transfer = prepared
         from.startActivity(Intent(from, PlayerActivity::class.java).putExtra(ENTRY, true)
             .putExtra("id", prepared.movie.id).putExtra("videoId", prepared.movie.id)
-            .putExtra("name", movie?.title ?: prepared.movie.title))
+            .putExtra("name", movie?.title ?: prepared.movie.title)
+            // The lobby's art under the player's shade: its first frame is the countdown's last one (the same cached picture).
+            .putExtra("background", movie?.art ?: prepared.movie.art))
         room.later(5000) { if (transfer === prepared) room.leave() }
     }
 

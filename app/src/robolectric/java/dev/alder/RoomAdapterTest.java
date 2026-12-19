@@ -36,7 +36,7 @@ public class RoomAdapterTest extends RoomActivityFixture {
     private Function1<? super RoomFile, Unit> complete;
     private int cancelled, released;
     private Stream openingRow;
-    private final RoomMovie film = new RoomMovie("tt1234567", "Film", null, List.of(), null, null);
+    private final RoomMovie film = new RoomMovie("tt1234567", "Film", null, List.of(), null, "https://art.test/film");
 
     @Before public void setupAdapter() {
         Profiles.INSTANCE.add(app, "Jo", "fixture", Profiles.INSTANCE.getCOLORS()[0]);
@@ -126,14 +126,15 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertTrue(((RoomPill)button("start")).getOff());
         timeline(2, "running", "start", 0, 1, 1, 1, now()+4000, "fileReady", true);
         assertEquals(3, ui.getState().getSeconds());
-        assertTrue(ShadowDialog.getLatestDialog().isShowing());
+        assertEquals("the lobby counts over its art", "COUNTING", phase());
         tick(2000);
         assertEquals(1, ui.getState().getSeconds());
         tick(1000);
-        assertFalse(ShadowDialog.getLatestDialog().isShowing());
+        assertEquals("0 holds the player's first frame: no lobby words come back", "HANDOFF", phase());
         Intent intent = shadowOf(lobby.get()).getNextStartedActivity();
         assertEquals(PlayerActivity.class.getName(), intent.getComponent().getClassName());
         assertNull(intent.getStringExtra("sources"));
+        assertEquals("the player opens on the lobby's art", "https://art.test/film", intent.getStringExtra("background"));
         screen.setIntent(intent);
         RoomFile file = adapter.take(screen);
         assertNotNull(file);
@@ -261,8 +262,10 @@ public class RoomAdapterTest extends RoomActivityFixture {
         getLink().receive("STATE", "\"g\":1,\"rev\":3,\"mode\":\"lobby\",\"cause\":\"cancelStart\",\"media\":0,\"actor\":1,\"at\":0,\"until\":80000");
         assertTrue(ui.getState().getCancelled());
         assertEquals(0, ui.getState().getSeconds());
-        assertFalse(ShadowDialog.getLatestDialog().isShowing());
+        assertEquals("the stopped start brings the lobby back", "LOBBY", phase());
     }
+
+    private String phase() { return String.valueOf((Object) getField(lobby.get(), "phase")); }
 
     @Test public void checkedSourceFromAnEarlierTitleIsClosedWithoutConsentOrPlayback() {
         adapter.join("0042");

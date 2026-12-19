@@ -1409,27 +1409,7 @@ class PlayerActivity : Screen() {
         if (!bg.isNullOrBlank()) {
             Images.load(bg, art, resources.displayMetrics.widthPixels)
         }
-        val shade = FrameLayout(this).apply {
-            addView(View(context).apply {
-                background = GradientDrawable(
-                    GradientDrawable.Orientation.LEFT_RIGHT,
-                    intArrayOf(0xEB0E0C0A.toInt(), 0x990E0C0A.toInt(), 0x330E0C0A)
-                )
-            }, FrameLayout.LayoutParams(-1, -1))
-            addView(View(context).apply {
-                background = GradientDrawable(
-                    GradientDrawable.Orientation.BOTTOM_TOP,
-                    intArrayOf(0xF70E0C0A.toInt(), 0xB30E0C0A.toInt(), 0x000E0C0A)
-                )
-            }, FrameLayout.LayoutParams(-1, -1))
-            addView(View(context).apply {
-                background = GradientDrawable(
-                    GradientDrawable.Orientation.TOP_BOTTOM,
-                    intArrayOf(0x8C0E0C0A.toInt(), 0x000E0C0A)
-                )
-            }, FrameLayout.LayoutParams(-1, dp(120), Gravity.TOP))
-        }
-        return art to shade
+        return art to loadingShade()
     }
 
     private fun dismissBackdrop() {
