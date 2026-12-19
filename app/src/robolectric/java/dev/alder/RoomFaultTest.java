@@ -81,8 +81,13 @@ public class RoomFaultTest {
         for (String version : List.of("1.4-chadflix.26", "1.4-chadflix.26-demo3", "1.4-chadflix.26-exp7demo",
                 "1.4-chadflix.26-wt-staging-demo", "1.4-chadflix.26-rc1", "1.4-chadflix.26-exp7", "1.4-chadflix.26-wt-demo")) {
             label(app, version);
+            RoomUi.INSTANCE.setActions(null);
             RoomAdapter.Companion.install(app); // what the app does as it starts
-            assertNull(version, RoomUi.INSTANCE.getActions());
+            if (version.contains("demo")) assertNull(version, RoomUi.INSTANCE.getActions()); // look-only
+            else { // a release, -rc or test build joins production rooms, without the switch
+                assertTrue(version, RoomUi.INSTANCE.getActions() instanceof RoomAdapter);
+                app.unregisterActivityLifecycleCallbacks((RoomAdapter) RoomUi.INSTANCE.getActions());
+            }
             assertFalse(version, fault.armed);
             assertFalse(version, listening());
             DataSource playing = copy();

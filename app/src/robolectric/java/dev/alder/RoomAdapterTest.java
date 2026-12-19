@@ -1367,13 +1367,13 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertEquals(2, released);
     }
 
-    @Test public void plainBuildAndLostHandoffNeverStartPlayback() {
+    @Test public void demoBuildAndLostHandoffNeverStartPlayback() {
         ui.setActions(null);
         ui.setAvailable(false);
+        RoomFaultTest.label(app, "1.4-chadflix.28-demo");
         RoomAdapter.Companion.install(app);
         RoomDemoKt.installRoomDemo(app);
-        assertFalse(ui.getAvailable());
-        assertNull(ui.getActions());
+        assertSame(RoomDemo.INSTANCE, ui.getActions()); // look-only: no real room
         ActivityController<PlayerActivity> abandoned = Robolectric.buildActivity(PlayerActivity.class,
             new Intent().putExtra(RoomAdapter.ENTRY,true).putExtra("id",film.getId()).putExtra("videoId",film.getId())).create();
         assertTrue(abandoned.get().isFinishing());
@@ -1556,12 +1556,15 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertEquals("revoke",sent("PHONE").get(1).getString("action"));
     }
 
-    @Test public void pairingFitsTheStagingOriginWithoutChangingOrdinaryQrLimits() {
-        String origin = org.robolectric.util.ReflectionHelpers.getStaticField(RoomAdapter.class, "ORIGIN");
+    @Test public void pairingFitsBothOriginsWithoutChangingOrdinaryQrLimits() {
+        String origin = RoomAdapter.Companion.origin("1.4-chadflix.28-wt-staging");
         String text = origin + "/#1.p." + value(1,16) + "." + value(2,16);
         assertEquals(108,text.length());
         assertEquals(41,Qr.INSTANCE.encode(text,true).length);
         assertThrows(IllegalArgumentException.class,() -> Qr.INSTANCE.encode(text));
+        String production = RoomAdapter.Companion.origin("1.4-chadflix.28") + "/#1.p." + value(1,16) + "." + value(2,16);
+        assertEquals(100,production.length());
+        assertEquals(41,Qr.INSTANCE.encode(production,true).length); // the ordinary 6-M: the same size
         assertThrows(IllegalArgumentException.class,() -> Qr.INSTANCE.encode("x".repeat(135),true));
     }
 

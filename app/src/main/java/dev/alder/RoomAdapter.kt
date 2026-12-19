@@ -6,14 +6,15 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
 
-/** Main-thread bridge. Only an explicit staging build installs it. Demo and plain builds never open a link. */
+/** Main-thread bridge. Every build but a demo installs it: a -wt-staging build on staging, the rest on production. */
 internal class RoomAdapter(
     private val app: Application,
     private val connect: (RoomSession.Listener) -> RoomSession,
     private val prepare: (RoomMovie, Stream?, RoomSession?, RoomSession.Snapshot?, PlayerActivity?, (RoomMovie) -> Unit, (RoomFile?) -> Unit) -> Cancellable
 ) : RoomActions, RoomSession.Listener, Application.ActivityLifecycleCallbacks {
     companion object {
-        private const val ORIGIN = "https://chadflix-watch-staging.chadflix-watch.workers.dev"
+        private const val STAGING = "https://chadflix-watch-staging.chadflix-watch.workers.dev"
+        private const val PRODUCTION = "https://chadflix-watch.chadflix-watch.workers.dev"
         const val ENTRY = "roomPlayback"
         const val CODE_RETRY_MS = 10_500L // past the server's 10 s cooldown shared by Invite and Remove
         /** Reopens in a row before Source Unavailable stays: at once, after 1 and 2 s, as .26 opens a source three times. A
@@ -28,10 +29,19 @@ internal class RoomAdapter(
         /** A staging build by its label: 1.4-chadflix.26-wt-staging or -wt-staging14. Never a demo. */
         fun staging(version: String) = "-wt-staging" in version && "demo" !in version
 
+        /** The room service a build joins by its label, or null for a demo, which stays look-only (no link ever opens). */
+        fun origin(version: String) = when {
+            "demo" in version -> null
+            staging(version) -> STAGING
+            else -> PRODUCTION // the release, its -rc and A/B test copies
+        }
+
         fun install(app: Application) {
-            if (RoomUi.actions != null || !staging(Updates.mine(app))) return
-            RoomFault.install(app) // adb can stall or drop the room copy; this build's one version read was just above
-            val adapter = RoomAdapter(app, { RoomSession.create(app, ORIGIN, it) }) { movie, row, room, view, player, metadata, done ->
+            if (RoomUi.actions != null) return
+            val version = Updates.mine(app)
+            val origin = origin(version) ?: return
+            if (staging(version)) RoomFault.install(app) // adb can stall or drop the room copy: a staging build's test switch alone
+            val adapter = RoomAdapter(app, { RoomSession.create(app, origin, it) }) { movie, row, room, view, player, metadata, done ->
                 RoomPreparation(app, movie, row, room, view, player, metadata, done).apply { begin() }
             }
             app.registerActivityLifecycleCallbacks(adapter)
