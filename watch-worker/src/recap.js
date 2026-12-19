@@ -3,7 +3,7 @@ import { directory, stub } from "./directory.js";
 
 // The Story So Far: a late joiner's TV sends the film's add-on subtitle text up to the room's cut (its RECAP_GRANT), and gets
 // back about 90 words from Claude Haiku. Without the Worker secret ANTHROPIC_API_KEY the feature is off: nothing is fetched.
-// The room names the film and the cut, never the TV. One summary per film, language, five-minute cut and posted text is kept
+// The room names the film and the cut, never the TV. One summary per film, language, five-minute cut and posted title, overview and text is kept
 // 30 days in this location's cache, shared by every room that posts the same text (a different text only ever finds its
 // own). The Cache API stores nothing on *.workers.dev: there every recap is one model call until the service has a custom
 // domain. Bump v1 when the prompt or the model changes.
@@ -43,7 +43,7 @@ export async function recap(request, env, ip, ctx) {
     method: "POST", body: JSON.stringify({ hash: await digest(m.proof) }),
   })).json();
   if (grant.type === "ERROR") return none();
-  const key = `https://recap.internal/v1/${grant.movie}/${m.lang}/${grant.at}/${(await digest(m.text)).slice(0, 22)}`;
+  const key = `https://recap.internal/v1/${grant.movie}/${m.lang}/${grant.at}/${(await digest(JSON.stringify([m.title, m.overview, m.text]))).slice(0, 22)}`;
   // The cache is best effort: a lookup or store that fails never costs the viewer a recap the model already wrote.
   try {
     const kept = await (await caches.default.match(key))?.json();
