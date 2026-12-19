@@ -350,6 +350,7 @@ public class RoomScenes4Test {
         assertEquals(1008, at[0]);
         assertEquals(96, at[1]);
         assertEquals(816, card.getWidth());
+        assertEquals("the heading's 40 px line", 40, card.getChildAt(0).getHeight());
         assertTrue("bottom " + (at[1] + card.getHeight()), at[1] + card.getHeight() <= 602);
         // Not a place for the remote: Ready has it, Up and Right from the buttons never reach the card.
         assertFalse(anyFocusable(card));
@@ -392,16 +393,26 @@ public class RoomScenes4Test {
             int[] f = new int[2];
             facts.getLocationInWindow(f);
             assertTrue("the facts line ends 48 px short of the card, at " + (f[0] + facts.getWidth()), f[0] + facts.getWidth() <= 960);
+            TextView head = (TextView) card.getChildAt(0);
+            assertTrue("the heading's line is whole: " + head.getHeight() + " < " + head.getLayout().getHeight(),
+                head.getHeight() >= head.getLayout().getHeight());
+            assertEquals("no ellipsis in the heading", 0, head.getLayout().getEllipsisCount(0));
             shot(words == RECAP ? "card-b-ready-large" : "card-e-longest-large", a.getWindow().getDecorView(), null);
             end();
         }
     }
 
-    @Test public void aRecapThatArrivesFadesInAndGoesAtOnceWithTheFilm() throws Exception {
-        // Frames at 16 ms that wait for the clock (as RoomScenesTest's count): unpaused, a fade ends in one idle.
+    /** Frames at 16 ms that wait for the clock (as RoomScenesTest's count): unpaused, a fade ends in one idle. */
+    private static void pacedFrames() {
         org.robolectric.shadows.ShadowChoreographer.setPaused(true);
         org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16));
         callStaticMethod(org.robolectric.shadows.ShadowChoreographer.class, "setNextVsyncTimeNanos", ClassParameter.from(long.class, 0L));
+    }
+
+    private static void frames(int ms) { for (int t = 0; t < ms; t += 16) idle(16); }
+
+    @Test public void aRecapThatArrivesFadesInAndGoesAtOnceWithTheFilm() throws Exception {
+        pacedFrames();
         LobbyActivity a = lobby(lateRoom("FILE_READY", false), null);
         LinearLayout card = recapCard(a);
         RoomUi.INSTANCE.show(lateRecap("FILE_READY", false, RECAP));
@@ -421,6 +432,72 @@ public class RoomScenes4Test {
         shadowOf(Looper.getMainLooper()).idle();
         assertEquals(View.GONE, card.getVisibility());
         assertEquals(0f, card.getAlpha(), 0f);
+    }
+
+    /** The sheet: the card shows in any late-page state, also while the TV still checks its file (the recap may come first). */
+    @Test public void theRecapShowsWhileTheFileIsStillBeingChecked() throws Exception {
+        RoomState checking = RoomFixturesKt.roomFixture("Interstellar", INTERSTELLAR, seats("alex", "alex:CHECKING", "sam:READY"),
+            "https://art.test/logo", new RoomLate(4_360_000L, false, RECAP, 4_200_000L), null, null, true, false);
+        LobbyActivity a = lobby(checking, null);
+        assertEquals(View.VISIBLE, recapCard(a).getVisibility());
+        assertEquals(1f, recapCard(a).getAlpha(), 0f);
+        // The file found: the same card, no second fade.
+        RoomUi.INSTANCE.show(lateRecap("FILE_READY", false, RECAP));
+        assertEquals(1f, recapCard(a).getAlpha(), 0f);
+        assertTrue(tagged(a.getWindow().getDecorView(), "ready").isFocused());
+    }
+
+    /** A note at the top (never on a late page today) hides the card. */
+    @Test public void aNoteAtTheTopHidesTheCard() throws Exception {
+        RoomState noted = room("Interstellar", seats("alex", "alex:FILE_READY", "sam:READY"),
+            new RoomLate(4_360_000L, false, RECAP, 4_200_000L), null, RoomLobby.Change.MOVIE);
+        LobbyActivity a = lobby(noted, null);
+        assertEquals(View.VISIBLE, ((View) getField(a, "note")).getVisibility());
+        assertEquals(View.GONE, recapCard(a).getVisibility());
+    }
+
+    @Test public void aRecapClearedMidFadeIsGoneAtOnceWithItsLayer() throws Exception {
+        pacedFrames();
+        LobbyActivity a = lobby(lateRoom("FILE_READY", false), null);
+        LinearLayout card = recapCard(a);
+        RoomUi.INSTANCE.show(lateRecap("FILE_READY", false, RECAP));
+        frames(100);
+        assertTrue("mid-fade, alpha " + card.getAlpha(), card.getAlpha() > 0f && card.getAlpha() < 1f);
+        RoomUi.INSTANCE.show(lateRoom("FILE_READY", false));
+        assertEquals(View.GONE, card.getVisibility());
+        assertEquals(0f, card.getAlpha(), 0f);
+        frames(400);
+        assertEquals(0f, card.getAlpha(), 0f);
+        assertEquals(View.LAYER_TYPE_NONE, card.getLayerType());
+    }
+
+    /** A new text or cut on a card that is up swaps in place: never back to 0, never a second fade. */
+    @Test public void aChangedRecapSwapsInPlace() throws Exception {
+        pacedFrames();
+        LobbyActivity a = lobby(lateRoom("FILE_READY", false), null);
+        LinearLayout card = recapCard(a);
+        TextView head = (TextView) card.getChildAt(0);
+        RoomUi.INSTANCE.show(lateRecap("FILE_READY", false, RECAP));
+        frames(400);
+        assertEquals(1f, card.getAlpha(), 0f);
+        RoomUi.INSTANCE.show(lateRecap("FILE_READY", false, LONGEST));
+        assertEquals("no jump", 1f, card.getAlpha(), 0f);
+        frames(100);
+        assertEquals("no second fade", 1f, card.getAlpha(), 0f);
+        assertEquals(LONGEST, recapBody(a).getText().toString());
+        assertEquals(22f, recapBody(a).getTextSize(), .01f);
+        // Mid-fade: the fade lands at 1 before the words change, so nothing lays out while it runs.
+        RoomUi.INSTANCE.show(lateRoom("FILE_READY", false));
+        RoomUi.INSTANCE.show(lateRecap("FILE_READY", false, RECAP));
+        frames(100);
+        assertTrue("mid-fade, alpha " + card.getAlpha(), card.getAlpha() > 0f && card.getAlpha() < 1f);
+        RoomUi.INSTANCE.show(room("Interstellar", seats("alex", "alex:FILE_READY", "sam:FILE_READY", "priya:READY"),
+            new RoomLate(4_360_000L, false, RECAP, 3_900_000L), null, null));
+        assertEquals(1f, card.getAlpha(), 0f);
+        assertEquals("The Story So Far  \u00b7  Up to 1:05:00", head.getText().toString());
+        frames(100);
+        assertEquals(1f, card.getAlpha(), 0f);
+        assertEquals(View.VISIBLE, card.getVisibility());
     }
 
     @Test public void withAnimationsOffTheRecapIsThereAtOnce() throws Exception {
