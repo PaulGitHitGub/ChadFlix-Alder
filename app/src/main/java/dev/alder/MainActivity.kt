@@ -4359,7 +4359,7 @@ class MainActivity : Screen() {
     }
 
     private fun notifyItem(f: NotifyFilm) = Item(f.show?.id ?: f.episode?.show ?: f.id,
-        if (f.episode == null && f.show == null) "movie" else "series", f.name, f.poster, null, null, "",
+        if (f.episode == null && f.show == null) "movie" else "series", f.name, f.cardPoster, null, null, "",
         listOfNotNull(f.year), null, 0f, false, notify = f)
 
     private fun drawNotifyHome() {

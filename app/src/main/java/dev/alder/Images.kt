@@ -160,10 +160,15 @@ object Images {
         failed: (() -> Unit)? = null, wide: Boolean = false, tagByVariant: Boolean = false, keep: Boolean = false,
         thenElse: String? = null, // ChadFlix: tried when [orElse] fails too (a card's poster, then MetaHub's, then its art)
         original: Boolean = false, // ChadFlix: the title page's art, TMDB's full-size copy ([sizedImageUrl]); not for fallbacks
+        // ChadFlix: a poster card's 16:9 art, the last of its chain, is decoded [artWidth] wide (its height covers the card) so the
+        // crop isn't stretched; its own key, as every width has.
+        art: String? = null, artWidth: Int = 0,
         done: (() -> Unit)? = null,
     ) {
+        if (url != null && url == art && artWidth > 0 && artWidth != widthPx) return load(url, into, artWidth, orElse, urgent, look,
+            failed, wide, tagByVariant, keep, thenElse, original, done = done)
         if (url == null) {
-            if (orElse != null) load(orElse, into, widthPx, orElse = thenElse, look = look, failed = failed, tagByVariant = tagByVariant, keep = keep, done = done)
+            if (orElse != null) load(orElse, into, widthPx, orElse = thenElse, look = look, failed = failed, tagByVariant = tagByVariant, keep = keep, art = art, artWidth = artWidth, done = done)
             else { into.tag = null; into.setImageDrawable(null); failed?.invoke() }
             return
         }
@@ -174,7 +179,7 @@ object Images {
         into.tag = tag
         cache(widthPx, wide).get(key)?.let { into.setImageBitmap(it); done?.invoke(); return }
         // ChadFlix: a picture found missing (404, or not a picture) isn't asked for again while there's another to show.
-        if (orElse != null && url in gone) return load(orElse, into, widthPx, orElse = thenElse, look = look, failed = failed, tagByVariant = tagByVariant, keep = keep, done = done)
+        if (orElse != null && url in gone) return load(orElse, into, widthPx, orElse = thenElse, look = look, failed = failed, tagByVariant = tagByVariant, keep = keep, art = art, artWidth = artWidth, done = done)
         // ChadFlix: the 1280 px copy already in memory (Home's full-screen art) shows until the original lands.
         val smaller = if (full) cache(widthPx, wide).get(key(url, widthPx, look)) else null
         if (smaller != null) { into.setImageBitmap(smaller); done?.invoke() } else if (!keep) into.setImageDrawable(null)
@@ -186,7 +191,7 @@ object Images {
                 main.post {
                     ifCurrentImage(into.tag, tag) {
                         if (bitmap != null) { into.setImageBitmap(bitmap); done?.invoke() }
-                        else if (orElse != null) load(orElse, into, widthPx, orElse = thenElse, look = look, failed = failed, tagByVariant = tagByVariant, keep = keep, done = done)
+                        else if (orElse != null) load(orElse, into, widthPx, orElse = thenElse, look = look, failed = failed, tagByVariant = tagByVariant, keep = keep, art = art, artWidth = artWidth, done = done)
                         else failed?.invoke()
                     }
                 }

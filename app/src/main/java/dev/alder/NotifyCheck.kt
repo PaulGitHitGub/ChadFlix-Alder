@@ -212,7 +212,8 @@ internal object NotifyChecks {
                         if (budget.calls >= 10) break
                         if (store.list!!.find(original.id) !== original) continue
                         current = original
-                        if (original.needsId || original.attempt == 0L && original.day == null) {
+                        // ChadFlix: a film saved without TMDB's poster asks for it again each check until it has one.
+                        if (original.needsId || original.path == null || original.attempt == 0L && original.day == null) {
                             val mapped = request { original.withDetails(JSONObject(Http.probe(Tmdb.notifyMovie(original.id), null, it))) }
                             if (mapped != null) {
                                 val merged = store.list!!.resolve(original, mapped)

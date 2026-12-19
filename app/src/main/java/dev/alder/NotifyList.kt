@@ -31,6 +31,8 @@ internal data class NotifyFilm @JvmOverloads constructor(
     /** New and confirmed: Ready from Notify Me, the red dot and the count. A hit not reconfirmed claims nothing. */
     val news get() = unread && verified
     val poster get() = path?.let { "https://image.tmdb.org/t/p/w342$it" }
+    /** ChadFlix: the Notify Me card's poster: TMDB's saved one, else MetaHub's for an IMDb title (a title page whose poster was MetaHub's or a rated one saves no path). */
+    val cardPoster get() = poster ?: metahubPoster(show?.id ?: episode?.show ?: id)
     val needsId get() = id.startsWith("tmdb:")
     fun matches(key: String) = key == id || key == tmdb
     fun checked(now: Long, found: Boolean?, label: String? = null, quality: String? = null) = when (found) {

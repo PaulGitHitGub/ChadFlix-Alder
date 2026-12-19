@@ -1130,7 +1130,7 @@ internal class MediaCardView(
         }
         val backdrop = expanded && url == artUrl
         if (url == shownUrl && backdrop == shownWide) return // the same picture at the same size (a widened card's is bigger)
-        if (backdrop && !shownWide) posterWhileWide = Images.holdPoster(posterUrl ?: url, posterWidth, pictureLook)
+        if (backdrop && !shownWide) posterWhileWide = (posterUrl ?: url).let { Images.holdPoster(it, widthFor(it), pictureLook) }
         shownUrl = url
         shownWide = backdrop
         face.animate().cancel()
@@ -1148,18 +1148,21 @@ internal class MediaCardView(
     fun prefetch(still: () -> Boolean): Boolean {
         if (wanted || expanded || watchlistPictures != null) return false
         val url = pickCardImageUrl(live, wide, settled, posterUrl, artUrl) ?: return false
-        if (Images.cached(url, posterWidth, pictureLook)) return false
-        Images.prefetch(url, posterWidth, look = pictureLook, still = still)
+        if (Images.cached(url, widthFor(url), pictureLook)) return false
+        Images.prefetch(url, widthFor(url), look = pictureLook, still = still)
         return true // asked for (Home's rest preload counts them)
     }
 
     private val posterWidth get() = if (home) widthPx else (widthPx * Screen.CARD_GROW).toInt()
+    /** ChadFlix: 16:9 art in a poster card is decoded wide enough that its height covers the card: cropped, never stretched. */
+    private fun widthFor(url: String?) = if (url == null || url != artUrl || wide || live) posterWidth
+        else maxOf(posterWidth, ((if (home) heightPx else (heightPx * Screen.CARD_GROW).toInt()) * 16 + 8) / 9)
 
     private fun loadUrl(url: String, retry: Boolean, rebind: Boolean = false) {
         // ChadFlix home cards don't grow: decoded at their own width (as Home prefetches them); a widened card's backdrop
         // at its own, kept with the full-screen art rather than pushing posters out.
         val backdrop = expanded && url == artUrl
-        val imageWidth = if (backdrop) wideW else posterWidth
+        val imageWidth = if (backdrop) wideW else widthFor(url)
         if (!rebind) {
             image.animate().cancel()
             image.alpha = 1f
@@ -1169,14 +1172,15 @@ internal class MediaCardView(
             face.alpha = 1f
         }
         var now = true // from memory: no fade, it's simply there
-        // A poster that fails: the saved one, then MetaHub's, and only then the title's art (16:9, soft in a poster card).
+        // A poster that fails: the saved one, then MetaHub's, and only then the title's art (16:9, decoded to cover the card).
         // Two at most. Only a Letterboxd card has both a saved fallback (its wrapper) and MetaHub's: picture, wrapper, MetaHub's,
         // and its art is left out (before posterhd it was picture, wrapper).
         val art = artUrl?.takeIf { it != url && !wide }
         val isPoster = url == posterUrl
         val orElse = if (isPoster) posterFallback ?: posterBackup ?: art else art
         val thenElse = if (!isPoster) null else if (posterFallback != null) posterBackup ?: art else if (posterBackup != null) art else null
-        Images.load(url, image, imageWidth, orElse = orElse, thenElse = thenElse, wide = backdrop, look = pictureLook, tagByVariant = true, keep = rebind, failed = {
+        Images.load(url, image, imageWidth, orElse = orElse, thenElse = thenElse, wide = backdrop, look = pictureLook, tagByVariant = true, keep = rebind,
+            art = art, artWidth = widthFor(art), failed = {
             if (retryOnFailure) {
                 android.util.Log.w("Alder", "search poster failed: ${android.net.Uri.parse(url).host ?: "none"}" +
                     if (retry) ", trying again" else "")
