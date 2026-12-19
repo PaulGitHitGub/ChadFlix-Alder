@@ -2600,14 +2600,27 @@ class PlayerActivity : Screen() {
         // host's Continue Without keeps the remote (no shade, no controls).
         val wait = !playWhenReady && roomWaits()
         waitPause = wait
+        // The host's move landing on a guest's TV that shows nothing: the timeline alone, no shade (nobody paused).
+        val move = !playWhenReady && !wait && !shown && roomMove()
         // Before the picture the wait (LoadingType) stays alone: no shade, controls or scrub bar over it.
-        pausedShade.visibility = if (playWhenReady || !started || exitPanel != null || wait) View.GONE else View.VISIBLE
+        pausedShade.visibility = if (playWhenReady || !started || exitPanel != null || wait || move) View.GONE else View.VISIBLE
         (skip.getChildAt(0) as? DrainButton)?.running = playWhenReady
         if (playWhenReady) { if (shown) showControls(null); armPanelIdle() } // a menu opened while paused goes 5 s after play
         // A pause brings the controls over the tray opened alone as well (it goes as they take the remote), never leaving the
         // film paused with nothing on screen once the tray's 4 s are up.
         else if (started && !wait && !panelUp(tray = room?.trayUp == true) && upNextPanel.visibility != View.VISIBLE &&
-            stallPanel.visibility != View.VISIBLE && stillPanel.visibility != View.VISIBLE) showControls(playPause)
+            stallPanel.visibility != View.VISIBLE && stillPanel.visibility != View.VISIBLE) {
+            if (move) { barOnly = true; showControls(null) } else showControls(playPause)
+        }
+    }
+
+    /** A guest's TV paused by the host's seek or skip landing (the room plays on; nobody paused it): owner 2026-12-19, the
+     *  timeline only, with no buttons and no focus. The guest's own key brings the full controls. */
+    private fun roomMove(): Boolean {
+        if (room?.guest != true) return false
+        val session = roomExit?.session
+        if (session != null) return session.lobby?.mode != "paused" && session.snapshot?.state?.optString("cause").let { it == "seek" || it == "skip" }
+        return RoomPlayUi.state?.let { it.pausedBy == null && it.notice?.kind == NoticeKind.MOVED } == true
     }
 
     /** The room is holding for a buffering viewer. A real room pauses the decoder as the hold arrives, before the layer hears of
@@ -2622,6 +2635,12 @@ class PlayerActivity : Screen() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN && (menuOpen || infoOpen)) armPanelIdle() // a key keeps an open menu up a while longer
+        // The timeline alone after the host's move: the guest's own key is what it is with nothing up (the full controls when it
+        // brings them, over the fading timeline); Back only takes the timeline away, as it takes the controls.
+        if (barOnly && event.action == KeyEvent.ACTION_DOWN) {
+            hideControls(force = true)
+            if (event.keyCode == KeyEvent.KEYCODE_BACK) { exitKeyDown = KeyEvent.KEYCODE_UNKNOWN; return true } // its release: nothing
+        }
         roomExit?.let { room ->
             val first = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && !event.isCanceled
             if (event.keyCode == KeyEvent.KEYCODE_MEDIA_STOP) {
@@ -3072,6 +3091,8 @@ class PlayerActivity : Screen() {
     private var streamPill: View? = null // Change Source, back once the room is gone
     private var hostChip: LinearLayout? = null // a guest's: who hosts, between the two groups
     private var timeRow: View? = null
+    private var dockRow: View? = null // the row of pills under the timeline
+    private var barOnly = false // a guest's TV over the host's move: the controls up with the timeline only ([roomMove])
     private var roomShape = "" // what roomChanged last laid out
     private var waitPause = false // the pause on screen is a room's wait: playIntent left the shade and the controls out
     private val dimmed = mutableListOf<View>() // the other buttons, dimmed while the menu is open
@@ -3379,6 +3400,7 @@ class PlayerActivity : Screen() {
             addView(length, LinearLayout.LayoutParams(-2, -2))
         }
         timeRow = times
+        dockRow = row
         val lit = rounded(ROW_FOCUSED, DOCK_SEEK_H / 2)
         bar.setOnFocusChangeListener { _, focused ->
             if (!focused) setChapterSnapMode(false)
@@ -3649,11 +3671,16 @@ class PlayerActivity : Screen() {
             placeCaptions() // keep captions above the seek bar and buttons
             fadeControls(1f, animate = false) // left faded if they hid while Position was docked
             controls.visibility = View.VISIBLE
+            dockRow?.run { animate().cancel(); alpha = 1f; visibility = if (barOnly) View.INVISIBLE else View.VISIBLE } // the timeline in its own place, the row left out
             controls.enter(FOCUS_MS).alpha(1f).start()
             updateProgress()
-            (focus ?: playPause).requestFocus()
+            if (!barOnly) (focus ?: playPause).requestFocus()
             room?.sync()
-        } else focus?.requestFocus()
+        } else {
+            // Over the timeline alone, a call that gives the remote somewhere (a pause, a menu) brings the row: it fades in.
+            if (barOnly && focus != null) { barOnly = false; dockRow?.run { alpha = 0f; visibility = View.VISIBLE; enter(FOCUS_MS).alpha(1f).start() } }
+            focus?.requestFocus()
+        }
         if (player.playWhenReady && !panelUp()) main.postDelayed(hideTask, HIDE)
     }
 
@@ -3662,6 +3689,7 @@ class PlayerActivity : Screen() {
         closeMenu(focusButton = false, restartHide = false, controlsGoing = true)
         hideInfo(restartHide = false)
         shown = false // first: the chapter label and Skip Intro refreshes below then leave the fading bar alone
+        barOnly = false
         setChapterSnapMode(false)
         chapterPill.visibility = View.INVISIBLE
         if (skip.visibility == View.VISIBLE) closeSkip(passOn = false) // not over the fading bar: back over the picture once it has gone

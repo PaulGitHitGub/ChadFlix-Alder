@@ -5757,4 +5757,136 @@ public class RoomPlayScenesTest {
         assertEquals("where they sit with no controls", bare, (Float) getField(sv, "bottomPaddingFraction"), 0.001f);
         done();
     }
+
+    // ---------------------------------------------------------------- the host's move on a guest's TV (guest-view.md item 1)
+
+    private static final long MOVED_AT = (72 * 60 + 40) * 1000L;
+    /** The host's seek has just come (the room plays on): Maya moved it to 1:12:40. */
+    private static RoomPlay hostMoved(boolean host) {
+        return play(people(host, W), null, new RoomNotice(7, NoticeKind.MOVED, host ? SAM_S : MAYA_HOST, MOVED_AT), null, List.of(), List.of(), false, false);
+    }
+    /** The landing pauses this TV's decoder for a moment, then it plays on (as RoomPlayback does). */
+    private void landing(boolean play) {
+        playing[0] = play;
+        callInstanceMethod(player, "playIntent", ClassParameter.from(boolean.class, play), ClassParameter.from(int.class, 1));
+    }
+    private View dockRow() { return getField(player, "dockRow"); }
+    private boolean barOnly() { return getField(player, "barOnly"); }
+
+    /** The host's skip on a guest's TV that shows nothing: the timeline alone (times, bar, thumb), no buttons, no focus, no shade;
+     *  it goes after the usual 5 s once the film plays on. The top pill and Ends at are as with the controls up. */
+    @Test public void aHostsMoveGivesAGuestTheBarOnly() throws Exception {
+        open(plain(false), false);
+        RoomPlayUi.INSTANCE.show(hostMoved(false));
+        landing(false);
+        idle(400);
+        assertTrue(shown());
+        assertTrue(barOnly());
+        assertEquals(View.VISIBLE, ((View) getField(player, "controls")).getVisibility());
+        assertEquals("no buttons", View.INVISIBLE, dockRow().getVisibility());
+        assertTrue("the timeline", ((View) getField(player, "timeRow")).isShown());
+        assertNull("no focus on the controls", ((ViewGroup) getField(player, "controls")).findFocus());
+        assertEquals("no paused shade: nobody paused", View.GONE, ((View) getField(player, "pausedShade")).getVisibility());
+        assertNotNull("the pill says the move", find(root, "Moved to 1:12:40"));
+        landing(true);
+        idle(400);
+        assertTrue("still up while it plays on", shown() && barOnly());
+        idle(5_000);
+        assertFalse("the usual timeout", shown());
+        assertFalse(barOnly());
+        // The next time the controls come (a key), they are whole again.
+        down(KeyEvent.KEYCODE_DPAD_DOWN);
+        assertTrue(shown());
+        assertEquals(View.VISIBLE, dockRow().getVisibility());
+        done();
+    }
+
+    /** The guest's own key over the timeline alone: what it is with nothing up. Left or Down bring the full controls with the remote
+     *  on Play; Back only takes the timeline away (no Leave Room?); a room pause brings the row too. */
+    @Test public void aGuestKeyOverTheBarOnlyGivesTheFullControls() throws Exception {
+        for (int code : new int[]{KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT}) {
+            open(plain(false), false);
+            RoomPlayUi.INSTANCE.show(hostMoved(false));
+            landing(false);
+            landing(true);
+            idle(400);
+            assertTrue(barOnly());
+            down(code);
+            idle(400);
+            assertTrue(shown());
+            assertFalse(barOnly());
+            assertEquals(View.VISIBLE, dockRow().getVisibility());
+            assertEquals(1f, dockRow().getAlpha(), 0f);
+            assertTrue("the remote on Play", button("playPause").isFocused());
+            done();
+        }
+        open(plain(false), false);
+        RoomPlayUi.INSTANCE.show(hostMoved(false));
+        landing(false);
+        landing(true);
+        idle(400);
+        press(KeyEvent.KEYCODE_BACK);
+        idle(400);
+        assertFalse("Back takes the timeline away", shown());
+        assertFalse("and asks nothing", layer().getAsking());
+        done();
+        // The host pauses while it is up: the paused controls, whole.
+        open(plain(false), false);
+        RoomPlayUi.INSTANCE.show(hostMoved(false));
+        landing(false);
+        idle(400);
+        assertTrue(barOnly());
+        RoomPlayUi.INSTANCE.show(play(people(false, W), new Pause(MAYA_HOST, MOVED_AT), null, null, List.of(), List.of(), false, false));
+        landing(true);
+        landing(false);
+        idle(400);
+        assertFalse(barOnly());
+        assertEquals(View.VISIBLE, dockRow().getVisibility());
+        assertTrue(button("playPause").isFocused());
+        done();
+    }
+
+    /** The guest's own controls already up when the move comes: as today (whole, the remote on Play). */
+    @Test public void aMoveOverAGuestsOwnControlsChangesNothingElse() throws Exception {
+        open(plain(false), false);
+        controls(button("playPause"));
+        RoomPlayUi.INSTANCE.show(hostMoved(false));
+        landing(false);
+        idle(400);
+        assertFalse(barOnly());
+        assertEquals(View.VISIBLE, dockRow().getVisibility());
+        assertTrue(button("playPause").isFocused());
+        done();
+    }
+
+    /** The host's own TV: unchanged (a pause there brings the whole controls, the remote on Play). */
+    @Test public void theHostsOwnTvIsUnchanged() throws Exception {
+        open(plain(true), false);
+        RoomPlayUi.INSTANCE.show(hostMoved(true));
+        landing(false);
+        idle(400);
+        assertTrue(shown());
+        assertFalse(barOnly());
+        assertEquals(View.VISIBLE, dockRow().getVisibility());
+        assertTrue(button("playPause").isFocused());
+        done();
+    }
+
+    /** For the owner: a guest just after the host's skip, before (the whole controls, as the pause path brought them) and now. */
+    @Test public void guestSeekFrames() throws Exception {
+        open(plain(false), false);
+        RoomPlayUi.INSTANCE.show(hostMoved(false));
+        idle(400);
+        callInstanceMethod(player, "showControls", ClassParameter.from(View.class, button("playPause"))); // what the landing did before
+        idle(400);
+        shot("guestseek-before");
+        done();
+        open(plain(false), false);
+        RoomPlayUi.INSTANCE.show(hostMoved(false));
+        landing(false);
+        landing(true);
+        idle(400);
+        shot("guestseek-after");
+        done();
+    }
 }
