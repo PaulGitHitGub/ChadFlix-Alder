@@ -660,8 +660,7 @@ class PlayerActivity : Screen() {
         // The art stays until the film's first frame is on screen ([onRenderedFirstFrame]), as on any start: the room's
         // first one is the countdown's last picture, and gone at once it left the paused black frame behind it. Review 14:
         // that frame went to the lobby's surface first, so in case Media3 never says it again, the film playing or 3 s
-        // takes the art away too.
-        main.postDelayed(roomArtNet, ROOM_ART_NET_MS)
+        // after it is set running takes the art away too ([bindRoomPlayback]'s deck).
     }
 
     private val roomArtNet = Runnable { dismissBackdrop() }
@@ -711,7 +710,11 @@ class PlayerActivity : Screen() {
                 get() = player.playWhenReady
                 set(value) {
                     if (value && (!foreground || exitPanel?.isEnabled == true)) return
-                    if (value != player.playWhenReady) player.playWhenReady = value
+                    if (value == player.playWhenReady) return
+                    player.playWhenReady = value
+                    // Re-check 14 (S1): the art's 3 s net counts from the film running, never while a late TV still
+                    // catches up to it (the player is black until its first frame).
+                    if (value) main.postDelayed(roomArtNet, ROOM_ART_NET_MS)
                 }
             override fun seek(position: Long) {
                 traceRoomVideo("seek")
@@ -5235,6 +5238,7 @@ class PlayerActivity : Screen() {
         closeInFlightOpened(markDestroyed = true)
         main.removeCallbacks(startTimeout)
         main.removeCallbacks(introDbRetry)
+        main.removeCallbacks(roomArtNet)
         opened?.close()
         opened = null
         main.removeCallbacks(loadingTask)

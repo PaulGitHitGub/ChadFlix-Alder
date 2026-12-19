@@ -756,16 +756,50 @@ public class RoomAdapterTest extends RoomActivityFixture {
     }
 
     /** Review 14 (M2): the film's first frame went to the lobby's surface before the player had one. If Media3 never reports
-     *  it again, the art still goes: 3 s after the hand-off, or as soon as the film plays, whichever comes first. */
-    @Test public void theRoomsPlayerArtGoesAfter3sWithNoFirstFrame() {
+     *  it again, the art still goes: as soon as the film plays, or 3 s after it is set running (re-check 14: not 3 s after
+     *  the hand-off, which bared a late TV's black player while it caught up). */
+    @Test public void theRoomsPlayerArtGoes3sAfterTheFilmRunsWithNoFirstFrame() {
         PlayerActivity player = guestStarts(JA_ES, List.of("jpn", "en"), List.of("spa"));
         watching.start().resume().visible();
         View art = getField(player, "backdropArt"), shade = getField(player, "backdropShade");
-        idle(1500); // as long as the first-frame test holds it
+        // The room plays on from the frame this copy holds, half a second from now.
+        getLink().receive("STATE", "\"g\":1,\"rev\":3,\"mode\":\"running\",\"cause\":\"play\",\"media\":" + real.getCurrentPosition() +
+            ",\"actor\":2,\"at\":" + (now() + 500) + ",\"until\":" + (now() + 80500));
+        alive(600);
+        assertTrue("running", real.getPlayWhenReady());
+        idle(2700);
         assertEquals(View.VISIBLE, art.getVisibility());
-        idle(1500); // 3 s after the hand-off (the player took the file as it was created)
+        idle(400);
         assertEquals(View.GONE, art.getVisibility());
         assertEquals(View.GONE, shade.getVisibility());
+    }
+
+    /** Re-check 14 (S1): a TV the room is not running yet (here it holds 6 s for the others' landing, as it does for a late TV
+     *  catching up) shows a player that is black until its first frame: the art stays until the film plays. It used to go
+     *  3 s after the hand-off. */
+    @Test public void aLateGuestCatchingUpKeepsTheArtUntilItPlays() {
+        PlayerActivity player = guestStarts(JA_ES, List.of("jpn", "en"), List.of("spa"));
+        watching.start().resume().visible();
+        View art = getField(player, "backdropArt");
+        getLink().receive("STATE", "\"g\":1,\"rev\":3,\"mode\":\"hold\",\"cause\":\"seek\",\"media\":" + real.getCurrentPosition() + ",\"actor\":2,\"at\":" +
+            now() + ",\"until\":" + (now() + 15000));
+        StringBuilder seen = new StringBuilder();
+        for (int i = 0; i < 12; i++) {
+            alive(500); // the room's clock
+            idle(500); // the player's
+            seen.append(real.getPlayWhenReady() ? "P" : "-").append(art.getVisibility() == View.VISIBLE ? "V" : "g")
+                .append(session.getPlayback() != null ? "b " : "u ");
+        }
+        assertEquals("held 6 s, bound, the art up", "-Vb -Vb -Vb -Vb -Vb -Vb -Vb -Vb -Vb -Vb -Vb -Vb ", seen.toString());
+        // The room runs: the art's 3 s count from now (it used to have run out during the hold, and the art then stayed).
+        getLink().receive("STATE", "\"g\":1,\"rev\":4,\"mode\":\"running\",\"cause\":\"continue\",\"media\":" + real.getCurrentPosition() +
+            ",\"actor\":2,\"at\":" + (now() + 500) + ",\"until\":" + (now() + 80500));
+        alive(600);
+        assertTrue("running", real.getPlayWhenReady());
+        idle(2700);
+        assertEquals(View.VISIBLE, art.getVisibility());
+        idle(400);
+        assertEquals(View.GONE, art.getVisibility());
     }
 
     @Test public void theRoomsPlayerArtGoesWhenTheFilmPlays() {
