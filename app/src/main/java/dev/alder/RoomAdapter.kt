@@ -24,9 +24,11 @@ internal class RoomAdapter(
         /** A staging build by its label: 1.4-chadflix.26-wt-staging or -wt-staging14. Never a demo. */
         fun staging(version: String) = "-wt-staging" in version && "demo" !in version
 
+        @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
         fun install(app: Application) {
             if (RoomUi.actions != null || !staging(Updates.mine(app))) return
             RoomFault.install(app) // adb can stall or drop the room copy; this build's one version read was just above
+            RoomSpeed.estimate = { androidx.media3.exoplayer.upstream.DefaultBandwidthMeter.getSingletonInstance(app).bitrateEstimate }
             val adapter = RoomAdapter(app, { RoomSession.create(app, ORIGIN, it) }) { movie, row, room, view, player, metadata, done ->
                 RoomPreparation(app, movie, row, room, view, player, metadata, done).apply { begin() }
             }
@@ -84,6 +86,9 @@ internal class RoomAdapter(
     private var lateTick = false
 
     private var bridge: RoomPlayerBridge? = null
+    private val autoSwitch = RoomAutoSwitch(app, prepare, ::autoReplace) {
+        picking || job != null || draftId != null || startCommand != null
+    }
 
     /** The name on the room: [RoomUi.host] when [hosting] (picked on Host a Watch Party!), else the app's own profile. */
     private fun name(hosting: Boolean = false) = ((if (hosting) RoomUi.host else null) ?: Profiles.active(app))?.name.orEmpty()
@@ -326,6 +331,7 @@ internal class RoomAdapter(
                     if (draftId == sent.id) {
                         file = draft
                         draft = null
+                        draftId = null
                     }
                     selected = sent.row
                     selectedGeneration = view.g
@@ -384,6 +390,7 @@ internal class RoomAdapter(
         if (lobby.mode != "lobby") startCommand = null
         if (lobby.seconds == 0) cancelCommand = null
         val title = movie ?: return
+        autoSwitch.changed(session, lobby, view, title)
         val seats = lobby.seats.map { row ->
             val status = when {
                 row.phase == "reconnecting" -> SeatStatus.RECONNECTING
@@ -582,6 +589,7 @@ internal class RoomAdapter(
         val title = movie ?: return
         if (job != null || draftId != null || !row.isVideo) return
         draftRow = row
+        autoSwitch.manual(title.id)
         val ticket = ++attempt
         RoomUi.step(RoomStep.CHECKING)
         job = prepare(title, row, null, null, null, {}) { result ->
@@ -591,16 +599,32 @@ internal class RoomAdapter(
             }
             job = null
             if (result == null) return@prepare RoomUi.step(RoomStep.BAD_FILE)
-            draft = result
-            val id = room.command("SET_TITLE", "g" to from.g, "rev" to from.rev, "term" to from.term,
-                "movie" to title.id, "duration" to result.timing.duration, "fpsMilli" to result.timing.fpsMilli)
-            if (id == null) failDraft() else {
-                sentReplacement = Replacement(id, from.g, from.term, title.id, result.timing, row)
-                draftId = id
-                room.later(5000) { if (draft === result) failDraft() }
-            }
+            sendReplacement(room, from, title.id, row, result)
         }
     }
+
+    private fun sendReplacement(room: RoomSession, from: RoomLobby, movie: String, row: Stream, result: RoomFile) {
+        draft = result
+        val id = room.command("SET_TITLE", "g" to from.g, "rev" to from.rev, "term" to from.term,
+            "movie" to movie, "duration" to result.timing.duration, "fpsMilli" to result.timing.fpsMilli)
+        if (id == null) failDraft() else {
+            sentReplacement = Replacement(id, from.g, from.term, movie, result.timing, row)
+            draftId = id
+            room.later(5000) { if (draft === result) failDraft() }
+        }
+    }
+
+    /** [RoomAutoSwitch]: the host's TV takes a copy of the cut more of the room can watch, as a copy chosen by hand is taken. */
+    private fun autoReplace(row: Stream, result: RoomFile) {
+        val room = session
+        val from = room?.lobby
+        val title = movie
+        if (room == null || from == null || title == null || !from.you.host || from.mode != "lobby" || picking || job != null ||
+            draftId != null || startCommand != null) return result.close()
+        sendReplacement(room, from, title.id, row, result)
+    }
+
+    override fun bestForEveryone() = autoSwitch.best.takeIf { session?.snapshot?.isHost == true }
 
     private fun releaseDraft() {
         draft?.close()
@@ -609,6 +633,7 @@ internal class RoomAdapter(
     }
 
     private fun failDraft() {
+        if (!picking) return releaseDraft() // an automatic switch: nothing on screen
         if (cover !is StreamsActivity || cover?.isFinishing != false) return discardPicker()
         releaseDraft()
         RoomUi.step(RoomStep.UNAVAILABLE)
@@ -718,6 +743,7 @@ internal class RoomAdapter(
         codeRetried = false
         codeAt = 0L
         discardPicker()
+        autoSwitch.reset()
         player = null
         startCommand = null
         cancelCommand = null

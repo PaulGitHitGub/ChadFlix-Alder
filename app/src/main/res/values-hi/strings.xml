@@ -560,6 +560,7 @@
     <string name="streams_scan_key">वहाँ नई की डालें या फिर से साइन इन करें, और इसे फिर से इंस्टॉल करें। फिर फिर से कोशिश करें चुनें।</string>
     <string name="streams_auto">ऑटो</string>
     <string name="streams_best_match">सबसे सही मेल</string>
+    <string name="streams_best_for_everyone">सबके लिए सबसे अच्छा</string>
     <string name="streams_playing">चल रहा है</string>
     <string name="streams_full_bluray">पूरा Blu-ray</string>
     <string name="streams_bluray">Blu-ray</string>
