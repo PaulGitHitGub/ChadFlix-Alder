@@ -313,23 +313,6 @@ public class RoomPlayScenesTest {
         try (FileOutputStream out = new FileOutputStream(new File(dir, name + ".png"))) { b.compress(Bitmap.CompressFormat.PNG, 100, out); }
     }
 
-    /** A key to the card's own window, through the window's key handling (its arrows move the focus as the TV's do). */
-    private void keyToCard(Dialog d, int code) {
-        Object window = org.robolectric.util.ReflectionHelpers.callInstanceMethod(d.getWindow().getDecorView(), "getViewRootImpl");
-        if (!d.getWindow().getDecorView().hasWindowFocus()) { // a window without it drops every key
-            org.robolectric.util.ReflectionHelpers.callInstanceMethod(window, "windowFocusChanged",
-                org.robolectric.util.ReflectionHelpers.ClassParameter.from(boolean.class, true),
-                org.robolectric.util.ReflectionHelpers.ClassParameter.from(boolean.class, false));
-            idle(50);
-            assertTrue("the card's window has the remote", d.getWindow().getDecorView().hasWindowFocus());
-        }
-        for (int action : new int[]{KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP}) {
-            org.robolectric.util.ReflectionHelpers.callInstanceMethod(window, "dispatchInputEvent",
-                org.robolectric.util.ReflectionHelpers.ClassParameter.from(android.view.InputEvent.class, new KeyEvent(action, code)));
-        }
-        idle(50);
-    }
-
     /** The card the room has up (slice 2's room card or person menu, or the phone card), or null. */
     private Dialog card() { return getField(layer(), "card"); }
 
@@ -4727,7 +4710,7 @@ public class RoomPlayScenesTest {
 
     // ---------------------------------------------------------------- recovery: this TV's connection, a missing track
 
-    /** Fix 22's Connection Lost check, on the pill this branch shows in its place: on the host's TV and on a guest's,
+    /** Fix 22's Connection Lost check (the name is the old card's; the card is gone), on the pill this branch shows in its place: on the host's TV and on a guest's,
      *  "Reconnecting…" has no card and nothing to press, so the remote is on neither way out of the room (pass 13). */
     @Test public void connectionLostOpensOnNeitherButtonForHostAndGuest() throws Exception {
         animations(false);
@@ -4744,6 +4727,29 @@ public class RoomPlayScenesTest {
             assertNull(who + ": no Exit", find(row, "Exit"));
             assertNull(who + ": no Continue Alone", find(row, "Continue Alone"));
             assertEquals(who + ": nothing sent", List.of(), calls);
+            // One Back asks, with the remote on Stay; Back again is Stay.
+            press(KeyEvent.KEYCODE_BACK);
+            idle(50);
+            assertNotNull(who + ": Leave Room?", find(root, "Leave Room?"));
+            assertTrue(who + ": the remote on Stay", find(root, "Stay").isFocused());
+            press(KeyEvent.KEYCODE_BACK);
+            assertNull(who + ": Stay", find(root, "Leave Room?"));
+            assertEquals(who + ": asking sends nothing", List.of(), calls);
+            // Pass 13's stray OK, and the arrows: none of them reaches a way out of the room, and no card comes up.
+            // OK over the picture is the film's Play in this rig (no room behind it; on a TV the room answers it by saying the
+            // link is out: RoomAdapterTest.okOverThePictureWhileALostLinkIsNotYetSaidSaysItAtOnce).
+            press(KeyEvent.KEYCODE_DPAD_CENTER);
+            // The arrows to the room's own key handling, which the player asks first (with nothing up, the player itself
+            // passes an arrow on to its window, which this rig does not have).
+            for (int key : new int[]{KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT,
+                    KeyEvent.KEYCODE_DPAD_RIGHT}) for (int action : new int[]{KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP}) {
+                layer().key(new KeyEvent(action, key), false);
+                idle(50);
+            }
+            calls.removeAll(List.of("play"));
+            assertEquals(who + ": still nothing sent", List.of(), calls);
+            assertEquals(who + ": still no card", 0, showing());
+            assertNull(who + ": no question", find(root, "Leave Room?"));
             done();
         }
     }

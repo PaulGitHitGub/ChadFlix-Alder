@@ -153,6 +153,28 @@ public class RoomAdapterTest extends RoomActivityFixture {
 
     /** A new room starts where the room says, the beginning, even when the host's copy of the film sits at their own saved place
      *  (10:18, the A/B's Continue Watching point): the player opened for a room reads no resume point, and the room moves it. */
+    /** Countdown deviation 8 (owner): a film that never opens gives way to the lobby after 6 s, and the viewer stays in the room.
+     *  The adapter's own give-up on the untaken hand-off used to leave the room at 5 s, before the lobby's net. */
+    @Test public void aPlayerThatNeverOpensBringsTheLobbyBackAndStaysInTheRoom() {
+        host();
+        roster(true, "fileReady", true, 5);
+        button("start").performClick();
+        timeline(2, "running", "start", 0, 1, 1, 1, now()+4000, "fileReady", true);
+        tick(3000);
+        assertEquals("HANDOFF", phase());
+        assertNotNull(shadowOf(lobby.get()).getNextStartedActivity()); // no player ever takes it
+        tick(5900);
+        assertFalse("still in the room past the old 5 s", session.getClosed());
+        assertEquals("HANDOFF", phase());
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(LobbyActivity.NO_PLAYER_MS));
+        assertEquals("the lobby is back", "LOBBY", phase());
+        tick(200); // the adapter's give-up, after the same 6 s
+        assertFalse(session.getClosed());
+        assertNotNull(ui.getState());
+        assertEquals("LOBBY", phase());
+        assertFalse(lobby.get().isFinishing());
+    }
+
     @Test public void aNewRoomStartsAtTheBeginningNotTheSavedPlace() throws Exception {
         host();
         roster(true, "fileReady", true, 5);
@@ -1124,7 +1146,10 @@ public class RoomAdapterTest extends RoomActivityFixture {
         tick(3000);
         Intent intent = shadowOf(lobby.get()).getNextStartedActivity();
         assertNotNull(intent);
-        tick(5000);
+        lobby.pause().stop(); // nothing to come back to: the player covered the lobby and then never took the film
+        tick(5900);
+        assertFalse(session.getClosed());
+        tick(100);
         assertTrue(session.getClosed());
         assertEquals(1,released);
         screen.setIntent(intent);
@@ -1807,8 +1832,9 @@ public class RoomAdapterTest extends RoomActivityFixture {
         return null;
     }
 
-    /** Back with Connection Lost said. This build says a lost link in the "Reconnecting…" pill at the top, which has nothing to
-     *  press, so Back always reaches the player ([saidInPill]: the pill must be up). No Connection Lost card is ever up. */
+    /** Back with the lost link said. This build says it in the "Reconnecting…" pill at the top, which has nothing to press, so
+     *  Back always reaches the player ([saidInPill]: the pill must be up). The tests' "Connection Lost" names the old card, which
+     *  is gone: the check below only makes sure it never comes back. */
     private void backOnLost(boolean saidInPill) {
         android.os.Looper main = android.os.Looper.getMainLooper();
         shadowOf(main).idleFor(java.time.Duration.ofMillis(50)); // a card's window would be up
@@ -1945,6 +1971,24 @@ public class RoomAdapterTest extends RoomActivityFixture {
             assertNotNull(words,find(layer,words));
         assertTrue(find(layer,"Stay").isFocused());
         assertFalse(session.getClosed());
+        assertFalse(screen.isFinishing());
+    }
+
+    /** Review of exp15: Back on Couldn't Reconnect (the link given up on) left the room at once. It asks Leave Room?, as the
+     *  Reconnecting… pill does, with the remote on Stay. */
+    @Test public void backOnCouldntReconnectAsksLeaveRoom() {
+        playFilm();
+        RoomPlayLayer layer = mountLayer();
+        tick(1000);
+        getLink().lose();
+        tick(32000);
+        assertEquals(Link.FAILED,playUI.getState().getLink());
+        assertEquals(RoomExit.Layer.CLOSED,((RoomExit)getField(screen,"roomExit")).getState().getLayer());
+        press(KeyEvent.KEYCODE_BACK,false);
+        shadowOf(android.os.Looper.getMainLooper()).idle();
+        for (String words : List.of("Leave Room?","Stay","Exit","Continue Alone")) assertNotNull(words,find(layer,words));
+        assertTrue("the remote on Stay",find(layer,"Stay").isFocused());
+        assertNotNull("not out of the room",getField(screen,"roomExit"));
         assertFalse(screen.isFinishing());
     }
 

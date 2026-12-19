@@ -439,7 +439,13 @@ internal class RoomAdapter(
             .putExtra("name", movie?.title ?: prepared.movie.title)
             // The lobby's art under the player's shade: its first frame is the countdown's last one (the same cached picture).
             .putExtra("background", movie?.art ?: prepared.movie.art))
-        room.later(5000) { if (transfer === prepared) room.leave() }
+        // A player that never takes the film: with the lobby still up, its own net brings the lobby back after the same
+        // NO_PLAYER_MS and the viewer stays in the room; with no lobby left to come back to, leave.
+        room.later(LobbyActivity.NO_PLAYER_MS) {
+            if (transfer !== prepared) return@later
+            transfer = null
+            if (lobbyScreen == null) room.leave()
+        }
     }
 
     fun take(owner: PlayerActivity): RoomFile? {

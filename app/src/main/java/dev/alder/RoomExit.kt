@@ -17,6 +17,10 @@ internal class RoomExit(
         val host = lobby?.you?.host == true
         val finished = lobby?.mode == "finished"
         val canChooseMovie = host && finished && finishedMinutes > 0 && layer == Layer.BASE
+        /** Couldn't Reconnect: the room closed because this TV's link gave up, not because anyone ended or left it. */
+        val failed get() = layer == Layer.CLOSED && reason in listOf("timeout", "unavailable", "server")
+        /** The link is out (Reconnecting…, or Couldn't Reconnect): the player asks Leave Room? on Back. */
+        val linkOut get() = layer == Layer.RECONNECT || failed
     }
 
     var state = State(Layer.BASE)
@@ -196,7 +200,8 @@ internal class RoomExit(
     fun back() {
         if (left) return
         when (state.layer) {
-            Layer.CLOSED, Layer.ENDING, Layer.RECONNECT -> exit() // the player asks Leave Room? first while the link is out
+            // A bare player's fallback: a room player asks Leave Room? itself while the link is out ([State.linkOut]).
+            Layer.CLOSED, Layer.ENDING, Layer.RECONNECT -> exit()
             Layer.LEAVE -> if (state.lobby == null) show(State(Layer.BASE)) else refresh(parent)
             Layer.REMOVE -> refresh(Layer.MEMBER)
             Layer.MEMBER -> refresh(Layer.PEOPLE)

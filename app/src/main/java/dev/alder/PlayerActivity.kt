@@ -2615,12 +2615,12 @@ class PlayerActivity : Screen() {
             if (isFinishing || paused || stopped) return true
             this.room?.key(event, shown)?.let { return it || super.dispatchKeyEvent(event) }
             // A link lost under a paused film is not on screen yet (the bridge holds it back): until it is, the keys are what
-            // they are with the room in reach. Back stays that for as long as the link is out, said or not (the controls,
-            // then Leave Room?): never out of the room at once, and never swallowed.
+            // they are with the room in reach. Back stays that for as long as the link is out, said or not, and on Couldn't
+            // Reconnect (the controls, then Leave Room?): never out of the room at once, and never swallowed.
             val overlay = room.state.layer != RoomExit.Layer.BASE && roomBridge?.holding != true
             if (event.keyCode == KeyEvent.KEYCODE_BACK) {
                 if (first) when {
-                    overlay && room.state.layer != RoomExit.Layer.RECONNECT -> room.back()
+                    overlay && !room.state.linkOut -> room.back()
                     menuOpen -> backInMenu()
                     infoOpen -> hideInfo()
                     scrubTo >= 0 -> {
