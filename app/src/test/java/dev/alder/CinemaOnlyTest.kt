@@ -990,7 +990,7 @@ class CinemaOnlyTest {
                 } finally { CinemaOnly.onChange = null }
                 assertFalse(CinemaOnly.hides("tt34966140"))
                 assertTrue(CinemaOnly.early("tt34966140"))
-                assertFalse(CinemaOnly.slated("tt34966140")) // no Notify Me in its poster menu; a room can play it
+                assertFalse(CinemaOnly.slated("tt34966140")) // no Notify Me in its poster menu
                 assertEquals(turned + 1, CinemaOnly.turned) // a row built without it is built again
                 assertEquals(1, told) // the cards follow
             }
