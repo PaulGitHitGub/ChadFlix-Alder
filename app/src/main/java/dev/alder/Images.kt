@@ -157,10 +157,12 @@ object Images {
      */
     fun load(
         url: String?, into: ImageView, widthPx: Int, orElse: String? = null, urgent: Boolean = false, look: Look? = null,
-        failed: (() -> Unit)? = null, wide: Boolean = false, tagByVariant: Boolean = false, keep: Boolean = false, done: (() -> Unit)? = null,
+        failed: (() -> Unit)? = null, wide: Boolean = false, tagByVariant: Boolean = false, keep: Boolean = false,
+        thenElse: String? = null, // ChadFlix: tried when [orElse] fails too (a card's poster, then MetaHub's, then its art)
+        done: (() -> Unit)? = null,
     ) {
         if (url == null) {
-            if (orElse != null) load(orElse, into, widthPx, look = look, failed = failed, tagByVariant = tagByVariant, keep = keep, done = done)
+            if (orElse != null) load(orElse, into, widthPx, orElse = thenElse, look = look, failed = failed, tagByVariant = tagByVariant, keep = keep, done = done)
             else { into.tag = null; into.setImageDrawable(null); failed?.invoke() }
             return
         }
@@ -170,7 +172,7 @@ object Images {
         into.tag = tag
         cache(widthPx, wide).get(key)?.let { into.setImageBitmap(it); done?.invoke(); return }
         // ChadFlix: a picture found missing (404, or not a picture) isn't asked for again while there's another to show.
-        if (orElse != null && url in gone) return load(orElse, into, widthPx, look = look, failed = failed, tagByVariant = tagByVariant, keep = keep, done = done)
+        if (orElse != null && url in gone) return load(orElse, into, widthPx, orElse = thenElse, look = look, failed = failed, tagByVariant = tagByVariant, keep = keep, done = done)
         if (!keep) into.setImageDrawable(null)
         (if (inFlight.containsKey(key)) joiners else if (urgent) urgentPool else pool).execute(object : ImageJob {
             override val request get() = tag
@@ -180,7 +182,7 @@ object Images {
                 main.post {
                     ifCurrentImage(into.tag, tag) {
                         if (bitmap != null) { into.setImageBitmap(bitmap); done?.invoke() }
-                        else if (orElse != null) load(orElse, into, widthPx, look = look, failed = failed, tagByVariant = tagByVariant, keep = keep, done = done)
+                        else if (orElse != null) load(orElse, into, widthPx, orElse = thenElse, look = look, failed = failed, tagByVariant = tagByVariant, keep = keep, done = done)
                         else failed?.invoke()
                     }
                 }
@@ -452,11 +454,12 @@ private val ratedPoster = Regex("""^https?://(?:api\.ratingposterdb\.com|api\.to
  * title, so every Continue Watching card looks alike. Any other picture, and any title without an IMDb id, keeps what it has. A card
  * that swaps keeps [url] as its fallback, and what's saved from it is [url] too: MetaHub's is only a guess ([Images.shownPoster]).
  */
-internal fun plainPoster(id: String, url: String?): String? {
-    val imdb = id.substringBefore(':')
-    return if (url == null || !imdbMovie.matches(imdb) || !ratedPoster.containsMatchIn(url)) url
-    else "https://images.metahub.space/poster/small/$imdb/img"
-}
+internal fun plainPoster(id: String, url: String?): String? =
+    if (url == null || !ratedPoster.containsMatchIn(url)) url else metahubPoster(id) ?: url
+
+/** ChadFlix: MetaHub's own poster for an IMDb title (Cinemeta's address, fetched as the large copy, [sharpImageUrl]); null for any other id. */
+internal fun metahubPoster(id: String): String? =
+    id.substringBefore(':').takeIf(imdbMovie::matches)?.let { "https://images.metahub.space/poster/small/$it/img" }
 
 /**
  * TMDB serves every picture in a few widths: a card needs the 780 px copy, full-screen art the 1280 px one (as NuvioTV

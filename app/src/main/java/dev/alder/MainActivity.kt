@@ -872,8 +872,9 @@ class MainActivity : Screen() {
         val rowGenres: Set<String> = emptySet(),
         val release: ReleaseMovie? = null,
         val posterFallback: String? = null, // ChadFlix: the saved poster, when [plainPoster] shows another
+        val posterBackup: String? = null, // ChadFlix: MetaHub's poster, tried when the saved one fails, before the title's art
     ) {
-        val savedPoster get() = posterFallback ?: poster // what's handed on and saved: never only the guessed plain one
+        val savedPoster get() = posterFallback ?: poster // what's handed on and saved: the saved one, or MetaHub's when none was saved
         var onContinue = false // a Continue Watching card's title ([Row])
         var nextCode: String? = null // the episode a show's "Ends at" is about, set with [timing]
         var timingMeta: Meta? = null
@@ -5398,6 +5399,11 @@ class MainActivity : Screen() {
                 return@apply
             }
             posterFallback = item.posterFallback
+            // posterhd: a catalog poster that fails tries MetaHub's for an IMDb title before the stretched 16:9 art. Made with the
+            // card, not with every catalog item's data.
+            posterBackup = item.posterBackup ?: item.poster?.let { listed ->
+                metahubPoster(item.id)?.takeIf { it != listed && !Images.missing(it) }
+            }
             if (page == Page.LETTERBOXD) {
                 posterFallback = item.letterboxdPoster?.wrapper
                 item.activity?.takeIf { it.name != null }?.let { friend ->
@@ -5956,7 +5962,9 @@ class MainActivity : Screen() {
         val progress = Library.progress(duration, offset)
         val type = item.optString("type")
         val saved = item.text("poster")
-        val poster = Images.shownPoster(id, saved)
+        // ChadFlix: no saved poster, or a saved one that fails: MetaHub's for an IMDb title before the 16:9 art (posterhd).
+        val plain = metahubPoster(id)
+        val poster = Images.shownPoster(id, saved) ?: plain
         return Item(
             id, type, item.text("name")?.takeIf { it.isNotBlank() } ?: getString(R.string.addons_unavailable), poster,
             null, Images.logoFor(id), "", emptyList(), videoId, progress,
@@ -5967,6 +5975,7 @@ class MainActivity : Screen() {
             newEpisodeCount = newEpisodeCount(id, metas[id], item),
             showRowRating = false, // Saved titles and Continue Watching use libraryItem; catalog copies keep their badge.
             posterFallback = saved.takeIf { it != poster },
+            posterBackup = plain?.takeIf { it != poster && !Images.missing(it) },
         )
     }
 

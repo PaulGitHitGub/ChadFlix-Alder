@@ -36,7 +36,7 @@ object Library {
     /** A title that isn't in the library yet: Stremio keeps those as temporary, hidden items. */
     fun newItem(id: String, type: String, name: String, poster: String?): JSONObject {
         val now = now()
-        return JSONObject().put("_id", id).put("name", name).put("type", type).put("poster", poster ?: "")
+        return JSONObject().put("_id", id).put("name", name).put("type", type).put("poster", poster?.takeIf { it.isNotBlank() } ?: metahubPoster(id) ?: "")
             .put("posterShape", "poster").put("removed", true).put("temp", true).put("_ctime", now).put("_mtime", now)
             .put("behaviorHints", JSONObject())
             .put("state", JSONObject().put("lastWatched", now).put("timeWatched", 0).put("timeOffset", 0)
