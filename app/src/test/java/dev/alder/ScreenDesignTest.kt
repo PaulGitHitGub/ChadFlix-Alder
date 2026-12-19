@@ -356,6 +356,8 @@ class ScreenDesignTest {
         assertEquals("Add to a Watchlist", boldName("Add to a Watchlist"))
         assertEquals("Audio & Subtitles → Appearance → Position", boldName("Audio & Subtitles → Appearance → Position"))
         assertEquals("Hold OK for More.", boldName("Hold OK for More."))
+        // Two names joined by a dot break only after it: wider than a column at Largest text otherwise.
+        assertEquals("In\u00a0Theaters\u00a0· Stream\u00a0Available", boldName("In Theaters · Stream Available"))
     }
 
     @Test fun whatsNewSmallFixesReadAsATitleAndASentence() {

@@ -45,12 +45,14 @@ public class WhatsNewDeckTest {
     }
 
     void open(String version) {
-        new android.app.Instrumentation().setInTouchMode(false);
-        Context app = RuntimeEnvironment.getApplication();
-        Http.INSTANCE.setSaved(new File(app.getCacheDir(), "whats-new"));
-        Profiles.INSTANCE.add(app, "Alice", "fixture", Profiles.INSTANCE.getCOLORS()[0]);
-        controller = Robolectric.buildActivity(SettingsActivity.class).setup();
-        activity = controller.get();
+        if (controller == null) { // one Settings screen per test; the page can open on it again
+            new android.app.Instrumentation().setInTouchMode(false);
+            Context app = RuntimeEnvironment.getApplication();
+            Http.INSTANCE.setSaved(new File(app.getCacheDir(), "whats-new"));
+            Profiles.INSTANCE.add(app, "Alice", "fixture", Profiles.INSTANCE.getCOLORS()[0]);
+            controller = Robolectric.buildActivity(SettingsActivity.class).setup();
+            activity = controller.get();
+        }
         activity.whatsNew(version, false);
         idle();
         dialog = ShadowDialog.getLatestDialog();
@@ -63,6 +65,19 @@ public class WhatsNewDeckTest {
             try { Thread.sleep(10); } catch (InterruptedException e) { throw new AssertionError(e); }
         }
         shadowOf(Looper.getMainLooper()).idle();
+    }
+
+    /** A key held down: one of its repeats (repeatCount 1). */
+    void hold(int code) {
+        long now = android.os.SystemClock.uptimeMillis();
+        dialog.dispatchKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 1));
+        shadowOf(Looper.getMainLooper()).idle();
+    }
+
+    /** The page's ambient colour: the first stop of the root's gradient. */
+    int ambient() {
+        View root = ((ViewGroup) dialog.findViewById(android.R.id.content)).getChildAt(0);
+        return ((android.graphics.drawable.GradientDrawable) root.getBackground()).getColors()[0];
     }
 
     void press(int code) {
@@ -128,6 +143,7 @@ public class WhatsNewDeckTest {
         open("1.4-chadflix.28");
         assertEquals("deck", focusName());
         assertEquals("1 of 9", count());
+        assertNotEquals("card 1 glows with its picture, not the neutral brown", 0xFF34271F, ambient());
         assertTrue(on("Watch Party"));
         assertTrue(on("New · 5 Parts"));
         assertTrue(on("Host a Watch Party")); // in the contents and in Next
@@ -161,15 +177,15 @@ public class WhatsNewDeckTest {
         assertEquals("6 of 9", count());
         assertTrue(on("Part 5 of 5 · Watch Party"));
         ImageView picture = pictureView();
-        idle(); // the lobby picture was let go at card 2: it decodes again on the pool and lands here
+        // The lobby picture was the next card's at card 5, so it is already decoded: no pool wait here.
         assertNotNull("Good to Know keeps the story's picture", picture.getDrawable());
         shot("ref-3c-goodtoknow");
         android.graphics.Bitmap shownArt = ((android.graphics.drawable.BitmapDrawable) picture.getDrawable()).getBitmap();
-        System.out.println("goodtoknow alpha=" + picture.getAlpha() + " config=" + shownArt.getConfig() + " recycled=" + shownArt.isRecycled()
-            + " size=" + shownArt.getWidth() + "x" + shownArt.getHeight());
         assertEquals(1f, picture.getAlpha(), 0f);
         assertFalse(shownArt.isRecycled());
         press(KeyEvent.KEYCODE_DPAD_LEFT);
+        // The card before is kept too: Left shows its picture at once, never an empty frame.
+        assertNotSame(shownArt, ((android.graphics.drawable.BitmapDrawable) picture.getDrawable()).getBitmap());
         assertEquals("5 of 9", count());
         press(KeyEvent.KEYCODE_DPAD_DOWN);
         press(KeyEvent.KEYCODE_DPAD_DOWN);
@@ -181,7 +197,12 @@ public class WhatsNewDeckTest {
         assertEquals("9 of 9", count());
         assertFalse("no Next on the last card", on("Next"));
         shot("ref-4b-textonly-last");
+        hold(KeyEvent.KEYCODE_DPAD_RIGHT); // a held Right stops at the last card
+        hold(KeyEvent.KEYCODE_DPAD_DOWN);
+        assertEquals("deck", focusName());
         press(KeyEvent.KEYCODE_DPAD_DOWN); // after the last story: Got It
+        assertEquals("Got It", focusName());
+        hold(KeyEvent.KEYCODE_DPAD_RIGHT); // nor does a held key move along the footer
         assertEquals("Got It", focusName());
         assertEquals("9 of 9", count());
         shot("ref-5-last-gotit");
@@ -235,6 +256,7 @@ public class WhatsNewDeckTest {
         assertEquals("1 of 6", count());
         assertTrue(on("A Bell for Notifications"));
         assertNotNull(pictureView().getDrawable());
+        assertNotEquals("a picked version's card 1 glows with its picture", 0xFF34271F, ambient());
         shot("ref-8-27");
         press(KeyEvent.KEYCODE_DPAD_DOWN);
         press(KeyEvent.KEYCODE_DPAD_DOWN);
@@ -274,16 +296,105 @@ public class WhatsNewDeckTest {
         assertFalse(dialog.isShowing());
     }
 
+    /** The TV's own Largest text (font scale 1.3), as the refs ref-7* draw it. */
     @Test @Config(fontScale=1.3f) public void largeText() throws Exception {
+        largeScenes("");
+        fits("tv-largest");
+    }
+
+    /** Largest text with glyphs 7 % wider, as a TV draws Inter beside this rig (Screen.textWiden). */
+    @Test @Config(fontScale=1.3f) public void largeTextWide() throws Exception {
+        Screen.textWiden = 1.07f;
+        try {
+            open("1.4-chadflix.28");
+            press(KeyEvent.KEYCODE_DPAD_RIGHT);
+            press(KeyEvent.KEYCODE_DPAD_RIGHT);
+            shot("ref-7-large@wide");
+            dialog.dismiss();
+            open("1.4-chadflix.27");
+            press(KeyEvent.KEYCODE_DPAD_RIGHT);
+            press(KeyEvent.KEYCODE_DPAD_RIGHT);
+            shot("ref-7d-large-27-theaters@wide");
+            dialog.dismiss();
+            ends("tv-largest-wide");
+        } finally {
+            Screen.textWiden = 1f;
+        }
+    }
+
+    /** The app's own Large Text (Settings › Text and Poster Size, 115 %): the refs' layout, bigger words. */
+    @Test public void appLargeText() throws Exception {
+        RuntimeEnvironment.getApplication().getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putInt("uiScale", 115).commit();
+        try {
+            largeScenes("@ui115");
+            open("1.4-chadflix.28");
+            View gotIt = find("Got It");
+            int[] at = new int[2];
+            gotIt.getLocationInWindow(at);
+            assertTrue("Got It sits inside the page, " + (at[1] + gotIt.getHeight()) + " px", at[1] + gotIt.getHeight() <= 1080 - 64);
+            assertTrue("Got It where the refs have it", Math.abs(at[0] - 96) <= 2);
+            dialog.dismiss();
+            fits("app-large");
+        } finally {
+            RuntimeEnvironment.getApplication().getSharedPreferences("settings", Context.MODE_PRIVATE).edit().remove("uiScale").commit();
+        }
+    }
+
+    void largeScenes(String tag) throws Exception {
         open("1.4-chadflix.28");
-        shot("ref-7b-large-watchparty");
+        shot("ref-7b-large-watchparty" + tag);
         press(KeyEvent.KEYCODE_DPAD_RIGHT);
         press(KeyEvent.KEYCODE_DPAD_RIGHT);
         assertEquals("3 of 9", count());
-        shot("ref-7-large");
+        shot("ref-7-large" + tag);
         press(KeyEvent.KEYCODE_DPAD_DOWN);
         press(KeyEvent.KEYCODE_DPAD_DOWN);
         assertEquals("8 of 9", count());
-        shot("ref-7c-large-textonly");
+        shot("ref-7c-large-textonly" + tag);
+        dialog.dismiss();
+        open("1.4-chadflix.27");
+        press(KeyEvent.KEYCODE_DPAD_RIGHT);
+        press(KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertTrue(on("Films in Theaters Leave New Releases"));
+        shot("ref-7d-large-27-theaters" + tag);
+        dialog.dismiss();
+    }
+
+    /** Every English card of .28 and .27 keeps its words above the limit (none cut); writes where each column ends. */
+    void fits(String label) throws Exception {
+        for (String cut : ends(label)) fail("words cut at the limit: " + cut);
+    }
+
+    /** Where each card's words end, in the refs' dp of the page (limit 339 beside a picture, 298 on a text-only card). */
+    List<String> ends(String label) throws Exception {
+        StringBuilder out = new StringBuilder(label + "\n");
+        List<String> cut = new ArrayList<>();
+        for (String version : new String[] {"1.4-chadflix.28", "1.4-chadflix.27"}) {
+            open(version);
+            String total = count().replaceAll(".* of ", "");
+            for (int n = 1; n <= Integer.parseInt(total); n++) {
+                if (n > 1) press(KeyEvent.KEYCODE_DPAD_RIGHT);
+                android.widget.ScrollView column = column(dialog.getWindow().getDecorView());
+                View words = column.getChildAt(0);
+                float end = (column.getTop() + words.getHeight()) / 2f, limit = column.getBottom() / 2f;
+                String title = ((TextView) ((ViewGroup) words).getChildAt(0)).getText().toString().replace('\u00a0', ' ');
+                out.append(String.format(java.util.Locale.US, "  %s %d %s: ends %.1f, limit %.0f, spare %.1f%n",
+                    version.substring(13), n, title, end, limit, limit - end));
+                if (words.getHeight() > column.getHeight()) cut.add(version + " " + title);
+            }
+            dialog.dismiss();
+        }
+        String dir = System.getProperty("voiceFrames");
+        if (dir != null) try (java.io.FileWriter w = new java.io.FileWriter(new File(dir, "column-ends.txt"), true)) { w.write(out.toString()); }
+        return cut;
+    }
+
+    static android.widget.ScrollView column(View v) {
+        if (v instanceof android.widget.ScrollView) return (android.widget.ScrollView) v;
+        if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) {
+            android.widget.ScrollView found = column(((ViewGroup) v).getChildAt(i));
+            if (found != null) return found;
+        }
+        return null;
     }
 }

@@ -1712,7 +1712,8 @@ abstract class Screen : Activity() {
     /**
      * What's New as a deck (owner's pick B, "Tour", 2026-12-19): one card per story and one per part of a story, a strip
      * that shows where the remote is, and Got It / Earlier Versions. Notes come from CHANGELOG.md (or this language's
-     * release notes). Pictures load only while the page is open, at the slot's size: the card shown and the next one.
+     * release notes). Pictures load only while the page is open, off the main thread, at the slot's size: the card shown
+     * and the ones either side of it.
      */
     protected fun whatsNew(version: String = Updates.mine(this), quiet: Boolean = false) {
         val changelog = runCatching { assets.open("CHANGELOG.md").bufferedReader().use { it.readText() } }.getOrDefault("")
@@ -1731,7 +1732,11 @@ abstract class Screen : Activity() {
         }
 
         val dialog = android.app.Dialog(this).apply { requestWindowFeature(android.view.Window.FEATURE_NO_TITLE) }
-        val metrics = resources.displayMetrics
+        // The page is laid out on the refs' 960 x 540 dp screen. The app's Large Text ([Settings.uiScale]) grows the
+        // density, so its dp are undone here: the layout stays put and only the words grow (as the TV's own font size
+        // grows them).
+        val unit = resources.displayMetrics.density / builtScale
+        fun fixed(v: Int) = (v * unit + 0.5f).toInt()
 
         fun panel(radius: Int, first: Int, last: Int, edge: Int) =
             GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(first, last)).apply {
@@ -1748,34 +1753,37 @@ abstract class Screen : Activity() {
         }
 
         val root = column(Gravity.START).apply {
-            setPadding(dp(PAD), dp(32), dp(PAD), dp(32))
+            setPadding(fixed(PAD), fixed(32), fixed(PAD), fixed(32))
         }
         val versionLabel = text("", SMALL, color = TUNGSTEN)
         val header = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            addView(brand(27 / 1.3f)) // the wordmark 27 dp high
-            addView(View(context).apply { setBackgroundColor(0x50DFB886) }, LinearLayout.LayoutParams(dp(1), dp(24)).apply {
-                marginStart = dp(12)
-                marginEnd = dp(16)
+            addView(brand(27 / 1.3f / builtScale)) // the wordmark 27 dp high
+            addView(View(context).apply { setBackgroundColor(0x50DFB886) }, LinearLayout.LayoutParams(dp(1), fixed(24)).apply {
+                marginStart = fixed(12)
+                marginEnd = fixed(16)
             })
             addView(text(R.string.whats_new, BODY, bold = true))
             addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
             addView(versionLabel)
         }
-        root.addView(header, LinearLayout.LayoutParams(-1, dp(34)))
+        root.addView(header, LinearLayout.LayoutParams(-1, fixed(34)))
         root.addView(View(this).apply { setBackgroundColor(0x40DFB886) }, LinearLayout.LayoutParams(-1, dp(1)).apply {
-            topMargin = dp(8)
-            bottomMargin = dp(24)
+            topMargin = fixed(8)
+            bottomMargin = fixed(24)
         })
 
         // The page: picture at the left, words beside it, then "Next", the strip and the footer at fixed heights.
         val page = FrameLayout(this).apply {
             isFocusable = true // the deck itself takes the remote; it shows no ring of its own
+            isFocusableInTouchMode = true // a pick from Earlier Versions puts focus back here after a pointer press too
             if (android.os.Build.VERSION.SDK_INT >= 26) defaultFocusHighlightEnabled = false
         }
         root.addView(page, LinearLayout.LayoutParams(-1, 0, 1f))
-        fun at(view: View, x: Int, y: Int, w: Int = -2, h: Int = -2) =
-            page.addView(view, FrameLayout.LayoutParams(w, h).apply { leftMargin = dp(x); topMargin = dp(y) })
+        fun place(view: View, x: Int, y: Int, w: Int = -2, h: Int = -2, gravity: Int = Gravity.TOP or Gravity.START) =
+            page.addView(view, FrameLayout.LayoutParams(if (w < 0) w else fixed(w), if (h < 0) h else fixed(h), gravity).apply {
+                marginStart = fixed(x); topMargin = fixed(y)
+            })
 
         val picture = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP // every picture is a 16:9 crop; an older one is cut, not squeezed
@@ -1784,10 +1792,10 @@ abstract class Screen : Activity() {
         }
         val frame = FrameLayout(this).apply {
             background = panel(10, 0xFF31271F.toInt(), 0xFF241C16.toInt(), 0x7AD9B889)
-            setPadding(dp(3), dp(3), dp(3), dp(3))
-            addView(picture, FrameLayout.LayoutParams(dp(520), dp(293)))
+            setPadding(fixed(3), fixed(3), fixed(3), fixed(3))
+            addView(picture, FrameLayout.LayoutParams(fixed(520), fixed(293)))
         }
-        at(frame, 0, 0)
+        place(frame, 0, 0)
 
         val words = column(Gravity.START)
         val titleView = text("", 26f, bold = true).apply { breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE }
@@ -1798,21 +1806,32 @@ abstract class Screen : Activity() {
                 setLayerWidth(0, dp(1))
             }
         }.leading(1.4f).apply {
-            setPaddingRelative(dp(12), paddingTop, 0, paddingBottom)
+            setPaddingRelative(fixed(12), paddingTop, 0, paddingBottom)
             breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE // greedy, as the refs wrap
         }
         val pathView = text("", SMALL, color = TEXT_2).leading(1.4f).apply {
-            setPadding(dp(12), dp(8) + paddingTop, dp(12), dp(8) + paddingBottom)
+            setPadding(fixed(12), fixed(8) + paddingTop, fixed(12), fixed(8) + paddingBottom)
             background = panel(7, 0xFF2C221B.toInt(), 0xFF271E18.toInt(), 0x48DFB886)
             breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
         }
         val contents = column(Gravity.START)
         words.addView(titleView)
-        words.addView(meta, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        words.addView(summary, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
-        words.addView(pathView, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(12) })
-        words.addView(contents, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
-        at(words, 550, 0, dp(314))
+        words.addView(meta, LinearLayout.LayoutParams(-1, -2).apply { topMargin = fixed(8) })
+        words.addView(summary, LinearLayout.LayoutParams(-1, -2).apply { topMargin = fixed(12) })
+        words.addView(pathView, LinearLayout.LayoutParams(-2, -2).apply { topMargin = fixed(12) })
+        words.addView(contents, LinearLayout.LayoutParams(-1, -2).apply { topMargin = fixed(16) })
+        // The words end at the limit (16 dp above the strip, or above "Next" when they sit over it): words that would
+        // run past it fade out there instead of covering "Next", the strip or the footer. Never focused, never scrolled.
+        val column = android.widget.ScrollView(this).apply {
+            isFocusable = false
+            descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            isVerticalFadingEdgeEnabled = true
+            setFadingEdgeLength(fixed(24))
+            addView(words, FrameLayout.LayoutParams(-1, -2))
+        }
+        place(column, 550, 0, 314, 339)
 
         val chevron = ImageView(this).apply { // the one "OK opens it" mark (D06), as [opens] draws it
             setImageResource(R.drawable.ic_chevron_end)
@@ -1822,10 +1841,10 @@ abstract class Screen : Activity() {
         val next = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(text(R.string.whats_new_next, SMALL, bold = true, color = TEXT_2).apply { includeFontPadding = false; setLineSpacing(0f, 1f) })
-            addView(chevron, LinearLayout.LayoutParams(dp(12), dp(12)).apply { marginStart = dp(8); marginEnd = dp(8) })
+            addView(chevron, LinearLayout.LayoutParams(fixed(12), fixed(12)).apply { marginStart = fixed(8); marginEnd = fixed(8) })
             addView(nextTitle)
         }
-        at(next, 0, 314)
+        place(next, 0, 314)
 
         // One tick per card: 12 dp before a story, 4 dp before its parts, so a story's parts read as one group.
         val strip = object : View(this) {
@@ -1837,32 +1856,31 @@ abstract class Screen : Activity() {
             override fun onDraw(canvas: Canvas) {
                 val n = starts.size
                 if (n == 0) return
-                val d = metrics.density
+                val d = unit
                 var gaps = 0f
                 for (i in 1 until n) gaps += if (starts[i]) 12 * d else 4 * d
                 val w = (width - gaps) / n
-                val rtl = layoutDirection == View.LAYOUT_DIRECTION_RTL
                 var x = 0f
                 for (i in 0 until n) {
                     if (i > 0) x += if (starts[i]) 12 * d else 4 * d
                     paint.color = if (i == current) TUNGSTEN else if (i < current) TUNGSTEN and 0x80FFFFFF.toInt() else 0x40DFB886
-                    if (rtl) box.set(width - x - w, 0f, width - x, height.toFloat()) else box.set(x, 0f, x + w, height.toFloat())
+                    box.set(x, 0f, x + w, height.toFloat())
                     canvas.drawRoundRect(box, 2 * d, 2 * d, paint)
                     x += w
                 }
             }
         }
-        at(strip, 0, 355, -1, dp(4))
+        place(strip, 0, 355, -1, 4)
 
         val gotIt = pill(R.string.action_got_it).quietPill().apply { setOnClickListener { dialog.dismiss() } }
         val earlier = pill(R.string.whats_new_earlier).quietPill()
         val count = text("", SMALL, color = TEXT_2).apply { includeFontPadding = false; setLineSpacing(0f, 1f) }
-        at(LinearLayout(this).apply {
+        place(LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(gotIt)
-            addView(earlier, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
-            addView(count, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(24) })
-        }, 0, 375)
+            addView(earlier, LinearLayout.LayoutParams(-2, -2).apply { marginStart = fixed(8) })
+            addView(count, LinearLayout.LayoutParams(-2, -2).apply { marginStart = fixed(24) })
+        }, 0, 0, gravity = Gravity.BOTTOM or Gravity.START) // at the page's foot (y 375 at Normal); a taller pill grows up
 
         // The deck: each story, then each of its parts; the Spotlights first, as the list had them.
         class Card(val story: Change, val part: Int) {
@@ -1872,19 +1890,23 @@ abstract class Screen : Activity() {
         }
         val shipped = assets.list("whats-new")?.toSet().orEmpty() // a marker naming a picture no longer in the app shows none
         var cards = emptyList<Card>()
-        var at = 0
+        var current = 0
         var shownVersion = version
-        fun Card.picture() = art?.takeIf { it.substringAfter('/') in shipped }
+        fun Card.still() = art?.takeIf { it.substringAfter('/') in shipped }
 
-        // Pictures: decoded on a pool thread at the slot's size, only the card shown and the next kept.
-        val slot = dp(520)
+        // Pictures: decoded on a pool thread at the slot's size; the card shown and the ones either side of it are kept
+        // (at most 3 at 960 x 540, hardware bitmaps freed by the GC once dropped).
+        val slot = fixed(520)
         val pictures = HashMap<String, Bitmap>()
         val glows = HashMap<String, Int>()
         val loading = HashSet<String>()
         var open = true
         var shown: Bitmap? = null // what the slot draws (an ImageView given no bitmap still holds an empty drawable)
+        var reading = 0 // which read() a decode belongs to: one from a version no longer shown is dropped
         val neutral = 0xFF34271F.toInt()
-        var ambient = 0
+        var ambient = neutral
+        root.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(neutral, 0xFF140F0D.toInt()))
+        // Every shipped still is 960 wide (no sampling on a TV); the bounds pass keeps bigger art at the slot's size.
         fun decode(path: String): Bitmap? = runCatching {
             val size = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
             assets.open(path).use { android.graphics.BitmapFactory.decodeStream(it, null, size) }
@@ -1906,6 +1928,7 @@ abstract class Screen : Activity() {
         }
         fun paint(path: String?) {
             val bitmap = path?.let { pictures[it] }
+            if (path != null && bitmap == null) return // still decoding: the slot keeps its picture until keep() paints
             val color = path?.let { glows[it] } ?: neutral
             if (color != ambient) {
                 ambient = color
@@ -1919,28 +1942,27 @@ abstract class Screen : Activity() {
             if (bitmap == null || android.os.Build.VERSION.SDK_INT >= 26 && !android.animation.ValueAnimator.areAnimatorsEnabled()) picture.alpha = 1f
             else { picture.alpha = fadeFrom; fade.start() }
         }
-        fun load(path: String?, now: Boolean = false) {
+        fun near() = setOfNotNull(cards.getOrNull(current - 1)?.still(), cards.getOrNull(current)?.still(), cards.getOrNull(current + 1)?.still())
+        fun load(path: String?) {
             if (path == null || path in pictures || !loading.add(path)) return
-            fun keep(bitmap: Bitmap?, color: Int) {
-                loading.remove(path)
-                if (!open || bitmap == null) return
-                val wanted = cards.getOrNull(at)?.picture()
-                if (path != wanted && path != cards.getOrNull(at + 1)?.picture()) return
-                pictures[path] = bitmap
-                glows[path] = color
-                if (path == wanted) paint(path)
-            }
-            if (now) decode(path).let { keep(it?.toGpu(), it?.let(::glow) ?: neutral) } // the first card, before the page shows
-            else pool.execute {
+            val of = reading
+            pool.execute {
                 val bitmap = decode(path)
-                val color = bitmap?.let(::glow) ?: neutral
+                val color = bitmap?.let(::glow) ?: neutral // before toGpu(), which recycles the decoded bitmap
                 val gpu = bitmap?.toGpu()
-                main.post { keep(gpu, color) }
+                main.post {
+                    if (!open || of != reading) return@post
+                    loading.remove(path)
+                    if (gpu == null || path !in near()) return@post
+                    pictures[path] = gpu
+                    glows[path] = color
+                    if (path == cards[current].still()) paint(path)
+                }
             }
         }
 
         val contentRows = ArrayList<LinearLayout>()
-        fun bold(line: String): CharSequence = (changeLine(line) as android.text.SpannableStringBuilder).apply {
+        fun bold(line: String): CharSequence = changeLine(line).apply {
             getSpans(0, length, android.text.style.StyleSpan::class.java).forEach { // bold words in full white
                 setSpan(android.text.style.ForegroundColorSpan(TEXT), getSpanStart(it), getSpanEnd(it), 0)
             }
@@ -1956,14 +1978,17 @@ abstract class Screen : Activity() {
             return if (language == "en") HomeStyle.titleCase(name) else name
         }
         fun show(index: Int) {
-            at = index
+            current = index
             val card = cards[index]
             val entry = card.entry
-            val art = card.picture()
+            val art = card.still()
             frame.visibility = if (art == null) View.GONE else View.VISIBLE
-            (words.layoutParams as FrameLayout.LayoutParams).apply {
-                val x = dp(if (art == null) 0 else 550); val y = dp(if (art == null) 24 else 0); val w = dp(if (art == null) 600 else 314)
-                if (leftMargin != x || topMargin != y || width != w) { leftMargin = x; topMargin = y; width = w; words.layoutParams = this }
+            (column.layoutParams as FrameLayout.LayoutParams).apply { // beside the picture, or the full width above "Next"
+                val x = fixed(if (art == null) 0 else 550); val y = fixed(if (art == null) 24 else 0)
+                val w = fixed(if (art == null) 600 else 314); val h = fixed(if (art == null) 298 - 24 else 339)
+                if (marginStart != x || topMargin != y || width != w || height != h) {
+                    marginStart = x; topMargin = y; width = w; height = h; column.layoutParams = this
+                }
             }
             titleView.text = glue(entry.title.ifEmpty { entry.text })
             titleView.textSize = if (art == null) 30f else 26f
@@ -1988,27 +2013,28 @@ abstract class Screen : Activity() {
             val parts = if (card.part == 0) story.parts else emptyList()
             contents.visibility = if (parts.isEmpty()) View.GONE else View.VISIBLE
             while (contentRows.size < parts.size) contentRows += LinearLayout(this).apply {
-                addView(text("", SMALL, bold = true, color = TUNGSTEN).apply { minWidth = dp(12) }.leading(1.3f))
-                addView(text("", SMALL, color = TEXT_2).leading(1.3f), LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
+                addView(text("", SMALL, bold = true, color = TUNGSTEN).apply { minWidth = fixed(12) }.leading(1.3f))
+                addView(text("", SMALL, color = TEXT_2).leading(1.3f), LinearLayout.LayoutParams(-2, -2).apply { marginStart = fixed(8) })
             }
             contents.removeAllViews()
             parts.forEachIndexed { i, part ->
                 val row = contentRows[i]
                 ((row.getChildAt(0)) as TextView).text = (i + 1).toString()
                 ((row.getChildAt(1)) as TextView).text = part.title
-                contents.addView(row, LinearLayout.LayoutParams(-1, -2).apply { if (i > 0) topMargin = dp(4) })
+                contents.addView(row, LinearLayout.LayoutParams(-1, -2).apply { if (i > 0) topMargin = fixed(4) })
             }
             val following = cards.getOrNull(index + 1)
             next.visibility = if (following == null) View.INVISIBLE else View.VISIBLE
             nextTitle.text = following?.entry?.let { it.title.ifEmpty { it.text } }.orEmpty()
             strip.current = index
             count.text = getString(R.string.whats_new_count, index + 1, cards.size)
-            // Only this card's picture and the next one's stay decoded.
-            val after = following?.picture()
-            pictures.keys.retainAll(setOfNotNull(art, after))
-            load(art)
+            // This card's picture and its neighbours' stay decoded, so Left and Right never wait for one.
+            pictures.keys.retainAll(near())
+            glows.keys.retainAll(near())
             paint(art)
-            load(after)
+            load(art)
+            load(following?.still())
+            load(cards.getOrNull(index - 1)?.still())
         }
 
         fun read(list: List<Change>, of: String) {
@@ -2017,9 +2043,13 @@ abstract class Screen : Activity() {
             val highlights = showcaseHighlights(list)
             cards = (highlights + list.filter { it !in highlights }).flatMap { story -> (0..story.parts.size).map { Card(story, it) } }
             strip.starts = BooleanArray(cards.size) { cards[it].part == 0 }
+            reading++
             pictures.clear()
-            at = 0
-            load(cards[0].picture(), now = true)
+            glows.clear()
+            loading.clear()
+            shown = null // the frame shows empty until this version's first picture fades in
+            picture.setImageDrawable(null)
+            current = 0
             show(0)
         }
         read(changes, if (changes === preview) "Unreleased" else version)
@@ -2028,7 +2058,8 @@ abstract class Screen : Activity() {
         val versions = changelog.lines().filter { it.startsWith("## ") && "chadflix" in it }.map { it.removePrefix("## ").trim() }
             .take(8) // the most choose() draws whole at Large Text, so the picker needs no scroll rail
         earlier.setOnClickListener {
-            choose(getString(R.string.whats_new_earlier), versions, checked = versions.indexOf(shownVersion)) { i ->
+            // A test build (…28-wn2) ticks the release it reads.
+            choose(getString(R.string.whats_new_earlier), versions, checked = versions.indexOfFirst { shownVersion == it || shownVersion.startsWith("$it-") }) { i ->
                 val picked = changesOf(versions[i])
                 if (picked.isNotEmpty() && dialog.isShowing) { read(picked, versions[i]); page.requestFocus() }
             }
@@ -2041,30 +2072,28 @@ abstract class Screen : Activity() {
         dialog.setOnKeyListener { _, code, event ->
             if (event.action == android.view.KeyEvent.ACTION_UP) return@setOnKeyListener (code == held).also { if (it) held = -1 }
             if (event.action != android.view.KeyEvent.ACTION_DOWN) return@setOnKeyListener false
-            val rtl = page.layoutDirection == View.LAYOUT_DIRECTION_RTL
-            val forward = if (rtl) android.view.KeyEvent.KEYCODE_DPAD_LEFT else android.view.KeyEvent.KEYCODE_DPAD_RIGHT
-            val backward = if (rtl) android.view.KeyEvent.KEYCODE_DPAD_RIGHT else android.view.KeyEvent.KEYCODE_DPAD_LEFT
+            val first = event.repeatCount == 0 // a held key walks the deck but stops at its end
             val focus = dialog.currentFocus
             val used = when {
                 focus === page -> when (code) {
-                    forward, android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER -> {
-                        if (at < cards.lastIndex) show(at + 1) else gotIt.requestFocus(); true
+                    android.view.KeyEvent.KEYCODE_DPAD_RIGHT, android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER -> {
+                        if (current < cards.lastIndex) show(current + 1) else if (first) gotIt.requestFocus(); true
                     }
-                    backward -> { if (at > 0) show(at - 1); true }
+                    android.view.KeyEvent.KEYCODE_DPAD_LEFT -> { if (current > 0) show(current - 1); true }
                     android.view.KeyEvent.KEYCODE_DPAD_DOWN -> {
-                        val story = (at + 1 until cards.size).firstOrNull { cards[it].part == 0 }
-                        if (story != null) show(story) else gotIt.requestFocus(); true
+                        val story = (current + 1 until cards.size).firstOrNull { cards[it].part == 0 }
+                        if (story != null) show(story) else if (first) gotIt.requestFocus(); true
                     }
                     android.view.KeyEvent.KEYCODE_DPAD_UP -> {
-                        val story = if (cards[at].part > 0) at - cards[at].part else (at - 1 downTo 0).firstOrNull { cards[it].part == 0 }
+                        val story = if (cards[current].part > 0) current - cards[current].part else (current - 1 downTo 0).firstOrNull { cards[it].part == 0 }
                         if (story != null) show(story); true
                     }
                     else -> false
                 }
                 focus === gotIt || focus === earlier -> when (code) {
-                    android.view.KeyEvent.KEYCODE_DPAD_UP -> page.requestFocus()
-                    forward -> { earlier.requestFocus(); true }
-                    backward -> { gotIt.requestFocus(); true }
+                    android.view.KeyEvent.KEYCODE_DPAD_UP -> !first || page.requestFocus()
+                    android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> { if (first) earlier.requestFocus(); true }
+                    android.view.KeyEvent.KEYCODE_DPAD_LEFT -> { if (first) gotIt.requestFocus(); true }
                     android.view.KeyEvent.KEYCODE_DPAD_DOWN -> true
                     else -> false
                 }
@@ -2079,6 +2108,8 @@ abstract class Screen : Activity() {
             picture.setImageDrawable(null)
             shown = null
             pictures.clear()
+            glows.clear()
+            loading.clear()
         }
 
         dialog.setContentView(root)
@@ -2368,17 +2399,20 @@ internal class PlotText(context: Context) : TextView(context) {
     }
 }
 
-private val nameSpace = Regex("""(?<![→›]) (?![→›])""")
+private val nameSpace = Regex("""(?<![→›·]) (?![→›])""")
 
-/** A bold run of [changeLine]: a name keeps its words together with no-break spaces; a sentence (ending in ".") wraps. */
+/**
+ * A bold run of [changeLine]: a name keeps its words together with no-break spaces; two names joined by "·" ("In
+ * Theaters · Stream Available") may break after the dot; a sentence (ending in ".") wraps.
+ */
 internal fun boldName(bold: String): String = if (bold.endsWith('.')) bold else bold.replace(nameSpace, "\u00a0")
 
 /**
  * A changelog entry as it reads on screen: **bold** in bold, `code` and the other marks left out. A bold name is a
  * control's name and stays on one line ("Add to a Watchlist", not "Add / to a Watchlist"); a path breaks only at its
- * arrows, and a bold sentence (ending in ".") wraps as usual.
+ * arrows, two names only after their "·", and a bold sentence (ending in ".") wraps as usual.
  */
-internal fun changeLine(change: String): CharSequence {
+internal fun changeLine(change: String): android.text.SpannableStringBuilder {
     val out = android.text.SpannableStringBuilder()
     Regex("""\*\*(.+?)\*\*|`(.+?)`""").let { marks ->
         var at = 0
