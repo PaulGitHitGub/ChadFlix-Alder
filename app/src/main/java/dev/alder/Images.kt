@@ -189,12 +189,12 @@ object Images {
             override fun run() {
                 if (into.tag != tag) return // the view moved on while this waited
                 // An original nobody will see (the page was left) isn't decoded or kept.
-                val bitmap = bitmap(url, widthPx, look, wide, full, still = if (full) ({ into.tag == tag && into.isAttachedToWindow }) else null)
+                val bitmap = bitmap(url, widthPx, look, wide, full, still = if (full) ({ into.tag == tag && pageOpen(into) }) else null)
                 main.post {
                     ifCurrentImage(into.tag, tag) {
                         if (bitmap != null) { into.setImageBitmap(bitmap); done?.invoke() }
                         // ChadFlix: a failed original keeps what's showing and falls back to the 1280 px copy (instant when in memory).
-                        else if (full) { if (into.isAttachedToWindow) load(url, into, widthPx, orElse, urgent, look, failed, wide, tagByVariant, keep = true, thenElse = thenElse, done = done) }
+                        else if (full) { if (pageOpen(into)) load(url, into, widthPx, orElse, urgent, look, failed, wide, tagByVariant, keep = true, thenElse = thenElse, done = done) }
                         else if (orElse != null) load(orElse, into, widthPx, orElse = thenElse, look = look, failed = failed, tagByVariant = tagByVariant, keep = keep, art = art, artWidth = artWidth, done = done)
                         else failed?.invoke()
                     }
@@ -396,6 +396,9 @@ object Images {
     fun backgroundFor(id: String) = id.takeIf { it.startsWith("tt") }?.let { "https://images.metahub.space/background/large/${it.substringBefore(':')}/img" }
 
     fun sized(url: String, widthPx: Int) = sizedImageUrl(url, widthPx)
+
+    /** ChadFlix: [view]'s page is still open: not yet attached on a fast first open counts, a page left (Back) doesn't. */
+    private fun pageOpen(view: ImageView) = (view.context as? android.app.Activity)?.let { !it.isFinishing && !it.isDestroyed } ?: view.isAttachedToWindow
 
     /** ChadFlix: the widest an original is decoded ([load]'s original). */
     private const val ORIGINAL_MAX_PX = 1920

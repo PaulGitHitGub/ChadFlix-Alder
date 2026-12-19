@@ -1206,7 +1206,7 @@ class MainActivity : Screen() {
                 if (answers.containsKey(key)) return@forEachIndexed
                 val kept = sources.map { (c, _) -> (c.addon.savedCatalog(c, picked) ?: return@forEachIndexed) to true }
                 answers.putIfAbsent(key, kept)
-                if (i < 2) kept.flatMap { it.first }.take(FIRST).forEach { Images.prefetch(it.poster ?: it.background, dp(CARD_W)) }
+                if (i < 2) kept.flatMap { it.first }.take(FIRST).forEach { m -> m.poster?.let { Images.prefetch(it, dp(CARD_W)) } } // a poster-less card's art is decoded wider ([MediaCardView])
                 // The first title's full-screen art too, so the page opens on its own picture, not the last page's.
                 if (i == 0) kept.firstOrNull()?.first?.firstOrNull()?.let { Tmdb.savedBackdrop(it.id) ?: it.background } // as metaItem picks
                     ?.let { Images.prefetch(it, artW, look = shaded) }

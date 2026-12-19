@@ -1148,15 +1148,16 @@ internal class MediaCardView(
     fun prefetch(still: () -> Boolean): Boolean {
         if (wanted || expanded || watchlistPictures != null) return false
         val url = pickCardImageUrl(live, wide, settled, posterUrl, artUrl) ?: return false
-        if (Images.cached(url, widthFor(url), pictureLook)) return false
-        Images.prefetch(url, widthFor(url), look = pictureLook, still = still)
+        val width = widthFor(url)
+        if (Images.cached(url, width, pictureLook)) return false
+        Images.prefetch(url, width, look = pictureLook, still = still)
         return true // asked for (Home's rest preload counts them)
     }
 
     private val posterWidth get() = if (home) widthPx else (widthPx * Screen.CARD_GROW).toInt()
     /** ChadFlix: 16:9 art in a poster card is decoded wide enough that its height covers the card: cropped, never stretched. */
     private fun widthFor(url: String?) = if (url == null || url != artUrl || wide || live) posterWidth
-        else maxOf(posterWidth, ((if (home) heightPx else (heightPx * Screen.CARD_GROW).toInt()) * 16 + 8) / 9)
+        else maxOf(posterWidth, minOf(1000, ((if (home) heightPx else (heightPx * Screen.CARD_GROW).toInt()) * 16 + 8) / 9)) // cards' store
 
     private fun loadUrl(url: String, retry: Boolean, rebind: Boolean = false) {
         // ChadFlix home cards don't grow: decoded at their own width (as Home prefetches them); a widened card's backdrop

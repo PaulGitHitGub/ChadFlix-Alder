@@ -186,6 +186,13 @@ class NotifyTest {
         assertEquals("/p.jpg", filled.path)
         assertEquals("/p.jpg", NotifyList.decode(NotifyList(listOf(filled)).encode())!!.films.single().path)
         assertEquals("/p.jpg", filled.withDetails(JSONObject("""{"id":2,"imdb_id":"tt42","poster_path":"/q.jpg"}""")).path)
+        // When TMDB had none, the time it said so is kept (so it is asked at most weekly), and old saves without it still read.
+        val asked = checked.copy(posterAsked = now)
+        assertEquals(now, NotifyList.decode(NotifyList(listOf(asked)).encode())!!.films.single().posterAsked)
+        assertFalse(checked.json().has("asked"))
+        assertEquals(0L, NotifyFilm.read(checked.json()).posterAsked)
+        val known = checked.copy(tmdb = "tmdb:2")
+        assertEquals(known, known.withDetails(JSONObject("""{"id":2,"imdb_id":"tt42"}"""))) // no news: nothing to save
     }
 
     @Test fun budgetsFairnessAndBackoffAcrossRestart() {

@@ -529,7 +529,7 @@ internal class NotifyCenter(private val s: Screen) {
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 background = s.rounded(HomeStyle.PLACEHOLDER, 5)
                 clipToOutline = true
-                Images.load(first.poster, this, s.dp(36))
+                Images.load(first.cardPoster, this, s.dp(36))
             }, FrameLayout.LayoutParams(-1, -1))
         }
         view.addView(poster, LinearLayout.LayoutParams(s.dp(36) + 2 * ring, s.dp(54) + 2 * ring).apply {
@@ -634,8 +634,8 @@ internal class NotifyCenter(private val s: Screen) {
         close(animate = false)
         s.bell?.show(NotifyLog.unread(NotifyMe.store(s)))
         val e = target.episode
-        val intent = if (e == null) s.homeDetailsIntent("movie", target.id, target.name, target.poster, null, null, null)
-        else s.homeDetailsIntent("series", e.show, e.name, target.poster, null, null, null)
+        val intent = if (e == null) s.homeDetailsIntent("movie", target.id, target.name, target.cardPoster, null, null, null)
+        else s.homeDetailsIntent("series", e.show, e.name, target.cardPoster, null, null, null)
             .putExtra("savedSeason", e.season).putExtra("savedEpisode", e.number)
         s.startActivity(intent)
     }
