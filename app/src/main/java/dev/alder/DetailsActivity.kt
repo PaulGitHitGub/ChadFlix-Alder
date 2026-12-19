@@ -2602,6 +2602,7 @@ class DetailsActivity : Screen() {
     private fun togetherMovie(): RoomMovie {
         val m = meta
         val facts = listOfNotNull(m?.year?.take(4), m?.genres?.firstOrNull(), m?.runtime?.takeIf { it.isNotBlank() }?.let(::runtime))
+        Tmdb.saveBackdropLater(metaId, type) // the room's picture on every TV, kept by the time the lobby opens ([RoomAdapter.roomArt])
         return RoomMovie(metaId, m?.name ?: name, certificate, facts, m?.logo, Tmdb.savedBackdrop(metaId) ?: m?.background)
     }
 

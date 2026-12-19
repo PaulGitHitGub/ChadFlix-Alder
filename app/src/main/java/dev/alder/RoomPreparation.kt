@@ -374,15 +374,26 @@ internal class RoomPreparation(
     }
 }
 
-/** Joining a finished room still needs the movie's name and art, without looking up any streams. */
+/**
+ * A guest's (or a finished room's) movie name, facts and art, without looking up any streams. What the host's title page gives
+ * its lobby: the rating (IMDb's when the add-on has none) and the title-free backdrop ([Tmdb.backdropNow]), else the add-on's
+ * art, so every TV shows one picture ([RoomAdapter.roomArt]). [done] runs at once, then again when a lookup adds to it.
+ */
 internal fun roomMetadata(main: Handler, key: String, id: String, done: (RoomMovie) -> Unit) {
     Screen.pool.execute {
         val meta = runCatching {
             Stremio.addons(key).let { it.savedMeta("movie", id) ?: it.meta("movie", id) }
         }.getOrNull() ?: return@execute
-        if (meta.name.isNotBlank() && meta.name != id) main.post {
-            done(RoomMovie(id, meta.name, null,
-                listOfNotNull(meta.year?.take(4), meta.genres.firstOrNull(), meta.runtime), meta.logo, meta.background))
-        }
+        if (meta.name.isBlank() || meta.name == id) return@execute
+        fun movie(cert: String?, art: String?) = RoomMovie(id, meta.name, cert,
+            listOfNotNull(meta.year?.take(4), meta.genres.firstOrNull(), meta.runtime), meta.logo, art)
+        Tmdb.readSavedBackdrops()
+        val kept = Tmdb.savedBackdrop(id)
+        val cert = meta.certification ?: knownCertificate(id)
+        // No art until the room's own is known: the add-on's could show, then change.
+        main.post { done(movie(cert, kept)) }
+        if (kept != null && cert != null) return@execute
+        val found = movie(cert ?: imdbCertificate(id), kept ?: Tmdb.backdropNow(id) ?: meta.background)
+        main.post { done(found) }
     }
 }

@@ -155,7 +155,7 @@ internal class RoomAdapter(
                 changed(current)
             } else if (ticket + 1 == attempt && session == null && info.id == title.id) {
                 RoomUi.state?.takeIf { it.noMatch }?.let {
-                    RoomUi.show(it.copy(title = info.title, facts = info.facts, art = info.art, logo = info.logo))
+                    RoomUi.show(it.copy(title = info.title, cert = info.cert, facts = info.facts, art = roomArt(info), logo = info.logo))
                 }
             }
         }) { result ->
@@ -399,7 +399,7 @@ internal class RoomAdapter(
             }
         }
         val next = RoomState(title.title, title.cert, title.facts, session.invitation.orEmpty(),
-            seats, title.logo, title.art, lobby.seconds, lobby.cancelled, lobby.updating || startCommand != null, lobby,
+            seats, title.logo, roomArt(title), lobby.seconds, lobby.cancelled, lobby.updating || startCommand != null, lobby,
             matching = !lobby.you.host && lobby.mode != "finished" &&
                 (file == null && session.playback == null || lobby.you.phase !in listOf("fileReady", "catching", "watching")),
             late = late, change = notice,
@@ -448,7 +448,7 @@ internal class RoomAdapter(
             .putExtra("id", prepared.movie.id).putExtra("videoId", prepared.movie.id)
             .putExtra("name", movie?.title ?: prepared.movie.title)
             // The lobby's art under the player's shade: its first frame is the countdown's last one (the same cached picture).
-            .putExtra("background", movie?.art ?: prepared.movie.art),
+            .putExtra("background", roomArt(movie ?: prepared.movie)),
             // So no window animation either: the player's own (the lobby dimmed to black, the player faded up) blinked between two equal pictures.
             android.app.ActivityOptions.makeCustomAnimation(from, 0, 0).toBundle())
         // A player not come after NO_PLAYER_MS: with the lobby still up, its own net brings the lobby back and the viewer stays
@@ -496,6 +496,11 @@ internal class RoomAdapter(
         }
         bridge?.checkTracks(prepared.decoder.currentTracks, hostLanguages())
     }
+
+    /** One picture on every TV in the room, under the lobby, the count and the player's first frame: the film's title-free
+     *  backdrop once this TV keeps it (the host's title page asks for it; a guest's [roomMetadata] looks it up), else the art
+     *  that came with the title. */
+    internal fun roomArt(title: RoomMovie) = Tmdb.savedBackdrop(title.id) ?: title.art
 
     /** What the host's film plays in (its start, then the host's own picks), which a guest's player starts in too. Null on the
      *  host's own TV, or when none came. */
@@ -562,7 +567,7 @@ internal class RoomAdapter(
         from.startActivity(Intent(from, StreamsActivity::class.java)
             .putExtra("pick", true).putExtra("together", true).putExtra("roomReplace", true)
             .putExtra("type", "movie").putExtra("id", title.id).putExtra("videoId", title.id)
-            .putExtra("name", title.title).putExtra("background", title.art))
+            .putExtra("name", title.title).putExtra("background", roomArt(title)))
     }
 
     // Keep the old checked copy until the server commits this same-movie replacement.
@@ -635,8 +640,9 @@ internal class RoomAdapter(
         val opening = picker.prepare(RoomUi.picker ?: return) ?: return
         if (!row.isVideo) return picker.failed(opening)
         val m = opening.movie!!
-        val title = RoomMovie(m.id, m.name, m.certification,
+        val title = RoomMovie(m.id, m.name, m.certification ?: knownCertificate(m.id),
             listOfNotNull(m.year?.take(4), m.genres.firstOrNull(), m.runtime), m.logo, m.background)
+        Tmdb.saveBackdropLater(m.id, "movie") // the room's picture ([roomArt]), as Watch Together's first film
         nextJob = prepare(title, row, null, null, null, {}) { result ->
             if (finishedOwner?.picker !== picker || picker.state !== opening) {
                 result?.close()

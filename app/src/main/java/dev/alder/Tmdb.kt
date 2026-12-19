@@ -398,8 +398,21 @@ object Tmdb {
     }
 
     /**
+     * [imdbId]'s kept title-free backdrop, looked up and kept now when none is ([saveBackdropLater]'s lookup): a Watch Party
+     * guest's lobby shows the picture the host's does. Null when the title has none or TMDb couldn't be reached. Blocks.
+     */
+    fun backdropNow(imdbId: String): String? {
+        if (!imdbId.startsWith("tt")) return null
+        readSavedBackdrops()
+        if (!backdrops.containsKey(imdbId) && backdropsAsked.add(imdbId)) {
+            try { lookUpBackdrop(imdbId, "movie") } finally { backdropsAsked.remove(imdbId) }
+        }
+        return savedBackdrop(imdbId)
+    }
+
+    /**
      * Looks up and keeps [imdbId]'s title-free backdrop: TMDb's images with no language, the best first; a title with none is
-     * kept as none (""). Null when TMDb couldn't be reached, keeping nothing. Blocks: [warmer] only.
+     * kept as none (""). Null when TMDb couldn't be reached, keeping nothing. Blocks: [warmer], or [backdropNow]'s caller.
      */
     private fun lookUpBackdrop(imdbId: String, type: String): String? {
         val find = answer(findUrl(imdbId), offline = false) ?: return null

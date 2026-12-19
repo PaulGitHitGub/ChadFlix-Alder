@@ -181,6 +181,45 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertFalse(session.getClosed());
     }
 
+    /** Pass 14, report item 4: the host's lobby and count showed the film's title-free backdrop and the guest's the add-on's art
+     *  (the poster-like key art), and the guest's facts had no rating. Every TV shows the room's one picture ([RoomAdapter.roomArt]),
+     *  under the lobby, the count and the player's first frame, and the rating its title lookup found. */
+    @Test public void everyTvShowsTheRoomsOnePictureAndTheRating() {
+        String kept = "https://image.tmdb.org/t/p/w1280/titlefree.jpg";
+        java.util.Map<String, String> backdrops = org.robolectric.util.ReflectionHelpers.getStaticField(Tmdb.class, "backdrops");
+        backdrops.put(film.getId(), kept);
+        try {
+            setting("audioLang", "fr");
+            level = 3;
+            adapter.join("0042");
+            handshake(false);
+            metadata.invoke(new RoomMovie(film.getId(), "Film", "PG-13", List.of("2021", "Science Fiction", "2h 35m"), null, "https://art.test/poster"));
+            assertEquals("the room's picture, not the add-on's", kept, ui.getState().getArt());
+            assertEquals("PG-13", ui.getState().getCert());
+            complete.invoke(new RoomFile(film, source("First"), new Opened("", Map.of(), null, 8000, () -> Unit.INSTANCE),
+                copy(List.of("fr"), List.of("de")), new DialogueAudioProcessor(), null, true, new RoomTiming(80000, 23976), null));
+            roster(false, "fileReady", true, 5);
+            filmStarts(2, "");
+            Intent intent = shadowOf(lobby.get()).getNextStartedActivity();
+            assertEquals("the player opens on the lobby's picture", kept, intent.getStringExtra("background"));
+        } finally { backdrops.remove(film.getId()); }
+    }
+
+    @Test public void theHostsLobbyShowsTheKeptPictureToo() {
+        String kept = "https://image.tmdb.org/t/p/w1280/titlefree.jpg";
+        java.util.Map<String, String> backdrops = org.robolectric.util.ReflectionHelpers.getStaticField(Tmdb.class, "backdrops");
+        backdrops.put(film.getId(), kept);
+        try {
+            host();
+            assertEquals(kept, ui.getState().getArt());
+            roster(true, "fileReady", true, 5);
+            button("start").performClick();
+            timeline(2, "running", "start", 0, 1, 1, 1, now()+4000, "fileReady", true);
+            alive(3000);
+            assertEquals(kept, shadowOf(lobby.get()).getNextStartedActivity().getStringExtra("background"));
+        } finally { backdrops.remove(film.getId()); }
+    }
+
     /** Countdown deviation 8 (owner): a film that never opens gives way to the lobby after 6 s, and the viewer stays in the room.
      *  The adapter's own give-up on the untaken hand-off used to leave the room at 5 s, before the lobby's net. One more try at
      *  opening the player follows on the next room update, and no more after that. */
