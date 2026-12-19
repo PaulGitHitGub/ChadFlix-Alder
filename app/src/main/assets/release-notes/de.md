@@ -1,3 +1,21 @@
+## 1.4-chadflix.27
+
+### Neu
+<!-- Spotlight -->
+- **Eine Glocke für Benachrichtigungen.** Die Glocke neben **Einstellungen** auf **Start**, **Suche** und **Kalender** zeigt Filme, die **Jetzt verfügbar** sind, und **Neue Folgen** aus **Benachrichtigen**.
+<!-- Spotlight -->
+- **Filme oder TV im Kalender.** Wechsle neben **Filter** zwischen **Filme** und **TV**. Die Schaltflächen stehen jetzt in zwei kurzen Reihen, und jedes Profil behält seine Wahl.
+
+### Einfachere Bedienung
+<!-- Spotlight -->
+- **Kinofilme verlassen Neuerscheinungen.** Filme, die nur im Kino laufen, verschwinden jetzt aus Zeilen wie **Neuerscheinungen**, und die **Suche** markiert sie mit **Nur im Kino**. Gibt es schon eine gute Kopie zum Streamen, steht dort **Im Kino · Stream verfügbar**.
+<!-- Spotlight -->
+- **Klarere Player-Tasten.** Nur die Taste, auf der du bist, wird weiß. **Pause** behält einen dünnen Ring, während du auf einer anderen Taste bist.
+
+### Fehlerbehebungen
+- **Schärferes Weiterschauen.** Die Poster unter **Weiterschauen** sind schärfer, und die Restzeit steht nur noch auf dem Poster, auf dem du bist.
+- **Freunde-Zähler bei Letterboxd.** Die Zahl neuer Aktivitäten deiner **Freunde** sitzt jetzt an der Ecke des **Letterboxd**-Logos, wie bei der Glocke.
+
 ## 1.4-chadflix.26
 
 ### Neu

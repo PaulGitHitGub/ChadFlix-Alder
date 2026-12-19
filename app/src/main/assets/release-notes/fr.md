@@ -1,3 +1,21 @@
+## 1.4-chadflix.27
+
+### Nouveautés
+<!-- Spotlight -->
+- **Une cloche pour les notifications.** La cloche à côté de **Paramètres** sur **Accueil**, **Rechercher** et **Calendrier** liste les films **Disponible maintenant** et les **Nouveaux épisodes** de **Me prévenir**.
+<!-- Spotlight -->
+- **Films ou séries dans le calendrier.** Passez de **Films** à **Séries** à côté de **Filtres**. Les boutons tiennent maintenant sur deux courtes lignes, et chaque profil garde son choix.
+
+### Plus simple à utiliser
+<!-- Spotlight -->
+- **Les films en salles quittent Nouveautés.** Les films qui ne sont qu’au cinéma quittent désormais les rangées comme **Nouveautés**, et **Rechercher** les marque **Uniquement au cinéma**. Un film avec une bonne copie à regarder en streaming indique **En salles · Stream disponible**.
+<!-- Spotlight -->
+- **Boutons du lecteur plus clairs.** Seul le bouton sur lequel vous êtes devient blanc. **Pause** garde un fin anneau quand vous êtes sur un autre bouton.
+
+### Corrections
+- **Reprendre plus net.** Les affiches de **Reprendre** sont plus nettes, et le temps restant ne s’affiche que sur l’affiche sur laquelle vous êtes.
+- **Compteur d’amis sur Letterboxd.** Le nombre de nouvelles activités de vos **Amis** se place maintenant au coin du logo **Letterboxd**, comme celui de la cloche.
+
 ## 1.4-chadflix.26
 
 ### Nouveautés

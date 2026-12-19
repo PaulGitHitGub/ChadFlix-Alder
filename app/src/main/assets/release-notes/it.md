@@ -1,3 +1,21 @@
+## 1.4-chadflix.27
+
+### Novità
+<!-- Spotlight -->
+- **Una campanella per le notifiche.** La campanella accanto a **Impostazioni** in **Home**, **Cerca** e **Calendario** elenca i film **Ora disponibile** e i **Nuovi episodi** di **Avvisami**.
+<!-- Spotlight -->
+- **Film o TV nel Calendario.** Passa da **Film** a **TV** accanto a **Filtri**. I pulsanti ora stanno su due righe corte e ogni profilo ricorda la sua scelta.
+
+### Più facile da usare
+<!-- Spotlight -->
+- **I film al cinema lasciano Nuove uscite.** I film ancora solo al cinema ora escono dalle righe come **Nuove uscite**, e **Cerca** li segna con **Solo al cinema**. Un film con una buona copia da vedere in streaming mostra **Al cinema · Stream disponibile**.
+<!-- Spotlight -->
+- **Pulsanti del player più chiari.** Diventa bianco solo il pulsante su cui sei. **Pausa** mantiene un anello sottile quando sei su un altro pulsante.
+
+### Correzioni
+- **Continua a guardare più nitido.** Le locandine di **Continua a guardare** sono più nitide, e il tempo rimanente appare solo sulla locandina su cui sei.
+- **Contatore amici su Letterboxd.** Il numero di nuove attività degli **Amici** ora sta sull’angolo del logo **Letterboxd**, come quello della campanella.
+
 ## 1.4-chadflix.26
 
 ### Novità

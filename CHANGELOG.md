@@ -17,6 +17,24 @@ Put changes that are not released under `## Unreleased`. Before each release, re
 each entry that does not follow these rules. Then rename that heading to the version number.
 
 <!-- ChadFlix: give each release its own section here, named as versionName. Do not rename Unreleased: it is Alder's. -->
+## 1.4-chadflix.27
+
+### New
+<!-- Spotlight -->
+- **A Bell for Notifications.** The bell beside **Settings** on **Home**, **Search** and **Calendar** lists films that are **Now Available** and **New Episodes** from **Notify Me**.
+<!-- Spotlight -->
+- **Movies or TV in the Calendar.** Switch between **Movies** and **TV** beside **Filters**. The buttons now sit in two short rows, and each profile keeps its choice.
+
+### Easier to use
+<!-- Spotlight -->
+- **Films in Theaters Leave New Releases.** Films still only in theaters now leave rows like **New Releases**, and **Search** marks them **In Theaters Only**. A film with a good copy to stream says **In Theaters · Stream Available**.
+<!-- Spotlight -->
+- **Clearer Player Buttons.** Only the button you're on turns white. **Pause** keeps a thin ring while you're on another button.
+
+### Fixes
+- **Sharper Continue Watching.** **Continue Watching** posters are sharper, and the time left now shows only on the poster you're on.
+- **Letterboxd Friend Count.** The number of new **Friends** activities now sits on the corner of the **Letterboxd** mark, like the bell's.
+
 ## 1.4-chadflix.26
 
 ### New

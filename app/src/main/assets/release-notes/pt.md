@@ -1,3 +1,21 @@
+## 1.4-chadflix.27
+
+### Novidades
+<!-- Spotlight -->
+- **Um sino para as notificações.** O sino ao lado de **Configurações** em **Início**, **Buscar** e **Calendário** lista os filmes **Já disponível** e os **Novos episódios** de **Avise-me**.
+<!-- Spotlight -->
+- **Filmes ou TV no Calendário.** Alterne entre **Filmes** e **TV** ao lado de **Filtros**. Os botões agora ficam em duas fileiras curtas, e cada perfil guarda sua escolha.
+
+### Mais fácil de usar
+<!-- Spotlight -->
+- **Filmes nos cinemas saem de Lançamentos.** Filmes que só estão nos cinemas agora saem de fileiras como **Lançamentos**, e **Buscar** os marca com **Só nos cinemas**. Um filme com uma boa cópia para assistir por streaming mostra **Nos cinemas · Stream disponível**.
+<!-- Spotlight -->
+- **Botões do player mais claros.** Só o botão em que você está fica branco. **Pausar** mantém um anel fino enquanto você está em outro botão.
+
+### Correções
+- **Continuar assistindo mais nítido.** Os pôsteres de **Continuar assistindo** estão mais nítidos, e o tempo restante só aparece no pôster em que você está.
+- **Contador de amigos no Letterboxd.** O número de novas atividades dos **Amigos** agora fica no canto do logo do **Letterboxd**, como o do sino.
+
 ## 1.4-chadflix.26
 
 ### Novidades
