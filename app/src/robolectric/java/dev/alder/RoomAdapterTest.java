@@ -1968,6 +1968,34 @@ public class RoomAdapterTest extends RoomActivityFixture {
         }
     }
 
+    /** Re-check 14b: a copy that plays a second and then wedges (no frame, no bytes) fails at its stuck timer, more than 10 s
+     *  after it first played. Only 10 s of play in one go counts as working: the fourth failure ends on Source Unavailable. */
+    @Test public void aCopyThatPlaysASecondThenFreezesEndsOnTheCard() throws Exception {
+        playFilm();
+        tick(1000);
+        session.getPlayback().ended(true);
+        back("loading");
+        for (int i = 1; i <= 3; i++) {
+            if (i > 1) alive(3000); // the try's wait, 1 or 2 s
+            complete.invoke(prepared());
+            back("catching");
+            runningFrom = session.getSnapshot().getState().getLong("at") - 1000; // this decoder now follows the room
+            tick(100);
+            back("watching");
+            alive(1000);
+            assertTrue("it plays a second", playing);
+            position = now() - runningFrom; // then the decoder wedges on that frame, with nothing more coming
+            runningFrom = 0;
+            buffering = true;
+            session.getPlayback().mediaChanged();
+            alive(11000);
+            if (session.getPlayback() != null) session.getPlayback().ended(true);
+            assertNull(session.getPlayback());
+            buffering = false;
+            assertEquals("failure " + (i + 1), i == 3, playUI.getState().getRetry());
+        }
+    }
+
     /** A copy that binds and fails at once, again and again, is the decoder wedging: each of those binds is a failed try, and
      *  the fourth failure ends on Source Unavailable instead of reopening forever. */
     @Test public void aCopyThatBindsThenFailsAtOnceEndsOnTheCard() {

@@ -128,10 +128,12 @@ internal class RoomPlayback(
         private set
     /** This TV ran dry and has asked the room to wait: the pause that follows is the room's, not a viewer's. */
     val stalled get() = stallId != 0L
-    /** When this copy first played with the room (the session's clock), 0 until it has: a reopen counts as working only
-     *  once it has played on a while ([RoomAdapter.HELD_MS]), never by time alone. */
-    var playedAt = 0L
+    /** The longest this copy has played on with the room in one go, in ms: a reopen counts as working only once it has
+     *  played [RoomAdapter.HELD_MS] without a stop, never by time alone. A stretch ends whenever the copy stops playing
+     *  (a stall, a decoder not ready, a catch-up): one that plays a second and wedges is a failed try (re-check 14). */
+    var playedMs = 0L
         private set
+    private var playingSince = 0L
 
     /** [aimedRev] is the room revision a reopen aimed its landing in, and 0 when it aimed nowhere. */
     fun bind(aimedRev: Long = 0) {
@@ -152,6 +154,7 @@ internal class RoomPlayback(
     }
 
     private fun pauseDeck() {
+        playingSince = 0L
         deck.play = false
         deck.speed = 1f
     }
@@ -430,6 +433,7 @@ internal class RoomPlayback(
         val position = deck.position
         val error = position - target
         if (running && lead > 0) wake(lead)
+        if (!running || !deck.ready || !deck.playing) playingSince = 0L
         if (checkingUntil > now) return wake(checkingUntil - now)
         if (!deck.ready) {
             // A new jump while the last one is still landing (Fast Forward again, 7 s on, on a remux whose new range takes
@@ -561,7 +565,8 @@ internal class RoomPlayback(
             catching = false
             if (!running) return
             started = true
-            if (playedAt == 0L) playedAt = now
+            if (playingSince == 0L) playingSince = now
+            playedMs = maxOf(playedMs, now - playingSince)
             barrierMedia = -1L
             if (!v.clock.ready) {
                 deck.speed = 1f

@@ -214,11 +214,12 @@ internal class RoomAdapter(
         val playback = room.playback ?: return false
         if (owner !== player || copy == null || !copy.matches(view) ||
             room.lobby?.inProgress != true || playback.controls == null) return false
-        // Re-check 14 (M1): played, not bound. A copy that binds and never plays (the decoder wedging) fails at its stuck
-        // timer, past any time since the bind, and was reopened afresh each time, for good.
-        val played = playback.playedAt
+        // Re-check 14 (M1): played, not bound. A copy that binds and never plays, or plays a moment and then wedges, fails
+        // at its stuck timer, 10 s or more after the bind, and was reopened afresh each time, for good. Only [holdMs] of
+        // play in one go counts.
+        val played = playback.playedMs
         playback.detach()
-        if (played != 0L && room.loop.now() - played >= holdMs) {
+        if (played >= holdMs) {
             tries = 0
             lateTried = false
         }
