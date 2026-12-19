@@ -120,4 +120,52 @@ class RecapTextTest {
         assertEquals("en", RecapText.language("ja-JP"))
         assertEquals("en", RecapText.language(""))
     }
+
+    /** A file timed up to 5 % fast (PAL) never gives the room's next minutes away: the text stops 5 % before the cut. */
+    @Test fun theTextStopsFivePercentBeforeTheRoomsCut() {
+        val at = 100 * minute
+        val ends = listOf(94, 96, 98).map { at * it / 100 }
+        val parsed = ends.mapIndexed { i, end -> RecapText.Cue(end - 1000, end, "At $i.") }
+        assertEquals(95 * minute, RecapText.cut(at))
+        assertEquals("At 0.", RecapText.upTo(parsed, RecapText.cut(at)))
+    }
+
+    @Test fun theServicesReplyIsARecapOnlyWhenItIsWholeAndValid() {
+        fun reply(code: Int, body: String) = RecapText.reply(code, body.toByteArray(), 8192)
+        assertEquals("So far.", reply(200, """{"recap":" So far. "}"""))
+        assertNull("not 200", reply(503, """{"recap":"So far."}"""))
+        assertNull("none", reply(200, """{"none":true}"""))
+        assertNull("not a string", reply(200, """{"recap":42}"""))
+        assertNull("empty", reply(200, """{"recap":"  "}"""))
+        assertNull("not JSON", reply(200, "So far."))
+        assertNotNull("700 characters", reply(200, """{"recap":"${"अ".repeat(700)}"}"""))
+        assertNull("701 characters", reply(200, """{"recap":"${"a".repeat(701)}"}"""))
+        assertNull("over the size", RecapText.reply(200, """{"recap":"${"a".repeat(600)}"}""".toByteArray(), 100))
+        assertNull("no body (too big to read)", RecapText.reply(200, null, 8192))
+        val bad = """{"recap":"ab"}""".toByteArray().also { it[11] = 0xC3.toByte() } // a lead byte with nothing after it
+        assertNull("invalid UTF-8", RecapText.reply(200, bad, 8192))
+    }
+
+    @Test fun crlfAByteOrderMarkAndUtf16ReadTheSame() {
+        val plain = "1\n00:00:01,000 --> 00:00:02,000\nHello there.\n\n2\n00:00:03,000 --> 00:00:04,000\nGeneral Kenobi.\n"
+        val want = "Hello there.\nGeneral Kenobi."
+        assertEquals(want, RecapText.upTo(cues(plain.replace("\n", "\r\n"))!!, minute))
+        assertEquals(want, RecapText.upTo(cues(SubtitleFiles.decode(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + plain.toByteArray(), "en"))!!, minute))
+        val utf16 = byteArrayOf(0xFF.toByte(), 0xFE.toByte()) + plain.toByteArray(Charsets.UTF_16LE)
+        assertEquals(want, RecapText.upTo(cues(SubtitleFiles.decode(utf16, "en"))!!, minute))
+    }
+
+    @Test fun parserEdges() {
+        // No blank line between cues: the next cue's number and time line are not words of the one before.
+        val tight = "1\n00:00:01,000 --> 00:00:02,000\nOne.\n2\n00:00:03,000 --> 00:00:04,000\nTwo.\n"
+        assertEquals("One.\nTwo.", RecapText.upTo(cues(tight)!!, minute))
+        // A cue that ends before it starts is dropped.
+        assertEquals("Fine.", RecapText.upTo(cues("1\n00:00:05,000 --> 00:00:04,000\nBackwards.\n\n2\n00:00:06,000 --> 00:00:07,000\nFine.\n")!!, minute))
+        // Hours too long for a number: the caller's runCatching drops the file.
+        assertThrows(NumberFormatException::class.java) { cues("1\n9999999999999999999:00:01,000 --> 9999999999999999999:00:02,000\nHi.\n") }
+        // ASS with no Format line (the standard ten fields) and a vector drawing, which is not words.
+        val ass = "[Script Info]\n\n[Events]\nDialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,Words.\n" +
+            "Dialogue: 0,0:00:02.00,0:00:03.00,Default,,0,0,0,,{\\p1}m 0 0 l 100 0 100 100{\\p0}\n"
+        assertEquals("Words.", RecapText.upTo(cues(ass)!!, minute))
+    }
 }

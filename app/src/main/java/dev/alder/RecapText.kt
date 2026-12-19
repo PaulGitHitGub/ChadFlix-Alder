@@ -5,33 +5,48 @@ import androidx.media3.common.MimeTypes
 /**
  * The Story So Far's text, from an add-on subtitle file ([SubtitleFiles.prepare] made it UTF-8 and named its format): [cues]
  * reads SRT, WebVTT or ASS, then [upTo] keeps only the lines that end before the room's cut, as plain dialogue (no times,
- * numbers, tags or subtitle-maker lines), the most recent [MAX_BYTES] at most. Pure: no Android, no network.
+ * numbers, tags or subtitle-maker lines), the most recent [MAX_BYTES] at most. No network.
  */
 internal object RecapText {
     class Cue(val start: Long, val end: Long, val text: String)
 
     /** A recap is offered from ten minutes in (owner 2026-12-18). */
     const val FROM_MS = 600_000L
-    /** About 24k tokens: over it the start goes (the film's overview covers it). */
-    const val MAX_BYTES = 96 * 1024
+    /** About 22k tokens: over it the start goes (the film's overview covers it). Room under the service's 120 KB for the
+     *  JSON's escapes (quotes, slashes and line breaks take two bytes each). */
+    const val MAX_BYTES = 90 * 1024
     /** The longest recap the service sends, in characters (code points): what the lobby's card holds by visible length.
      *  The Worker's MAX_RECAP_CHARS is the same. */
     const val MAX_RECAP_CHARS = 700
 
     private val arrow = Regex("""(?:(\d+):)?(\d{1,2}):(\d{2})[,.](\d{1,3})\s*-->\s*(?:(\d+):)?(\d{1,2}):(\d{2})[,.](\d{1,3})""")
     private val assTime = Regex("""(\d+):(\d{2}):(\d{2})[.,](\d{1,3})""")
+    private val drawing = Regex("""\\p[1-9]""") // ASS {\p1}: what follows is a vector drawing, not words
     private val tags = Regex("""\{[^}]*\}|<[^>]*>""")
     private val credit = Regex("""://|www\.|@|\.(?:com|org|net|io|tv)\b|subtitles?\s+(?:by|from)|sub(?:title)?s?\s*:|""" +
         """sync(?:ed|hroni[sz]ed)?\s+(?:by|and|&)|resync|opensubtitles|subdl|addic7ed|podnapisi|advertise|""" +
         """caption(?:s|ed|ing)?\s+by|(?:translated|corrected|ripped|encoded)\s+by|downloaded\s+from""", RegexOption.IGNORE_CASE)
 
-    /** The file's cues, or null when it has none or runs past the film's [durationMs] + 2 % (another cut, or PAL timing that
-     *  would run ahead of the room and give away what is still to come). */
+    /** The file's cues, or null when it has none or runs past the film's [durationMs] + 2 % (made for another, longer cut).
+     *  A file that runs short (PAL 25 fps timing is 4.3 % fast; a theatrical file on an extended cut) runs ahead of the room
+     *  instead: [cut] keeps that from giving away what is still to come. */
     fun cues(text: String, mimeType: String, durationMs: Long): List<Cue>? {
         val cues = if (mimeType == MimeTypes.TEXT_SSA) ass(text) else timed(text)
         if (cues.isEmpty() || cues.maxOf { it.end } > durationMs + durationMs / 50) return null
         return cues
     }
+
+    /** Where the text stops for the room's cut [at]: 5 % before it, so a file timed up to 5 % fast (PAL's 4.3 %, a few
+     *  seconds of drift) still ends before the room's place. */
+    fun cut(at: Long) = at - at / 20
+
+    /** The service's reply to POST /recap: its recap, or null for anything but HTTP 200 with a JSON `recap` string of 1 to
+     *  [MAX_RECAP_CHARS] characters in at most [maxBytes] of valid UTF-8 (`{"none":true}` included). */
+    fun reply(code: Int, bytes: ByteArray?, maxBytes: Int): String? = try {
+        if (code != 200 || bytes == null || bytes.size > maxBytes) null
+        else (org.json.JSONObject(bytes.decodeToString(throwOnInvalidSequence = true)).opt("recap") as? String)?.trim()
+            ?.takeIf { it.isNotEmpty() && it.codePointCount(0, it.length) <= MAX_RECAP_CHARS }
+    } catch (_: Exception) { null }
 
     /** The dialogue of every cue that ends by [at], in order, one line each, repeats and subtitle-maker lines gone, the most
      *  recent [MAX_BYTES] in whole lines. Null when nothing is left. */
@@ -70,20 +85,14 @@ internal object RecapText {
 
     /** The language this TV shows its screens in ([Settings.appLanguage], else the TV's), as the service takes it: one of the
      *  app's eight, else English. */
-    fun language(tag: String): String {
-        val parts = tag.replace('_', '-').split('-')
-        val base = parts[0].lowercase()
-        return when {
-            base == "pt" && parts.drop(1).any { it.equals("BR", ignoreCase = true) } -> Languages.BRAZIL
-            base in setOf("ar", "de", "es", "fr", "hi", "it", "pt") -> base
-            else -> "en"
-        }
-    }
+    fun language(tag: String): String =
+        Languages.code(tag)?.takeIf { it in setOf("ar", "de", "es", "fr", "hi", "it", "pt", Languages.BRAZIL) } ?: "en"
 
     private fun ms(h: String, m: String, s: String, fraction: String) =
         ((h.ifEmpty { "0" }.toLong() * 60 + m.toLong()) * 60 + s.toLong()) * 1000 + fraction.padEnd(3, '0').toLong()
 
-    // SRT and WebVTT: a time line, then the cue's lines up to a blank one. Numbers, NOTE and STYLE blocks have no time line.
+    // SRT and WebVTT: a time line, then the cue's lines up to a blank one (or, with the blank line missing, up to the next
+    // cue's number and time line). Numbers, NOTE and STYLE blocks have no time line.
     private fun timed(text: String): List<Cue> {
         val lines = text.lines()
         val out = ArrayList<Cue>()
@@ -91,7 +100,8 @@ internal object RecapText {
         while (i < lines.size) {
             val g = arrow.find(lines[i++])?.groupValues ?: continue
             val words = StringBuilder()
-            while (i < lines.size && lines[i].isNotBlank()) words.append(lines[i++]).append('\n')
+            while (i < lines.size && lines[i].isNotBlank() && !arrow.containsMatchIn(lines[i]) &&
+                !(lines[i].isDigitsOnly() && arrow.containsMatchIn(lines.getOrElse(i + 1) { "" }))) words.append(lines[i++]).append('\n')
             val start = ms(g[1], g[2], g[3], g[4])
             val end = ms(g[5], g[6], g[7], g[8])
             if (end >= start) out += Cue(start, end, words.toString())
@@ -119,13 +129,15 @@ internal object RecapText {
             }
             if (!line.startsWith("Dialogue:", ignoreCase = true) || start < 0 || end < 0) continue
             val fields = line.substringAfter(':').trimStart().split(',', limit = count)
-            if (fields.size < count) continue
+            if (fields.size < count || drawing.containsMatchIn(fields.last())) continue
             val a = assTime.matchEntire(fields[start].trim())?.groupValues ?: continue
             val b = assTime.matchEntire(fields[end].trim())?.groupValues ?: continue
             out += Cue(ms(a[1], a[2], a[3], a[4]), ms(b[1], b[2], b[3], b[4]), fields.last())
         }
         return out
     }
+
+    private fun String.isDigitsOnly() = isNotBlank() && trim().all(Char::isDigit)
 
     // ASS line breaks and hard spaces, override and HTML-style tags, WebVTT's few entities.
     private fun clean(text: String) = tags.replace(text.replace("\\N", "\n").replace("\\n", "\n").replace("\\h", " "), "")

@@ -97,10 +97,8 @@ internal class RoomSocket(private val http: Lazy<OkHttpClient>, origin: String, 
             override fun onResponse(call: Call, response: Response) = done(try {
                 response.use {
                     val source = it.body.source()
-                    if (it.code != 200 || source.request(RECAP_REPLY + 1L)) null
-                    else org.json.JSONObject(source.readByteArray().decodeToString(throwOnInvalidSequence = true))
-                        .opt("recap").let { r -> r as? String }?.trim()
-                        ?.takeIf { r -> r.isNotEmpty() && r.codePointCount(0, r.length) <= RecapText.MAX_RECAP_CHARS }
+                    RecapText.reply(it.code, if (it.code != 200 || source.request(RECAP_REPLY + 1L)) null else source.readByteArray(),
+                        RECAP_REPLY.toInt())
                 }
             } catch (_: Exception) { null })
         })

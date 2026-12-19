@@ -15,7 +15,7 @@ function addressGroup(ip, bits = 64) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     try {
       const url = new URL(request.url), h = request.headers;
       // Older Safari needs the explicit wss origin. Never authorize arbitrary socket hosts.
@@ -40,7 +40,7 @@ export default {
       }
       const posted = request.method === "POST" && h.get("Content-Type")?.split(";")[0].trim().toLowerCase() === "application/json";
       // The Story So Far: the TV's subtitle text with its room's single-use proof (level 5).
-      if (posted && url.pathname === "/recap") return await recap(request, env, ip);
+      if (posted && url.pathname === "/recap") return await recap(request, env, ip, ctx);
       if (posted && (url.pathname === "/open" || url.pathname === "/pair")) {
         if (phone && !(await env.PAIR.limit({ key: ip })).success) return json(error("throttled", undefined, 60000));
         const m = await bootstrap(request, phone ? "pair" : "post");

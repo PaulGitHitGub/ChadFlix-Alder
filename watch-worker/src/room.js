@@ -6,6 +6,7 @@ import { canStart, COUNTDOWN, lobby, position, reduce, scheduleStart } from "./r
 const IDLE = 600000, SILENT = 35000, GRACE = 30000, SHOWN = 10000, LATE_WITHDRAW = 3000; // a withdrawal sent just before the start still pauses
 // The Story So Far: from ten minutes in, cut at the room's position floored to five minutes, six per room per hour.
 const RECAP_FROM = 600000, RECAP_STEP = 300000, RECAPS = 6, HOUR = 3600000, RECAP_LIFE = 60000;
+const recapCut = (r, now) => Math.floor(position(r.timeline, now) / RECAP_STEP) * RECAP_STEP;
 const transport = new Set(["PAUSE", "PLAY", "SEEK", "SKIP", "CONTINUE"]);
 function send(ws, message) {
   try {
@@ -538,7 +539,7 @@ export class Room {
   // proof for one POST /recap, good for a minute, for the room's own film up to its position floored to five minutes.
   async recap(ws, seat, m, now) {
     const r = this.live, s = r.timeline.state;
-    const at = Math.floor(position(r.timeline, now) / RECAP_STEP) * RECAP_STEP;
+    const at = recapCut(r, now);
     if (!this.env.ANTHROPIC_API_KEY || !(seat.level >= 5) || seat.included || seat.number === r.host ||
         !["running", "paused", "hold"].includes(s.mode) || (s.cause === "start" && now < s.at) ||
         at < RECAP_FROM || seat.recap === r.title.g) return send(ws, error("forbidden", m.id));
@@ -561,7 +562,7 @@ export class Room {
     this.dirty = true;
     const mode = r?.timeline.state.mode;
     if (now >= grant.until || grant.g !== r?.title.g || mode === "lobby" || mode === "finished" ||
-        !r.members.some(m => m.number === grant.member)) return error("expired");
+        !r.members.some(m => m.number === grant.member) || grant.at > recapCut(r, now)) return error("expired"); // rewound since
     return { movie: r.title.movie, at: grant.at };
   }
 
