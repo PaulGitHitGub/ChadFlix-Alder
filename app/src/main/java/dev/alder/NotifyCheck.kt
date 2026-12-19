@@ -228,6 +228,9 @@ internal object NotifyChecks {
                         var complete = eligible.isNotEmpty()
                         var label: String? = null
                         var quality: String? = null
+                        // The in-theaters verdict's rule (owner 2026-12-19): this many release groups agreeing, sizes over this runtime.
+                        val (need, runtime) = CinemaOnly.goodRule(film.id)
+                        val groups = HashSet<String>()
                         for (index in eligible.indices) {
                             val addon = eligible[(list.rotation + index) % eligible.size]
                             // Numeric installation slot distinguishes duplicate manifests without retaining addresses.
@@ -242,12 +245,15 @@ internal object NotifyChecks {
                             last[provider]?.let { delay(it + 2_000L - SystemClock.elapsedRealtime()) }
                             if (!rotated) { save(store.list!!.copy(rotation = (list.rotation + 1) % eligible.size)); rotated = true }
                             last[provider] = SystemClock.elapsedRealtime()
-                            val answer = request(slot) { notifyAnswer(Http.probe(addon.streamUrl("movie", film.id), null, it), tv, supportsTorrentPlayback) }
-                            if (answer?.hit != null) { label = s.sourceLabel(addon, answer.hit); quality = s.sourceTier(answer.hit); break }
+                            val answer = request(slot) { notifyAnswer(Http.probe(addon.streamUrl("movie", film.id), null, it), tv, supportsTorrentPlayback, runtime) }
+                            if (answer?.hit != null && label == null) { label = s.sourceLabel(addon, answer.hit); quality = s.sourceTier(answer.hit) }
+                            answer?.groups?.let(groups::addAll)
+                            if (groups.size >= need) break
                             if (answer?.complete != true) complete = false
                         }
                         if (eligible.isNotEmpty() && startedFilm !== film) { current = null; continue }
-                        record(if (label != null) true else if (complete) false else null, label, quality)
+                        val found = groups.size >= need
+                        record(if (found) true else if (complete) false else null, label.takeIf { found }, quality.takeIf { found })
                     }
                 }
             } catch (e: Exception) {

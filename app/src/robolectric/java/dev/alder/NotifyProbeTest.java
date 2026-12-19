@@ -407,11 +407,27 @@ public class NotifyProbeTest {
         setField(addon,"base","http://127.0.0.1:" + server.getLocalPort());
         Map<String,List<Addon>> cache = getField(Stremio.INSTANCE,"addonsCache");
         cache.put("fixture", List.of(addon));
+        // No verdict or TMDB answer for it: Notify Me needs two release groups agreeing ([CinemaOnly.goodRule], 2026-12-19).
+        ((Map<String,?>)getField(CinemaOnly.INSTANCE,"checks")).remove("tt1");
+        ((Map<String,?>)getField(CinemaOnly.INSTANCE,"answers")).remove("tt1");
         var store = NotifyMe.INSTANCE.store(screen,"showing:Releases:notify@1");
         var due = new NotifyFilm("tt1","Movie One",now,"2026",null,null,20802L,0,0,0,false,false,null,null);
         assertTrue(store.write(new NotifyList(List.of(due),0,0,0,Map.of())));
         server.setSoTimeout(4000);
         return screen;
+    }
+
+    /** An add-on's answer: a good copy, big enough for any film, from each of [groups], all named [name] at [url]. */
+    private static String goodBody(String name, String url, String... groups) throws Exception {
+        var streams = new org.json.JSONArray();
+        for (String g : groups) streams.put(new JSONObject().put("url",url).put("name",name)
+            .put("description","Film.2026." + (name.startsWith("4K") ? "2160p" : "1080p") + ".WEB-DL-" + g)
+            .put("behaviorHints",new JSONObject().put("videoSize",40_000_000_000L)));
+        return new JSONObject().put("streams",streams).toString();
+    }
+
+    private static void reply(java.net.Socket client, String body) throws Exception {
+        client.getOutputStream().write(("HTTP/1.1 200 OK\r\nContent-Length: "+body.length()+"\r\nConnection: close\r\n\r\n"+body).getBytes());
     }
 
     private java.net.Socket request(TestScreen s, java.net.ServerSocket server) throws Exception {
@@ -440,7 +456,7 @@ public class NotifyProbeTest {
             var s = sourceFixture(server);
             var store = NotifyMe.INSTANCE.store(s,"showing:Releases:notify@1");
             try (var client = request(s,server)) {
-                String body = "{\"streams\":[{\"url\":\"https://media.invalid/secret-marker\",\"name\":\"4K WEB-DL\"}]}";
+                String body = goodBody("4K WEB-DL","https://media.invalid/secret-marker","FLUX","BYNDR");
                 client.getOutputStream().write(("HTTP/1.1 200 OK\r\nContent-Length: "+body.length()+"\r\nConnection: close\r\n\r\n"+body).getBytes());
             }
             for (int i=0;i<200 && store.getList().getUnread()==0;i++) {
@@ -468,7 +484,7 @@ public class NotifyProbeTest {
             assertTrue(store.write(new NotifyList(List.of(first,second),0,0,0,Map.of())));
             assertTrue(NotifyLog.INSTANCE.write(store,List.of())); // a history already there: nothing migrates to cover a miss
             try (var client = request(s,server)) {
-                String body = "{\"streams\":[{\"url\":\"https://media.invalid/play\",\"name\":\"1080p WEB-DL\"}]}";
+                String body = goodBody("1080p WEB-DL","https://media.invalid/play","FLUX","BYNDR");
                 client.getOutputStream().write(("HTTP/1.1 200 OK\r\nContent-Length: "+body.length()+"\r\nConnection: close\r\n\r\n"+body).getBytes());
             }
             for (int i=0;i<200 && store.getList().getUnread()==0;i++) {
@@ -560,7 +576,7 @@ public class NotifyProbeTest {
                     assertNotNull(getField(NotifyChecks.INSTANCE,"active"));
                 }
                 try (var ok = receive(server)) {
-                    String body = hit ? "{\"streams\":[{\"url\":\"https://media.invalid/play\",\"name\":\"1080p WEB-DL\"}]}" : "{\"streams\":[]}";
+                    String body = hit ? goodBody("1080p WEB-DL","https://media.invalid/play","FLUX","BYNDR") : "{\"streams\":[]}";
                     ok.getOutputStream().write(("HTTP/1.1 200 OK\r\nContent-Length: "+body.length()+"\r\nConnection: close\r\n\r\n"+body).getBytes());
                 }
                 for (int i=0;i<200 && getField(NotifyChecks.INSTANCE,"active")!=null;i++) {
@@ -585,6 +601,30 @@ public class NotifyProbeTest {
         cache.put("fixture",List.of(first,second));
     }
 
+    /** 2026-12-19: with no home date known, two add-ons' different groups make a match; the same group from both is a clean miss. */
+    @Test public void notifyNeedsTwoGroupsAgreeingAcrossAddOns() throws Exception {
+        for (boolean two : new boolean[]{true,false}) {
+            try (var server = new java.net.ServerSocket(0,2,java.net.InetAddress.getByName("127.0.0.1"))) {
+                var s = sourceFixture(server);
+                addSecond(server);
+                var store = NotifyMe.INSTANCE.store(s,"showing:Releases:notify@1");
+                NotifyChecks.INSTANCE.start(s,"tt1");
+                try (var first = receive(server)) { reply(first,goodBody("1080p WEB-DL","https://media.invalid/play","FLUX")); }
+                try (var second = receive(server)) { reply(second,goodBody("1080p WEB-DL","https://media.invalid/play",two ? "BYNDR" : "FLUX")); }
+                for (int i=0;i<200 && getField(NotifyChecks.INSTANCE,"active")!=null;i++) {
+                    Thread.sleep(10);
+                    shadowOf(Looper.getMainLooper()).idle();
+                }
+                var film = store.getList().find("tt1");
+                assertTrue(film.getAttempt()>0);
+                assertEquals(two,film.getReady());
+                assertFalse(film.getIncomplete()); // both answered in full: a clean miss, not unknown
+                if (two) assertEquals("1080p Web from Torrentio",film.getSource());
+                NotifyMe.INSTANCE.leave(s);
+            }
+        }
+    }
+
     @Test public void secondProviderWinsAfterAuthOrRateLimit() throws Exception {
         for (int code : new int[]{401,403,429}) {
             try (var server = new java.net.ServerSocket(0,2,java.net.InetAddress.getByName("127.0.0.1"))) {
@@ -594,7 +634,7 @@ public class NotifyProbeTest {
                     failed.getOutputStream().write(("HTTP/1.1 "+code+" Failed\r\nRetry-After: 31536000\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").getBytes());
                 }
                 try (var ok = receive(server)) {
-                    String body = "{\"streams\":[{\"url\":\"https://media.invalid/play\",\"name\":\"1080p WEB-DL\"}]}";
+                    String body = goodBody("1080p WEB-DL","https://media.invalid/play","FLUX","BYNDR");
                     ok.getOutputStream().write(("HTTP/1.1 200 OK\r\nContent-Length: "+body.length()+"\r\nConnection: close\r\n\r\n"+body).getBytes());
                 }
                 var store = NotifyMe.INSTANCE.store(s,"showing:Releases:notify@1");

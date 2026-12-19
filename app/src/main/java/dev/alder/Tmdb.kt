@@ -293,9 +293,14 @@ object Tmdb {
     private const val ROW_WAIT = 8_000
     private const val THIN_ROW = 10
 
-    /** ChadFlix: a film's release dates by country and kind, for [CinemaOnly]; [id] an IMDb id, or a TMDB id from Search's catalogue. null: the request failed. */
-    internal fun releaseDates(id: String): JSONObject? =
-        runCatching { JSONObject(Http.get("$BASE/movie/$id/release_dates?api_key=$KEY", timeoutMs = 6_000, strict = true)) }.getOrNull()
+    /**
+     * ChadFlix: a film's release dates by country and kind, for [CinemaOnly]; [id] an IMDb id, or a TMDB id from Search's catalogue.
+     * Asked with the film itself, so its runtime (the good-copy size floors) comes in the same one request. null: the request failed.
+     */
+    internal fun releaseDates(id: String): JSONObject? = runCatching {
+        val film = JSONObject(Http.get("$BASE/movie/$id?api_key=$KEY&append_to_response=release_dates", timeoutMs = 6_000, strict = true))
+        film.getJSONObject("release_dates").put("id", film.optInt("id")).put("runtime", film.optInt("runtime"))
+    }.getOrNull()
 
     internal fun notifyMovie(id: String) =
         "$BASE/movie/${id.removePrefix("tmdb:")}?api_key=$KEY&language=$language&append_to_response=release_dates"

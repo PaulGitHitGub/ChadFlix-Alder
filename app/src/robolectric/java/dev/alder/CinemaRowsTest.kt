@@ -77,10 +77,10 @@ class CinemaRowsTest {
 
     private fun idle(ms: Long = 400) = shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ms))
 
-    /** The verdict comes now: TMDB has [id] in US theaters, and the add-ons have no good copy ([good] 0) or one. */
+    /** The verdict comes now: TMDB has [id] in US theaters, and the add-ons have no good copy ([good] 0) or two groups agreeing on one. */
     private fun verdictArrives(id: String, good: Int = 0) {
         CinemaOnly::class.java.getDeclaredField("sources").apply { isAccessible = true }
-            .set(CinemaOnly, { _: String, _: Boolean -> good })
+            .set(CinemaOnly, { _: String, _: Int, _: Int, _: Int -> good })
         CinemaOnly::class.java.getDeclaredField("answers").apply { isAccessible = true }.let { (it.get(CinemaOnly) as MutableMap<*, *>).clear() }
         CinemaOnly.askDates = { JSONObject(running.toString()) }
         CinemaOnly.lookup(app, "cr-fixture", "p1", id, year)
@@ -152,7 +152,7 @@ class CinemaRowsTest {
         assertEquals(Images.CardLook.GREY, search.look)
 
         // A film after it, in theaters too but with a good copy: it stays, in colour, and says so.
-        verdictArrives("tt0000105", good = 1)
+        verdictArrives("tt0000105", good = 2)
         assertEquals(listOf("First", "Second", "Fourth", "Fifth", "Sixth"), names(newReleases))
         val early = cards(newReleases)[3]
         assertEquals("In Theaters · Stream Available", early.markWord?.let(app::getString))
@@ -190,7 +190,7 @@ class CinemaRowsTest {
         idle()
         // The verdict lands; the screen isn't told, so the row is driven by hand.
         CinemaOnly.onChange = null
-        CinemaOnly::class.java.getDeclaredField("sources").apply { isAccessible = true }.set(CinemaOnly, { _: String, _: Boolean -> 0 })
+        CinemaOnly::class.java.getDeclaredField("sources").apply { isAccessible = true }.set(CinemaOnly, { _: String, _: Int, _: Int, _: Int -> 0 })
         CinemaOnly.askDates = { JSONObject(running.toString()) }
         CinemaOnly.lookup(app, "cr-fixture", "p1", "tt0000103", year)
         assertTrue(CinemaOnly.hides("tt0000103"))
