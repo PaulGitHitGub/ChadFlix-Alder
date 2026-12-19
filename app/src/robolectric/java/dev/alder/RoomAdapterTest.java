@@ -663,6 +663,30 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertEquals(View.GONE, shade.getVisibility());
     }
 
+    /** Review 14 (M2): the film's first frame went to the lobby's surface before the player had one. If Media3 never reports
+     *  it again, the art still goes: 3 s after the hand-off, or as soon as the film plays, whichever comes first. */
+    @Test public void theRoomsPlayerArtGoesAfter3sWithNoFirstFrame() {
+        PlayerActivity player = guestStarts(JA_ES, List.of("jpn", "en"), List.of("spa"));
+        watching.start().resume().visible();
+        View art = getField(player, "backdropArt"), shade = getField(player, "backdropShade");
+        idle(1500); // as long as the first-frame test holds it
+        assertEquals(View.VISIBLE, art.getVisibility());
+        idle(1500); // 3 s after the hand-off (the player took the file as it was created)
+        assertEquals(View.GONE, art.getVisibility());
+        assertEquals(View.GONE, shade.getVisibility());
+    }
+
+    @Test public void theRoomsPlayerArtGoesWhenTheFilmPlays() {
+        PlayerActivity player = guestStarts(JA_ES, List.of("jpn", "en"), List.of("spa"));
+        watching.start().resume().visible();
+        View art = getField(player, "backdropArt");
+        idle(500);
+        assertEquals(View.VISIBLE, art.getVisibility());
+        for (androidx.media3.common.Player.Listener listener : new java.util.ArrayList<>(copyListeners)) listener.onIsPlayingChanged(true);
+        idle(400);
+        assertEquals(View.GONE, art.getVisibility());
+    }
+
     private void assertStartsIn(String audio, String subtitles, PlayerActivity player) {
         androidx.media3.common.TrackSelectionParameters choices = real.getTrackSelectionParameters();
         assertEquals(List.of(audio), choices.preferredAudioLanguages);

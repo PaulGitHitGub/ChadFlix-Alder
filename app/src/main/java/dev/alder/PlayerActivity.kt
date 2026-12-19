@@ -481,6 +481,7 @@ internal class HighlightLayout(context: Context) : FrameLayout(context) {
 }
 
 private const val START_BUFFER_MS = 2_000
+private const val ROOM_ART_NET_MS = 3_000L // the room's art goes by then even if the first frame is never reported
 private const val REBUFFER_MS = 4_000
 
 /** Lobby preparation and solo playback use the same renderers, selector and buffers. */
@@ -657,8 +658,13 @@ class PlayerActivity : Screen() {
         started = true
         prepared = true
         // The art stays until the film's first frame is on screen ([onRenderedFirstFrame]), as on any start: the room's
-        // first one is the countdown's last picture, and gone at once it left the paused black frame behind it.
+        // first one is the countdown's last picture, and gone at once it left the paused black frame behind it. Review 14:
+        // that frame went to the lobby's surface first, so in case Media3 never says it again, the film playing or 3 s
+        // takes the art away too.
+        main.postDelayed(roomArtNet, ROOM_ART_NET_MS)
     }
+
+    private val roomArtNet = Runnable { dismissBackdrop() }
 
     /** Main thread, after reading the host's already-open header off main. */
     internal fun roomHostTiming(source: Opened, header: RoomTiming?): RoomTiming? {
@@ -1162,7 +1168,11 @@ class PlayerActivity : Screen() {
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = playIntent(playWhenReady, reason)
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
-                if (roomExit != null) { roomPlayback?.mediaChanged(); return }
+                if (roomExit != null) {
+                    if (isPlaying) dismissBackdrop()
+                    roomPlayback?.mediaChanged()
+                    return
+                }
                 upNextButton?.running = isPlaying // a stall holds the fill too
             }
 
@@ -1415,6 +1425,7 @@ class PlayerActivity : Screen() {
     }
 
     private fun dismissBackdrop() {
+        main.removeCallbacks(roomArtNet)
         if (::backdropArt.isInitialized && backdropArt.visibility == View.VISIBLE) {
             backdropArt.exit(PAGE_MS).alpha(0f).withEndAction { backdropArt.visibility = View.GONE }
             backdropShade.exit(PAGE_MS).alpha(0f).withEndAction { backdropShade.visibility = View.GONE }
