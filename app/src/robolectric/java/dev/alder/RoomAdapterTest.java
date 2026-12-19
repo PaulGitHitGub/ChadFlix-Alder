@@ -1915,6 +1915,25 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertTrue("three failed tries: Source Unavailable", playUI.getState().getRetry());
     }
 
+    /** Re-check 14 (M1): a copy that binds and never plays (still Catching Up 11 s on) is the decoder wedging too. Time since
+     *  the bind never counts as working: the fourth failure ends on Source Unavailable. */
+    @Test public void aCopyThatBindsAndNeverPlaysEndsOnTheCard() {
+        playFilm();
+        tick(1000);
+        session.getPlayback().ended(true);
+        back("loading");
+        for (int i = 1; i <= 3; i++) {
+            if (i > 1) alive(3000); // the try's wait, 1 or 2 s
+            complete.invoke(prepared());
+            back("catching");
+            assertNotNull(session.getPlayback());
+            alive(11000); // bound, never playing: this decoder stays behind the room (the room answers it all along)
+            if (session.getPlayback() != null) session.getPlayback().ended(true);
+            assertNull(session.getPlayback());
+            assertEquals("failure " + (i + 1), i == 3, playUI.getState().getRetry());
+        }
+    }
+
     /** A copy that binds and fails at once, again and again, is the decoder wedging: each of those binds is a failed try, and
      *  the fourth failure ends on Source Unavailable instead of reopening forever. */
     @Test public void aCopyThatBindsThenFailsAtOnceEndsOnTheCard() {
@@ -1939,7 +1958,9 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertSame("no fourth reopen", last, complete);
     }
 
-    /** Review 14 (S3): after Source Unavailable, the room's link coming back is one try more by itself, with the same row. */
+    /** Review 14 (S3): after Source Unavailable, the room's link coming back is one try more by itself, with the same row.
+     *  Re-check 14 (S2), the blip: the link drops 10 s into the card's wait (which ends its 30 s try) and comes back; its try
+     *  fails too, so the 30 s try is armed once more, and that is all. */
     @Test public void sourceUnavailableTriesOnceMoreWhenTheLinkComesBack() throws Exception {
         playFilm();
         tick(1000);
@@ -1954,6 +1975,7 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertTrue(playUI.getState().getRetry());
         Function1<? super RoomFile, Unit> card = complete;
         org.json.JSONObject at = session.getSnapshot().getState();
+        pass(10000);
         getLink().lose();
         tick(1300);
         getLink().grant();
@@ -1966,6 +1988,13 @@ public class RoomAdapterTest extends RoomActivityFixture {
         for (int i=0;i<5;i++) { if (i>0) tick(150); getLink().pong((int)at.getLong("rev")); }
         assertNotSame("the link is back: one try", card, complete);
         assertSame(row, openingRow);
+        card = complete;
+        complete.invoke(null);
+        assertTrue(playUI.getState().getRetry());
+        pass(29999);
+        assertSame(card, complete);
+        pass(1);
+        assertNotSame("30 s after the link's try: one more", card, complete);
         card = complete;
         complete.invoke(null);
         assertTrue(playUI.getState().getRetry());

@@ -76,9 +76,10 @@ internal class RoomAdapter(
     var recovering: RoomFile? = null
         private set
     private var tries = 0
-    private var steadyAt = 0L
+    private var holdMs = HELD_MS // how long the bound copy must play before its tries count afresh: a minute after the card
     private var afterCard = false // the copy's try now is one after Source Unavailable: by hand, its 30 s one or the link's return
     private var lateTried = false // that 30 s try is spent until the copy plays again
+    private var linkTry = false // the try now is the one a returning link gives the card: if it fails, the 30 s one is armed again
     private var retryCard: android.app.Dialog? = null
     private var reportId: Long? = null
     private var repeatReport = false
@@ -206,15 +207,18 @@ internal class RoomAdapter(
     }
 
     /** The bound copy stopped getting there. Reopen its verified row at the room's position: at once, then after 1 and 2 s
-     *  ([REOPENS] failed tries in a row; a try that plays [HELD_MS] starts the count again, one after the card a minute). */
+     *  ([REOPENS] failed tries in a row; a copy that has played [HELD_MS] starts the count again, one after the card a minute). */
     fun recover(owner: PlayerActivity, copy: RoomFile?): Boolean {
         val room = session ?: return false
         val view = room.snapshot ?: return false
         val playback = room.playback ?: return false
         if (owner !== player || copy == null || !copy.matches(view) ||
             room.lobby?.inProgress != true || playback.controls == null) return false
+        // Re-check 14 (M1): played, not bound. A copy that binds and never plays (the decoder wedging) fails at its stuck
+        // timer, past any time since the bind, and was reopened afresh each time, for good.
+        val played = playback.playedAt
         playback.detach()
-        if (room.loop.now() >= steadyAt) {
+        if (played != 0L && room.loop.now() - played >= holdMs) {
             tries = 0
             lateTried = false
         }
@@ -233,11 +237,14 @@ internal class RoomAdapter(
         if (tries >= REOPENS) {
             android.util.Log.i("RoomReopen", "stop tries=$tries card=sourceUnavailable")
             failed = true
+            afterCard = false
             if (room.lobby?.you?.ready == true) report("loading")
             // Review 14 (the owner's call): a Wi-Fi dip outlasts the quick tries, and nobody may be near the remote. The card
             // gets one try more by itself 30 s on, and one when the room's link comes back (changed() checks the row again).
-            if (!lateTried) {
+            // A returning link drops the 30 s one, so a link try that fails arms it again: one each return, and one after it.
+            if (!lateTried || linkTry) {
                 lateTried = true
+                linkTry = false
                 val ticket = attempt
                 room.later(LATE_TRY_MS) {
                     val view = room.snapshot
@@ -391,6 +398,11 @@ internal class RoomAdapter(
             } else if (lobby.mode != "finished" && (lobby.needsFileCheck || retained == null)) {
                 // A link that dropped mid-recovery goes on with the same row.
                 if (recovering?.matches(view) != true || !lobby.inProgress || !lobby.you.included) recovering = null
+                if (recovering != null && tries >= REOPENS) {
+                    android.util.Log.i("RoomReopen", "retry linkBack=true")
+                    linkTry = true
+                    afterCard = true
+                }
                 checkFile(movie!!, recovering?.source?.stream ?: selected.takeIf { host && view.g == selectedGeneration }, view)
                 if (view !== session.snapshot) return
             }
@@ -525,10 +537,11 @@ internal class RoomAdapter(
         if (recovering != null) {
             recovering = null
             // Review 14: only failed tries count. A reopen that plays on for 10 s starts them again, so a slow evening of drops
-            // is not stopped by its fourth; one that fails inside those 10 s was a failed try. A try after the card that plays
-            // is not counted afresh until it has held a minute.
-            steadyAt = room.loop.now() + if (afterCard) 60000 else HELD_MS
+            // is not stopped by its fourth; one that fails before it has played 10 s was a failed try. A try after the card
+            // is not counted afresh until it has played a minute.
+            holdMs = if (afterCard) 60000 else HELD_MS
             afterCard = false
+            linkTry = false
         }
         bridge?.checkTracks(prepared.decoder.currentTracks, hostLanguages())
     }
@@ -749,9 +762,10 @@ internal class RoomAdapter(
         bridge?.closed(reason)
         recovering = null
         tries = 0
-        steadyAt = 0
+        holdMs = HELD_MS
         afterCard = false
         lateTried = false
+        linkTry = false
         bridge = null
         session = null
         sentReplacement = null

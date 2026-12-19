@@ -125,6 +125,10 @@ internal class RoomPlayback(
         private set
     /** This TV ran dry and has asked the room to wait: the pause that follows is the room's, not a viewer's. */
     val stalled get() = stallId != 0L
+    /** When this copy first played with the room (the session's clock), 0 until it has: a reopen counts as working only
+     *  once it has played on a while ([RoomAdapter.HELD_MS]), never by time alone. */
+    var playedAt = 0L
+        private set
 
     /** [aimedRev] is the room revision a reopen aimed its landing in, and 0 when it aimed nowhere. */
     fun bind(aimedRev: Long = 0) {
@@ -551,6 +555,7 @@ internal class RoomPlayback(
             catching = false
             if (!running) return
             started = true
+            if (playedAt == 0L) playedAt = now
             barrierMedia = -1L
             if (!v.clock.ready) {
                 deck.speed = 1f
