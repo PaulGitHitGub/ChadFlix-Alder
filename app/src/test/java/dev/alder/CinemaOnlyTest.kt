@@ -1107,24 +1107,27 @@ class CinemaOnlyTest {
 
     // ---------- review-fable.md fix pass (2026-12-18) ----------
 
-    // M1: a playable film's recheck that fails (the add-on with its copy times out; TMDB doesn't answer) keeps its label.
+    private val timers get() = CinemaOnly::class.java.getDeclaredField("timers").apply { isAccessible = true }.get(CinemaOnly)
+        as Map<String, java.util.concurrent.ScheduledFuture<*>>
+    private val unknowns get() = CinemaOnly::class.java.getDeclaredField("unknowns").apply { isAccessible = true }.get(CinemaOnly)
+        as Map<String, Int>
+    private val hourly = CinemaOnly.SECOND_ASK_MS - 60_000L..CinemaOnly.SECOND_ASK_MS * 11 / 10
+    private val fourHourly = CinemaOnly.RECHECK_MS - 60_000L..CinemaOnly.RECHECK_MS * 11 / 10
+
     @Test fun anAddOnWithNoAnswerIsAskedHourlyThreeTimesThenEveryFour() = withSaved {
         CinemaOnly.load(profile(), "key")
         val day = localEpochDay()
         val y = java.time.LocalDate.ofEpochDay(day).year
         val inTheaters = dates(Triple("US", 3, onDay(day - 15))) // no home date: the good-copy ask decides
-        val timers = CinemaOnly::class.java.getDeclaredField("timers").apply { isAccessible = true }.get(CinemaOnly)
-            as Map<String, java.util.concurrent.ScheduledFuture<*>>
+        var tmdb = inTheaters
         fun next() = timers.getValue("tt9301").getDelay(java.util.concurrent.TimeUnit.MILLISECONDS)
-        val hourly = CinemaOnly.SECOND_ASK_MS - 60_000L..CinemaOnly.SECOND_ASK_MS * 11 / 10
-        val fourHourly = CinemaOnly.RECHECK_MS - 60_000L..CinemaOnly.RECHECK_MS * 11 / 10
         var good: Int? = null
         val field = CinemaOnly::class.java.getDeclaredField("sources").apply { isAccessible = true }
         val was = field.get(CinemaOnly)
         val waits = mutableListOf<Int>()
         try {
             field.set(CinemaOnly, { _: String, _: Int, _: Int, wait: Int -> waits += wait; good })
-            withTmdb({ JSONObject(inTheaters.toString()) }) {
+            withTmdb({ JSONObject(tmdb.toString()) }) {
                 repeat(CinemaOnly.UNKNOWN_RETRIES) {
                     forgetAnswers(); runCheck("tt9301", y)
                     assertTrue(CinemaOnly.hides("tt9301"))
@@ -1136,11 +1139,51 @@ class CinemaOnlyTest {
                 assertTrue("${next()}", next() in fourHourly)
                 good = null; forgetAnswers(); runCheck("tt9301", y) // the count starts again
                 assertTrue("${next()}", next() in hourly)
+                // An answer of "out" (its home date come, no timer left) clears the count too.
+                repeat(CinemaOnly.UNKNOWN_RETRIES) { forgetAnswers(); runCheck("tt9301", y) }
+                assertEquals(CinemaOnly.UNKNOWN_RETRIES + 1, unknowns["tt9301"])
+                tmdb = dates(Triple("US", 3, onDay(day - 15)), Triple("US", 4, onDay(day - 2)))
+                forgetAnswers(); runCheck("tt9301", y)
+                assertFalse(CinemaOnly.hides("tt9301"))
+                assertFalse("tt9301" in unknowns)
             }
         } finally { field.set(CinemaOnly, was); timers.values.forEach { it.cancel(false) } }
         assertTrue(waits.all { it == CinemaOnly.SOURCES_WAIT_MS }) // the queue's wait; the title page's is Sources' own
     }
 
+    // A playable film whose good-copy ask gets no answer keeps its label, and is asked on the same capped, spread hourly count.
+    @Test fun aPlayableFilmsDeadAddOnIsAskedHourlyThreeTimesThenEveryFour() = withSaved {
+        CinemaOnly.load(profile(), "key")
+        val day = localEpochDay()
+        val y = java.time.LocalDate.ofEpochDay(day).year
+        val running = dates(Triple("US", 3, onDay(day - 23)), Triple("US", 4, onDay(day + 11)))
+        fun next() = timers.getValue("tt9302").getDelay(java.util.concurrent.TimeUnit.MILLISECONDS)
+        var good: Int? = 2
+        try {
+            withTmdb({ JSONObject(running.toString()) }) {
+                withSources({ good }) {
+                    runCheck("tt9302", y)
+                    assertTrue(CinemaOnly.early("tt9302"))
+                    good = null // the add-on with its copy is dead
+                    repeat(CinemaOnly.UNKNOWN_RETRIES) {
+                        forgetAnswers(); runCheck("tt9302", y)
+                        assertTrue(CinemaOnly.early("tt9302"))
+                        assertTrue("ask ${it + 1}: ${next()}", next() in hourly)
+                    }
+                    val spreadOut = spread("tt9302", CinemaOnly.SECOND_ASK_MS, retry = true) // like a hidden film's retry
+                    assertTrue("${next()}", next() in spreadOut - 60_000L..spreadOut)
+                    forgetAnswers(); runCheck("tt9302", y)
+                    assertTrue(CinemaOnly.early("tt9302"))
+                    assertTrue("${next()}", next() in fourHourly)
+                    good = 2; forgetAnswers(); runCheck("tt9302", y) // it answers again: the count starts again
+                    assertTrue(CinemaOnly.early("tt9302"))
+                    assertFalse("tt9302" in unknowns)
+                }
+            }
+        } finally { timers.values.forEach { it.cancel(false) } }
+    }
+
+    // M1: a playable film's recheck that fails (the add-on with its copy times out; TMDB doesn't answer) keeps its label.
     @Test fun aFailedRecheckNeverTakesAPlayableFilmAway() = withSaved {
         val a = profile()
         CinemaOnly.load(a, "key")

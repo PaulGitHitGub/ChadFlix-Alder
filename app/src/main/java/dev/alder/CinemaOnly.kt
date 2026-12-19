@@ -516,7 +516,12 @@ object CinemaOnly {
             if (answer == null && was?.state == HIDDEN) return later(key, year, SECOND_ASK_MS)
             // Nor is a playable film taken away on a failure: TMDB or the add-on with its good copy not answering keeps
             // "In Theaters · Stream Available" and asks again soon. Only a real answer (no good copy, or out) changes it.
-            if (was?.state == EARLY && (answer == null || state == HIDDEN && copyUnknown)) return later(key, year, SECOND_ASK_MS)
+            if (was?.state == EARLY && answer == null) return later(key, year, SECOND_ASK_MS)
+            // An add-on with no answer: asked again in about an hour, [UNKNOWN_RETRIES] times in a row, then every four.
+            val retry = copyUnknown && state == HIDDEN && unknowns.merge(key, 1, Int::plus)!! <= UNKNOWN_RETRIES
+            if (!copyUnknown) unknowns.remove(key)
+            if (was?.state == EARLY && state == HIDDEN && copyUnknown)
+                return later(key, year, spread(key, if (retry) SECOND_ASK_MS else RECHECK_MS, retry))
             val check = Check(state, digital, now, answer?.optInt("id")?.takeIf { it > 0 } ?: was?.tmdb ?: 0, year,
                 if (answer != null) opensOn(answer, Tmdb.region) else was?.opens, slate ?: was?.slate, dated,
                 if (answer != null) homeAnywhere(answer, today) else was?.home, if (answer != null) runtime else was?.runtime ?: 0)
@@ -535,12 +540,7 @@ object CinemaOnly {
             dirty = true
             // A film out with a source but still slated (a copy ahead of its date) is asked again until its date: its title page goes by the slate.
             if (state == OUT && check.slate?.slated != true) timers.remove(key)?.cancel(false)
-            else {
-                // An add-on with no answer: asked again in about an hour, [UNKNOWN_RETRIES] times in a row, then every four.
-                val retry = copyUnknown && state == HIDDEN && unknowns.merge(key, 1, Int::plus)!! <= UNKNOWN_RETRIES
-                if (!copyUnknown) unknowns.remove(key)
-                later(key, year, spread(key, recheckIn(was, check, now, retry), retry))
-            }
+            else later(key, year, spread(key, recheckIn(was, check, now, retry), retry))
         }
     }
 
