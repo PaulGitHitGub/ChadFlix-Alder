@@ -289,25 +289,51 @@ object MkvChapters {
     // A room needs the exact identity-encoded range and the full file length on both reads.
     internal fun range(url: URL, start: Long, headers: Map<String, String>, exact: Boolean = false,
                        canceled: () -> Boolean = { false }, pinned: URL? = null): Block? {
-        // A fingerprint tail reuses the head's final address. Only the original origin owns headers.
-        var current = pinned ?: url
         val end = start + (BUFFER_SIZE - 1)
         val began = System.nanoTime()
         fun stopped() = exact && (canceled() || System.nanoTime() - began >= 8_000_000_000L)
+        val c = connect(url, start, end, headers, exact, ::stopped, pinned) ?: return null
+        try {
+            val total = if (exact) exactSize(c, start, end) ?: return null else 0L
+            return c.inputStream.use { input ->
+                val bytes = ByteArray(BUFFER_SIZE)
+                var count = 0
+                while (count < BUFFER_SIZE) {
+                    if (stopped()) return null
+                    val read = input.read(bytes, count, BUFFER_SIZE - count)
+                    if (read <= 0) break
+                    count += read
+                }
+                if (exact && (count != BUFFER_SIZE || stopped() || input.read() != -1)) return null
+                Block(if (count == BUFFER_SIZE) bytes else bytes.copyOf(count), total,
+                    if (exact) c.getHeaderField("ETag") else null, c.url)
+            }
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    /** One request for bytes [start]..[end], through at most three redirects: the answering connection (206 when [exact]),
+     *  for the caller to read and disconnect, or null. The room's speed check ([RoomSpeed]) asks the same way. */
+    internal fun connect(url: URL, start: Long, end: Long, headers: Map<String, String>, exact: Boolean,
+                         stopped: () -> Boolean, pinned: URL? = null, timeoutMs: Int = 8_000): HttpURLConnection? {
+        // A fingerprint tail reuses the head's final address. Only the original origin owns headers.
+        var current = pinned ?: url
         for (redirect in 0..3) {
             if (stopped() || (current.protocol != "http" && current.protocol != "https")) return null
             val c = current.openConnection() as HttpURLConnection
-            c.instanceFollowRedirects = false
-            c.useCaches = false
-            c.connectTimeout = 8_000
-            c.readTimeout = 8_000
-            // Never forward the add-on's private headers to another host.
-            val same = current.host == url.host && (!exact || current.protocol == url.protocol && current.port == url.port)
-            c.setRequestProperty("User-Agent", headers["User-Agent"].takeIf { same || !exact } ?: Http.userAgent)
-            if (same) for ((k, v) in headers) if (!k.equals("User-Agent", ignoreCase = true)) c.setRequestProperty(k, v)
-            if (exact) c.setRequestProperty("Accept-Encoding", "identity")
-            c.setRequestProperty("Range", "bytes=$start-$end")
+            var keep = false
             try {
+                c.instanceFollowRedirects = false
+                c.useCaches = false
+                c.connectTimeout = timeoutMs
+                c.readTimeout = timeoutMs
+                // Never forward the add-on's private headers to another host.
+                val same = current.host == url.host && (!exact || current.protocol == url.protocol && current.port == url.port)
+                c.setRequestProperty("User-Agent", headers["User-Agent"].takeIf { same || !exact } ?: Http.userAgent)
+                if (same) for ((k, v) in headers) if (!k.equals("User-Agent", ignoreCase = true)) c.setRequestProperty(k, v)
+                if (exact) c.setRequestProperty("Accept-Encoding", "identity")
+                c.setRequestProperty("Range", "bytes=$start-$end")
                 val code = c.responseCode
                 if (code in 301..308) {
                     if (pinned != null) return null
@@ -315,24 +341,11 @@ object MkvChapters {
                     current = if (exact) URL(current, location) else URL(location)
                     continue
                 }
-                if (code !in 200..206) return null
-                if (exact && (code != 206 || stopped())) return null
-                val total = if (exact) exactSize(c, start, end) ?: return null else 0L
-                return c.inputStream.use { input ->
-                    val bytes = ByteArray(BUFFER_SIZE)
-                    var count = 0
-                    while (count < BUFFER_SIZE) {
-                        if (stopped()) return null
-                        val read = input.read(bytes, count, BUFFER_SIZE - count)
-                        if (read <= 0) break
-                        count += read
-                    }
-                    if (exact && (count != BUFFER_SIZE || stopped() || input.read() != -1)) return null
-                    Block(if (count == BUFFER_SIZE) bytes else bytes.copyOf(count), total,
-                        if (exact) c.getHeaderField("ETag") else null, current)
-                }
+                if (code !in 200..206 || exact && (code != 206 || stopped())) return null
+                keep = true
+                return c
             } finally {
-                c.disconnect()
+                if (!keep) c.disconnect()
             }
         }
         return null

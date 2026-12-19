@@ -38,7 +38,8 @@ internal object RoomWire {
         "REACT" to "id emoji",
         "READY" to "id g rev value", "START" to "id term g rev seq exclude",
         "CANCEL_START" to "id term g rev", "TRACKS" to "id g term audio subs", "PAUSE" to "id g rev", "PLAY" to "id g rev",
-        "SEEK" to "id g rev term media", "SKIP" to "id g rev term media", "CONTINUE" to "id g rev term"
+        "SEEK" to "id g rev term media", "SKIP" to "id g rev term media", "CONTINUE" to "id g rev term",
+        "COPIES" to "id g copies"
     )
     private val incoming = mapOf(
         "PAIR_OFFER" to "id challenge until", "PAIR_CHECK" to "request comparison until", "PAIRED" to "member active",
@@ -46,7 +47,8 @@ internal object RoomWire {
         "TITLE" to "g movie duration fpsMilli", "HOST" to "term member previous until",
         "PEOPLE" to "g seq members", "STATE" to "g rev mode media at until cause actor",
         "REACTION" to "seq member name emoji", "MESSAGE" to "seq member name text",
-        "INVITATION" to "code until", "PONG" to "a b c rev", "ACK" to "id", "CLOSED" to "reason"
+        "INVITATION" to "code until", "PONG" to "a b c rev", "ACK" to "id", "CLOSED" to "reason",
+        "COPIES" to "member g copies"
     )
 
     /** A chat message's most characters: two lines in the TV's 260 dp chat column (owner 2026-12-18); 160 bytes at most. */
@@ -80,11 +82,12 @@ internal object RoomWire {
     }
 
     // Android's JSONObject accepts loose JSON and collapses duplicate keys. Check the flat
-    // envelope before decoding. The only nested structure received is the PEOPLE row list.
+    // envelope before decoding. The only nested structures received are the PEOPLE row list and a level 5 host's COPIES.
     private val quoted = Regex(""""(?:[^"\\\x00-\x1f]++|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*+"""")
     private val scalar = "(?:\"|true|false|0|[1-9][0-9]*+)"
     private val row = "\\[$scalar(?:,$scalar){4}\\]"
-    private val field = "\":(?:$scalar|\\[$row(?:,$row){0,5}\\])"
+    private val cut = "\\[$scalar(?:,$scalar){2}\\]"
+    private val field = "\":(?:$scalar|\\[$row(?:,$row){0,5}\\]|\\[(?:$cut(?:,$cut){0,4})?\\])"
     private val whitespace = Regex("[ \\n\\r\\t]++")
     private val envelope = Regex("\\{$field(?:,$field){1,11}\\}")
 
@@ -115,6 +118,29 @@ internal object RoomWire {
             last = row.getLong(0)
         }
         return true
+    }
+
+    /** Level 5: up to five distinct cuts, each `[duration, fpsMilli, fit]` with fit 0 too slow, 1 unknown, 2 fits. */
+    private fun copies(list: JSONArray): Boolean {
+        if (list.length() > 5) return false
+        for (i in 0 until list.length()) {
+            val cut = list.get(i) as? JSONArray ?: return false
+            if (cut.length() != 3 || !number(cut.get(0), 1, 21600000) || !number(cut.get(1), 1, 1000000) ||
+                !number(cut.get(2), 0, 2)) return false
+            if ((0 until i).any { j -> list.getJSONArray(j).let { it.getLong(0) == cut.getLong(0) && it.getLong(1) == cut.getLong(1) } })
+                return false
+        }
+        return true
+    }
+
+    /** What [cuts] says on the wire as COPIES. */
+    fun copies(cuts: List<RoomAutoPick.Cut>) = JSONArray().apply {
+        for (c in cuts) put(JSONArray().put(c.timing.duration).put(c.timing.fpsMilli).put(c.fit))
+    }
+
+    /** A COPIES frame's cuts. */
+    fun cuts(list: JSONArray) = List(list.length()) { i ->
+        list.getJSONArray(i).let { RoomAutoPick.Cut(RoomTiming(it.getLong(0), it.getInt(1)), it.getInt(2)) }
     }
 
     private fun validate(m: JSONObject, server: Boolean) {
@@ -162,6 +188,7 @@ internal object RoomWire {
                 }
                 "phase" -> v in phase
                 "members" -> members(v as JSONArray)
+                "copies" -> copies(v as JSONArray)
                 "reason" -> v in (if (type == "ERROR") errors else closed)
                 "retryMs" -> when (m.get("reason")) {
                     "throttled" -> number(v, 1, 3600000)

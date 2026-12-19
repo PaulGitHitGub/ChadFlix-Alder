@@ -33,8 +33,10 @@ internal class RoomSession(
         /** How long the room holds the place of a TV whose link is down. */
         const val GRACE = 30000L
         /** What this TV takes and sends: the host's languages, on START and STATE (3), and the host's languages now, mid-film, on
-         *  TRACKS (4). It says so on ATTACH to a service of that level. */
-        const val LEVEL = 4
+         *  TRACKS (4); a guest's cuts on COPIES, which a host takes (5). It says so on ATTACH to a service of that level. */
+        const val LEVEL = 5
+        /** Level 5: how long a guest that can play none of the host's copies waits for the host's TV to switch to a cut it has. */
+        const val SWITCH_WAIT = 20000L
 
         fun create(context: Context, origin: String, listener: Listener): RoomSession {
             val http = RoomSocket.client(context.applicationContext)
@@ -135,6 +137,18 @@ internal class RoomSession(
     private val pending = HashSet<Long>()
     private var refresh = 0L
     private var retryingRefresh = false
+    // Level 5, a guest: the copies of the room's movie this TV read, in memory only (for its cuts, and a rematch with no
+    // new reads; tests set it), and the g they last went to on this link.
+    internal var copies: Pair<String, List<RoomIdentity.Copy>>? = null
+    private var copiesFor = 0L
+    private var copiesId = 0L
+    private var awaiting = 0L
+    /** A guest that can play none of the host's copies, waiting for the host's TV to switch to a cut it has ([SWITCH_WAIT]). */
+    val awaitingCut get() = awaiting != 0L && awaiting == matchId
+    /** Level 5, the host: each guest's cuts for this g as the room passed them on, and how many have come. */
+    val heard = HashMap<Long, List<RoomAutoPick.Cut>>()
+    var heardCount = 0
+        private set
 
     fun host(name: String, movie: String, timing: RoomTiming) {
         if (step != Step.IDLE) return
@@ -237,6 +251,11 @@ internal class RoomSession(
                 }
                 return
             }
+            if (id == copiesId && pending.remove(id)) {
+                // The host's TV takes no cuts (older, or none during a handover), or the film moved on: as before level 5.
+                if (awaitingCut) finish("noMatch", leave = true)
+                return
+            }
             val remove = removeSent?.takeIf { it.first == id }
             if (remove != null) removeSent = null
             if (remove != null && reason == "throttled" && pending.remove(id)) {
@@ -295,6 +314,7 @@ internal class RoomSession(
                 state = null
                 if (g != next) {
                     g = next
+                    heard.clear()
                     landings = RoomLandings()
                     matchId++
                     checkFailed = false
@@ -357,6 +377,12 @@ internal class RoomSession(
                 if (snapshot != null) observer?.changed(this)
             }
             "REACTION", "MESSAGE" -> social.receive(m)
+            "COPIES" -> {
+                if (m.getLong("g") != g) return
+                heard[m.getLong("member")] = RoomWire.cuts(m.getJSONArray("copies"))
+                heardCount++
+                observer?.changed(this)
+            }
             "ACK" -> {
                 val id = m.getLong("id")
                 if (pending.remove(id) && id == readyId) updating(0)
@@ -394,6 +420,7 @@ internal class RoomSession(
         if (view.isHost || lobby!!.you.ready || lobby!!.mode == "finished") checkFailed = false
         playback?.sync()
         exit?.refresh()
+        reportCopies()
         if (seconds > 0) later(left - (seconds - 1) * 1000L) {
             if (snapshot === view) showLobby(view)
         }
@@ -436,7 +463,7 @@ internal class RoomSession(
     fun tracks(languages: RoomLanguages): Long? {
         val view = snapshot ?: return null
         val mode = view.state.getString("mode")
-        if (!view.isHost || wireLevel < LEVEL || mode == "lobby" || mode == "finished" ||
+        if (!view.isHost || wireLevel < 4 || mode == "lobby" || mode == "finished" ||
             !RoomWire.validLanguages(languages.audio, languages.wireSubs)) return null
         return command("TRACKS", "g" to view.g, "term" to view.term, "audio" to languages.audio, "subs" to languages.wireSubs)
     }
@@ -583,6 +610,28 @@ internal class RoomSession(
         refresh = 0
         proof = ""
         attach = emptyArray()
+        heard.clear()
+        copiesFor = 0
+    }
+
+    // Level 5, a guest in the lobby: the cuts it can play go to the host's TV, once per film and link, from memory.
+    private fun reportCopies(): Boolean {
+        val view = snapshot ?: return false
+        val (movie, list) = copies ?: return false
+        if (view.isHost || wireLevel < 5 || movie != view.title.getString("movie") || view.state.getString("mode") != "lobby") return false
+        if (copiesFor == view.g) return true
+        copiesId = command("COPIES", "g" to view.g, "copies" to RoomWire.copies(RoomIdentity.cuts(list))) ?: return false
+        copiesFor = view.g
+        return true
+    }
+
+    // Level 5: a guest that can play none of the host's copies tells the host's TV the cuts it has, and gives it a while to
+    // switch to one before Can't Play This Movie. With nothing read there is nothing to switch to.
+    private fun awaitSwitch(id: Long, movie: String, read: List<RoomIdentity.Copy>) {
+        copies = movie to read
+        if (read.isEmpty() || !reportCopies()) return finish("noMatch", leave = true)
+        awaiting = id
+        later(SWITCH_WAIT) { if (awaitingCut && awaiting == id) finish("noMatch", leave = true) }
     }
 
     fun cancelGuestMatch() {
@@ -603,16 +652,28 @@ internal class RoomSession(
         val hostTiming = RoomTiming(view.title.getLong("duration"), view.title.getInt("fpsMilli"))
         val id = ++matchId
         checkFailed = false
+        // Level 5: the copies already read for this movie are taken again without a read, a big copy is opened only if this
+        // TV's line can carry it ([RoomSpeed]), and the rest are read once the match is open, for the host's TV.
+        val reports = wireLevel >= 5
+        val known = copies?.takeIf { reports && it.first == movie }?.second.orEmpty()
+        val connection = epoch
         executor.execute {
             val result = runCatching {
-                RoomIdentity.pick(movie, rows, expectedMs, hostTiming, previous) { matchId != id }
+                RoomIdentity.pick(movie, rows, expectedMs, hostTiming, previous, { matchId != id }, known)
             }.getOrElse { RoomIdentity.Selection(unreadable = true) }
+            var read: List<RoomIdentity.Copy>? = null
+            fun all() = read ?: RoomIdentity.inventory(movie, rows, expectedMs, known + result.read) { matchId != id }.also { read = it }
+            val chosen = result.copy?.let { first ->
+                if (!reports) first else runCatching {
+                    RoomSpeed.choose(first, { all().filter { hostTiming.matches(it.timing) } }) { RoomSpeed.test(it, { matchId != id }) }
+                }.getOrDefault(first)
+            }
             if (id == matchId) loop.post(0) {
                 if (id != matchId || !current()) return@post
                 val seat = lobby ?: return@post
                 when {
-                    result.copy != null -> prepare(result.copy)
-                    !incomplete && !result.unreadable -> finish("noMatch", leave = true)
+                    chosen != null -> prepare(chosen)
+                    !incomplete && !result.unreadable -> if (reports) awaitSwitch(id, movie, result.read) else finish("noMatch", leave = true)
                     // The caller retains this exact paused decoder across a mid-film reconnect.
                     seat.inProgress && seat.you.included && previous?.movie == movie &&
                         hostTiming.matches(previous.timing) -> prepare(previous)
@@ -620,6 +681,17 @@ internal class RoomSession(
                         checkFailed = true
                         observer?.changed(this)
                     }
+                }
+            }
+            // Its copies hold for the movie on this link, whatever becomes of this match (a prepared copy ends it).
+            if (reports && chosen != null) {
+                val mine = runCatching {
+                    read ?: RoomIdentity.inventory(movie, rows, expectedMs, known + result.read) { epoch != connection }
+                }.getOrNull() ?: return@execute
+                if (epoch == connection) loop.post(0) {
+                    if (epoch != connection || snapshot?.title?.getString("movie") != movie) return@post
+                    copies = movie to mine
+                    reportCopies()
                 }
             }
         }
@@ -649,6 +721,7 @@ internal class RoomSession(
             link?.send(RoomWire.encode("LEAVE", "id" to nextId)) == true
         val ending = step == Step.ENDING
         step = Step.CLOSED
+        copies = null
         reset(sent || ending)
         invitation = null
         route = ""

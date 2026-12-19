@@ -22,10 +22,14 @@ internal data class RoomIdentity private constructor(val movie: String, val hash
     }
 
     // Exact identities stay on this TV. Reuse timing only for an already measured local copy.
+    // [size]: the exact file length the fingerprint read (0 when unknown). [fit]: this TV's line for it ([RoomSpeed]).
     class Copy(val movie: String, val row: Stream, val timing: RoomTiming, val first: ByteArray,
-               val salt: ByteArray, val check: String, val torrent: String?)
+               val salt: ByteArray, val check: String, val torrent: String?, val size: Long = 0) {
+        var fit = RoomSpeed.UNKNOWN
+    }
 
-    class Selection(val copy: Copy? = null, val unreadable: Boolean = false)
+    /** [read]: every copy this pass read or already knew, matching or not, in rank order. */
+    class Selection(val copy: Copy? = null, val unreadable: Boolean = false, val read: List<Copy> = emptyList())
 
     companion object {
         private val imdb = Regex("tt[0-9]{7,10}")
@@ -58,24 +62,55 @@ internal data class RoomIdentity private constructor(val movie: String, val hash
                    probe: (Stream) -> Copy?): Selection {
             var best: Copy? = null
             var unreadable = false
+            val read = ArrayList<Copy>()
             for (row in guestCandidates(rows)) {
                 if (best != null && row.height <= best.row.height) continue
-                if (stopped()) return Selection(best, true)
+                if (stopped()) return Selection(best, true, read)
                 fun read() = runCatching { probe(row) }.getOrNull()
                 val copy = read() ?: if (!stopped()) read() else null
                 if (copy == null) unreadable = true
-                else if (host == null || host.matches(copy.timing)) best = copy
+                else {
+                    read += copy
+                    if (host == null || host.matches(copy.timing)) best = copy
+                }
             }
-            return Selection(best, unreadable)
+            return Selection(best, unreadable, read)
         }
 
+        /** [known]: copies this TV already read for the movie (level 5), taken again without a second read. */
         fun pick(movie: String, rows: List<Stream>, expectedMs: Long, host: RoomTiming?,
-                 previous: Copy?, canceled: () -> Boolean): Selection {
+                 previous: Copy?, canceled: () -> Boolean, known: List<Copy> = emptyList()): Selection {
             val began = System.nanoTime()
             fun stopped() = canceled() || System.nanoTime() - began >= 30_000_000_000L
             return select(rows, host, ::stopped) { row ->
-                inspect(movie, row, URL(row.url), row.headers, expectedMs, previous, ::stopped)
+                known(known, row) ?: inspect(movie, row, URL(row.url), row.headers, expectedMs, previous, ::stopped)
             }
+        }
+
+        private fun known(known: List<Copy>, row: Stream) = known.firstOrNull { it.row.url == row.url }
+
+        /** Level 5: every candidate copy this TV can read ([guestCandidates]), [known] ones without a second read, in rank
+         *  order, within the same 30 s budget. What a guest reports to the room as its cuts, and the host's own to pick from. */
+        fun inventory(movie: String, rows: List<Stream>, expectedMs: Long, known: List<Copy>, canceled: () -> Boolean): List<Copy> {
+            val began = System.nanoTime()
+            fun stopped() = canceled() || System.nanoTime() - began >= 30_000_000_000L
+            return guestCandidates(rows).mapNotNull { row ->
+                known(known, row) ?: if (stopped()) null else runCatching {
+                    inspect(movie, row, URL(row.url), row.headers, expectedMs, null, ::stopped)
+                }.getOrNull()
+            }.toList()
+        }
+
+        /** The distinct cuts among [copies] (same length within 1 s, same frame rate), in rank order, each with the best
+         *  [Copy.fit] of its copies. */
+        fun cuts(copies: List<Copy>): List<RoomAutoPick.Cut> {
+            val cuts = ArrayList<RoomAutoPick.Cut>()
+            for (copy in copies) {
+                val i = cuts.indexOfFirst { it.timing.matches(copy.timing) }
+                if (i < 0) cuts += RoomAutoPick.Cut(copy.timing, copy.fit)
+                else if (copy.fit > cuts[i].fit) cuts[i] = RoomAutoPick.Cut(cuts[i].timing, copy.fit)
+            }
+            return cuts.take(5)
         }
 
         /** Only the single copy the host already opened for playback, never an automatic lookup. */
@@ -107,14 +142,14 @@ internal data class RoomIdentity private constructor(val movie: String, val hash
             val salt = previous?.salt ?: ByteArray(16).also { SecureRandom().nextBytes(it) }
             val torrent = candidate(movie, row)?.check(salt)
             if (torrent != null && previous != null && torrent == previous.torrent) {
-                return Copy(movie, row, previous.timing, previous.first, salt, previous.check, torrent)
+                return Copy(movie, row, previous.timing, previous.first, salt, previous.check, torrent, previous.size)
             }
             val file = fingerprint(movie, salt, link, headers, canceled) ?: return null
             val timing = if (file.check == previous?.check) previous.timing else try {
                 readTiming(link, headers, file.head, file.tail, canceled) ?: return null
             } catch (_: IOException) { return null }
             if (placeholderClip(timing.duration, false, expectedMs, row.debrid != null)) return null
-            return Copy(movie, row, timing, file.first, salt, file.check, torrent)
+            return Copy(movie, row, timing, file.first, salt, file.check, torrent, file.head.total)
         }
 
         fun playable(local: Long, host: Long, expectedMs: Long, debrid: Boolean, asHls: Boolean) =
