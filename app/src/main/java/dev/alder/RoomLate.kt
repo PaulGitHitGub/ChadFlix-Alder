@@ -31,7 +31,7 @@ internal class RecapCard(screen: Screen, hint: Boolean) : LinearLayout(screen) {
     private val head = screen.text("", Screen.BODY, bold = true).apply {
         includeFontPadding = false; gravity = Gravity.CENTER_VERTICAL
         setSingleLine(); ellipsize = TextUtils.TruncateAt.END
-        minHeight = screen.dp(20) // its 40 px line, taller at Large text; after setSingleLine, whose setLines(1) would replace it
+        minHeight = size(screen, 20) // its 40 px line, taller at Large text; after setSingleLine, whose setLines(1) would replace it
     }
     val body: TextView = screen.text("", Screen.SMALL, color = Screen.TEXT_2).apply { maxLines = LINES; ellipsize = TextUtils.TruncateAt.END }
     private val title = screen.getString(R.string.room_recap_title)
@@ -40,7 +40,7 @@ internal class RecapCard(screen: Screen, hint: Boolean) : LinearLayout(screen) {
     init {
         orientation = VERTICAL
         background = screen.pickerSurface(14)
-        val pad = screen.dp(16)
+        val pad = size(screen, 16)
         setPadding(pad, pad, pad, pad)
         visibility = GONE; alpha = 0f
         addView(LinearLayout(screen).apply {
@@ -49,7 +49,7 @@ internal class RecapCard(screen: Screen, hint: Boolean) : LinearLayout(screen) {
             if (hint) addView(screen.text(R.string.room_recap_hint, Screen.SMALL, color = Screen.TEXT_3).apply { includeFontPadding = false; setSingleLine() },
                 LayoutParams(-2, -2).apply { marginStart = screen.dp(12) })
         }, LayoutParams(-1, -2))
-        addView(body, LayoutParams(-1, -2).apply { topMargin = screen.dp(8) })
+        addView(body, LayoutParams(-1, -2).apply { topMargin = size(screen, 8) })
     }
 
     /** [words] and the room's cut [at] they stop at: "Up to 1:06:00" for a 1:10:00 cut ([RecapText.shownEnd]), smaller, in the body's colour. */
@@ -66,7 +66,16 @@ internal class RecapCard(screen: Screen, hint: Boolean) : LinearLayout(screen) {
     companion object {
         /** Its width: 704 px, and at Large text the whole card 1.15 times (the app's Large grows dp already; the TV's own font
          *  size grows only the words, so the box follows them). */
-        fun width(screen: Screen) = (screen.dp(W_DP) * maxOf(1f, screen.resources.configuration.fontScale)).toInt()
+        fun width(screen: Screen) = size(screen, W_DP)
+
+        /** The film's corner gap ([GAP_DP]): the faces' own corner, so it does not grow with the TV's font size; rounded (60 at
+         *  the app's Large, not 59). */
+        fun gap(screen: Screen) = Math.round(GAP_DP * screen.resources.displayMetrics.density)
+
+        /** [dp] of the card's box (width, padding, gaps), grown with the words at the TV's own font size, rounded as the mock
+         *  rounds (36.8 is 37, not 36). */
+        private fun size(screen: Screen, dp: Int) =
+            Math.round(dp * screen.resources.displayMetrics.density * maxOf(1f, screen.resources.configuration.fontScale))
         const val LINES = 8
         const val W_DP = 352 // 704 px
         const val GAP_DP = 26 // the film's card: 52 px from the top and its side, the faces' own corner (B)

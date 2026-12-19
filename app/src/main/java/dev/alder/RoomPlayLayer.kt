@@ -1,5 +1,6 @@
 package dev.alder
 
+import android.animation.TimeInterpolator
 import android.animation.ValueAnimator
 import android.app.Dialog
 import android.graphics.Bitmap
@@ -1304,12 +1305,12 @@ internal class RoomPlayLayer @JvmOverloads constructor(
             if (busy) { storyDone = r; actions?.recapClosed(); return } // came while a menu or panel was open: not shown
             val v = story ?: RecapCard(screen, hint = true).also { story = it; addView(it, indexOfChild(waitRow)) }
             v.layoutParams = LayoutParams(RecapCard.width(screen), -2, Gravity.TOP or if (corner.right) Gravity.RIGHT else Gravity.LEFT).apply {
-                topMargin = screen.dp(RecapCard.GAP_DP); leftMargin = screen.dp(RecapCard.GAP_DP); rightMargin = screen.dp(RecapCard.GAP_DP)
+                val gap = RecapCard.gap(screen); topMargin = gap; leftMargin = gap; rightMargin = gap
             }
             v.bind(screen, r.text, r.at)
             v.visibility = VISIBLE; v.alpha = 0f
             storyShown = r; storyPlayed = 0L; storySince = 0L; storyAside = false; storyGoing = false
-            fadeStory(v, 1f, Screen.PAGE_MS)
+            fadeStory(v, 1f, Screen.PAGE_MS, if (r.handoff) LobbyActivity.LINEAR else LobbyActivity.SMOOTH) // a cross-fade: the two sum to 1
             if (r.handoff && animationsOn()) handoff(r) // the lobby's card fades out in its place as this one fades in
         }
         if (busy) { closeStory(Screen.PAGE_MS); return }
@@ -1324,7 +1325,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         }
         g.bind(screen, r.text, r.at)
         g.visibility = VISIBLE; g.alpha = 1f
-        g.animate().alpha(0f).setDuration(Screen.PAGE_MS).setInterpolator(LobbyActivity.SMOOTH).withLayer()
+        g.animate().alpha(0f).setDuration(Screen.PAGE_MS).setInterpolator(LobbyActivity.LINEAR).withLayer()
             .withEndAction { g.visibility = GONE }.start()
     }
 
@@ -1333,7 +1334,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
     private fun placeStory() {
         val v = story ?: return
         if (storyShown == null) return
-        val edge = screen.dp(RecapCard.GAP_DP) + RecapCard.width(screen) // the card's own far edge
+        val edge = RecapCard.gap(screen) + RecapCard.width(screen) // the card's own far edge
         val aside = waitUp && waitRow.visibility == VISIBLE && waitRow.width > 0 &&
             if (corner.right) waitRow.right > width - edge else waitRow.left < edge
         if (aside != storyAside) { storyAside = aside; fadeStory(v, if (aside) 0f else 1f, Screen.PAGE_MS) }
@@ -1376,10 +1377,10 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         for (v in arrayOf(story, ghost)) v?.run { animate().cancel(); alpha = 0f; visibility = GONE }
     }
 
-    private fun fadeStory(v: View, to: Float, ms: Long, end: (() -> Unit)? = null) {
+    private fun fadeStory(v: View, to: Float, ms: Long, ease: TimeInterpolator = LobbyActivity.SMOOTH, end: (() -> Unit)? = null) {
         v.animate().cancel()
         if (!animationsOn()) { v.alpha = to; end?.invoke(); return }
-        v.animate().alpha(to).setDuration(ms).setInterpolator(LobbyActivity.SMOOTH).withLayer().apply { if (end != null) withEndAction(end) }.start()
+        v.animate().alpha(to).setDuration(ms).setInterpolator(ease).withLayer().apply { if (end != null) withEndAction(end) }.start()
     }
 
     // ------------------------------------------------------------------ the panels

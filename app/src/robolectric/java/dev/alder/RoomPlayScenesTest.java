@@ -6561,6 +6561,42 @@ public class RoomPlayScenesTest {
         done();
     }
 
+    /** Design gate item 7: the 700 ms self-fade, the step-aside fade, and the host's Waiting for and the failure rows beside it. */
+    @Test public void persistMotionScenes() throws Exception {
+        pacedFrames();
+        open(story(STORY), false);
+        frames(400);
+        idle(29_600);
+        frames(16);
+        assertFalse(storyUp());
+        shotNow("persist-selffade-000");
+        frames(350); shotNow("persist-selffade-350");
+        assertTrue(storyCard().getAlpha() > 0f && storyCard().getAlpha() < 1f);
+        frames(400); shotNow("persist-selffade-700");
+        assertEquals(View.GONE, storyCard().getVisibility());
+        done();
+        open(RoomFixturesKt.withRecap(plain(true), STORY), false);
+        frames(400);
+        RoomPlayUi.INSTANCE.show(RoomFixturesKt.withRecap(waitFor(true, List.of(W_PRIYA), List.of(), false, null, null), STORY));
+        frames(16); shotNow("persist-aside-000");
+        frames(150); shotNow("persist-aside-150");
+        assertTrue(storyCard().getAlpha() > 0f && storyCard().getAlpha() < 1f);
+        frames(200); shotNow("persist-aside-300");
+        assertEquals(0f, storyCard().getAlpha(), 0f);
+        frames(600);
+        shot("persist-waiting-row");
+        done();
+        List<Viewer> me = List.of(new Viewer(MAYA_HOST, W), new Viewer(SAM_S, W), new Viewer(PRIYA_S, W), new Viewer(ALEX_YOU, Presence.RECONNECTING));
+        open(RoomFixturesKt.withRecap(with(me, null, false, java.util.Set.of(), null, null, Link.LOST, false), STORY), false);
+        frames(600);
+        shot("persist-reconnecting-row");
+        RoomPlayUi.INSTANCE.show(RoomFixturesKt.withRecap(with(me, null, false, java.util.Set.of(), null, null, Link.FAILED, false), STORY));
+        frames(600);
+        assertTrue("the failure row reaches into it", (Boolean) getField(layer(), "storyAside"));
+        shot("persist-failure-row");
+        done();
+    }
+
     /** From the lobby: its card fades out in its own place (top right) as the film's fades in (top left), 300 ms, alpha only. */
     @Test public void theLobbyCardCrossFadesToTheFilmCorner() throws Exception {
         pacedFrames();
@@ -6577,6 +6613,10 @@ public class RoomPlayScenesTest {
         assertTrue("lobby card " + ghost.getAlpha(), ghost.getAlpha() > 0f && ghost.getAlpha() < 1f);
         assertTrue("film card " + storyCard().getAlpha(), storyCard().getAlpha() > 0f && storyCard().getAlpha() < 1f);
         frames(100); shotNow("persist-handoff-200");
+        // As r2-handoff: at 200 ms the film's card about .67 and the lobby's copy about .33, a true cross-fade (they sum to 1).
+        assertEquals("film card at 200 ms", .67f, storyCard().getAlpha(), .08f);
+        assertEquals("lobby card at 200 ms", .33f, ghost.getAlpha(), .08f);
+        assertEquals(1f, storyCard().getAlpha() + ghost.getAlpha(), .02f);
         frames(150); shotNow("persist-handoff-300");
         assertEquals(View.GONE, ghost.getVisibility());
         assertEquals(1f, storyCard().getAlpha(), 0f);
