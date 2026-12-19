@@ -47,7 +47,7 @@ each entry that does not follow these rules. Then rename that heading to the ver
 <!-- Spotlight: whats-new/28-player.webp -->
 - **Player Buttons Sit Lower.** In the player, the timeline and buttons now sit closer to the bottom of the screen, for every movie and show.
 - **New Profile Colors.** Profiles now come in orange, green, blue, violet and rose, with white initials.
-- **Gold Ends At.** **Ends at** on a title's page is now gold.
+- **Gold Ends at.** **Ends at** on a title's page is now gold.
 
 ## 1.4-chadflix.27
 
@@ -178,7 +178,6 @@ each entry that does not follow these rules. Then rename that heading to the ver
 ## 1.4-chadflix.20
 
 ### New
-<!-- Spotlight: whats-new/trailer-words.webp -->
 - **Trailers Keep Their Words.** Trailer previews no longer cut off words at their edges, like a title or a date. Very wide films keep thin bars.
 
 ### Easier to use
@@ -581,23 +580,17 @@ each entry that does not follow these rules. Then rename that heading to the ver
 ### New
 
 - **Movies in your language.** Titles, stories, posters and episode names follow Alder's language, not only English. Select **Settings → Language → App language**.
-<!-- Spotlight: whats-new/p2p.webp -->
 - **Torrentio without Real-Debrid.** Choose a **P2P** source from Torrentio and play it right in Alder, without a debrid account.
-<!-- Spotlight: whats-new/discover.webp -->
 - **Meet the new Discover tab.** Browse movies, shows and anime in **Discover**. Filter by genre, decade or streaming service in your country.
-<!-- Spotlight: whats-new/anime.webp -->
 - **Anime has its own tab.** Open **Anime** when your add-ons offer an anime catalog. Pick a series to browse its seasons and episodes.
-<!-- Spotlight: whats-new/speed.webp -->
 - **Watch at your speed.** Choose 0.75× to 2× in **Playback speed**. Alder remembers your choice for the next episode.
 <!-- Spotlight -->
 - **Use an external player.** Choose a video app installed on this TV. Alder passes it the stream, playback position and selected subtitle. **Settings → Streams → Video player**.
-<!-- Detail: whats-new/sources.webp -->
 - **Find more sources.** Alder checks more add-ons for each title. Slower debrid add-ons have up to 45 seconds to answer.
 - **Fill more of your TV screen.** Choose **Zoom** or **Stretch** to make black bars smaller. **Audio & subtitles → Sync & Style → Picture**.
 - **Read comfortably from the sofa.** Make text, posters and buttons larger across Alder. **Settings → Picture & Sound → Text and poster size → Large**.
 - **Hear lossless surround sound.** Alder can send Dolby TrueHD and DTS-HD to compatible audio equipment. When direct output fails, Alder decodes the same track on the TV.
 - **See Letterboxd scores in Alder.** Show a film’s Letterboxd rating beside IMDb or on its own. Add a free **MDBList key** to use Letterboxd. **Settings → Profile → Ratings**.
-<!-- Detail: whats-new/episodes.webp -->
 - **New episodes at a glance.** A **+1** on a series poster means one episode came out since you last watched. Count aired episodes left in the season or turn badges off. **Settings → Profile → New episode badges**.
 - **Use Alder in Arabic.** Read menus, buttons and settings in Arabic. **Settings → Language → App language → العربية**.
 - **Send a crash report from your TV.** If Alder crashes, you can send a report the next time you open it. The report leaves out your account details.
