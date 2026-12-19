@@ -3,6 +3,7 @@ allprojects {
     plugins.withId('com.android.application') {
         android.testOptions.unitTests.includeAndroidResources = true
         android.sourceSets.test.java.srcDir('src/robolectric/java')
+        android.sourceSets.test.kotlin.srcDir('src/robolectric/java') // SearchCinemaTest.kt
         dependencies.add('testImplementation', 'org.robolectric:robolectric:4.16')
         tasks.withType(Test).configureEach {
             if (project.hasProperty('voiceSdkDir')) {

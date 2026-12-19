@@ -2616,12 +2616,14 @@ class DetailsActivity : Screen() {
 
     private fun showEnds() {
         if (awaiting) {
-            val day = CinemaOnly.slate(metaId)?.next ?: notifyFilm?.day?.takeIf { it > localEpochDay() }
+            val today = localEpochDay()
+            val day = CinemaOnly.slate(metaId)?.next ?: notifyFilm?.day?.takeIf { it > today }
+            // No home date yet: the day it opens in theaters, while that's to come; TBD only with neither (owner 2026-12-17).
+            val dated = if (day == null) opensLine(metaId, today) else getString(R.string.notify_digital, digitalDate(day, today))
             endsAt.visibility = View.VISIBLE
-            endsAt.setTextColor(if (day == null) TEXT_2 else TUNGSTEN)
-            endsAt.typeface = if (day == null) mediumFace else semiBoldFace
-            endsAt.text = if (day == null) getString(R.string.notify_release_tbd)
-                else getString(R.string.notify_digital, digitalDate(day, localEpochDay()))
+            endsAt.setTextColor(if (dated == null) TEXT_2 else TUNGSTEN)
+            endsAt.typeface = if (dated == null) mediumFace else semiBoldFace
+            endsAt.text = dated ?: getString(R.string.notify_release_tbd)
             return
         }
         endsAt.setTextColor(TEXT_2)

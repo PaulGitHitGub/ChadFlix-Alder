@@ -309,12 +309,8 @@ internal class WatchedShows(val key: String) {
 /** Watched: finished in ChadFlix, or logged on Letterboxd (unknown there counts as not). */
 internal fun watched(finishedHere: Boolean, logged: Boolean) = finishedHere || logged
 
-/** What a poster card says ([CinemaOnly.mark]): "In Cinemas" first (it's why there are no sources), then "Watched". */
-internal fun markOf(inCinemas: Boolean, watched: Boolean): Int? = when {
-    inCinemas -> R.string.in_cinemas
-    watched -> R.string.card_watched
-    else -> null
-}
+/** What a poster card says ([CinemaOnly.mark]): its [release] words first ("In Theaters Only", "Upcoming": why it can't be played), then "Watched". */
+internal fun markOf(release: Int?, watched: Boolean): Int? = release ?: if (watched) R.string.card_watched else null
 
 /** TMDB movie and series numbers can coincide. Only movies have a film verdict. */
 internal fun leftOut(meta: Meta) = meta.type == "movie" && leftOut(meta.id)
