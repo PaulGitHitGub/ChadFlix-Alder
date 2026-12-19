@@ -142,15 +142,19 @@ test("a recap: the room names the film and cut, the model is asked once, the ans
   assert.deepEqual(init.headers, { "x-api-key": KEY, "anthropic-version": "2026-10-21", "content-type": "application/json" });
   assert.ok(init.signal instanceof AbortSignal);
   assert.equal(sent.model, "claude-haiku-5-5");
-  assert.equal(sent.max_tokens, 2000);
+  assert.equal(sent.max_tokens, 400);
+  assert.deepEqual(sent.thinking, { type: "disabled" });
   assert.deepEqual(sent.output_config, { effort: "low" });
-  for (const field of ["temperature", "top_p", "top_k", "thinking"]) assert.equal(field in sent, false);
-  assert.match(sent.system, /ends at 0:10:00/);
-  assert.match(sent.system, /90 words or fewer in English/);
+  for (const field of ["temperature", "top_p", "top_k"]) assert.equal(field in sent, false);
+  assert.match(sent.system, /ends at 0:09:00/); // the 0:10:00 cut's text ends at 0:09:30; the card says "Up to 0:09:00"
+  assert.match(sent.system, /Start with where things stand at the end of the dialogue/);
+  assert.match(sent.system, /otherwise describe them by role/);
+  assert.match(sent.system, /If you cannot state at least three specific things that happened, reply exactly NONE\.$/);
+  assert.match(sent.system, /about 60 words in English \(380 characters at most\)/);
   assert.match(sent.messages[0].content, /^The Harbour \(2024\)/);
   assert.match(sent.messages[0].content, /<dialogue>\nWhere were you on Tuesday\?\nAt the harbour\.\n<\/dialogue>$/);
   const [key] = kept.keys();
-  assert.match(key, /^https:\/\/recap\.internal\/v1\/tt1234567\/en\/600000\/[A-Za-z0-9_-]{22}$/);
+  assert.match(key, /^https:\/\/recap\.internal\/v2\/tt1234567\/en\/600000\/[A-Za-z0-9_-]{22}$/);
   assert.equal(kept.size, 1);
   assert.equal(kept.get(key).control, "max-age=2592000");
   // The proof is used up.

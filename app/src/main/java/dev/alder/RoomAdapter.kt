@@ -116,6 +116,7 @@ internal class RoomAdapter(
         if (!RoomWire.validName(profile)) return RoomUi.step(RoomStep.SERVICE_DOWN)
         host = false
         RoomUi.step(RoomStep.JOINING)
+        RecapText.since = SystemClock.elapsedRealtime()
         val room = connect(this)
         session = room
         room.join(profile, code)
@@ -502,14 +503,17 @@ internal class RoomAdapter(
         fun alive() = ticket == recapTicket && session === room && room.snapshot?.g == view.g && room.lobby?.waiting == true
         Screen.pool.execute {
             val (cues, meta) = runCatching { recapSource(key, id, duration, stream) { ticket == recapTicket } }.getOrNull() ?: return@execute
+            RecapText.lap("fileReady")
             room.loop.post(0) {
                 if (alive()) room.recap(lang) { grant ->
+                    RecapText.lap(if (grant != null) "grant" else "noGrant")
                     if (grant != null && alive()) Screen.pool.execute {
                         val text = RecapText.upTo(cues, RecapText.cut(grant.at)) ?: return@execute
                         val year = meta.year?.take(4)?.takeIf { it.length == 4 && it.all(Char::isDigit) }.orEmpty()
                         room.loop.post(0) {
                             if (alive()) room.recapPost(grant, lang, RecapText.fit(meta.name, 200), year,
                                 RecapText.fit(meta.description.orEmpty(), 2048), text) { reply ->
+                                RecapText.lap(if (reply != null) "reply" else "noReply")
                                 if (reply != null && alive()) {
                                     recap = reply to grant.at
                                     changed(room)
@@ -535,6 +539,7 @@ internal class RoomAdapter(
             if (!live()) return null
             files += runCatching { a.subtitles("movie", id, stream) }.getOrDefault(emptyList()).filter { Languages.same(it.lang, "en") }
         }
+        RecapText.lap("subtitleList")
         // Not a bound on the work (each add-on has its own timeout): lists that came this late are no use to a lobby.
         if (SystemClock.elapsedRealtime() - since > 8000) return null
         for (sub in files.take(2)) {
@@ -849,6 +854,7 @@ internal class RoomAdapter(
         linkTry = false
         bridge = null
         session = null
+        RecapText.since = 0
         sentReplacement = null
         finishedOwner = null
         discardMovie()

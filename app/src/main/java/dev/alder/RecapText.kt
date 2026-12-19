@@ -40,6 +40,18 @@ internal object RecapText {
      *  seconds of drift) still ends before the room's place. */
     fun cut(at: Long) = at - at / 20
 
+    /** Where the text sent for [at] ends, down to the minute: the card's "Up to" time. The service names the same clock to
+     *  the model (recap.js shownEnd). */
+    fun shownEnd(at: Long) = cut(at) / 60_000 * 60_000
+
+    /** For TV tests' timing: when this TV's join code was entered (elapsedRealtime), 0 when it did not join by code. */
+    @Volatile @JvmField var since = 0L
+    /** One log line per recap step with the ms since [since]: the step's name only, never text or URLs. */
+    fun lap(step: String) {
+        val at = since
+        if (at > 0) runCatching { android.util.Log.i("RoomReopen", "recap step=$step ms=${android.os.SystemClock.elapsedRealtime() - at}") }
+    }
+
     /** The service's reply to POST /recap: its recap, or null for anything but HTTP 200 with a JSON `recap` string of 1 to
      *  [MAX_RECAP_CHARS] characters in at most [maxBytes] of valid UTF-8 (`{"none":true}` included). */
     fun reply(code: Int, bytes: ByteArray?, maxBytes: Int): String? = try {

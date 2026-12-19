@@ -15,9 +15,10 @@ internal fun Screen.lateLine(s: RoomState): String {
 internal fun Screen.lateWhere(late: RoomLate): String =
     getString(if (late.paused) R.string.room_paused_at else R.string.room_join_at, clockText((late.position / 1000).toInt()))
 
-/** The Story So Far's heading, and where its text stops: "Up to 1:10:00" (the room's cut). */
+/** The Story So Far's heading, and where its text stops: "Up to 1:06:00" for the room's 1:10:00 cut ([RecapText.shownEnd]). */
 internal fun Screen.recapTitle(): String = getString(R.string.room_recap_title)
-internal fun Screen.recapUpTo(late: RoomLate): String = getString(R.string.room_recap_up_to, clockText((late.recapAt / 1000).toInt()))
+internal fun Screen.recapUpTo(late: RoomLate): String =
+    getString(R.string.room_recap_up_to, clockText((RecapText.shownEnd(late.recapAt) / 1000).toInt()))
 
 /**
  * The note at the lobby's top: Start Cancelled after a stopped start; New Movie {title} or Source Changed once, when the room

@@ -161,7 +161,7 @@ class LobbyActivity : Screen() {
         }
         root.addView(note, FrameLayout.LayoutParams(-2, dp(40), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(26) })
         // The Story So Far, in the top right on the page's 48 dp margins: the lobby's own card surface, a one-line heading
-        // ("The Story So Far · Up to 1:10:00") and the text under it. Drawn only once a recap has come ([showRecap]).
+        // ("The Story So Far · Up to 1:06:00") and the text under it. Drawn only once a recap has come ([showRecap]).
         recapHead = text("", BODY, bold = true).apply {
             includeFontPadding = false; gravity = Gravity.CENTER_VERTICAL
             setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END
@@ -353,11 +353,11 @@ class LobbyActivity : Screen() {
         val up = recap.visibility == View.VISIBLE
         if (up && recap.alpha < 1f) fade(recap, 1f, 0, instant = true) // the fade in progress lands before anything lays out
         clampFacts(true)
-        // "The Story So Far", then "  ·  Up to 1:10:00" smaller and fainter (as Ends at's time is set in its line).
+        // "The Story So Far", then "  ·  Up to 1:06:00" smaller, in the body's colour.
         val title = recapTitle()
         recapHead.text = android.text.SpannableString(title + DOT + recapUpTo(late)).apply {
             setSpan(android.text.style.RelativeSizeSpan(SMALL / BODY), title.length, length, 0)
-            setSpan(android.text.style.ForegroundColorSpan(TEXT_3), title.length, length, 0)
+            setSpan(android.text.style.ForegroundColorSpan(TEXT_2), title.length, length, 0)
             if (android.os.Build.VERSION.SDK_INT >= 28) setSpan(android.text.style.TypefaceSpan(mediumFace), title.length, length, 0)
         }
         // 25 px lines while the text's 340 px hold them (10 at Normal); past that 22 px (11), the rest cut with "…". Large text
@@ -368,6 +368,7 @@ class LobbyActivity : Screen() {
         if (recapBody.lineCount > dp(RECAP_TEXT_DP) / recapBody.lineHeight) { recapBody.textSize = LABEL_SP; recapBody.lineStep(RECAP_SMALL_LEAD) }
         recapBody.maxLines = dp(RECAP_TEXT_DP) / recapBody.lineHeight
         if (up) return
+        RecapText.lap("card")
         recap.visibility = View.VISIBLE
         recap.alpha = 0f
         fade(recap, 1f, PAGE_MS, instant = !opened || !animationsOn(), layer = true)

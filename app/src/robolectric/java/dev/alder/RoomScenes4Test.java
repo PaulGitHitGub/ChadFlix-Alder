@@ -337,7 +337,7 @@ public class RoomScenes4Test {
         LinearLayout card = recapCard(a);
         assertEquals(View.VISIBLE, card.getVisibility());
         assertEquals(1f, card.getAlpha(), 0f);
-        assertEquals("The Story So Far  \u00b7  Up to 1:10:00", ((TextView) card.getChildAt(0)).getText().toString());
+        assertEquals("The Story So Far  \u00b7  Up to 1:06:00", ((TextView) card.getChildAt(0)).getText().toString());
         TextView body = recapBody(a);
         assertEquals(RECAP, body.getText().toString());
         assertEquals("25 px text for about 90 words", 25f, body.getTextSize(), .01f);
@@ -400,6 +400,20 @@ public class RoomScenes4Test {
             shot(words == RECAP ? "card-b-ready-large" : "card-e-longest-large", a.getWindow().getDecorView(), null);
             end();
         }
+    }
+
+    /** The longest recap the prompt asks for (380 characters, about 60 words) keeps Large text's size whole: no step-down, no "…". */
+    @Test public void atLargeTextTheLongestAskedForRecapFitsWhole() throws Exception {
+        RuntimeEnvironment.setFontScale(1.15f);
+        String words = RECAP.substring(0, RECAP.indexOf(" On the first")).replace("secretly", "quietly");
+        assertEquals(380, words.codePointCount(0, words.length()));
+        LobbyActivity a = lobby(lateRecap("FILE_READY", false, words), null);
+        TextView body = recapBody(a);
+        assertEquals("Large text's 25 px step, not the 22 px one", 25f * 1.15f, body.getTextSize(), .01f);
+        assertEquals("no ellipsis", 0, body.getLayout().getEllipsisCount(body.getLineCount() - 1));
+        assertEquals(words, body.getLayout().getText().toString());
+        shot("card-g-380-large", a.getWindow().getDecorView(), null);
+        end();
     }
 
     /** Frames at 16 ms that wait for the clock (as RoomScenesTest's count): unpaused, a fade ends in one idle. */
@@ -494,7 +508,7 @@ public class RoomScenes4Test {
         RoomUi.INSTANCE.show(room("Interstellar", seats("alex", "alex:FILE_READY", "sam:FILE_READY", "priya:READY"),
             new RoomLate(4_360_000L, false, RECAP, 3_900_000L), null, null));
         assertEquals(1f, card.getAlpha(), 0f);
-        assertEquals("The Story So Far  \u00b7  Up to 1:05:00", head.getText().toString());
+        assertEquals("The Story So Far  \u00b7  Up to 1:01:00", head.getText().toString());
         frames(100);
         assertEquals(1f, card.getAlpha(), 0f);
         assertEquals(View.VISIBLE, card.getVisibility());

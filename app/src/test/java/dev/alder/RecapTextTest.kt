@@ -130,6 +130,13 @@ class RecapTextTest {
         assertEquals("At 0.", RecapText.upTo(parsed, RecapText.cut(at)))
     }
 
+    /** The card's "Up to" is where the text sent ends, down to the minute; recap.js names the same clock (its tests pin 0:09:00). */
+    @Test fun upToIsTheTextsTrueEndDownToTheMinute() {
+        assertEquals(66 * minute, RecapText.shownEnd(70 * minute)) // 1:10:00 sends up to 1:06:30: "Up to 1:06:00"
+        assertEquals(9 * minute, RecapText.shownEnd(10 * minute)) // 0:09:30
+        assertEquals(95 * minute, RecapText.shownEnd(100 * minute))
+    }
+
     @Test fun theServicesReplyIsARecapOnlyWhenItIsWholeAndValid() {
         fun reply(code: Int, body: String) = RecapText.reply(code, body.toByteArray(), 8192)
         assertEquals("So far.", reply(200, """{"recap":" So far. "}"""))

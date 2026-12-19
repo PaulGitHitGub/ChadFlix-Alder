@@ -77,7 +77,7 @@ internal data class RoomState(
 }
 
 /** Where the group is in the movie ([position] ms) for a guest arriving late; the session sends it again each second while it plays.
- *  [recap]: The Story So Far, once it has come (about 90 words up to the room's cut, [recapAt] ms); null until then, or with none. */
+ *  [recap]: The Story So Far, once it has come (about 60 words up to the room's cut, [recapAt] ms); null until then, or with none. */
 internal data class RoomLate @JvmOverloads constructor(val position: Long, val paused: Boolean, val recap: String? = null, val recapAt: Long = 0)
 
 /**

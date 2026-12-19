@@ -267,6 +267,7 @@ internal class RoomSession(
                 route = m.getString("route")
                 proof = m.getString("proof")
                 step = Step.UPGRADE
+                RecapText.lap("codeAccepted")
                 link!!.upgrade(route, m.getString("slot"))
             }
             Step.WELCOME -> {
@@ -277,6 +278,7 @@ internal class RoomSession(
                 nextId = m.getLong("nextId")
                 if (m.optBoolean("paired")) pair.restored()
                 offered = m.optBoolean("recap")
+                RecapText.lap("welcome")
                 step = Step.SYNC
                 burstAt = loop.now()
                 clock = RoomClock(burstAt)
