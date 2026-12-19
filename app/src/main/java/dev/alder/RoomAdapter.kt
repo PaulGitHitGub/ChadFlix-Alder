@@ -556,7 +556,11 @@ internal class RoomAdapter(
         val room = session ?: return
         if (room.snapshot?.isHost != true) return
         val ticket = ++picks
-        room.later(PICKS_SETTLE_MS) { if (ticket == picks && session === room) room.tracks(Settings.startLanguages(app, movieId)) }
+        // The film the picks were made in: a new one inside the wait has its own (review 14).
+        room.later(PICKS_SETTLE_MS) {
+            if (ticket == picks && session === room && room.snapshot?.title?.optString("movie") == movieId)
+                room.tracks(Settings.startLanguages(app, movieId))
+        }
     }
 
     private fun current(shown: RoomState) = session?.lobby?.takeIf { it === shown.ref }

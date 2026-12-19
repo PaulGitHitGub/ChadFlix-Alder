@@ -35,6 +35,8 @@ internal class RoomSession(
         /** What this TV takes and sends: the host's languages, on START and STATE (3), and the host's languages now, mid-film, on
          *  TRACKS (4). It says so on ATTACH to a service of that level. */
         const val LEVEL = 4
+        /** The first level that takes the host's languages (START, STATE) and an ATTACH that says the TV's own. */
+        const val LANGUAGES_LEVEL = 3
 
         fun create(context: Context, origin: String, listener: Listener): RoomSession {
             val http = RoomSocket.client(context.applicationContext)
@@ -181,7 +183,7 @@ internal class RoomSession(
                 if (step != Step.UPGRADE) return@dispatch finish("invalid")
                 step = Step.WELCOME
                 // From level 3 the service takes the word. A TV newer than its service says the service's level, not its own.
-                val level = if (wireLevel >= 3) arrayOf<Pair<String, Any>>("level" to minOf(LEVEL, wireLevel)) else emptyArray()
+                val level = if (wireLevel >= LANGUAGES_LEVEL) arrayOf<Pair<String, Any>>("level" to minOf(LEVEL, wireLevel)) else emptyArray()
                 val frame = RoomWire.encode("ATTACH", "proof" to proof, *attach, *level)
                 proof = ""
                 attach = emptyArray()
@@ -426,7 +428,7 @@ internal class RoomSession(
         val exclude = JSONArray()
         if (without) for (seat in shown.notReady) exclude.put(seat.member)
         // Both or neither, by design: the wire takes them as a pair, so one odd code leaves both out and Start still goes.
-        val tracks = languages?.takeIf { wireLevel >= 3 && RoomWire.validLanguages(it.audio, it.wireSubs) }
+        val tracks = languages?.takeIf { wireLevel >= LANGUAGES_LEVEL && RoomWire.validLanguages(it.audio, it.wireSubs) }
             ?.let { arrayOf<Pair<String, Any>>("audio" to it.audio, "subs" to it.wireSubs) } ?: emptyArray()
         return command("START", "g" to shown.g, "rev" to shown.rev, "term" to shown.term,
             "seq" to shown.seq, "exclude" to exclude, *tracks)
