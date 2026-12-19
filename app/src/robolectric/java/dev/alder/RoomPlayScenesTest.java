@@ -5774,6 +5774,8 @@ public class RoomPlayScenesTest {
     }
     private View dockRow() { return getField(player, "dockRow"); }
     private boolean barOnly() { return getField(player, "barOnly"); }
+    private boolean shown() { return getField(player, "shown"); }
+    private int[] where(View v) { int[] at = new int[2]; v.getLocationInWindow(at); return at; }
 
     /** The host's skip on a guest's TV that shows nothing: the timeline alone (times, bar, thumb), no buttons, no focus, no shade;
      *  it goes after the usual 5 s once the film plays on. The top pill and Ends at are as with the controls up. */
