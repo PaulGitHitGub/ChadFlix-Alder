@@ -8,7 +8,10 @@ import { directory, stub } from "./directory.js";
 export const MODEL = "claude-haiku-5-5";
 const utf8 = new TextEncoder();
 const size = s => utf8.encode(s).length;
-const BODY = 131072, TEXT = 122880, TITLE = 200, OVERVIEW = 2048, OUT = 1200, WORDS = 90, KEEP = 2592000, WAIT = 20000;
+const BODY = 131072, TEXT = 122880, TITLE = 200, OVERVIEW = 2048, WORDS = 90, KEEP = 2592000, WAIT = 20000;
+// The most a recap may be, in characters (code points): what the lobby's chosen card holds by visible length (sub-lead
+// 2026-12-18). A longer answer is no recap. The TV checks the same RecapText.MAX_RECAP_CHARS.
+export const MAX_RECAP_CHARS = 700;
 const KEYS = "lang,overview,proof,route,text,title,year";
 const none = () => json({ none: true });
 
@@ -75,6 +78,6 @@ async function summarize(key, m, at) {
   // Thinking blocks come first; read the text blocks by type. A refusal or a cut-off reply is no recap.
   if (reply?.stop_reason !== "end_turn" || !Array.isArray(reply.content)) return null;
   const text = reply.content.filter(b => b?.type === "text" && typeof b.text === "string").map(b => b.text).join("").trim();
-  if (!text || /^NONE\.?$/.test(text) || size(text) > OUT || /http|www\./i.test(text)) return null;
+  if (!text || /^NONE\.?$/.test(text) || [...text].length > MAX_RECAP_CHARS || /http|www\./i.test(text)) return null;
   return text;
 }

@@ -169,7 +169,7 @@ const failures = {
   "NONE": () => message("NONE"),
   "a link": () => message("Read more at www.example.invalid about this film."),
   "an address": () => message("See https://example.invalid for the story."),
-  "an overlong reply": () => message("word ".repeat(300)),
+  "a reply over 700 characters": () => message("é".repeat(700) + "x"),
   "no text": () => Response.json({ content: [{ type: "thinking", thinking: "", signature: "s" }], stop_reason: "end_turn" }),
 };
 for (const [name, answer] of Object.entries(failures)) {
@@ -181,6 +181,13 @@ for (const [name, answer] of Object.entries(failures)) {
     assert.equal(kept.size, 0);
   });
 }
+
+test("the cap counts characters, not bytes: 700 Hindi letters are a recap", async t => {
+  cache(t);
+  model(t, () => message("क".repeat(700))); // 2,100 bytes
+  const { w, h, tv } = await late(t);
+  assert.equal((await recap(w, body(h.route, (await ask(tv)).proof))).recap, "क".repeat(700));
+});
 
 test("without the key /recap is none and calls nothing, even for a grant given before the key went", async t => {
   cache(t);

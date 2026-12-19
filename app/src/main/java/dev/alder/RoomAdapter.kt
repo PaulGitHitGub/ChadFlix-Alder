@@ -99,6 +99,10 @@ internal class RoomAdapter(
     private var nextFile: RoomFile? = null
     private var notice: RoomLobby.Change? = null
     private var lateTick = false
+    // The Story So Far: the film it was asked for (once per film), what came back, and the job's ticket.
+    private var recapG = 0L
+    private var recap: Pair<String, Long>? = null // the text and the room's cut it stops at
+    private var recapTicket = 0
 
     private var bridge: RoomPlayerBridge? = null
 
@@ -445,7 +449,10 @@ internal class RoomAdapter(
             }
             Seat(row.member.toString(), row.name, seatColor(row.member), status, row.host, row.you)
         }
-        val late = if (lobby.waiting) RoomLate(session.positionMs().coerceAtLeast(0), lobby.mode != "running") else null
+        val shownRecap = recap?.takeIf { recapG == view.g }
+        val late = if (lobby.waiting) RoomLate(session.positionMs().coerceAtLeast(0), lobby.mode != "running",
+            shownRecap?.first, shownRecap?.second ?: 0) else null
+        if (late != null && recapG != view.g && late.position >= RecapText.FROM_MS && session.recapOffered) startRecap(session, view)
         if (late?.paused == false && !lateTick) {
             lateTick = true
             session.later(1000) {
@@ -475,6 +482,58 @@ internal class RoomAdapter(
         bridge?.failed(failed)
         showRetry()
         enterPlayer()
+    }
+
+    // The Story So Far (level 5): once per film, for a TV that came in ten minutes or more after the start, while it waits to
+    // press Ready. Its English add-on subtitles, read as the player would read them; nothing past the room's own cut leaves
+    // this TV. Every failure is silent: no block.
+    private fun startRecap(room: RoomSession, view: RoomSession.Snapshot) {
+        recapG = view.g
+        recap = null
+        val ticket = ++recapTicket
+        val key = Profiles.active(app)?.authKey ?: return
+        val id = view.title.getString("movie")
+        val duration = view.title.getLong("duration")
+        val stream = file?.source?.stream
+        val lang = RecapText.language(Settings.appLanguage(app).ifEmpty { app.resources.configuration.locales[0].toLanguageTag() })
+        fun alive() = ticket == recapTicket && session === room && room.snapshot?.g == view.g && room.lobby?.waiting == true
+        Screen.pool.execute {
+            val (cues, meta) = runCatching { recapSource(key, id, duration, stream) }.getOrNull() ?: return@execute
+            room.loop.post(0) {
+                if (alive()) room.recap(lang) { grant ->
+                    if (grant != null && alive()) Screen.pool.execute {
+                        val text = RecapText.upTo(cues, grant.at) ?: return@execute
+                        val year = meta.year?.take(4)?.takeIf { it.length == 4 && it.all(Char::isDigit) }.orEmpty()
+                        room.loop.post(0) {
+                            if (alive()) room.recapPost(grant, lang, RecapText.fit(meta.name, 200), year,
+                                RecapText.fit(meta.description.orEmpty(), 2048), text) { reply ->
+                                if (reply != null && alive()) {
+                                    recap = reply to grant.at
+                                    changed(room)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** Blocks on the network. The film's details and the cues of its first English add-on file that fits the film (two tried),
+     *  through the same calls and cache as the player's, which finds the file already there later. */
+    private fun recapSource(key: String, id: String, duration: Long, stream: Stream?): Pair<List<RecapText.Cue>, Meta>? {
+        val since = SystemClock.elapsedRealtime()
+        val addons = Stremio.addons(key)
+        val meta = (addons.savedMeta("movie", id) ?: addons.meta("movie", id))?.takeIf { it.name.isNotBlank() } ?: return null
+        val files = addons.filter { it.serves("subtitles", "movie", id) }.distinctBy { it.base }
+            .flatMap { a -> runCatching { a.subtitles("movie", id, stream) }.getOrDefault(emptyList()) }
+            .filter { Languages.same(it.lang, "en") }
+        if (SystemClock.elapsedRealtime() - since > 8000) return null
+        for (sub in files.take(2)) {
+            val ready = runCatching { SubtitleFiles.prepare(java.io.File(app.cacheDir, "subtitles"), sub) }.getOrNull() ?: continue
+            return (RecapText.cues(ready.file.readText(), ready.mimeType, duration) ?: continue) to meta
+        }
+        return null
     }
 
     private fun showRetry() {
@@ -784,6 +843,9 @@ internal class RoomAdapter(
         discardMovie()
         notice = null
         lateTick = false
+        recapG = 0
+        recap = null
+        recapTicket++
         waitingForCode = null
         noCode = false
         codeRetried = false

@@ -1075,6 +1075,8 @@
     <string name="room_in_progress">Film Läuft</string>
     <string name="room_join_at">Einstieg bei %1$s</string>
     <string name="room_paused_at">Pausiert bei %1$s</string>
+    <string name="room_recap_title">Was Bisher Geschah</string>
+    <string name="room_recap_up_to">Bis %1$s</string>
     <string name="room_catching_up">Holt auf</string>
     <plurals name="room_closes_in">
         <item quantity="one">Der Raum schließt in %1$d Min.</item>

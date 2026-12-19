@@ -1168,6 +1168,8 @@
     <string name="room_in_progress">الفيلم قيد العرض</string>
     <string name="room_join_at">الانضمام عند %1$s</string>
     <string name="room_paused_at">متوقف مؤقتًا عند %1$s</string>
+    <string name="room_recap_title">القصة حتى الآن</string>
+    <string name="room_recap_up_to">حتى %1$s</string>
     <string name="room_catching_up">جارٍ اللحاق</string>
     <plurals name="room_closes_in">
         <item quantity="zero">تُغلق الغرفة الآن.</item>
