@@ -1754,11 +1754,11 @@ abstract class Screen : Activity() {
         val header = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(brand(27 / 1.3f)) // the wordmark 27 dp high
-            addView(View(context).apply { setBackgroundColor(0x4FDFB886) }, LinearLayout.LayoutParams(dp(1), dp(24)).apply {
+            addView(View(context).apply { setBackgroundColor(0x50DFB886) }, LinearLayout.LayoutParams(dp(1), dp(24)).apply {
                 marginStart = dp(12)
                 marginEnd = dp(16)
             })
-            addView(text(R.string.whats_new, BODY).apply { typeface = heavyFace })
+            addView(text(R.string.whats_new, BODY, bold = true))
             addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
             addView(versionLabel)
         }
@@ -1790,17 +1790,21 @@ abstract class Screen : Activity() {
         at(frame, 0, 0)
 
         val words = column(Gravity.START)
-        val titleView = text("", 26f, bold = true)
+        val titleView = text("", 26f, bold = true).apply { breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE }
         val meta = text("", SMALL, bold = true, color = TUNGSTEN).leading(1.3f)
         val summary = text("", 16f, color = TEXT_2).apply {
             background = LayerDrawable(arrayOf(rounded(0xA9EAC68C.toInt(), 0))).apply {
                 setLayerGravity(0, Gravity.START or Gravity.FILL_VERTICAL)
                 setLayerWidth(0, dp(1))
             }
-        }.leading(1.4f).apply { setPaddingRelative(dp(12), paddingTop, 0, paddingBottom) }
+        }.leading(1.4f).apply {
+            setPaddingRelative(dp(12), paddingTop, 0, paddingBottom)
+            breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE // greedy, as the refs wrap
+        }
         val pathView = text("", SMALL, color = TEXT_2).leading(1.4f).apply {
             setPadding(dp(12), dp(8) + paddingTop, dp(12), dp(8) + paddingBottom)
             background = panel(7, 0xFF2C221B.toInt(), 0xFF271E18.toInt(), 0x48DFB886)
+            breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
         }
         val contents = column(Gravity.START)
         words.addView(titleView)
@@ -1810,24 +1814,15 @@ abstract class Screen : Activity() {
         words.addView(contents, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
         at(words, 550, 0, dp(314))
 
-        val chevron = object : View(this) { // the mock's thin "›": 7 dp wide, a 1.5 dp line
-            private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE; strokeWidth = 1.5f * metrics.density; color = TEXT_2
-                strokeCap = Paint.Cap.SQUARE; strokeJoin = Paint.Join.MITER
-            }
-            private val shape = Path()
-            override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-                val d = metrics.density
-                val (from, to) = if (layoutDirection == View.LAYOUT_DIRECTION_RTL) w - 1.5f * d to 1.5f * d else 1.5f * d to w - 1.5f * d
-                shape.rewind(); shape.moveTo(from, h / 2f - 4.2f * d); shape.lineTo(to, h / 2f); shape.lineTo(from, h / 2f + 4.2f * d)
-            }
-            override fun onDraw(canvas: Canvas) = canvas.drawPath(shape, line)
+        val chevron = ImageView(this).apply { // the one "OK opens it" mark (D06), as [opens] draws it
+            setImageResource(R.drawable.ic_chevron_end)
+            imageTintList = android.content.res.ColorStateList.valueOf(TEXT_2)
         }
         val nextTitle = text("", SMALL, bold = true).apply { includeFontPadding = false; setLineSpacing(0f, 1f) }
         val next = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(text(R.string.whats_new_next, SMALL, bold = true, color = TEXT_2).apply { includeFontPadding = false; setLineSpacing(0f, 1f) })
-            addView(chevron, LinearLayout.LayoutParams(dp(7), dp(12)).apply { marginStart = dp(8); marginEnd = dp(8) })
+            addView(chevron, LinearLayout.LayoutParams(dp(12), dp(12)).apply { marginStart = dp(8); marginEnd = dp(8) })
             addView(nextTitle)
         }
         at(next, 0, 314)
@@ -1950,6 +1945,12 @@ abstract class Screen : Activity() {
                 setSpan(android.text.style.ForegroundColorSpan(TEXT), getSpanStart(it), getSpanEnd(it), 0)
             }
         }
+        // No one-word last line: the last two words share a no-break space.
+        fun glue(line: CharSequence): CharSequence {
+            val last = line.lastIndexOf(' ')
+            if (last <= 0) return line
+            return android.text.SpannableStringBuilder(line).replace(last, last + 1, "\u00a0")
+        }
         fun group(story: Change): String {
             val name = story.group ?: getString(R.string.whats_new_group)
             return if (language == "en") HomeStyle.titleCase(name) else name
@@ -1964,7 +1965,7 @@ abstract class Screen : Activity() {
                 val x = dp(if (art == null) 0 else 550); val y = dp(if (art == null) 24 else 0); val w = dp(if (art == null) 600 else 314)
                 if (leftMargin != x || topMargin != y || width != w) { leftMargin = x; topMargin = y; width = w; words.layoutParams = this }
             }
-            titleView.text = entry.title.ifEmpty { entry.text }
+            titleView.text = glue(entry.title.ifEmpty { entry.text })
             titleView.textSize = if (art == null) 30f else 26f
             titleView.leading(1.15f)
             val story = card.story
@@ -1974,18 +1975,20 @@ abstract class Screen : Activity() {
                 else -> group(story) + " · " + getString(R.string.whats_new_parts, story.parts.size)
             }
             val copy = if (entry.title.isEmpty()) "" else entry.summary
-            summary.text = bold(copy)
+            summary.text = glue(bold(copy))
             summary.visibility = if (copy.isEmpty()) View.GONE else View.VISIBLE
             val path = entry.settingsPath
             pathView.visibility = if (path == null) View.GONE else View.VISIBLE
             if (path != null) {
                 val steps = path.split(" → ")
-                pathView.text = bold(steps.dropLast(1).joinToString(" › ", postfix = " › ") + "**" + steps.last() + "**")
+                // Each step one unit, the line breaking only after a "›" (no-break spaces inside a step and before it).
+                val units = steps.map { it.replace(' ', '\u00a0') }
+                pathView.text = bold(units.dropLast(1).joinToString("\u00a0\u00a0›  ", postfix = "\u00a0\u00a0›  ") + "**" + units.last() + "**")
             }
             val parts = if (card.part == 0) story.parts else emptyList()
             contents.visibility = if (parts.isEmpty()) View.GONE else View.VISIBLE
             while (contentRows.size < parts.size) contentRows += LinearLayout(this).apply {
-                addView(text("", SMALL, color = TUNGSTEN).apply { typeface = heavyFace; minWidth = dp(12) }.leading(1.3f))
+                addView(text("", SMALL, bold = true, color = TUNGSTEN).apply { minWidth = dp(12) }.leading(1.3f))
                 addView(text("", SMALL, color = TEXT_2).leading(1.3f), LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
             }
             contents.removeAllViews()
@@ -2023,6 +2026,7 @@ abstract class Screen : Activity() {
 
         // Earlier Versions: ChadFlix's releases in the bundled CHANGELOG, newest first; a pick reads that one here.
         val versions = changelog.lines().filter { it.startsWith("## ") && "chadflix" in it }.map { it.removePrefix("## ").trim() }
+            .take(8) // the most choose() draws whole at Large Text, so the picker needs no scroll rail
         earlier.setOnClickListener {
             choose(getString(R.string.whats_new_earlier), versions, checked = versions.indexOf(shownVersion)) { i ->
                 val picked = changesOf(versions[i])

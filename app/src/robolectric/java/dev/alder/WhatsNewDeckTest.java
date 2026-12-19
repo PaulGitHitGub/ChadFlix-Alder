@@ -79,7 +79,7 @@ public class WhatsNewDeckTest {
     TextView find(String words) {
         List<TextView> all = new ArrayList<>();
         texts(dialog.getWindow().getDecorView(), all);
-        for (TextView t : all) if (t.getText().toString().replace('\u00a0', ' ').equals(words)) return t;
+        for (TextView t : all) if (t.getText().toString().replace('\u00a0', ' ').replaceAll(" +", " ").equals(words)) return t;
         return null;
     }
 
