@@ -500,7 +500,7 @@ internal inline fun moviePlayer(context: Context, dialogueProcessor: DialogueAud
             val list = java.util.ArrayList<Renderer>()
             val styledOutput = TextOutput { group ->
                 val stacked = stackedWebvtt(group.cues)
-                val styled = CueGroup(group.cues.map { it.withViewerStyle(stacked) }, group.presentationTimeUs)
+                val styled = CueGroup(group.cues.map { it.withViewerStyle(stacked).reflowed(captionLineShare) }, group.presentationTimeUs)
                 @Suppress("DEPRECATION")
                 output.onCues(styled.cues)
                 output.onCues(styled)
@@ -4889,6 +4889,12 @@ class PlayerActivity : Screen() {
     private var barPicLine = 0f
     private val captionPaint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG) // Media3's painter's, at its size, default face
     private var barTextWidth = 0f // the width the painter wraps a cue's text to in the bar, less 10% for word wrap, bold and italic
+    /** [captionLineShare] while this player shows: a range's width over the subtitles' line as the painter wraps it now, without the 10%. */
+    private val captionShare = { text: CharSequence, start: Int, end: Int ->
+        val subs = view.subtitleView
+        val line = if (subs == null) 0 else subs.width - subs.paddingLeft - subs.paddingRight - 2 * (captionPaint.textSize * 0.125f + 0.5f).toInt()
+        if (line > 0) captionPaint.measureText(text, start, end) / line else Float.MAX_VALUE // placeFor sized it
+    }
 
     /** Puts the subtitles where Subtitle Position, the picture's bars and the controls say ([captionPlace]). Runs when one of those changes, not per cue. */
     /** A menu or Info has faded out: the subtitles back, unless the controls are still fading too (their own end places them). */
@@ -4899,6 +4905,7 @@ class PlayerActivity : Screen() {
         val frame = view.findViewById<View>(androidx.media3.ui.R.id.exo_content_frame) ?: return
         val margin = dp(CAPTION_BAR_MARGIN)
         val place = placeFor(Settings.subtitlePosition(this), shown) ?: return
+        captionLineShare = captionShare // the paint is sized: cues from now on re-flow ([reflowed])
         val wasInBar = captionsInBar
         captionsInBar = place.inBar
         if (place.inBar) {
@@ -5272,6 +5279,7 @@ class PlayerActivity : Screen() {
     }
 
     override fun onDestroy() {
+        if (captionLineShare === captionShare) captionLineShare = null
         roomExit?.exit()
         (RoomPlayUi.actions as? RoomPlayerBridge)?.takeIf { it.screen === this }?.detach()
         removeExitPanel()
