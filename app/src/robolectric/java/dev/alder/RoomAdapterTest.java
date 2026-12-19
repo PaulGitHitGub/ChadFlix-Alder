@@ -151,30 +151,84 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertTrue(getJobs().isEmpty());
     }
 
-    /** A new room starts where the room says, the beginning, even when the host's copy of the film sits at their own saved place
-     *  (10:18, the A/B's Continue Watching point): the player opened for a room reads no resume point, and the room moves it. */
     /** Countdown deviation 8 (owner): a film that never opens gives way to the lobby after 6 s, and the viewer stays in the room.
-     *  The adapter's own give-up on the untaken hand-off used to leave the room at 5 s, before the lobby's net. */
+     *  The adapter's own give-up on the untaken hand-off used to leave the room at 5 s, before the lobby's net. One more try at
+     *  opening the player follows on the next room update, and no more after that. */
     @Test public void aPlayerThatNeverOpensBringsTheLobbyBackAndStaysInTheRoom() {
+        long at = handOffWithNoPlayer();
+        assertEquals("the lobby is back", "LOBBY", phase());
+        assertFalse(session.getClosed());
+        assertNotNull(ui.getState());
+        assertFalse(lobby.get().isFinishing());
+        // The next room update tries once more; a further one does not.
+        timeline(3, "running", "start", 0, 1, 1, 1, at, "fileReady", true);
+        Intent again = shadowOf(lobby.get()).getNextStartedActivity();
+        assertNotNull("one more try", again);
+        assertEquals(PlayerActivity.class.getName(), again.getComponent().getClassName());
+        assertNull(shadowOf(lobby.get()).getNextStartedActivity());
+        alive(LobbyActivity.NO_PLAYER_MS); // the retry's own 6 s, with the lobby still up
+        timeline(4, "running", "start", 0, 1, 1, 1, at, "fileReady", true);
+        timeline(5, "running", "start", 0, 1, 1, 1, at, "fileReady", true);
+        assertNull("no more tries", shadowOf(lobby.get()).getNextStartedActivity());
+        assertFalse("still in the room", session.getClosed());
+        assertNotNull(ui.getState());
+        assertEquals("LOBBY", phase());
+    }
+
+    /** A slow player whose screen comes up after the net still takes the film, and the lobby goes as on any hand-off. */
+    @Test public void aPlayerThatComesAfterTheNetStillTakesTheFilm() {
+        handOffWithNoPlayer();
+        assertEquals("LOBBY", phase());
+        screen.setIntent(started);
+        RoomFile file = adapter.take(screen);
+        assertNotNull("the late player takes it", file);
+        assertTrue("the lobby goes", lobby.get().isFinishing());
+        assertFalse(session.getClosed());
+    }
+
+    private Intent started;
+
+    /** Host, Start, 0: the player is started and never comes. The 6 s net, pinned: still held at 5.9 s, the lobby at 6.1 s. */
+    private long handOffWithNoPlayer() {
         host();
         roster(true, "fileReady", true, 5);
         button("start").performClick();
-        timeline(2, "running", "start", 0, 1, 1, 1, now()+4000, "fileReady", true);
-        tick(3000);
+        long at = now()+4000;
+        timeline(2, "running", "start", 0, 1, 1, 1, at, "fileReady", true);
+        alive(3000);
         assertEquals("HANDOFF", phase());
-        assertNotNull(shadowOf(lobby.get()).getNextStartedActivity()); // no player ever takes it
-        tick(5900);
+        started = shadowOf(lobby.get()).getNextStartedActivity();
+        assertNotNull(started);
+        alive(5900); // the adapter's clock: past the old 5 s leave
         assertFalse("still in the room past the old 5 s", session.getClosed());
+        idle(5900); // the lobby's clock
         assertEquals("HANDOFF", phase());
-        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(LobbyActivity.NO_PLAYER_MS));
-        assertEquals("the lobby is back", "LOBBY", phase());
-        tick(200); // the adapter's give-up, after the same 6 s
-        assertFalse(session.getClosed());
-        assertNotNull(ui.getState());
+        alive(200);
+        idle(200);
         assertEquals("LOBBY", phase());
-        assertFalse(lobby.get().isFinishing());
+        assertFalse(session.getClosed());
+        return at;
     }
 
+    private static void idle(long ms) { shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ms)); }
+
+    /** [ms] on the room's clock with the link answering every heartbeat and command, so it stays up. */
+    private void alive(long ms) {
+        for (long t = 0; t < ms; t += 100) {
+            tick(Math.min(100, ms - t));
+            for (org.json.JSONObject m : new java.util.ArrayList<>(getLink().getSent())) {
+                if (m.has("id") && !"SNAPSHOT".equals(m.optString("type")) && acked.add(m.optLong("id")))
+                    getLink().receive("ACK", "\"id\":"+m.optLong("id")); // a command answered, as the room does
+                if (!"PING".equals(m.optString("type")) || !pinged.add(m.optLong("a"))) continue;
+                long a = m.optLong("a");
+                getLink().receive("PONG", "\"a\":"+a+",\"b\":"+(a+1000)+",\"c\":"+(a+1000)+",\"rev\":"+m.optLong("rev"));
+            }
+        }
+    }
+    private final java.util.Set<Long> pinged = new java.util.HashSet<>(), acked = new java.util.HashSet<>();
+
+    /** A new room starts where the room says, the beginning, even when the host's copy of the film sits at their own saved place
+     *  (10:18, the A/B's Continue Watching point): the player opened for a room reads no resume point, and the room moves it. */
     @Test public void aNewRoomStartsAtTheBeginningNotTheSavedPlace() throws Exception {
         host();
         roster(true, "fileReady", true, 5);
@@ -1989,6 +2043,16 @@ public class RoomAdapterTest extends RoomActivityFixture {
         for (String words : List.of("Leave Room?","Stay","Exit","Continue Alone")) assertNotNull(words,find(layer,words));
         assertTrue("the remote on Stay",find(layer,"Stay").isFocused());
         assertNotNull("not out of the room",getField(screen,"roomExit"));
+        assertFalse(screen.isFinishing());
+        // Back again is Stay; then a stray OK over the picture takes nobody out of the room either.
+        int sentBefore = getLink().getSent().size();
+        press(KeyEvent.KEYCODE_BACK,false);
+        shadowOf(android.os.Looper.getMainLooper()).idle();
+        assertNull("Stay",find(layer,"Leave Room?"));
+        assertTrue(screen.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_CENTER)));
+        shadowOf(android.os.Looper.getMainLooper()).idle();
+        assertEquals("nothing sent",sentBefore,getLink().getSent().size());
+        assertNotNull("still not out of the room",getField(screen,"roomExit"));
         assertFalse(screen.isFinishing());
     }
 

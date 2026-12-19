@@ -61,6 +61,8 @@ internal class RoomAdapter(
     private var lobbyScreen: LobbyActivity? = null
     private var player: PlayerActivity? = null
     private var transfer: RoomFile? = null
+    private var givenUp: RoomFile? = null // the hand-off the lobby's net gave up on (still open to a late player)
+    private var retried = false // this start's one more try at opening the player is spent
     private var failed = false
     // The copy being reopened after it stopped mid-film, and the tries since one last held a minute.
     var recovering: RoomFile? = null
@@ -118,6 +120,7 @@ internal class RoomAdapter(
         job?.cancel()
         job = null
         transfer = null
+        givenUp = null
         file?.close()
         file = null
         retryCard?.dismiss()
@@ -429,22 +432,28 @@ internal class RoomAdapter(
     private fun enterPlayer() {
         val room = session ?: return
         val lobby = room.lobby ?: return
+        // The start is over (stopped, finished) with its player never come: nothing is on its way any more.
+        if (!lobby.inProgress && player == null) { transfer = null; givenUp = null }
         val prepared = file ?: return
-        if (!lobby.inProgress || !lobby.you.included || !lobby.you.ready || transfer != null) return
+        if (!lobby.inProgress || !lobby.you.included || !lobby.you.ready) return
+        // One hand-off at a time; a hand-off the lobby's net gave up on is tried once more, on the next room update.
+        if (transfer != null && (transfer !== prepared || givenUp !== prepared || retried)) return
         player?.let { return bind(it, prepared) }
         val from = lobbyScreen ?: return
+        retried = transfer != null // a new start gets its own one retry
+        givenUp = null
         transfer = prepared
         from.startActivity(Intent(from, PlayerActivity::class.java).putExtra(ENTRY, true)
             .putExtra("id", prepared.movie.id).putExtra("videoId", prepared.movie.id)
             .putExtra("name", movie?.title ?: prepared.movie.title)
             // The lobby's art under the player's shade: its first frame is the countdown's last one (the same cached picture).
             .putExtra("background", movie?.art ?: prepared.movie.art))
-        // A player that never takes the film: with the lobby still up, its own net brings the lobby back after the same
-        // NO_PLAYER_MS and the viewer stays in the room; with no lobby left to come back to, leave.
+        // A player not come after NO_PLAYER_MS: with the lobby still up, its own net brings the lobby back and the viewer stays
+        // in the room. The hand-off stays open, so a slow player that comes later still takes the film (and the lobby goes, as
+        // on any hand-off). With no lobby left to come back to, leave.
         room.later(LobbyActivity.NO_PLAYER_MS) {
-            if (transfer !== prepared) return@later
-            transfer = null
-            if (lobbyScreen == null) room.leave()
+            if (transfer !== prepared || givenUp === prepared) return@later
+            if (lobbyScreen == null) room.leave() else givenUp = prepared
         }
     }
 
@@ -454,6 +463,7 @@ internal class RoomAdapter(
         if (!pending.matches(room.snapshot) || owner.intent.getStringExtra("id") != pending.movie.id) return null
         val exit = owner.attachRoom(room) ?: return null
         transfer = null
+        givenUp = null
         player = owner
         lobbyScreen?.finish()
         bridge = RoomPlayerBridge(owner, exit, ::retryMatch).also { it.attach() }
@@ -748,7 +758,7 @@ internal class RoomAdapter(
             retryCard?.dismiss()
             retryCard = null
             lobbyScreen = null
-            if (player == null && transfer == null && cover == null) session?.background()
+            if (player == null && (transfer == null || givenUp === transfer) && cover == null) session?.background()
         } else if (activity is JoinRoomActivity || activity is StreamsActivity && activity.intent.getBooleanExtra("together", false)) {
             if (RoomUi.state == null) cancelCreate()
         }
