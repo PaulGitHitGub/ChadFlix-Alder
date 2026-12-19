@@ -242,13 +242,11 @@ internal class MediaCardView(
     private var fullTimeLabel: String? = null // full count and time for the widened card
     private var timeBound = false
     private var leftMs = 0L // and in ms, for the widened card's "Ends at"
-    private var wholeLength = false // a next episode not started: [leftLabel] is its full length
-    private val posterTime get() = HomeStyle.posterTime(leftLabel, wholeLength, shownNewEpisodes)
 
     private fun footSpot(w: Int, last: TextView) = LayoutParams(w, -2, Gravity.BOTTOM or Gravity.START).apply {
         setMargins(screen.dp(8), 0, 0, screen.dp(14) - last.paint.fontMetricsInt.descent)
     }
-    // Continue Watching's "3 New" pill when the poster has no time or the next episode hasn't started.
+    // Continue Watching's "3 New" pill on the poster (its time left shows only on the widened card).
     private val countMade = lazy {
         val inset = screen.dp(6)
         screen.footText(Screen.SMALL, true, Screen.TEXT).apply {
@@ -615,14 +613,12 @@ internal class MediaCardView(
         }
     }
 
-    /** ChadFlix: Continue Watching's time left ([label], from the strings) and its length in ms; [wholeLength]: nothing
-     *  played yet, so a "N New" count keeps the poster's corner. */
-    fun setTimeLeft(label: String?, ms: Long, wholeLength: Boolean = false) {
-        if (timeBound && label == leftLabel && ms == leftMs && wholeLength == this.wholeLength) return
+    /** ChadFlix: Continue Watching's time left ([label], from the strings) and its length in ms, for the widened card. */
+    fun setTimeLeft(label: String?, ms: Long) {
+        if (timeBound && label == leftLabel && ms == leftMs) return
         timeBound = true
         leftLabel = label
         leftMs = ms
-        this.wholeLength = wholeLength
         if (continueRow && leftLabel != null) {
             face.clipChildren = false // allow the widened stack's shadow to reach the rounded card clip
             // Keep the existing stand-in name baseline on the widened card.
@@ -632,7 +628,7 @@ internal class MediaCardView(
         placeTime()
     }
 
-    /** ChadFlix: keep the count on the widened card and bind just the time left on the poster. */
+    /** ChadFlix: the count and time on the widened card; just the count on the poster. */
     private fun bindTab() {
         val time = leftLabel
         val count = if (shownNewEpisodes > 0) screen.getString(R.string.lbx_new_count, shownNewEpisodes) else null
@@ -640,15 +636,10 @@ internal class MediaCardView(
         if (wideMade.isInitialized()) (wideTime.getChildAt(0) as TextView).let {
             if (!TextUtils.equals(it.text, fullTimeLabel.orEmpty())) it.text = fullTimeLabel
         }
-
-        val poster = posterTime
-        if (poster != null) {
-            val first = leftView.getChildAt(0) as TextView
-            if (!TextUtils.equals(first.text, poster)) first.text = poster
-        } else if (count != null && !TextUtils.equals(countView.text, count)) countView.text = count
+        if (count != null && !TextUtils.equals(countView.text, count)) countView.text = count
     }
 
-    // Continue Watching keeps its one-line corner until the card widens, so a held scroll builds nothing.
+    // Continue Watching's poster corner holds only a positive "N New" count, never the time, so a held scroll builds nothing.
     private val showsPosterTime get() = !continueRow && cinemaLabel == null && isFocused && !expanded && leftLabel != null && leftMs > 0
 
     /** Bind the focused poster on focus or metadata changes, outside the width animation. */
@@ -695,15 +686,12 @@ internal class MediaCardView(
             if (wideMade.isInitialized()) wideTime.visibility = View.INVISIBLE
             return
         }
-        if (leftMade.isInitialized()) {
-            leftView.alpha = 1f - fraction
-            leftView.visibility = if (continueRow && posterTime != null && fraction < 1f) View.VISIBLE else View.INVISIBLE
-        }
+        if (leftMade.isInitialized()) { leftView.alpha = 1f; leftView.visibility = View.INVISIBLE } // no time on a poster's corner
         if (countMade.isInitialized()) {
             // Beside a time ("3 New · 55m Left" on the widened card) the poster's pill fades out as the card widens.
             val fades = leftLabel != null
             countView.alpha = if (fades) 1f - fraction else 1f
-            countView.visibility = if (posterTime == null && shownNewEpisodes > 0 && (!fades || fraction < 1f)) View.VISIBLE else View.INVISIBLE
+            countView.visibility = if (shownNewEpisodes > 0 && (!fades || fraction < 1f)) View.VISIBLE else View.INVISIBLE
         }
         if (wideMade.isInitialized()) {
             wideTime.alpha = fraction * previewArtAlpha

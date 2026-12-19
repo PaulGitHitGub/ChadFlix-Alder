@@ -5469,7 +5469,7 @@ class MainActivity : Screen() {
             // Saved shows need episode metadata for their badges even when their poster is already available.
             // Bind one page of cards at a time, including later pages, on the same cache and executor as Home.
             if (page == Page.LIBRARY && item.type != "movie") fill(item)
-            // ChadFlix: the time left in the poster tab ("1h 56m Left"), and widened, when it ends.
+            // ChadFlix: the widened card's time left ("1h 56m Left") and when it ends.
             if (continueRow) setTimeLeft(item.timeLeft, item.leftMs)
             // ChadFlix: no length saved and the details weren't in yet: the runtime from them gives the bar and time left.
             if (continueRow && item.progress == 0f && item.resumeAt > 0) {
@@ -5482,12 +5482,11 @@ class MainActivity : Screen() {
                 }
                 fill(item)
             }
-            // ChadFlix: the next episode isn't started yet: the corner shows its full length ("55m Left"), with no bar; with
-            // new episodes the poster keeps "3 New" and only the widened card adds the length.
+            // ChadFlix: the next episode isn't started yet: the widened card shows its full length ("55m Left"), with no bar.
             if (continueRow && item.nextEpisodePending) {
                 val nextUp = {
                     val ms = HomeStyle.nextUpMs(libraryById[item.id], metas[item.id])
-                    if (ms > 0) setTimeLeft(timeLeft(ms, 0, unstarted = true), ms, wholeLength = true)
+                    if (ms > 0) setTimeLeft(timeLeft(ms, 0, unstarted = true), ms)
                     refreshKeptRuntimes(item)
                 }
                 waitingItems[item.id] = item
