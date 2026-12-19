@@ -88,7 +88,9 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
             if (frozen) return
             if (seekMs > 0) {
                 buffering = true
+                val landing = seeks.size // a seek made after this one replaces it: Media3 never lands the older one
                 post(seekMs) {
+                    if (landing != seeks.size) return@post
                     base = position
                     since = time
                     buffering = false
@@ -106,6 +108,107 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         if (landed) room.landings.record(0)
         playback = RoomPlayback(room, room.snapshot!!, player, notices::add)
         playback.bind()
+    }
+
+    private val ponged = mutableSetOf<Long>()
+    /** [ms] with every heartbeat answered, as a link that stays up. */
+    private fun live(ms: Long) {
+        var t = 0L
+        while (t < ms) {
+            val step = minOf(100L, ms - t)
+            tick(step)
+            t += step
+            for (m in link.sent.filter { it.getString("type") == "PING" }) {
+                val a = m.getLong("a")
+                if (ponged.add(a)) link.receive("PONG", """"a":$a,"b":${a + 1000},"c":${a + 1000},"rev":${m.getLong("rev")}""")
+            }
+        }
+    }
+
+    /** Pass 14 item 5a: the tester's rhythm on the host (Fast Forward ×12, 120 s, every 7 s, on a remux whose new range takes
+     *  5.5 s): each batch is one SEEK and one decoder seek, as .26's player makes one seekTo. The room's landing hold waits for
+     *  every TV in the film, the host's own landing too, so nothing lands late and no catch-up or reopen follows. */
+    @Test fun eachFastForwardBatchIsOneDecoderSeekOnTheHost() {
+        bind()
+        film()
+        player.seekMs = 5500
+        player.recovers = 0
+        timeline(2, "running", "start", at = time + 1000)
+        live(3000)
+        var rev = 3
+        var target = 600000L
+        repeat(6) {
+            val seeks = player.seeks.size
+            val reports = phases().size
+            target += 120000
+            assertNotNull(playback.seek(target))
+            ack()
+            timeline(rev++, "hold", "seek", target, actor = 1, at = time)
+            live(5600) // landed
+            assertEquals("buffered", phases().drop(reports).single())
+            ack()
+            timeline(rev++, "running", "continue", target, actor = 0, at = time + 600)
+            live(1400)
+            assertEquals(listOf(target), player.seeks.drop(seeks))
+            assertTrue(player.play)
+        }
+        assertEquals(6, sent("SEEK").size)
+        assertEquals(0, player.recovers)
+    }
+
+    /** Pass 14 item 5a: a batch that comes while the last one's landing is still in flight (7.5 s landings, 7 s apart) costs
+     *  one decoder seek too, made at once: the new target replaces the landing in flight (it used to wait for the old one to
+     *  land, one more range and flush), and the last lands once, with no catch-up. */
+    @Test fun aBatchDuringTheLastOnesLandingReplacesItWithOneSeek() {
+        bind()
+        film()
+        player.seekMs = 7500
+        player.recovers = 0
+        timeline(2, "running", "start", at = time + 1000)
+        live(3000)
+        var rev = 3
+        var target = 600000L
+        repeat(6) {
+            val seeks = player.seeks.size
+            target += 120000
+            assertNotNull(playback.seek(target))
+            ack()
+            timeline(rev++, "hold", "seek", target, actor = 1, at = time)
+            live(100)
+            assertEquals("at once, over the landing in flight", listOf(target), player.seeks.drop(seeks))
+            live(6900)
+            assertEquals(listOf(target), player.seeks.drop(seeks))
+        }
+        live(600) // the last one lands, 7.5 s after its seek
+        assertEquals("buffered", phases().last())
+        ack()
+        timeline(rev, "running", "continue", target, actor = 0, at = time + 600)
+        live(2000)
+        assertTrue(player.play)
+        assertEquals(6, player.seeks.size)
+        assertEquals(0, player.recovers)
+    }
+
+    /** The guest's side of the same batches: one decoder seek for each of the host's jumps. */
+    @Test fun eachOfTheHostsBatchesIsOneDecoderSeekOnAGuest() {
+        bind()
+        film()
+        player.seekMs = 7500
+        player.recovers = 0
+        timeline(2, "running", "start", at = time + 1000, host = 2)
+        live(3000)
+        var rev = 3
+        var target = 600000L
+        repeat(6) {
+            val seeks = player.seeks.size
+            target += 120000
+            timeline(rev++, "hold", "seek", target, host = 2, actor = 2, at = time)
+            live(300)
+            assertEquals("after the guest's 150 ms, over the landing in flight", listOf(target), player.seeks.drop(seeks))
+            live(6700)
+            assertEquals(listOf(target), player.seeks.drop(seeks))
+        }
+        assertEquals(0, player.recovers)
     }
 
     @Test fun startAndResumeUseClockAndPauseIsImmediatelySilentWithNoEcho() {

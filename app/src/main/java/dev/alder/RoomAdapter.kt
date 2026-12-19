@@ -16,6 +16,9 @@ internal class RoomAdapter(
         private const val ORIGIN = "https://chadflix-watch-staging.chadflix-watch.workers.dev"
         const val ENTRY = "roomPlayback"
         const val CODE_RETRY_MS = 10_500L // past the server's 10 s cooldown shared by Invite and Remove
+        /** Reopens in a row before Source Unavailable stays: at once, after 1 and 2 s, as .26 opens a source three times. A
+         *  dropped range or a short loss of the link is over by then; a copy still failing is not coming back by itself. */
+        const val REOPENS = 3
         const val PICKS_SETTLE_MS = 1000L // a host stepping through the player's languages sends the one it stays on
 
         /** A staging build by its label: 1.4-chadflix.26-wt-staging or -wt-staging14. Never a demo. */
@@ -196,8 +199,8 @@ internal class RoomAdapter(
         if (recovering == null || room == null) failed = true else reopen(room)
     }
 
-    /** The bound copy stopped getting there. Reopen its verified row at the room's position until it
-     *  plays: at once, after 1 and 2 s, then every 15 s, and every minute after two minutes of that. */
+    /** The bound copy stopped getting there. Reopen its verified row at the room's position: at once, then after 1 and 2 s
+     *  ([REOPENS] tries in a row; a copy that then holds a minute starts its tries again). */
     fun recover(owner: PlayerActivity, copy: RoomFile?): Boolean {
         val room = session ?: return false
         val view = room.snapshot ?: return false
@@ -215,15 +218,18 @@ internal class RoomAdapter(
     private fun reopen(room: RoomSession) {
         val copy = recovering ?: return
         clearFile()
-        val wait = when {
-            tries < 3 -> tries * 1000L
-            tries < 11 -> 15000L
-            else -> 60000L
+        // Pass 14: the tries went on every 15 s, then every minute, for good, each on a new hardware decoder, with the remote
+        // swallowed and the last frame up: a frozen TV someone power-cycled. Like .26's player (a source tried three times,
+        // then its error), the copy gets its quick tries and then Source Unavailable stays, with Retry for one more by hand.
+        if (tries >= REOPENS) {
+            android.util.Log.i("RoomReopen", "stop tries=$tries card=sourceUnavailable")
+            failed = true
+            if (room.lobby?.you?.ready == true) report("loading")
+            return
         }
-        // Source Unavailable only once the quick tries are spent. The tries go on behind the card.
-        val card = tries >= 3
-        failed = card
+        val wait = tries * 1000L
         roomPhase { "sourceRetry try=${tries + 1} waitMs=$wait" }
+        android.util.Log.i("RoomReopen", "try=${tries + 1}/$REOPENS waitMs=$wait")
         tries++
         val ticket = attempt
         if (wait > 0 && room.lobby?.you?.ready == true) report("loading")
@@ -231,7 +237,6 @@ internal class RoomAdapter(
             val view = room.snapshot
             if (ticket == attempt && recovering === copy && room === session && view != null && copy.matches(view)) {
                 checkFile(copy.movie, copy.source.stream, view)
-                if (recovering === copy && room === session) failed = card
             }
         }
         if (wait > 0) room.later(wait) {
@@ -245,7 +250,8 @@ internal class RoomAdapter(
         val playback = session?.playback
         if (!failed && playback?.controls?.retry != true) return
         // Asked for by hand, the card comes straight back if this fails too.
-        if (recovering != null) tries = tries.coerceAtLeast(3)
+        if (recovering != null) tries = tries.coerceAtLeast(REOPENS)
+        android.util.Log.i("RoomReopen", "retry byHand=true")
         playback?.detach()
         checkFile(movie ?: return, selected.takeIf { host && view.g == selectedGeneration }, view)
         session?.let(::changed)

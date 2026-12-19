@@ -425,6 +425,13 @@ internal class RoomPlayback(
         if (running && lead > 0) wake(lead)
         if (checkingUntil > now) return wake(checkingUntil - now)
         if (!deck.ready) {
+            // A new jump while the last one is still landing (Fast Forward again, 7 s on, on a remux whose new range takes
+            // longer) replaces it at once, as a seek overtakes another in .26's player. Waiting landed the old target first:
+            // one more range and decoder flush, for a picture nobody sees, and every batch after it later.
+            if (force && abs(error) > LATE) {
+                seek(target, now)
+                return
+            }
             // A decoder that stays empty this long will not fill on the connection it has. Whatever
             // the room does meanwhile, this TV's next step is a reopen. A wait the room is already
             // holding comes first: the others are standing still for this landing until it runs out,

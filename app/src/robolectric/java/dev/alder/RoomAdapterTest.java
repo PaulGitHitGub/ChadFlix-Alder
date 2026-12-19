@@ -1723,25 +1723,37 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertEquals(17343L, check.reopenPosition());
     }
 
-    // Real streams drop more than once. Three quick tries, then every 15 s behind the card, with no limit.
-    @Test public void aCopyThatKeepsFailingIsTriedThreeTimesQuicklyThenEvery15sBehindTheCard() {
-        playFilm();
+    // Real streams drop more than once. Pass 14 item 5b: three quick tries (at once, after 1 and 2 s), then Source Unavailable
+    // stays and nothing more is opened: the tries used to go on every 15 s and then every minute for good, each on a new
+    // decoder, with the remote swallowed. Retry on the card is one more try by hand.
+    @Test public void aCopyThatKeepsFailingIsTriedThreeTimesQuicklyThenSourceUnavailableStays() {
+        RoomPlayerBridge actions = playFilm();
         tick(1000);
         session.getPlayback().ended(true);
         back("loading");
-        long[] waits = {1000, 2000, 15000, 15000};
+        long[] waits = {1000, 2000};
         for (int i = 0; i < waits.length; i++) {
             Function1<? super RoomFile, Unit> open = complete;
             complete.invoke(null);
-            assertEquals("Source Unavailable only after the three quick tries", i >= 2, playUI.getState().getRetry());
+            assertFalse("Source Unavailable only after the three quick tries", playUI.getState().getRetry());
             pass(waits[i] - 1);
             assertSame(open, complete);
             pass(1);
             assertNotSame(open, complete);
-            assertEquals(i >= 2, playUI.getState().getRetry());
         }
+        Function1<? super RoomFile, Unit> third = complete;
+        complete.invoke(null);
+        assertTrue("Source Unavailable", playUI.getState().getRetry());
+        pass(15000);
+        pass(60000);
+        pass(60000);
+        assertSame("nothing more is opened", third, complete);
+        assertTrue(playUI.getState().getRetry());
         assertFalse(session.getClosed());
         assertEquals("loading", lastPhase());
+        // Retry on the card: one more try, which plays.
+        actions.retry();
+        assertNotSame(third, complete);
         complete.invoke(prepared());
         back("catching");
         assertNotNull(session.getPlayback());
@@ -1770,7 +1782,7 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertFalse(playUI.getState().getRetry());
     }
 
-    @Test public void stopOnTheCardStillExitsWhileTheTriesGoOn() {
+    @Test public void stopOnTheCardStillExits() {
         playFilm();
         tick(1000);
         session.getPlayback().ended(true);
@@ -1860,9 +1872,11 @@ public class RoomAdapterTest extends RoomActivityFixture {
         complete.invoke(null);
         assertTrue(playUI.getState().getRetry());
         assertFalse(session.getClosed());
-        // The automatic tries go on after it.
+        // Pass 14 item 5b: no automatic tries after it.
         pass(15000);
-        assertNotSame(old,complete);
+        pass(60000);
+        assertSame(old,complete);
+        assertTrue(playUI.getState().getRetry());
     }
 
     @Test public void refusedHostSeekShowsTheStaleNotice() {
