@@ -87,4 +87,47 @@ class CueReflowTest {
         val plain = Cue.Builder().setText(text).build()
         assertSame(plain, plain.reflowed(null)) // no captions placed yet
     }
+
+    private val threeLines = "He wins it\nfor his brother David,\nfor his father Fritz."
+    private val twoLines = "He wins it for his brother\nDavid, for his father Fritz."
+
+    /** As Media3 1.9's WebVTT parser builds a cue ([position], its anchor and the size it derives; no line unless the file sets one). */
+    private fun webvtt(position: Float = 0.5f, anchor: Int = Cue.ANCHOR_TYPE_MIDDLE, size: Float = 1f) =
+        Cue.Builder().setText(threeLines).setPosition(position).setPositionAnchor(anchor).setSize(size).setLineAnchor(Cue.ANCHOR_TYPE_START).build()
+
+    /** As Media3 1.9's SSA parser builds a cue: default line and position for the alignment, or `\pos` as fractions of PlayRes. */
+    private fun ssa(position: Float, positionAnchor: Int, line: Float, lineAnchor: Int) = Cue.Builder().setText(threeLines)
+        .setPosition(position).setPositionAnchor(positionAnchor).setLine(line, Cue.LINE_TYPE_FRACTION).setLineAnchor(lineAnchor).build()
+        .withViewerStyle()
+
+    @Test fun anUnplacedWebvttCueReflowsAndKeepsItsBox() {
+        val flowed = webvtt().reflowed(tv)
+        assertEquals(twoLines, flowed.text.toString())
+        assertEquals(0.5f, flowed.position)
+        assertEquals(Cue.ANCHOR_TYPE_MIDDLE, flowed.positionAnchor)
+        assertEquals(1f, flowed.size)
+    }
+
+    @Test fun aWebvttCueTheFilePlacesStays() {
+        for (cue in listOf(webvtt(size = 0.5f), // size:50%
+            webvtt(position = 0.2f, size = 0.4f), // position:20% (the size Media3 derives for it)
+            webvtt(anchor = Cue.ANCHOR_TYPE_START, size = 0.5f))) // align:start
+            assertSame(cue, cue.reflowed(tv))
+    }
+
+    @Test fun aDefaultSsaCueReflowsAndKeepsItsBox() {
+        val flowed = ssa(0.5f, Cue.ANCHOR_TYPE_MIDDLE, 0.95f, Cue.ANCHOR_TYPE_END).reflowed(tv) // \an2, no \pos
+        assertEquals(twoLines, flowed.text.toString())
+        assertEquals(0.5f, flowed.position)
+        assertEquals(Cue.DIMEN_UNSET, flowed.line)
+    }
+
+    @Test fun anSsaCueTheFilePlacesStays() {
+        for (cue in listOf(ssa(0.5f, Cue.ANCHOR_TYPE_MIDDLE, 0.05f, Cue.ANCHOR_TYPE_START), // \an8
+            ssa(0.5f, Cue.ANCHOR_TYPE_MIDDLE, 0.5f, Cue.ANCHOR_TYPE_MIDDLE), // \an5
+            ssa(0.05f, Cue.ANCHOR_TYPE_START, 0.95f, Cue.ANCHOR_TYPE_END), // \an1
+            ssa(320 / 1920f, Cue.ANCHOR_TYPE_MIDDLE, 600 / 1080f, Cue.ANCHOR_TYPE_END), // \pos(320,600)
+            ssa(0.5f, Cue.ANCHOR_TYPE_MIDDLE, 540 / 1080f, Cue.ANCHOR_TYPE_END))) // \pos(960,540): centred, but its own line
+            assertSame(cue, cue.reflowed(tv))
+    }
 }

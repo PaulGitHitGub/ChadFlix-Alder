@@ -13,13 +13,13 @@ internal var captionLineShare: ((CharSequence, Int, Int) -> Float)? = null
 
 /**
  * Subtitle re-flow (owner 2026-12-19): a text cue the file breaks into 3 or more lines (TV-caption style files) shows in 2 balanced
- * lines when they fit [share]'s line, otherwise as the file has it. Only cues the file doesn't place (no line, position or size, not
- * vertical); spans keep their characters. Runs once per cue on output, after [withViewerStyle]; a cue with fewer lines allocates nothing.
+ * lines when they fit [share]'s line, otherwise as the file has it. Only cues the file doesn't place (no line, [hasDefaultBox], not
+ * vertical); the cue keeps its box and spans keep their characters. Runs once per cue on output, after [withViewerStyle]; a cue with
+ * fewer lines allocates nothing.
  */
 internal fun Cue.reflowed(share: ((CharSequence, Int, Int) -> Float)?): Cue {
     val source = text ?: return this // image subtitles keep their pixels
-    if (share == null || verticalType != Cue.TYPE_UNSET || line != Cue.DIMEN_UNSET || position != Cue.DIMEN_UNSET ||
-        size != Cue.DIMEN_UNSET) return this
+    if (share == null || verticalType != Cue.TYPE_UNSET || line != Cue.DIMEN_UNSET || !hasDefaultBox()) return this
     val flowed = reflowedText(source, share) ?: return this
     if (source !is Spanned) return buildUpon().setText(flowed).build()
     val styled = SpannableString(flowed) // the same length: each span stays on its characters
@@ -66,6 +66,15 @@ internal fun reflowedText(text: CharSequence, share: (CharSequence, Int, Int) ->
     chars[best] = '\n'
     return String(chars)
 }
+
+/**
+ * Across, the file left it where the parser puts an unplaced cue: no position or size (SubRip), or centred on the middle at full width,
+ * as Media3 1.9 builds a WebVTT cue without `position:`/`size:`/`align:` (0.5, middle, 1.0) and an SSA cue at `\an2` without `\pos`
+ * (0.5, middle, no size). An explicit `position:50%`, or `\pos` on the default spot itself, reads the same and keeps its box either way;
+ * a `\pos` anywhere else keeps its line ([hasDefaultLine]), so it stays as the file has it.
+ */
+private fun Cue.hasDefaultBox() = (position == Cue.DIMEN_UNSET || position == 0.5f && positionAnchor == Cue.ANCHOR_TYPE_MIDDLE) &&
+    (size == Cue.DIMEN_UNSET || size == 1f)
 
 private fun indexOfBreak(text: CharSequence, from: Int): Int {
     for (i in from until text.length) if (text[i] == '\n') return i
