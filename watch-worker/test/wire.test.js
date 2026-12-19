@@ -24,12 +24,12 @@ test("PAUSE may carry the presser's frame, and only a TV's PAUSE may", () => {
 });
 
 test("every reply to a TV's POST says which fields this service takes", async t => {
-  assert.equal(json({}).headers.get("Wire-Level"), "4");
+  assert.equal(json({}).headers.get("Wire-Level"), "5");
   const w = world(t);
   const open = await w.request("open", { method: "POST", body: JSON.stringify({ v: 1, type: "CREATE" }),
     headers: { "Content-Type": "application/json", "CF-Connecting-IP": "test" } });
   assert.equal((await open.json()).type, "OPEN");
-  assert.equal(open.headers.get("Wire-Level"), "4");
+  assert.equal(open.headers.get("Wire-Level"), "5");
 });
 
 test("START may carry the host's two languages, both or neither, and ATTACH the TV's level", () => {

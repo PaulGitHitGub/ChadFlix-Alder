@@ -1,9 +1,11 @@
 import { chatText, chatTooLong, digest, error, frame, json, nonce, parse } from "./wire.js";
 import { directory } from "./directory.js";
 import { Pairs } from "./pair.js";
-import { canStart, COUNTDOWN, lobby, reduce, scheduleStart } from "./reduce.js";
+import { canStart, COUNTDOWN, lobby, position, reduce, scheduleStart } from "./reduce.js";
 
 const IDLE = 600000, SILENT = 35000, GRACE = 30000, SHOWN = 10000, LATE_WITHDRAW = 3000; // a withdrawal sent just before the start still pauses
+// The Story So Far: from ten minutes in, cut at the room's position floored to five minutes, six per room per hour.
+const RECAP_FROM = 600000, RECAP_STEP = 300000, RECAPS = 6, HOUR = 3600000, RECAP_LIFE = 60000;
 const transport = new Set(["PAUSE", "PLAY", "SEEK", "SKIP", "CONTINUE"]);
 function send(ws, message) {
   try {
@@ -233,7 +235,10 @@ export class Room {
 
   fetch(request) {
     return this.run(async () => {
-      if (request.method === "POST") return json(await this.open(await request.json()));
+      if (request.method === "POST") {
+        const body = await request.json();
+        return json(new URL(request.url).pathname === "/recap" ? this.redeem(body) : await this.open(body));
+      }
       if (!this.entry) return json(error("expired"));
       // Public selectors only. The matching private proof still has to arrive in ATTACH.
       const slot = request.headers.get("Sec-WebSocket-Protocol").split(",")[2].trim();
@@ -374,7 +379,9 @@ export class Room {
     this.seats.set(seat.number, ws);
     this.heartbeat(ws, seat);
     send(ws, frame("WELCOME", { member: seat.number, until: e.until, resume, nextId: seat.last + 1,
-      ...(seat.pair?.active && { paired: true }) }));
+      ...(seat.pair?.active && { paired: true }),
+      // Level 5, and only while the service has a model key: a late joiner may ask for The Story So Far.
+      ...(seat.level >= 5 && this.env.ANTHROPIC_API_KEY && { recap: true }) }));
     this.rosterChanged(now, ws, seat.included && !seat.late && seat.number, !seat.included);
     delete seat.late;
     if (invite) send(ws, invite);
@@ -527,6 +534,37 @@ export class Room {
     this.rosterChanged(now, null, reopen && seat.number, outside);
   }
 
+  // A TV that came in while the film plays (outside it, not the host) asks once per film for The Story So Far: a single-use
+  // proof for one POST /recap, good for a minute, for the room's own film up to its position floored to five minutes.
+  async recap(ws, seat, m, now) {
+    const r = this.live, s = r.timeline.state;
+    const at = Math.floor(position(r.timeline, now) / RECAP_STEP) * RECAP_STEP;
+    if (!this.env.ANTHROPIC_API_KEY || !(seat.level >= 5) || seat.included || seat.number === r.host ||
+        !["running", "paused", "hold"].includes(s.mode) || (s.cause === "start" && now < s.at) ||
+        at < RECAP_FROM || seat.recap === r.title.g) return send(ws, error("forbidden", m.id));
+    const recent = (r.recaps ?? []).filter(t => t > now - HOUR);
+    if (recent.length >= RECAPS) return send(ws, error("throttled", m.id, recent[0] + HOUR - now));
+    r.recaps = [...recent, now];
+    seat.recap = r.title.g;
+    const proof = nonce(), until = Math.min(this.entry.until, now + RECAP_LIFE);
+    this.entry.grants.push({ kind: "RECAP", member: seat.number, g: r.title.g, at, hash: await digest(proof), until });
+    send(ws, frame("RECAP_GRANT", { id: m.id, proof, at, until }));
+    send(ws, frame("ACK", { id: m.id }));
+  }
+
+  // The edge's POST /recap, with the proof's digest: used once, it names the film and the cut, never the TV.
+  redeem({ hash }) {
+    const e = this.entry, r = this.live, now = Date.now();
+    const grant = e?.grants.find(g => g.kind === "RECAP" && g.hash === hash);
+    if (!grant) return error("expired");
+    e.grants.splice(e.grants.indexOf(grant), 1);
+    this.dirty = true;
+    const mode = r?.timeline.state.mode;
+    if (now >= grant.until || grant.g !== r?.title.g || mode === "lobby" || mode === "finished" ||
+        !r.members.some(m => m.number === grant.member)) return error("expired");
+    return { movie: r.title.movie, at: grant.at };
+  }
+
   canSocial(seat, now) {
     const s = this.live.timeline.state;
     return !!seat.included && seat.ready && !seat.lost && ["running", "paused", "hold"].includes(s.mode) &&
@@ -637,6 +675,7 @@ export class Room {
       }
       if (m.type === "SNAPSHOT") this.snapshot(ws, true);
       else if (m.g && m.g !== r.title.g) return send(ws, error("stale", m.id));
+      else if (m.type === "RECAP") return this.recap(ws, seat, m, Date.now());
       else if (m.type === "READY" || m.type === "STATUS" || transport.has(m.type)) {
         const reason = transport.has(m.type) || ["buffering", "buffered", "finished"].includes(m.phase)
           ? this.advance(Date.now(), seat, m) : this.preparation(seat, m, Date.now());

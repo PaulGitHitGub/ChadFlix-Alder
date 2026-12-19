@@ -20,7 +20,7 @@ Each message is one UTF-8 JSON object with required `v` (integer 1) and `type` (
 
 ## Open, then attach
 
-Use a ten-second HTTP deadline. HTTP application responses are JSON with status 200, including ERROR. Each carries the header `Wire-Level`, a positive integer naming the newest optional fields this service takes. Level 2 takes `media` on PAUSE. Level 3 takes `level` on ATTACH and `audio` and `subs` on START. Level 4 takes TRACKS. A reply without the header is level 1. The TV reads the level from the reply to its own POST `/open` and never sends a field above it, because a service that does not know a field drops the seat for it. A TV drops its seat for a field it does not know in the same way, so a level 3 TV says `level` 3 on ATTACH and the service adds a field above a TV's level to none of its frames. A TV that says nothing is level 1. Treat a refused upgrade, failed transport, unexpected response or wrong major version as a failed connection. Never treat a bootstrap as permission to play.
+Use a ten-second HTTP deadline. HTTP application responses are JSON with status 200, including ERROR. Each carries the header `Wire-Level`, a positive integer naming the newest optional fields this service takes. Level 2 takes `media` on PAUSE. Level 3 takes `level` on ATTACH and `audio` and `subs` on START. Level 4 takes TRACKS. Level 5 takes RECAP (see Level 5: Recap). A reply without the header is level 1. The TV reads the level from the reply to its own POST `/open` and never sends a field above it, because a service that does not know a field drops the seat for it. A TV drops its seat for a field it does not know in the same way, so a level 3 TV says `level` 3 on ATTACH and the service adds a field above a TV's level to none of its frames. A TV that says nothing is level 1. Treat a refused upgrade, failed transport, unexpected response or wrong major version as a failed connection. Never treat a bootstrap as permission to play.
 
 | POST type | Fields | Meaning |
 |---|---|---|
@@ -75,7 +75,7 @@ A successful attach receives WELCOME, TITLE, HOST, PEOPLE and STATE, in order. A
 
 | Type | Fields | Meaning |
 |---|---|---|
-| WELCOME | member, until, resume, nextId, optional paired | Personal membership, hard room expiry, rotated private resume capability and next command id. paired=true restores the TV's Disconnect action for a previously approved seat. |
+| WELCOME | member, until, resume, nextId, optional paired, optional recap | Personal membership, hard room expiry, rotated private resume capability and next command id. paired=true restores the TV's Disconnect action for a previously approved seat. recap=true: see Level 5: Recap. |
 | TITLE | g, movie, duration, fpsMilli | Current movie timing. Admission to the lobby does not establish a local file match. |
 | HOST | term, member, previous, until | Active host has until 0. In grace, member is 0, previous identifies the former host and until is the deadline. |
 | PEOPLE | g, seq, members | Array in join order. Each row is `[number, name, phase, ready, included]`. Phases include joined, reconnecting and preparation states below. Only the prepared host starts ready. Included is false in the lobby. Disambiguate duplicate labels locally. |
@@ -198,6 +198,18 @@ The first match compares container durations within 1,000 ms inclusive and ident
 Only a conclusive miss (no eligible rows or all readable and incompatible) sends ordinary LEAVE immediately. Handle the local `closed("noMatch", 0)` or RoomExit CLOSED reason `noMatch` with “Can't Play This Movie” and Leave on this TV only. Leave dismisses that terminal screen. No host mismatch action. Start includes only ready seats. Members still checking or awaiting consent can join later. A disrupted LEAVE may leave a reconnect hold until expiry.
 
 Drain existing rooms before switching the service and TVs together. Earlier file-check frames are incompatible with the timing-only schema.
+
+## Level 5: Recap
+
+"The Story So Far": a TV that joins while the film plays may show a short summary of the film up to the room's position, read on the late-join lobby while it waits to press Ready. The film's text goes over HTTPS, never the socket, so the 2,048-byte frame cap is unchanged. Nothing here touches the roster, the timeline or anyone's waits, and it is unicast to one seat.
+
+- **Off without a key.** WELCOME carries `recap` (boolean true) only to a seat of level 5 or more, and only while the Worker secret `ANTHROPIC_API_KEY` is set. A TV that is not told never fetches subtitles, never sends RECAP and draws nothing. POST `/recap` with no secret answers `{"none":true}` without any outside call, which also covers a secret removed mid-room.
+- **RECAP** `id, g, lang` (TV to room, level 5). `lang` is the TV's app language, as the language field elsewhere. The room answers ERROR forbidden unless: the seat is level 5 or more, the secret is set, the seat is outside the film (not included) and not the host, the film is running, paused or in a hold (not the lobby, a countdown under way or finished), the room's position is ten minutes or more, and this seat has not asked for this film (`g`) before. A stale `g` is stale. Six RECAPs per room per rolling hour; the seventh is throttled with the wait until the oldest leaves the hour. The TV sends RECAP at most once per film and never retries a refusal.
+- **RECAP_GRANT** `id, proof, at, until` (room to that TV only, then ACK). `proof` is a single-use capability (stored as its digest), `at` the cut in ms: the room's own position floored to five minutes (a multiple of 300,000), `until` a minute from now at most. The TV keeps only subtitle cues that end before `at`.
+- **POST `/recap`** (TV to service, JSON): `route, proof, lang, title, year, overview, text`, exactly these, all strings. Same edge rules as `/open` (HTTPS, no query, no cookie, no Origin, `application/json`, the 60 per minute edge limit) plus its own RECAP limit of six per minute per address group and a 128 KB body. Limits: title 1–200 bytes, year four digits or empty, overview up to 2 KB, text 1 byte to 120 KB. Anything else is ERROR invalid. The text is film dialogue only: no times, tags, numbers, subtitle-maker lines, names, codes, routes, add-on addresses, file names or device data.
+- **Reply** (always 200 JSON with `Wire-Level`): `{"recap": "..."}`, plain prose up to 1,200 bytes, or `{"none": true}` (off, unknown room, used or expired proof, a different film now, the film over, no usable text, refusal, model failure or its 20 s deadline). Edge refusals are the usual ERROR frames. The TV shows the block only on `recap` and gives up on anything else.
+- **The cut and the cache.** The movie and the cut come from the room when the proof is used, never from the TV. The service asks Claude Haiku 5.5 for about 90 words in the TV's language from that text and the film's overview, and keeps the answer 30 days in the location's cache under film, language and cut, shared by every room: a second late join in the same five minutes gets it with no model call.
+- **Older peers.** A level 4 or older TV never sees `recap` or RECAP_GRANT. A level 5 TV on a level 4 service reads `Wire-Level: 4`, gets no `recap` on WELCOME and behaves as before.
 
 ## Limits and local checks
 
