@@ -1,5 +1,7 @@
 package dev.alder
 
+import kotlin.math.abs
+
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -42,6 +44,7 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         var since = time
         var frozen = false
         var seekMs = 0L
+        var seekGrowth = 0L // each seek's landing takes this much longer than the one before
         override val position get() = base + if (playing) time - since else 0
         var ahead = 0L
         override val buffered get() = position + ahead
@@ -89,7 +92,9 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
             if (seekMs > 0) {
                 buffering = true
                 val landing = seeks.size // a seek made after this one replaces it: Media3 never lands the older one
-                post(seekMs) {
+                val takes = seekMs
+                seekMs += seekGrowth
+                post(takes) {
                     if (landing != seeks.size) return@post
                     base = position
                     since = time
@@ -187,6 +192,46 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         assertTrue(player.play)
         assertEquals(6, player.seeks.size)
         assertEquals(0, player.recovers)
+    }
+
+    /** Review 14 (M1, S2): a landing longer than the room's hold leaves this TV behind a room that runs on without it. Each
+     *  catch-up after it lands where it aimed but late (a slower range each time, 3 to 9 s): it waits, Catching Up, and aims
+     *  again with the lead it just learned, one seek at a time, and is never reopened. It used to reopen after the third. */
+    @Test fun catchUpsThatLandLateOnTheirAimWaitAndAimAgainAndNeverReopen() {
+        bind()
+        film()
+        player.recovers = 0
+        player.seekMs = 3000
+        player.seekGrowth = 2000
+        player.base = 598000
+        timeline(2, "running", "continue", 600000, actor = 0, phase = "catching") // the hold ran out without it
+        for (i in 1..600) {
+            ack()
+            live(100)
+            if (player.seeks.size == 4) { player.seekGrowth = 0; player.seekMs = 9000 }
+            if (player.play) break
+            assertTrue("Catching Up", playback.controls!!.catching)
+        }
+        assertEquals(0, player.recovers)
+        assertEquals(5, player.seeks.size)
+        assertEquals("one seek in flight at a time: each lands, then the next", 5, player.timings.size)
+        assertTrue(player.play)
+        live(1000)
+        assertTrue(abs(player.position - room.positionMs()) <= 100)
+    }
+
+    /** A copy whose aims land nowhere near where they went (the decoder never moves) is still reopened after three. */
+    @Test fun aimsThatLandNowhereStillReopenAfterThree() {
+        bind()
+        film()
+        player.recovers = 0
+        player.frozen = true
+        player.base = 598000
+        timeline(2, "running", "continue", 600000, actor = 0, phase = "catching")
+        ack()
+        live(1000)
+        assertEquals(3, player.seeks.size)
+        assertEquals(1, player.recovers)
     }
 
     /** The guest's side of the same batches: one decoder seek for each of the host's jumps. */
@@ -1711,7 +1756,9 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         assertFalse(playback.controls!!.retry || "buffering" in phases())
     }
 
-    @Test fun aGuestWhoseLandingsKeepComingLateReopensAfterThreeAims() {
+    // Review 14: these landings reach their aims, only late each time. That is a slow range, and a fourth aim follows, not a
+    // reopen (it used to reopen here).
+    @Test fun aGuestWhoseLandingsKeepComingLateAimsAgainInsteadOfReopening() {
         bind()
         player.recovers = 0
         player.seekMs = 1901
@@ -1723,8 +1770,9 @@ internal class RoomPlaybackTest : RoomPlaybackFixture() {
         tick(3802)
         assertEquals(0, player.recovers)
         tick(5703)
-        assertEquals(3, player.seeks.size)
-        assertEquals(1, player.recovers)
+        assertEquals(4, player.seeks.size)
+        assertEquals(0, player.recovers)
+        assertTrue(playback.controls!!.catching)
         assertFalse(player.play || "loading" in phases())
     }
 

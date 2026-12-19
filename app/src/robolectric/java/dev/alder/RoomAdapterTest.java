@@ -1724,8 +1724,9 @@ public class RoomAdapterTest extends RoomActivityFixture {
     }
 
     // Real streams drop more than once. Pass 14 item 5b: three quick tries (at once, after 1 and 2 s), then Source Unavailable
-    // stays and nothing more is opened: the tries used to go on every 15 s and then every minute for good, each on a new
-    // decoder, with the remote swallowed. Retry on the card is one more try by hand.
+    // stays: the tries used to go on every 15 s and then every minute for good, each on a new decoder, with the remote
+    // swallowed. Review 14: the card tries once more by itself 30 s on (a Wi-Fi dip, nobody near), and that is all. Retry on
+    // the card is one more try by hand.
     @Test public void aCopyThatKeepsFailingIsTriedThreeTimesQuicklyThenSourceUnavailableStays() {
         RoomPlayerBridge actions = playFilm();
         tick(1000);
@@ -1744,7 +1745,14 @@ public class RoomAdapterTest extends RoomActivityFixture {
         Function1<? super RoomFile, Unit> third = complete;
         complete.invoke(null);
         assertTrue("Source Unavailable", playUI.getState().getRetry());
-        pass(15000);
+        pass(29999);
+        assertSame(third, complete);
+        pass(1);
+        assertNotSame("30 s on, one try more", third, complete);
+        assertFalse(playUI.getState().getRetry());
+        third = complete;
+        complete.invoke(null);
+        assertTrue(playUI.getState().getRetry());
         pass(60000);
         pass(60000);
         assertSame("nothing more is opened", third, complete);
@@ -1758,6 +1766,68 @@ public class RoomAdapterTest extends RoomActivityFixture {
         back("catching");
         assertNotNull(session.getPlayback());
         assertFalse(playUI.getState().getRetry());
+    }
+
+    /** Review 14 (M1): only failed tries count. Four drops in a row whose reopens all play are each reopened at once, and
+     *  three failed tries still end on the card. (A reopen that played used to count, and the fourth drop showed the card.) */
+    @Test public void reopensThatPlayDoNotCountTowardTheCard() {
+        playFilm();
+        tick(1000);
+        for (int i = 1; i <= 4; i++) {
+            Function1<? super RoomFile, Unit> open = complete;
+            session.getPlayback().ended(true);
+            assertNotSame("drop " + i + " is reopened at once", open, complete);
+            assertFalse(playUI.getState().getRetry());
+            back("loading");
+            complete.invoke(prepared());
+            back("catching");
+            assertNotNull(session.getPlayback());
+            pass(5000);
+        }
+        session.getPlayback().ended(true);
+        back("loading");
+        complete.invoke(null);
+        pass(1000);
+        complete.invoke(null);
+        pass(2000);
+        assertFalse(playUI.getState().getRetry());
+        complete.invoke(null);
+        assertTrue("three failed tries: Source Unavailable", playUI.getState().getRetry());
+    }
+
+    /** Review 14 (S3): after Source Unavailable, the room's link coming back is one try more by itself, with the same row. */
+    @Test public void sourceUnavailableTriesOnceMoreWhenTheLinkComesBack() throws Exception {
+        playFilm();
+        tick(1000);
+        session.getPlayback().ended(true);
+        back("loading");
+        Stream row = openingRow;
+        complete.invoke(null);
+        pass(1000);
+        complete.invoke(null);
+        pass(2000);
+        complete.invoke(null);
+        assertTrue(playUI.getState().getRetry());
+        Function1<? super RoomFile, Unit> card = complete;
+        org.json.JSONObject at = session.getSnapshot().getState();
+        getLink().lose();
+        tick(1300);
+        getLink().grant();
+        getLink().welcome(5);
+        getLink().view(1,5);
+        getLink().receive("HOST","\"member\":1,\"term\":1,\"previous\":1,\"until\":0");
+        getLink().receive("PEOPLE","\"g\":1,\"seq\":"+(++seq)+",\"members\":[[1,\"Jo\",\"loading\",false,true],[2,\"Pat\",\"watching\",true,true]]");
+        getLink().receive("STATE","\"g\":1,\"rev\":"+at.getLong("rev")+",\"mode\":\"running\",\"media\":"+at.getLong("media")+
+            ",\"at\":"+at.getLong("at")+",\"until\":"+at.getLong("until")+",\"actor\":1,\"cause\":\"play\"");
+        for (int i=0;i<5;i++) { if (i>0) tick(150); getLink().pong((int)at.getLong("rev")); }
+        assertNotSame("the link is back: one try", card, complete);
+        assertSame(row, openingRow);
+        card = complete;
+        complete.invoke(null);
+        assertTrue(playUI.getState().getRetry());
+        pass(30000);
+        pass(60000);
+        assertSame("and no more", card, complete);
     }
 
     @Test public void aCopyThatHeldAMinuteStartsItsQuickTriesAgain() throws Exception {

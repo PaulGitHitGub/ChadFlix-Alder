@@ -19,6 +19,7 @@ internal class RoomAdapter(
         /** Reopens in a row before Source Unavailable stays: at once, after 1 and 2 s, as .26 opens a source three times. A
          *  dropped range or a short loss of the link is over by then; a copy still failing is not coming back by itself. */
         const val REOPENS = 3
+        const val LATE_TRY_MS = 30000L // after Source Unavailable, one try more by itself, for a TV nobody is near
         const val PICKS_SETTLE_MS = 1000L // a host stepping through the player's languages sends the one it stays on
 
         /** A staging build by its label: 1.4-chadflix.26-wt-staging or -wt-staging14. Never a demo. */
@@ -68,11 +69,13 @@ internal class RoomAdapter(
     private var givenUp: RoomFile? = null // the hand-off the lobby's net gave up on (still open to a late player)
     private var retried = false // this start's one more try at opening the player is spent
     private var failed = false
-    // The copy being reopened after it stopped mid-film, and the tries since one last held a minute.
+    // The copy being reopened after it stopped mid-film, and its failed tries in a row.
     var recovering: RoomFile? = null
         private set
     private var tries = 0
     private var steadyAt = 0L
+    private var afterCard = false // the copy's try now is one after Source Unavailable: by hand, its 30 s one or the link's return
+    private var lateTried = false // that 30 s try is spent until the copy plays again
     private var retryCard: android.app.Dialog? = null
     private var reportId: Long? = null
     private var repeatReport = false
@@ -200,7 +203,7 @@ internal class RoomAdapter(
     }
 
     /** The bound copy stopped getting there. Reopen its verified row at the room's position: at once, then after 1 and 2 s
-     *  ([REOPENS] tries in a row; a copy that then holds a minute starts its tries again). */
+     *  ([REOPENS] failed tries in a row; a try that plays starts the count again, one after the card once it has held a minute). */
     fun recover(owner: PlayerActivity, copy: RoomFile?): Boolean {
         val room = session ?: return false
         val view = room.snapshot ?: return false
@@ -225,10 +228,24 @@ internal class RoomAdapter(
             android.util.Log.i("RoomReopen", "stop tries=$tries card=sourceUnavailable")
             failed = true
             if (room.lobby?.you?.ready == true) report("loading")
+            // Review 14 (the owner's call): a Wi-Fi dip outlasts the quick tries, and nobody may be near the remote. The card
+            // gets one try more by itself 30 s on, and one when the room's link comes back (changed() checks the row again).
+            if (!lateTried) {
+                lateTried = true
+                val ticket = attempt
+                room.later(LATE_TRY_MS) {
+                    val view = room.snapshot
+                    if (ticket == attempt && failed && recovering === copy && room === session && view != null && copy.matches(view)) {
+                        android.util.Log.i("RoomReopen", "retry late=${LATE_TRY_MS / 1000}s")
+                        afterCard = true
+                        checkFile(copy.movie, copy.source.stream, view)
+                        changed(room)
+                    }
+                }
+            }
             return
         }
         val wait = tries * 1000L
-        roomPhase { "sourceRetry try=${tries + 1} waitMs=$wait" }
         android.util.Log.i("RoomReopen", "try=${tries + 1}/$REOPENS waitMs=$wait")
         tries++
         val ticket = attempt
@@ -250,7 +267,10 @@ internal class RoomAdapter(
         val playback = session?.playback
         if (!failed && playback?.controls?.retry != true) return
         // Asked for by hand, the card comes straight back if this fails too.
-        if (recovering != null) tries = tries.coerceAtLeast(REOPENS)
+        if (recovering != null) {
+            tries = tries.coerceAtLeast(REOPENS)
+            afterCard = true
+        }
         android.util.Log.i("RoomReopen", "retry byHand=true")
         playback?.detach()
         checkFile(movie ?: return, selected.takeIf { host && view.g == selectedGeneration }, view)
@@ -499,6 +519,13 @@ internal class RoomAdapter(
         if (recovering != null) {
             recovering = null
             steadyAt = room.loop.now() + 60000
+            // Review 14: only failed tries count. A reopen that plays starts them again, so a slow evening of drops is not
+            // stopped by its fourth. A try after the card that plays is not counted afresh until it has held a minute.
+            if (!afterCard) {
+                tries = 0
+                lateTried = false
+            }
+            afterCard = false
         }
         bridge?.checkTracks(prepared.decoder.currentTracks, hostLanguages())
     }
@@ -706,6 +733,8 @@ internal class RoomAdapter(
         recovering = null
         tries = 0
         steadyAt = 0
+        afterCard = false
+        lateTried = false
         bridge = null
         session = null
         sentReplacement = null

@@ -515,9 +515,11 @@ internal class RoomPlayback(
                 // A late decoder still off target during the scheduled lead should make
                 // just the one moving seek once playback starts.
                 if (running && catching && lead > 0) return
-                // Behind a moving room: aim ahead of it with what the last landing taught, and
-                // after three landings that came too late reopen the copy.
-                if (running && lead <= 0) return if (aims < 3) catchUp(v, target, now) else miss(v)
+                // Behind a moving room: aim ahead of it with what the last landing taught. A landing that got to its aim
+                // and only came late is a slow range, not a broken copy: like .26's player it waits it out (Catching Up)
+                // and aims again with the lead it just learned. A reopen would cost the decoder and the same range again
+                // (review 14). Three aims in a row that land nowhere near where they went are this copy's trouble.
+                if (running && lead <= 0) return if (aims < 3 || aim >= 0 && abs(position - aim) <= 200) catchUp(v, target, now) else miss(v)
                 // A still target missed after a seek to it is this copy's trouble.
                 if (!force && checkingUntil != 0L) return miss(v)
                 if (catching && !hold) status(v, "catching")
