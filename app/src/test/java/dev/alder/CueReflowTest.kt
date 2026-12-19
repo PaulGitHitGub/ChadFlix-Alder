@@ -27,8 +27,36 @@ class CueReflowTest {
         assertNull(reflowedText("Get him out of here,\n- What?\nNow.", tv))
         assertNull(reflowedText("Get him out of here,\nnow, I said\n– Fine.", tv))
         assertNull(reflowedText("Get him out of here,\nnow, I said\n—Fine.", tv))
+        for (dash in "―‒‐‑") assertNull(reflowedText("Get him out of here,\nnow, I said\n${dash}Fine.", tv))
         // A dash on the first line only is one speaker.
         assertEquals("-He wins it for his\nbrother, for his father.", reflowedText("-He wins it\nfor his brother,\nfor his father.", tv))
+    }
+
+    @Test fun songLyricsKeepTheFilesBreaks() {
+        assertNull(reflowedText("♪ Oh, the ring is calling\n♪ and the boys\n♪ come home ♪", tv))
+        assertNull(reflowedText("# Oh, the ring is calling\n# and the boys\n# come home #", tv))
+    }
+
+    @Test fun aBlankLineKeepsTheFilesBreaks() {
+        assertNull(reflowedText("He wins it\n\nfor his father Fritz.", tv))
+        assertNull(reflowedText("He wins it\nfor his brother David,\n", tv))
+        assertNull(reflowedText("\nHe wins it\nfor his father Fritz.", tv))
+        assertNull(reflowedText("He wins it\n  \nfor his father Fritz.", tv))
+        assertNull(reflowedText("He wins it\nfor his brother David,\n  ", tv))
+    }
+
+    @Test fun noLineStartsOrEndsWithASpace() {
+        // ASS "Hello \N" and sloppy SRT: a space before each break; neither space of a pair takes the break, so the next best one does.
+        val flowed = requireNotNull(reflowedText("He wins it \nfor his brother \nDavid, for his father Fritz.", tv))
+        assertEquals("He wins it  for his brother  David,\nfor his father Fritz.", flowed)
+        for (line in flowed.split('\n')) assertEquals(line.trim(), line)
+    }
+
+    @Test fun aLineMayFillOnlyNineTenthsOfThePaintersLine() {
+        assertNull(reflowedText(threeLines, line(28))) // the best halves, 26 and 28 characters, fill 0.93 and 1.0
+        assertEquals(twoLines, reflowedText(threeLines, line(32))) // 0.81 and 0.88
+        assertNull(reflowedText("BILL\nYou go on out there\nand win it.", line(32))) // 31 characters: 0.97 of the line
+        assertEquals("BILL\nYou go on out there and win it.", reflowedText("BILL\nYou go on out there\nand win it.", line(35)))
     }
 
     @Test fun aSpeakerLabelStaysLineOneAndTheRestJoins() {
@@ -91,9 +119,13 @@ class CueReflowTest {
     private val threeLines = "He wins it\nfor his brother David,\nfor his father Fritz."
     private val twoLines = "He wins it for his brother\nDavid, for his father Fritz."
 
-    /** As Media3 1.9's WebVTT parser builds a cue ([position], its anchor and the size it derives; no line unless the file sets one). */
-    private fun webvtt(position: Float = 0.5f, anchor: Int = Cue.ANCHOR_TYPE_MIDDLE, size: Float = 1f) =
-        Cue.Builder().setText(threeLines).setPosition(position).setPositionAnchor(anchor).setSize(size).setLineAnchor(Cue.ANCHOR_TYPE_START).build()
+    /**
+     * As Media3 1.9's WebVTT parser builds a cue ([position], its anchor and the size it derives, line number −1 when the file sets none),
+     * then the output's [withViewerStyle] ([stacked]: a −2 is up too). `align:start` derives 0.5, START, size 0.5 (bytecode).
+     */
+    private fun webvtt(position: Float = 0.5f, anchor: Int = Cue.ANCHOR_TYPE_MIDDLE, size: Float = 1f, stacked: Boolean = false) =
+        Cue.Builder().setText(threeLines).setPosition(position).setPositionAnchor(anchor).setSize(size).setLine(-1f, Cue.LINE_TYPE_NUMBER)
+            .setLineAnchor(Cue.ANCHOR_TYPE_START).build().withViewerStyle(stacked)
 
     /** As Media3 1.9's SSA parser builds a cue: default line and position for the alignment, or `\pos` as fractions of PlayRes. */
     private fun ssa(position: Float, positionAnchor: Int, line: Float, lineAnchor: Int) = Cue.Builder().setText(threeLines)
@@ -111,7 +143,8 @@ class CueReflowTest {
     @Test fun aWebvttCueTheFilePlacesStays() {
         for (cue in listOf(webvtt(size = 0.5f), // size:50%
             webvtt(position = 0.2f, size = 0.4f), // position:20% (the size Media3 derives for it)
-            webvtt(anchor = Cue.ANCHOR_TYPE_START, size = 0.5f))) // align:start
+            webvtt(anchor = Cue.ANCHOR_TYPE_START, size = 0.5f), // align:start
+            webvtt(stacked = true))) // under a second cue: it keeps its −1 line
             assertSame(cue, cue.reflowed(tv))
     }
 

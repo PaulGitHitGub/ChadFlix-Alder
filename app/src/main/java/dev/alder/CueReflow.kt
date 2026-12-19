@@ -32,30 +32,32 @@ internal fun Cue.reflowed(share: ((CharSequence, Int, Int) -> Float)?): Cue {
 /**
  * [text] (3 or more lines) in 2: joined with spaces, then broken at the space that balances the two lines' widths best, the bottom one
  * the longer on a tie (broadcast style). A first line that is a speaker label (`RING ANNOUNCER:`) stays line 1 and the rest becomes line 2.
- * Null to keep the file's breaks: fewer than 3 lines, no spaces, a later line opening with a dialogue dash, or no 2 lines that fit [share]'s line.
+ * Null to keep the file's breaks: fewer than 3 lines, a blank line, no spaces, a later line opening with a dialogue dash or a lyric mark,
+ * or no 2 lines that fit [LINE_FILL] of [share]'s line. A break never goes at a space beside another, so no line starts or ends with one.
  */
 internal fun reflowedText(text: CharSequence, share: (CharSequence, Int, Int) -> Float): String? {
     val firstBreak = indexOfBreak(text, 0)
     if (firstBreak < 0 || indexOfBreak(text, firstBreak + 1) < 0) return null
     if (' ' !in text) return null // no spaces between words (Chinese, Japanese): joining would add some
+    if (firstBreak == 0 || text[text.length - 1] == '\n') return null // a blank line first or last: the file's gap stays
     var at = firstBreak
     while (at >= 0) {
         var c = at + 1
         while (c < text.length && text[c] == ' ') c++
-        if (c < text.length && (text[c] == '-' || text[c] == '–' || text[c] == '—')) return null // a second speaker
+        if (c == text.length || text[c] == '\n' || text[c] in "-–—―‒‐‑♪#") return null // a blank line, a second speaker or a song
         at = indexOfBreak(text, at + 1)
     }
     val label = isSpeakerLabel(text, firstBreak)
     val chars = CharArray(text.length) { i -> if (text[i] == '\n' && !(label && i == firstBreak)) ' ' else text[i] }
     val joined = String(chars)
-    if (label) return if (share(joined, firstBreak + 1, joined.length) <= 1f) joined else null
+    if (label) return if (share(joined, firstBreak + 1, joined.length) <= LINE_FILL) joined else null
     var best = -1
     var bestGap = Float.MAX_VALUE
-    for (i in joined.indices) { // left to right, so of two equally balanced breaks the first, with the longer bottom line, stays
-        if (joined[i] != ' ') continue
+    for (i in 1 until joined.length - 1) { // left to right, so of two equally balanced breaks the first, with the longer bottom line, stays
+        if (joined[i] != ' ' || joined[i - 1] == ' ' || joined[i + 1] == ' ') continue // a run of spaces: one would start or end a line
         val top = share(joined, 0, i)
         val bottom = share(joined, i + 1, joined.length)
-        if (top > 1f || bottom > 1f) continue
+        if (top > LINE_FILL || bottom > LINE_FILL) continue
         val gap = Math.abs(bottom - top)
         if (gap < bestGap) {
             best = i
@@ -66,6 +68,12 @@ internal fun reflowedText(text: CharSequence, share: (CharSequence, Int, Int) ->
     chars[best] = '\n'
     return String(chars)
 }
+
+/**
+ * The most of the painter's line a re-flowed line may fill: 0.9, as Black Bar counts lines ([PlayerActivity.barShownLines]), so a
+ * re-flowed cue still counts 2 lines there and stays in the bar; it also leaves room for bold, which [share] measures as regular.
+ */
+private const val LINE_FILL = 0.9f
 
 /**
  * Across, the file left it where the parser puts an unplaced cue: no position or size (SubRip), or centred on the middle at full width,
