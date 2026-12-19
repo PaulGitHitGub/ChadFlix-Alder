@@ -15,7 +15,7 @@ class NotifyTest {
     private val store = NotifyStore(prefs, "$NOTIFY_KEY@1")
     private fun link(name: String) = JSONObject().put("name", name).put("url", "https://media.invalid/file")
     /** An add-on's answer for a two-hour film; each copy 8 GB unless it says its own size (the good-copy floors, 2026-12-19). */
-    private fun answer(vararg entries: JSONObject, runtime: Int? = 120) = notifyAnswer(JSONObject().put("streams", JSONArray(entries.map { e ->
+    private fun answer(vararg entries: JSONObject, runtime: Int = 120) = notifyAnswer(JSONObject().put("streams", JSONArray(entries.map { e ->
         e.apply { put("behaviorHints", (optJSONObject("behaviorHints") ?: JSONObject()).apply { if (!has("videoSize")) put("videoSize", 8_000_000_000L) }) }
     })).toString(), tv, true, runtime)
 
@@ -76,11 +76,7 @@ class NotifyTest {
         assertNull(miss.hit)
         assertTrue(miss.groups.isEmpty())
         assertTrue(miss.complete)
-        // No runtime to judge by (D3 set to fail): not a miss, so yesterday's match stays.
-        val opaque = answer(flux, runtime = null)
-        assertNull(opaque.hit)
-        assertFalse(opaque.complete)
-        assertTrue(answer(web("Film.2026.1080p.HDRip-GRP"), runtime = null).complete) // not a good copy anyway: judged
+        assertNull(answer(flux, runtime = 601).hit) // 8 GB over ten hours: below 0.8 GB an hour
     }
 
     @Test fun downloadInANameIsNotAnUncachedTag() {

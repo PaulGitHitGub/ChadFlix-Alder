@@ -80,7 +80,7 @@ class CinemaRowsTest {
     /** The verdict comes now: TMDB has [id] in US theaters, and the add-ons have no good copy ([good] 0) or two groups agreeing on one. */
     private fun verdictArrives(id: String, good: Int = 0) {
         CinemaOnly::class.java.getDeclaredField("sources").apply { isAccessible = true }
-            .set(CinemaOnly, { _: String, _: Int, _: Int? -> good })
+            .set(CinemaOnly, { _: String, _: Int, _: Int -> good })
         CinemaOnly::class.java.getDeclaredField("answers").apply { isAccessible = true }.let { (it.get(CinemaOnly) as MutableMap<*, *>).clear() }
         CinemaOnly.askDates = { JSONObject(running.toString()) }
         CinemaOnly.lookup(app, "cr-fixture", "p1", id, year)
@@ -190,7 +190,7 @@ class CinemaRowsTest {
         idle()
         // The verdict lands; the screen isn't told, so the row is driven by hand.
         CinemaOnly.onChange = null
-        CinemaOnly::class.java.getDeclaredField("sources").apply { isAccessible = true }.set(CinemaOnly, { _: String, _: Int, _: Int? -> 0 })
+        CinemaOnly::class.java.getDeclaredField("sources").apply { isAccessible = true }.set(CinemaOnly, { _: String, _: Int, _: Int -> 0 })
         CinemaOnly.askDates = { JSONObject(running.toString()) }
         CinemaOnly.lookup(app, "cr-fixture", "p1", "tt0000103", year)
         assertTrue(CinemaOnly.hides("tt0000103"))

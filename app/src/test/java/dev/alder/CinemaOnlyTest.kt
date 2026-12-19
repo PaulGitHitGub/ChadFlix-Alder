@@ -939,7 +939,7 @@ class CinemaOnlyTest {
     private fun withSources(count: (need: Int) -> Int?, block: () -> Unit) {
         val field = CinemaOnly::class.java.getDeclaredField("sources").apply { isAccessible = true }
         val was = field.get(CinemaOnly)
-        try { field.set(CinemaOnly, { _: String, need: Int, runtime: Int? -> sourcesRuntime = runtime; count(need) }); block() } finally { field.set(CinemaOnly, was) }
+        try { field.set(CinemaOnly, { _: String, need: Int, runtime: Int -> sourcesRuntime = runtime; count(need) }); block() } finally { field.set(CinemaOnly, was) }
     }
     /** A cached Torrentio copy named [name] (its group at the end) of [gb] GB. */
     private fun copy(name: String, gb: Double = 8.0) = Stream.from(JSONObject().put("name", "[RD+] Torrentio")
@@ -1155,7 +1155,8 @@ class CinemaOnlyTest {
             "Film.2026.1080p.WEBRip.x264.AAC5.1-[YTS.GG - YTS.BZ].mp4" to "yts", "Film.2026.720p.BrRip.x264.YIFY.mp4" to "yts",
             "Film.2026.1080p.WEB.h264-ETHEL[EZTVx.to].mkv" to "ethel", "Film.2026.1080p.AMZN.WEB-DL.DDP5.1.H.264-FLUX-RGB.mkv" to "flux",
             "Film.2026.1080p.WEB-DL" to null, "Film.2026.1080p.WEB-DLRip" to null, "Film.2026.1080p.WEB-DL-x264" to null,
-            "Film.2026.WEB-DL-1080p" to null, "Film.2026.1080p.WEB-DL.H264-Unknown.mp4" to null,
+            "Film.2026.WEB-DL-1080p" to null, "Film.2026.1080p.WEB-DL.H264-Unknown.mp4" to null, "Film.2026.1080p.WEB-DL-X" to null,
+            "Film.2026.1080p.WEB-DL-[GRP]" to null, "Film.2026.1080p.WEB-DL.x264-HC[rarbg]" to "hc",
             "www.1TamilMV.fr - Film (2026) TRUE WEB-DL - 1080p - AVC - 4.2GB - ESub.mkv" to null)
             .forEach { (name, group) -> assertEquals(name, group, groupIn(name)) }
         // The file name first, else Torrentio's first description line (its torrent name); never the add-on's own name.
@@ -1200,14 +1201,18 @@ class CinemaOnlyTest {
 
     @Test fun giveawayTagsAreRejectedAndLookalikesAreNot() {
         for (tag in listOf("HQCAM", "HQ-CAM", "HQ CAM", "CAM", "CAMRip", "TS", "HDTS", "TELESYNC", "TC", "TELECINE", "SCR", "SCREENER",
-                "DVDSCR", "LiNE", "Line.Audio", "LINE audio", "NEW.SOURCE", "NewSource", "HC", "KORSUB.HC", "Hardcoded", "HardSubs"))
+                "DVDSCR", "LiNE", "Line.Audio", "LINE audio", "NEW.SOURCE", "NewSource", "HC", "KORSUB.HC", "Hardcoded", "HardSubs",
+                "Hardsubbed", "Hard-Subs", "Hard.Subbed", "HARD SUB"))
             assertFalse(tag, copy("Film.2026.1080p.WEB-DL.$tag.x264-GRP").goodCopy)
         for (name in listOf("Scream.2026", "Teaser.2026", "Scratch.2026", "Matches.2026", "Hacks.2026", "HC.Andersen.2026",
                 "The.Thin.Red.Line.2026", "Body.Cam.2026", "Online.2026", "Linear.2026"))
             assertTrue(name, copy("$name.1080p.WEB-DL-GRP").goodCopy)
         for (tags in listOf("WEB-DL.TrueHD.Atmos.7.1-GRP", "BluRay.DTS-HD.MA.5.1-GRP", "WEB-DL.DTS.x264-GRP", "WEB-DL.DTS.x264-HC",
-                "WEB-DL.x264-GRP.ts", "WEB-DL.x264-HC.mkv"))
+                "WEB-DL.x264-GRP.ts", "WEB-DL.x264-HC.mkv", "WEB-DL.x264-HC[rarbg]", "WEB-DL.Subs-GRP"))
             assertTrue(tags, copy("Film.2026.1080p.$tags").goodCopy)
+        assertTrue(copy("Die.Hard.2026.1080p.WEB-DL.Subs-GRP").goodCopy) // a title's "Hard" before the year
+        assertFalse(copy("Film 2026 1080p WEB-DL [HC]").goodCopy) // a bracket tag is still read
+        assertFalse(copy("Film.2026.1080p.WEB-DL.x264-LINE").goodCopy) // "-LINE" is never a group: LINE audio (the stricter call)
         // Given away by the file name alone, or by Torrentio's torrent name (Rutracker's "… Line").
         val file = Stream.from(JSONObject().put("name", "[RD+] Torrentio").put("url", "https://example.org/video")
             .put("description", "Film.2026.1080p.WEB-DL-GRP\n💾 8 GB").put("behaviorHints", JSONObject().put("filename", "Film.2026.1080p.HC.WEB-DL-GRP.mkv")))!!
@@ -1231,8 +1236,12 @@ class CinemaOnlyTest {
         assertTrue(copy("Film (2026) [1080p] [WEBRip] [5.1] [YTS.MX]", 1.8).bigEnough(120)) // YTS's two-hour film
         assertFalse(copy("Artificial.2026.1080p.AMZN.WEB-DL.DDP5.1.H.264-FLUX", 1.0).bigEnough(141)) // a fake's size
         assertFalse(source("Film.2026.1080p.WEB-DL-GRP").bigEnough(120)) // no size
-        assertFalse(copy("Film.2026.1080p.WEB-DL-GRP").bigEnough(null)) // no runtime
         assertFalse(copy("Film.2026.1080p.WEB-DL-GRP").bigEnough(0))
+        // Exactly on a floor away from 60 minutes passes ("💾 1.2 GB" over the assumed 90 is 0.8 an hour; dividing gave 0.7999…).
+        assertTrue(copy("Film.2026.1080p.WEB-DL-GRP", 1.2).bigEnough(90)); assertFalse(copy("Film.2026.1080p.WEB-DL-GRP", 1.19).bigEnough(90))
+        assertTrue(copy("Film.2026.1080p.WEB-DL-GRP", 1.4).bigEnough(105)); assertFalse(copy("Film.2026.1080p.WEB-DL-GRP", 1.39).bigEnough(105))
+        // 2160p HEVC keeps the 4K floor, not 1080p HEVC's.
+        assertTrue(copy("Film.2026.2160p.WEB-DL.HEVC-GRP", 3.0).bigEnough(90)); assertFalse(copy("Film.2026.2160p.WEB-DL.HEVC-GRP", 2.9).bigEnough(90))
         assertTrue(goodGroups(listOf(copy("Film.2026.1080p.WEB-DL-GRP", 1.0)), tv, 120).isEmpty())
     }
 
@@ -1249,13 +1258,6 @@ class CinemaOnlyTest {
         assertEquals(137, runtimeAsked("tt8101", JSONObject(running.toString()).put("runtime", 137)))
         assertEquals(90, runtimeAsked("tt8102", running)) // owner D3: TMDB has none, so 90 minutes
         assertEquals(90, runtimeAsked("tt8103", JSONObject(running.toString()).put("runtime", 0)))
-        val was = CinemaOnly.assumedRuntimeMin
-        try {
-            CinemaOnly.assumedRuntimeMin = null // the owner's first reading: no runtime, no good copy
-            assertNull(runtimeAsked("tt8104", running))
-            assertNull(CinemaOnly.runtimeOf(0))
-            assertEquals(2 to null, CinemaOnly.goodRule("tt8199"))
-        } finally { CinemaOnly.assumedRuntimeMin = was }
         assertEquals(90, CinemaOnly.runtimeOf(0))
         assertEquals(137, CinemaOnly.runtimeOf(137))
         // The calendar's details carry it to the check that reuses them.
@@ -1280,16 +1282,15 @@ class CinemaOnlyTest {
         assertEquals(CinemaOnly.HIDDEN, verdict(focker, 1))
         assertEquals(CinemaOnly.EARLY, verdict(focker, 2))
         assertEquals(listOf(1, 2, 2, 2, 2), asked)
-        // The other reading (any listed home date, even one to come): one for Focker In-Law, still two with none.
-        assertTrue(homeAnywhere(focker, dec18, reached = false))
-        assertFalse(homeAnywhere(none, dec18, reached = false))
-        val was = CinemaOnly.homeNeedsReached
-        try {
-            CinemaOnly.homeNeedsReached = false
-            assertEquals(CinemaOnly.EARLY, verdict(focker, 1))
-            assertEquals(CinemaOnly.HIDDEN, verdict(none, 1))
-            assertEquals(CinemaOnly.EARLY, verdict(gallerist, 1))
-        } finally { CinemaOnly.homeNeedsReached = was }
+        // Only a reached home date counts: theatrical dates alone, unreadable home dates and one to come don't; today's does.
+        assertFalse(homeAnywhere(dates(Triple("US", 1, "2026-01-24"), Triple("GB", 2, "2026-11-01"), Triple("US", 3, "2026-12-04")), dec18))
+        val unread = JSONObject().put("results", JSONArray().put(JSONObject().put("iso_3166_1", "GB").put("release_dates", JSONArray()
+            .put(JSONObject().put("type", 4).put("release_date", "")).put(JSONObject().put("type", 5).put("release_date", "soon")))))
+        assertFalse(homeAnywhere(unread, dec18))
+        assertFalse(homeAnywhere(dates(Triple("US", 3, "2026-11-20"), Triple("US", 4, "2027-01-05")), dec18))
+        assertTrue(homeAnywhere(dates(Triple("US", 3, "2026-11-20"), Triple("US", 4, "2026-12-18")), dec18))
+        assertFalse(homeAnywhere(null, dec18))
+        assertFalse(homeAnywhere(JSONObject(), dec18))
         // On Dec 29 Focker In-Law is out without asking; a country TMDB lists nothing for goes by the home date abroad: out.
         assertEquals(CinemaOnly.OUT, judge(year, year, focker, epochDay("2026-12-29")!!, "US") { error("add-ons asked") }!!.first)
         assertEquals(CinemaOnly.OUT, judge(year, year, gallerist, dec18, "FR") { error("add-ons asked") }!!.first)
@@ -1330,5 +1331,27 @@ class CinemaOnlyTest {
         assertTrue(due(verdicts().getValue("tt1"), later))
         assertFalse(due(verdicts().getValue("tt2"), later))
         assertEquals(2 to 90, CinemaOnly.goodRule("tt1")) // saved before "h" and "rt": two groups until asked again
+    }
+
+    // Review S2/O5: Notify Me with no check yet, or one saved before it kept the home date, reads the TMDB answer already at hand.
+    @Test fun notifyReadsTheDatesAtHandWithoutACheck() = withSaved {
+        CinemaOnly.load(profile(), "key")
+        val now = System.currentTimeMillis()
+        val day = localEpochDay(now)
+        fun details(runtime: Int) = JSONObject().put("runtime", runtime)
+            .put("release_dates", dates(Triple("US", 3, onDay(day - 10)), Triple("GB", 4, onDay(day - 2))))
+        try {
+            assertEquals(2 to 90, CinemaOnly.goodRule("tt8301")) // nothing known: two groups, 90 minutes
+            CinemaOnly.noteDates("tt8301", 8301, CinemaOnly.calendarDates(details(112)))
+            assertEquals(1 to 112, CinemaOnly.goodRule("tt8301"))
+            assertEquals(1 to 112, CinemaOnly.goodRule("tmdb:8301"))
+            verdicts()["tt8302"] = CinemaOnly.Check(CinemaOnly.HIDDEN, null, now) // saved before "h"
+            assertEquals(2 to 90, CinemaOnly.goodRule("tt8302"))
+            CinemaOnly.noteDates("tt8302", 8302, CinemaOnly.calendarDates(details(0)))
+            assertEquals(1 to 90, CinemaOnly.goodRule("tt8302"))
+            verdicts()["tt8303"] = CinemaOnly.Check(CinemaOnly.HIDDEN, null, now, home = false, runtime = 101) // this build's: its own
+            CinemaOnly.noteDates("tt8303", 8303, CinemaOnly.calendarDates(details(112)))
+            assertEquals(2 to 101, CinemaOnly.goodRule("tt8303"))
+        } finally { forgetAnswers() }
     }
 }
