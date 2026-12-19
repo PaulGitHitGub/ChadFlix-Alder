@@ -75,6 +75,11 @@ class LobbyActivity : Screen() {
     private lateinit var note: LinearLayout
     private lateinit var noteWords: TextView
     private lateinit var noteSub: TextView
+    private lateinit var recap: LinearLayout // The Story So Far (design/recap option 1, Card): never focusable
+    private lateinit var recapHead: TextView
+    private lateinit var recapBody: TextView
+    private var recapWords: String? = null // the text and cut on the card now; null: none, the card is gone
+    private var recapCut = -1L
     private var artShown: String? = null
     private var logoShown: String? = null
     private var titleShown: String? = null
@@ -106,7 +111,9 @@ class LobbyActivity : Screen() {
             minHeight = dp(16)
             setPadding(dp(7), 0, dp(7), 0)
         }
-        factsText = text("", SMALL, color = HomeStyle.WHITE).apply { includeFontPadding = false }
+        factsText = text("", SMALL, color = HomeStyle.WHITE).apply {
+            includeFontPadding = false; setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END
+        }
         facts = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(cert); addView(factsText)
@@ -153,6 +160,21 @@ class LobbyActivity : Screen() {
             addView(noteSub, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(9) })
         }
         root.addView(note, FrameLayout.LayoutParams(-2, dp(40), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(26) })
+        // The Story So Far, in the top right on the page's 48 dp margins: the lobby's own card surface, a one-line heading
+        // ("The Story So Far · Up to 1:10:00") and the text under it. Drawn only once a recap has come ([showRecap]).
+        recapHead = text("", BODY, bold = true).apply {
+            includeFontPadding = false; gravity = Gravity.CENTER_VERTICAL
+            setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        recapBody = text("", SMALL, color = TEXT_2).apply { ellipsize = android.text.TextUtils.TruncateAt.END }
+        recap = column(Gravity.START).apply {
+            background = pickerSurface(14)
+            setPadding(dp(24), dp(24), dp(24), dp(24))
+            isFocusable = false; visibility = View.GONE; alpha = 0f
+            addView(recapHead, LinearLayout.LayoutParams(-1, dp(20)))
+            addView(recapBody, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        }
+        root.addView(recap, at(1008, 96, 816))
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(BASE))
         blur = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0f }
         scrimView = View(this).apply { background = scrim() }
@@ -297,6 +319,7 @@ class LobbyActivity : Screen() {
             (if (near != null) seats[near] else pills.getChildAt(0))?.requestFocus()
         }
         lobbyNote(s, note, noteWords, noteSub)
+        showRecap(s)
         cardSeat?.let { id -> if (s.seats.none { it.id == id }) { card?.dismiss(); card = null; cardSeat = null } } // they left: their menu goes
         // After the TV finds its copy (the lobby's first focus then), and before a card opens over the page, which then draws it at rest.
         if (matched || first && !s.matching || refocus) { first = false; refocus = false; startFocus(s) }
@@ -308,6 +331,45 @@ class LobbyActivity : Screen() {
     private fun showEnds() {
         ends.visibility = if (HomeStyle.showEndsAt(ends, endsLeftMs, mediumFace, semiBoldFace, endsLead)) View.VISIBLE else View.GONE
         status.visibility = if (sub.visibility == View.GONE && ends.visibility == View.GONE) View.GONE else View.VISIBLE
+    }
+
+    /**
+     * The Story So Far (design/recap option 1, Card) once a late guest's recap has come: the words are set and laid out once,
+     * then the card fades in over 300 ms (at once on the lobby's first draw); it leaves with the page. No recap (a new film, a
+     * reconnect) or a note at the top: gone at once. Never focusable: Ready keeps the remote.
+     */
+    private fun showRecap(s: RoomState) {
+        val late = s.late
+        val words = late?.recap?.takeUnless { s.matching || note.visibility == View.VISIBLE }
+        if (late == null || words == null) {
+            if (recapWords != null) { recap.animate().cancel(); recap.alpha = 0f; recap.visibility = View.GONE; recapWords = null; clampFacts(false) }
+            return
+        }
+        if (words == recapWords && late.recapAt == recapCut) return
+        recapWords = words; recapCut = late.recapAt
+        clampFacts(true)
+        // "The Story So Far", then "  ·  Up to 1:10:00" smaller and fainter (as Ends at's time is set in its line).
+        val title = recapTitle()
+        recapHead.text = android.text.SpannableString(title + DOT + recapUpTo(late)).apply {
+            setSpan(android.text.style.RelativeSizeSpan(SMALL / BODY), title.length, length, 0)
+            setSpan(android.text.style.ForegroundColorSpan(TEXT_3), title.length, length, 0)
+            if (android.os.Build.VERSION.SDK_INT >= 28) setSpan(android.text.style.TypefaceSpan(mediumFace), title.length, length, 0)
+        }
+        // 25 px lines while the text's 340 px hold them (10 at Normal); past that 22 px (11), the rest cut with "…". Large text
+        // gets fewer lines, so the card always ends clear of the seats. Decided once, before the fade.
+        recapBody.text = words
+        recapBody.textSize = SMALL; recapBody.lineStep(LEADING.getValue(SMALL)); recapBody.maxLines = Int.MAX_VALUE
+        recapBody.measure(View.MeasureSpec.makeMeasureSpec(dp(RECAP_INNER_DP), View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+        if (recapBody.lineCount > dp(RECAP_TEXT_DP) / recapBody.lineHeight) { recapBody.textSize = LABEL_SP; recapBody.lineStep(RECAP_SMALL_LEAD) }
+        recapBody.maxLines = dp(RECAP_TEXT_DP) / recapBody.lineHeight
+        recap.visibility = View.VISIBLE
+        recap.alpha = 0f
+        fade(recap, 1f, PAGE_MS, instant = !opened || !animationsOn(), layer = true)
+    }
+
+    /** With the card up, a facts line long enough to reach it (Large text) ends in "…" 48 px short of it (x 960). */
+    private fun clampFacts(on: Boolean) {
+        facts.layoutParams = (facts.layoutParams as FrameLayout.LayoutParams).apply { width = if (on) dp(RECAP_FACTS_DP) else -2 }
     }
 
     private fun matchHeadline(s: RoomState) = getString(when (s.you?.status) {
@@ -657,6 +719,12 @@ class LobbyActivity : Screen() {
         const val READY_SP = 32f // "3 of 4 Ready", 64 px
         const val ENDS_SP = 18f // "Ends at 9:42 PM", 36 px
         const val STATUS_GAP = 3 // dp, the headline to the status line
+        // The Story So Far's card (design/recap option 1): its text is 720 px wide and at most 340 px tall (10 lines at 25 px / 34,
+        // else 11 at 22 px / 30).
+        const val RECAP_INNER_DP = 360
+        const val RECAP_TEXT_DP = 170
+        const val RECAP_SMALL_LEAD = 15f // sp
+        const val RECAP_FACTS_DP = 432 // x 96 to 960
         // The countdown (design/countdown option 1, px on the 1920 x 1080 reference).
         const val DIGIT_SP = 160f // 320 px, semi-bold
         const val DIGIT_CENTRE_PX = 520 // the glyph's centre
