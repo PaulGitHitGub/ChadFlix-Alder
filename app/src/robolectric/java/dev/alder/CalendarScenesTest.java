@@ -277,8 +277,8 @@ public class CalendarScenesTest {
         assertEquals(148,focus().getWidth());
         assertEquals(222,focus().getHeight());
         assertArrayEquals(new int[]{800,104},at(focus())); // under its date's head at 48
-        assertArrayEquals(new int[]{96,120},at(getField(activity,"art")));
-        assertArrayEquals(new int[]{96,512},at(getField(activity,"name")));
+        assertArrayEquals(new int[]{96,48},at(getField(activity,"art"))); // the agenda's top: the switch went down to Filters
+        assertArrayEquals(new int[]{96,440},at(getField(activity,"name")));
         assertEquals("2024 · Science Fiction · 2h 46m · PG-13",hero("facts"));
         assertEquals(3,((TextView)getField(activity,"plot")).getMaxLines()); // cast A: three lines of plot
         assertNull(text(root,"6 Movies")); // no counts per date
@@ -286,10 +286,12 @@ public class CalendarScenesTest {
         assertEquals(16,shownPosters()); // every title on one screen
         TextView today = text(root,"Today");
         assertArrayEquals(new int[]{0xFFF3D9B1,0xFFF3D9B1},new int[]{today.getCurrentTextColor(),((TextView)((ViewGroup)today.getParent().getParent()).getChildAt(1)).getCurrentTextColor()});
-        // Controls on top (calr2 addendum 3): the switch over the art, the pills on the bottom line; Upcoming.
-        assertArrayEquals(new int[]{96,952},at((View)((View)getField(activity,"week")).getParent()));
-        assertArrayEquals(new int[]{96,48},at(getField(activity,"switch")));
-        assertEquals(View.INVISIBLE,((View)getField(activity,"blur")).getVisibility()); // Blur Spoilers: TV only, its place kept
+        // The pills two by two (owner, 2026-12-17): Movies | TV and Filters over Upcoming, in Blur Spoilers' place on Movies.
+        assertArrayEquals(new int[]{96,880},at(getField(activity,"switch")));
+        assertArrayEquals(new int[]{96 + 256 + 16,880},at(getField(activity,"filter")));
+        assertArrayEquals(new int[]{96,952},at(getField(activity,"week")));
+        assertEquals(View.GONE,((View)getField(activity,"blur")).getVisibility()); // Blur Spoilers: TV only
+        assertEquals(688,((TextView)getField(activity,"week")).getMaxWidth()); // the line's own: to 8 short of the agenda
         assertEquals("Upcoming",((TextView)getField(activity,"week")).getText().toString());
         assertFalse(focus().getDefaultFocusHighlightEnabled());
         shot("s1");
@@ -336,19 +338,32 @@ public class CalendarScenesTest {
         assertEquals("oppenheimer",focused());
         key(KeyEvent.KEYCODE_DPAD_LEFT); // the line's first, Thursday starts here: Filters
         assertSame(getField(activity,"filter"),focus());
-        // Filters stays on Down; Up to the switch (Movies: no Blur Spoilers), Down to Upcoming, Up again; OK on the switch: the poster.
-        key(KeyEvent.KEYCODE_DPAD_DOWN);
-        assertSame(getField(activity,"filter"),focus());
+        // Filters: Up stays (no tab bar), Left to the switch (Up stays), Down to Upcoming under it (Down and Left stay), Up
+        // back to the switch; Down from Filters: Upcoming too (the only pill under the top line on Movies), Right on to the
+        // poster; OK on the switch: the poster.
         View sw = getField(activity,"switch");
+        View week = getField(activity,"week");
         key(KeyEvent.KEYCODE_DPAD_UP);
+        assertSame(getField(activity,"filter"),focus());
+        key(KeyEvent.KEYCODE_DPAD_LEFT);
+        assertSame(sw,focus());
+        key(KeyEvent.KEYCODE_DPAD_UP); // stays
         assertSame(sw,focus());
         key(KeyEvent.KEYCODE_DPAD_DOWN);
-        assertSame(getField(activity,"week"),focus());
+        assertSame(week,focus());
         key(KeyEvent.KEYCODE_DPAD_DOWN); // stays
-        assertSame(getField(activity,"week"),focus());
-        for (String v : new String[]{"switch","week","filter"}) assertFalse(v,((View)getField(activity,v)).getDefaultFocusHighlightEnabled());
+        assertSame(week,focus());
+        key(KeyEvent.KEYCODE_DPAD_LEFT); // stays
+        assertSame(week,focus());
         key(KeyEvent.KEYCODE_DPAD_UP);
         assertSame(sw,focus());
+        ((View)getField(activity,"filter")).requestFocus();
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        assertSame(week,focus());
+        key(KeyEvent.KEYCODE_DPAD_RIGHT); // the line's last pill on Movies: Right to the poster selected, as Filters'
+        assertEquals("oppenheimer",focused());
+        for (String v : new String[]{"switch","week","filter"}) assertFalse(v,((View)getField(activity,v)).getDefaultFocusHighlightEnabled());
+        sw.requestFocus();
         key(KeyEvent.KEYCODE_DPAD_CENTER);
         assertEquals("oppenheimer",focused());
     }
@@ -417,8 +432,8 @@ public class CalendarScenesTest {
         assertEquals(96f,((View)getField(activity,"art")).getTranslationY(),0.01f);
         assertEquals(View.INVISIBLE,((View)getField(activity,"range")).getVisibility());
         assertEquals(View.INVISIBLE,((View)getField(activity,"cast")).getVisibility());
-        assertArrayEquals(new int[]{96,48},at(getField(activity,"switch")));
-        assertEquals(96f,((View)getField(activity,"switch")).getTranslationY(),0.01f); // the top controls drop with the page
+        assertArrayEquals(new int[]{96,880},at(getField(activity,"switch")));
+        assertEquals(0f,((View)getField(activity,"switch")).getTranslationY(),0.01f); // with the pills: never lowered
         shot("s9");
         key(KeyEvent.KEYCODE_DPAD_DOWN);
         assertEquals("Dune: Part Two",focused());
@@ -428,7 +443,11 @@ public class CalendarScenesTest {
         key(KeyEvent.KEYCODE_DPAD_UP); // above the first line: the week before read (no titles), and on to the tab bar
         await(() -> calendar.isFocused());
         key(KeyEvent.KEYCODE_DPAD_DOWN);
-        key(KeyEvent.KEYCODE_DPAD_LEFT); // Filters; Up from it: Movies | TV, and Up again the tab bar
+        key(KeyEvent.KEYCODE_DPAD_LEFT); // Filters: Up from it the tab bar; from Upcoming, Up to the switch and Up again the bar
+        assertSame(getField(activity,"filter"),focus());
+        key(KeyEvent.KEYCODE_DPAD_UP);
+        assertSame(calendar,focus());
+        ((View)getField(activity,"week")).requestFocus();
         key(KeyEvent.KEYCODE_DPAD_UP);
         assertSame(getField(activity,"switch"),focus());
         key(KeyEvent.KEYCODE_DPAD_UP);
@@ -453,8 +472,8 @@ public class CalendarScenesTest {
         assertEquals("Josh Brolin",((TextView)faces.getChildAt(9)).getText().toString().replace('\n',' ')); // as wrapped, a word a line
         assertEquals("TC",((TextView)((ViewGroup)faces.getChildAt(0)).getChildAt(0)).getText().toString());
         assertEquals(View.VISIBLE,((ViewGroup)faces.getChildAt(0)).getChildAt(0).getVisibility()); // no photo: initials
-        assertArrayEquals(new int[]{96,784},at(faces.getChildAt(0)));
-        assertArrayEquals(new int[]{96 + 4*128,872},at(faces.getChildAt(9)));
+        assertArrayEquals(new int[]{96,712},at(faces.getChildAt(0)));
+        assertArrayEquals(new int[]{96 + 4*128,800},at(faces.getChildAt(9)));
         assertNull(text(root,"Austin Butler")); // five only
     }
 

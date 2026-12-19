@@ -345,13 +345,12 @@ public class ReleasesTest {
         assertSame(calendar,mark(root));
         assertEquals(((View)getField(activity,"magnifier")).getWidth(),calendar.getWidth());
         assertNotNull(text(root,"Movies"));
-        // The bar over the page while it has the remote: the switch over the art, the art, its words and the rows 96 px lower,
+        // The bar over the page while it has the remote: the art, its words and the rows 96 px lower,
         // the status hidden, the pills where they are; all back at once when Down leaves it.
         assertEquals(View.VISIBLE,((View)getField(activity,"bar")).getVisibility());
         assertEquals(View.INVISIBLE,((View)getField(activity,"range")).getVisibility());
         for (String lowered : new String[]{"art","name","plot","agenda"}) assertEquals(lowered,96f,((View)getField(activity,lowered)).getTranslationY(),0.01f);
-        assertEquals(96f,((View)getField(activity,"switch")).getTranslationY(),0.01f);
-        assertEquals(0f,((View)((View)getField(activity,"week")).getParent()).getTranslationY(),0.01f);
+        for (String pill : new String[]{"switch","week","blur"}) assertEquals(pill,0f,((View)((View)getField(activity,pill)).getParent()).getTranslationY() + ((View)getField(activity,pill)).getTranslationY(),0.01f);
         frame(root,"tab-calendar");
         key(KeyEvent.KEYCODE_DPAD_DOWN); // straight to the poster
         assertTrue(root.findFocus() instanceof MediaCardView);
@@ -361,10 +360,8 @@ public class ReleasesTest {
         key(KeyEvent.KEYCODE_DPAD_UP); // above the first line: the week before read (no films), and on to the tab bar
         await(() -> calendar.isFocused());
         key(KeyEvent.KEYCODE_DPAD_DOWN);
-        key(KeyEvent.KEYCODE_DPAD_LEFT); // Filters; Up from it: Movies | TV, and Up again the tab bar
+        key(KeyEvent.KEYCODE_DPAD_LEFT); // Filters, the top line: Up from it the tab bar
         assertSame(getField(activity,"filter"),root.findFocus());
-        key(KeyEvent.KEYCODE_DPAD_UP);
-        assertSame(getField(activity,"switch"),root.findFocus());
         key(KeyEvent.KEYCODE_DPAD_UP);
         assertSame(calendar,root.findFocus());
         key(KeyEvent.KEYCODE_DPAD_DOWN);
@@ -754,8 +751,8 @@ public class ReleasesTest {
         TextView week = getField(activity,"week");
         assertEquals("Upcoming",week.getText().toString());
         week.requestFocus();
-        key(KeyEvent.KEYCODE_DPAD_RIGHT); // Right: Filters, never a week on
-        assertSame(filter,root.findFocus());
+        key(KeyEvent.KEYCODE_DPAD_RIGHT); // Right: the poster selected, never a week on
+        assertTrue(root.findFocus() instanceof MediaCardView);
         week.requestFocus();
         key(KeyEvent.KEYCODE_DPAD_CENTER);
         View menu = ShadowDialog.getLatestDialog().getWindow().getDecorView();
@@ -766,6 +763,8 @@ public class ReleasesTest {
         assertSame(week,root.findFocus()); // the pick's control keeps the remote
         assertEquals(today.plusDays(7).format(java.time.format.DateTimeFormatter.ofPattern("MMM d")),week.getText().toString());
         assertEquals("",((TextView)getField(activity,"plot")).getText().toString()); // B: the note is in Filters only
+        key(KeyEvent.KEYCODE_DPAD_RIGHT); // no posters, no empty-week pill (Movies): Right from Upcoming goes to Filters
+        assertSame(filter,root.findFocus());
     }
 
     private void pick(View menu, String row) {
@@ -838,8 +837,7 @@ public class ReleasesTest {
             (next.isClickable() ? next : (View)next.getParent()).performClick();
             await(() -> !(boolean)getField(activity,"loading") && ((ReleaseWindow)getField(activity,"dates")).getStart().isAfter(today));
             assertSame(week,root.findFocus());
-            key(KeyEvent.KEYCODE_DPAD_RIGHT); // Filters, then Right to the week's first poster
-            key(KeyEvent.KEYCODE_DPAD_RIGHT);
+            key(KeyEvent.KEYCODE_DPAD_RIGHT); // Right: the week's first poster
             assertTrue(root.findFocus() instanceof MediaCardView);
         }
         await(() -> !(boolean)getField(activity,"loading"));
