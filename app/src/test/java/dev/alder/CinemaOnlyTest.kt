@@ -1183,6 +1183,37 @@ class CinemaOnlyTest {
         } finally { timers.values.forEach { it.cancel(false) } }
     }
 
+    // Past the cap, a playable film's ask still never passes its streaming date's midnight (here three hours away: 9 PM on the TV).
+    @Test fun aPlayableFilmsDeadAddOnIsStillAskedAtItsStreamingMidnight() {
+        val zone = java.util.TimeZone.getDefault()
+        val utcMin = (System.currentTimeMillis() / 60_000L % 1440).toInt()
+        val offset = Math.floorMod(21 * 60 - utcMin, 1440).let { if (it > 14 * 60) it - 1440 else it }
+        java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone(
+            "GMT${if (offset < 0) "-" else "+"}%02d:%02d".format(Math.abs(offset) / 60, Math.abs(offset) % 60)))
+        try { withSaved {
+            CinemaOnly.load(profile(), "key")
+            val day = localEpochDay()
+            val y = java.time.LocalDate.ofEpochDay(day).year
+            val running = dates(Triple("US", 3, onDay(day - 23)), Triple("US", 4, onDay(day + 1)))
+            fun next() = timers.getValue("tt9303").getDelay(java.util.concurrent.TimeUnit.MILLISECONDS)
+            var good: Int? = 2
+            try {
+                withTmdb({ JSONObject(running.toString()) }) {
+                    withSources({ good }) {
+                        runCheck("tt9303", y)
+                        assertTrue(CinemaOnly.early("tt9303"))
+                        good = null
+                        repeat(CinemaOnly.UNKNOWN_RETRIES + 1) { forgetAnswers(); runCheck("tt9303", y) }
+                        assertTrue(CinemaOnly.early("tt9303"))
+                        val flip = localMidnight(day + 1) - System.currentTimeMillis()
+                        assertTrue("$flip", flip in 2 * 3600_000L..3 * 3600_000L + 60_000L)
+                        assertTrue("${next()} vs $flip", next() in flip - 60_000L..flip + 1_000L) // the timer's own clock may run a few ms apart
+                    }
+                }
+            } finally { timers.values.forEach { it.cancel(false) } }
+        } } finally { java.util.TimeZone.setDefault(zone) }
+    }
+
     // M1: a playable film's recheck that fails (the add-on with its copy times out; TMDB doesn't answer) keeps its label.
     @Test fun aFailedRecheckNeverTakesAPlayableFilmAway() = withSaved {
         val a = profile()

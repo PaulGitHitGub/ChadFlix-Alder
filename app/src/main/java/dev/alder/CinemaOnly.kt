@@ -521,7 +521,7 @@ object CinemaOnly {
             val retry = copyUnknown && state == HIDDEN && unknowns.merge(key, 1, Int::plus)!! <= UNKNOWN_RETRIES
             if (!copyUnknown) unknowns.remove(key)
             if (was?.state == EARLY && state == HIDDEN && copyUnknown)
-                return later(key, year, spread(key, if (retry) SECOND_ASK_MS else RECHECK_MS, retry))
+                return later(key, year, spread(key, nextIn(was, now).let { if (retry) minOf(SECOND_ASK_MS, it) else it }, retry))
             val check = Check(state, digital, now, answer?.optInt("id")?.takeIf { it > 0 } ?: was?.tmdb ?: 0, year,
                 if (answer != null) opensOn(answer, Tmdb.region) else was?.opens, slate ?: was?.slate, dated,
                 if (answer != null) homeAnywhere(answer, today) else was?.home, if (answer != null) runtime else was?.runtime ?: 0)
