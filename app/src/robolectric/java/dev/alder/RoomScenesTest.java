@@ -64,6 +64,7 @@ public class RoomScenesTest {
     }
 
     @After public void close() {
+        if (zone != null) java.util.TimeZone.setDefault(zone);
         Dialog d = ShadowDialog.getLatestDialog();
         if (d != null && d.isShowing()) d.dismiss();
         if (controller != null) controller.pause().stop().destroy();
@@ -480,6 +481,32 @@ public class RoomScenesTest {
     // ---------------------------------------------------------------- the countdown ("Held Breath", design/countdown option 1)
 
     private long clock; // ms since the start (the first state with seconds > 0), as the design's timeline counts
+    private java.util.TimeZone zone; // the machine's, put back after a count that set the fixture's
+
+    /** The designer's room (design/countdown option-1): Justin hosts, then Alex, Sam, Priya and Jordan, all Ready, one Open Seat.
+     *  The host's TV is Justin's, a guest's Alex's; [yours] is that seat's status. */
+    private RoomState reference(boolean asHost, int seconds, boolean cancelled, String yours) {
+        String[] names = {"Justin", "Alex", "Sam", "Priya", "Jordan"};
+        int[] colors = {MAYA, SAM, JORDAN, ALEX, PRIYA}; // the references' discs, in their order
+        List<Seat> seats = new ArrayList<>();
+        for (int i = 0; i < names.length; i++) {
+            boolean you = i == (asHost ? 0 : 1);
+            String status = you ? yours : "READY";
+            seats.add(new Seat(names[i].toLowerCase(), names[i], colors[i], SeatStatus.valueOf(status), i == 0, you, null));
+        }
+        return room(seats, seconds, cancelled);
+    }
+
+    private RoomState reference(boolean asHost, int seconds, boolean cancelled) { return reference(asHost, seconds, cancelled, "READY"); }
+
+    /** The clock read so that the room (2h 49m from now) "Ends at 9:42 PM", as in the references. */
+    private void endsAtNineFortyTwo() {
+        if (zone == null) zone = java.util.TimeZone.getDefault();
+        long day = 86_400_000L, end = System.currentTimeMillis() + 169 * 60_000L;
+        long offset = Math.floorMod((21 * 60 + 42) * 60_000L + 30_000L - Math.floorMod(end, day), day);
+        if (offset > day / 2) offset -= day;
+        java.util.TimeZone.setDefault(new java.util.SimpleTimeZone((int) offset, "Fixture"));
+    }
 
     /** Moves the main looper on to [t] ms after the start, a frame (16 ms) at a time: the rig's vsync fires only as the clock
      *  passes it, so one long idle would draw a single frame. */
@@ -520,20 +547,20 @@ public class RoomScenesTest {
         Bitmap back = art("back.jpg");
         if (back != null) image("screens", "https://art.test/back#1920#blurred",
             Images.INSTANCE.getBlurred().getPaint().invoke(back.copy(Bitmap.Config.ARGB_8888, false)));
-        LobbyActivity a = lobby(asHost ? host(0, false, "sam:READY", "priya:READY", "jordan:READY")
-            : guest(0, false, "READY", "sam:READY", "priya:READY"), null);
+        endsAtNineFortyTwo();
+        LobbyActivity a = lobby(reference(asHost, 0, false), null);
         if (asHost) tagged(a.getWindow().getDecorView(), "start").requestFocus();
         clock = -300;
         frame(a, asHost ? "01-lobby" : "01-lobby-guest");
         until(0);
-        RoomUi.INSTANCE.show(asHost ? host(10, false, "sam:READY", "priya:READY", "jordan:READY") : guest(10, false, "READY", "sam:READY", "priya:READY"));
+        RoomUi.INSTANCE.show(reference(asHost, 10, false));
         return a;
     }
 
     /** The room's second [n], at its time (10 at 0, 9 at 1000 … 0 at 10000). */
     private void second(boolean asHost, int n) {
         until((10 - n) * 1000L);
-        RoomUi.INSTANCE.show(asHost ? host(n, false, "sam:READY", "priya:READY", "jordan:READY") : guest(n, false, "READY", "sam:READY", "priya:READY"));
+        RoomUi.INSTANCE.show(reference(asHost, n, false));
     }
 
     @Test public void theCountdownFadesTheLobbyToItsBlurredArtCountsAndHandsOffToThePlayersFirstFrame() throws Exception {
@@ -637,7 +664,7 @@ public class RoomScenesTest {
         press(a, KeyEvent.KEYCODE_BACK);
         assertEquals("once", List.of("cancelStart"), calls);
         until(6400);
-        RoomUi.INSTANCE.show(host(0, true, "sam:READY", "priya:READY", "jordan:READY")); // the room says so: Start Cancelled
+        RoomUi.INSTANCE.show(reference(true, 0, true)); // the room says so: Start Cancelled
         until(6700);
         frame(a, "10-stop-mid");
         assertEquals("LOBBY", phase(a));
@@ -675,14 +702,15 @@ public class RoomScenesTest {
         press(a, KeyEvent.KEYCODE_BACK);
         assertEquals("once", List.of("toggleReady"), calls);
         until(6000);
-        RoomUi.INSTANCE.show(guest(4, false, "FILE_READY", "sam:READY", "priya:READY"));
-        idle(50);
+        RoomUi.INSTANCE.show(reference(false, 4, false, "FILE_READY"));
+        until(6700);
         assertEquals("LOBBY", phase(a));
-        Dialog ask = ShadowDialog.getLatestDialog();
-        assertTrue("Back's question follows: Leave Room?", ask.isShowing());
-        assertNotNull(find(ask.getWindow().getDecorView(), "Leave Room?"));
-        idle(1000);
+        assertNull("not over a lobby still coming back", ShadowDialog.getLatestDialog());
+        until(6850);
         assertEquals(1f, alpha(a, "page"), .001f);
+        Dialog ask = ShadowDialog.getLatestDialog();
+        assertTrue("Back's question follows once the lobby is back: Leave Room?", ask.isShowing());
+        assertNotNull(find(ask.getWindow().getDecorView(), "Leave Room?"));
     }
 
     @Test public void withAnimationsOffEveryStepLandsAtOnce() throws Exception {
@@ -709,7 +737,7 @@ public class RoomScenesTest {
             assertEquals(0f, alpha(a, "blur"), .001f);
             assertEquals("1", digit(a).getText().toString());
             until(9500);
-            RoomUi.INSTANCE.show(host(0, true, "sam:READY", "priya:READY", "jordan:READY"));
+            RoomUi.INSTANCE.show(reference(true, 0, true));
             assertEquals(1f, alpha(a, "page"), .001f);
             assertEquals(1f, alpha(a, "scrimView"), .001f);
             assertEquals(0f, alpha(a, "shade"), .001f);
@@ -728,6 +756,142 @@ public class RoomScenesTest {
         assertEquals("5", digit(a).getText().toString());
         assertEquals(1f, digit(a).getAlpha(), .001f);
         assertNull("no card", ShadowDialog.getLatestDialog());
+    }
+
+    /** The page, back in full: words, scrim, no frost, no shade, no digit. */
+    private void lobbyBack(LobbyActivity a) {
+        assertEquals("LOBBY", phase(a));
+        assertEquals(View.VISIBLE, ((View) getField(a, "page")).getVisibility());
+        assertEquals(1f, alpha(a, "page"), .001f);
+        assertEquals(1f, alpha(a, "scrimView"), .001f);
+        assertEquals(0f, alpha(a, "blur"), .001f);
+        assertEquals(0f, alpha(a, "veil"), .001f);
+        assertEquals(0f, alpha(a, "shade"), .001f);
+        assertEquals(0f, digit(a).getAlpha(), .001f);
+    }
+
+    @Test public void aHostsOwnLinkDroppingMidCountBringsBackTheLobbyWithTheReconnectingSeat() throws Exception { ownLinkDrops(true); }
+
+    @Test public void aGuestsOwnLinkDroppingMidCountBringsBackTheLobbyWithTheReconnectingSeat() throws Exception { ownLinkDrops(false); }
+
+    /** One count per test: the rig's paused frame clock does not carry over to a second lobby in the same test. */
+    private void ownLinkDrops(boolean asHost) throws Exception {
+        LobbyActivity a = startCount(asHost);
+        for (int n = 9; n >= 6; n--) second(asHost, n);
+        until(4300);
+        assertEquals("the count is on", 0f, alpha(a, "page"), .001f);
+        // What RoomAdapter publishes when the socket drops: 0 s, and your seat Reconnecting.
+        RoomUi.INSTANCE.show(reference(asHost, 0, false, "RECONNECTING"));
+        until(5300);
+        lobbyBack(a);
+        ViewGroup page = getField(a, "page");
+        assertNotNull("your seat says so", find(page, "Reconnecting"));
+        assertNull("no question", ShadowDialog.getLatestDialog());
+        // The link is back and the room still counts: the count starts again, with its fade.
+        RoomUi.INSTANCE.show(reference(asHost, 4, false));
+        until(5500);
+        assertEquals("COUNTING", phase(a));
+        assertTrue("it fades again " + alpha(a, "page"), alpha(a, "page") > 0f && alpha(a, "page") < 1f);
+        until(6300);
+        assertEquals(0f, alpha(a, "page"), .001f);
+        assertEquals("4", digit(a).getText().toString());
+        assertEquals(1f, digit(a).getAlpha(), .001f);
+    }
+
+    @Test public void aHandOffWithNoPlayerGivesWayToTheLobbyAfterSixSeconds() throws Exception {
+        LobbyActivity a = startCount(true);
+        for (int n = 9; n >= 0; n--) second(true, n);
+        until(15900);
+        assertEquals("the player still has time", "HANDOFF", phase(a));
+        until(16900);
+        lobbyBack(a);
+        assertNull("it asks nothing", ShadowDialog.getLatestDialog());
+        assertSame(tagged(a.getWindow().getDecorView(), "start"), a.getWindow().getDecorView().findFocus());
+    }
+
+    @Test public void aHeldBackDuringTheCountStopsTheStartOnceAndNeverClosesTheLobby() throws Exception {
+        LobbyActivity a = startCount(true);
+        second(true, 9);
+        until(1500);
+        for (int r = 0; r < 6; r++) a.dispatchKeyEvent(new KeyEvent(0, r * 50L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, r));
+        a.dispatchKeyEvent(new KeyEvent(0, 300, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK, 0));
+        shadowOf(Looper.getMainLooper()).idle();
+        assertFalse("the lobby stays", a.isFinishing());
+        assertEquals("once", List.of("cancelStart"), calls);
+        assertEquals("COUNTING", phase(a));
+    }
+
+    @Test public void aHostChangeMidCountMovesTheWayOutToNotReady() throws Exception {
+        LobbyActivity a = startCount(true);
+        TextView hint = getField(a, "hint");
+        for (int n = 9; n >= 6; n--) second(true, n);
+        assertEquals("Cancel", hint.getText().toString());
+        until(4300);
+        RoomUi.INSTANCE.show(reference(false, 6, false)); // Justin left: this TV is a guest's now (the room's own case)
+        assertEquals("Not Ready", hint.getText().toString());
+        assertEquals("COUNTING", phase(a));
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER); // wakes it
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER); // presses it
+        assertEquals("a guest's way out", List.of("toggleReady"), calls);
+        RoomUi.INSTANCE.show(reference(true, 5, false)); // and back
+        assertEquals("Cancel", hint.getText().toString());
+    }
+
+    @Test public void aStartComingRightAfterAStopCountsAgainWithNoQuestionAndTheRemoteOnTheWayOut() throws Exception {
+        LobbyActivity a = startCount(true);
+        for (int n = 9; n >= 4; n--) second(true, n);
+        until(6200);
+        press(a, KeyEvent.KEYCODE_BACK);
+        until(6400);
+        RoomUi.INSTANCE.show(reference(true, 0, true));
+        until(6700);
+        assertEquals("LOBBY", phase(a));
+        clock = -50; // the new start's 10 comes 350 ms after the stop, its page still on its way back
+        until(0);
+        RoomUi.INSTANCE.show(reference(true, 10, false));
+        assertEquals("COUNTING", phase(a));
+        until(1000);
+        assertEquals(0f, alpha(a, "page"), .001f);
+        assertEquals("the page's lobby is put away again", View.INVISIBLE, ((View) getField(a, "page")).getVisibility());
+        assertEquals("10", digit(a).getText().toString());
+        assertEquals(1f, digit(a).getAlpha(), .001f);
+        assertSame(getField(a, "hint"), a.getWindow().getDecorView().findFocus());
+        assertNull("the stopped start's Leave Room? does not follow", ShadowDialog.getLatestDialog());
+    }
+
+    @Test public void backInTheLastSecondThenAStopGoesBackDarkWithNoBrightSharpArt() throws Exception {
+        LobbyActivity a = startCount(true);
+        for (int n = 9; n >= 1; n--) second(true, n);
+        until(9300);
+        float shade0 = alpha(a, "shade");
+        assertTrue("the shade is partly in " + shade0, shade0 > .2f && shade0 < .9f);
+        press(a, KeyEvent.KEYCODE_BACK);
+        assertEquals(List.of("cancelStart"), calls);
+        until(9400);
+        RoomUi.INSTANCE.show(reference(true, 0, true));
+        float dark0 = 1 - (1 - alpha(a, "scrimView")) * (1 - alpha(a, "shade")), lastBlur = alpha(a, "blur");
+        while (clock < 10600) {
+            until(clock + 16);
+            float scrim = alpha(a, "scrimView"), shade = alpha(a, "shade"), blur = alpha(a, "blur");
+            float dark = 1 - (1 - scrim) * (1 - shade);
+            assertTrue("never lighter than at the stop: " + dark + " < " + dark0 + " at " + clock, dark >= dark0 - .05f);
+            if (blur < lastBlur - .001f) assertTrue("the frost goes only under the returning scrim: " + scrim + " at " + clock, scrim > .6f);
+            lastBlur = blur;
+        }
+        lobbyBack(a);
+    }
+
+    @Test public void aStopThatArrivesAfterZeroBringsTheHeldPictureBackToTheLobby() throws Exception {
+        LobbyActivity a = startCount(true);
+        for (int n = 9; n >= 0; n--) second(true, n);
+        until(10200);
+        assertEquals("HANDOFF", phase(a));
+        RoomUi.INSTANCE.show(reference(true, 0, true));
+        until(11200);
+        lobbyBack(a);
+        assertEquals(1f, ((View) getField(a, "note")).getAlpha(), .001f);
+        until(17000);
+        assertEquals("the hand-off's own way back does not run as well", "LOBBY", phase(a));
     }
 
     /** Ready is white (its word pure white, its ring and tick badge the warm white); the remote's ring stands off it, on the seat's lit tile. */
@@ -839,7 +1003,7 @@ public class RoomScenesTest {
         idle(50);
         assertEquals("still counting", "COUNTING", phase(a));
         RoomUi.INSTANCE.show(host(0, true, "sam:READY", "priya:READY")); // stopped: the room says so (Start Cancelled)
-        idle(50);
+        idle(800);
         assertEquals("the lobby comes back when the room has stopped the start", "LOBBY", phase(a));
         Dialog leave = ShadowDialog.getLatestDialog();
         assertTrue("and Back's question follows: Leave Room?", leave.isShowing());
@@ -866,7 +1030,7 @@ public class RoomScenesTest {
         idle(50);
         assertEquals(List.of("toggleReady"), calls);
         RoomUi.INSTANCE.show(guest(0, false, "FILE_READY", "sam:READY"));
-        idle(50);
+        idle(800);
         Dialog ask = ShadowDialog.getLatestDialog();
         assertTrue(ask.isShowing());
         assertNotNull(find(ask.getWindow().getDecorView(), "Leave Room?"));
