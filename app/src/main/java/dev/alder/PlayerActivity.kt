@@ -2913,30 +2913,24 @@ class PlayerActivity : Screen() {
             gravity = Gravity.CENTER; visibility = View.INVISIBLE
             maxLines = 1; ellipsize = TextUtils.TruncateAt.END
         }
-        val radius = if (primary) 25 else 20
+        val radius = if (primary) 28 else 20
         val control = text("", BODY).apply {
             gravity = Gravity.CENTER
             contentDescription = label
             isFocusable = true
-            if (res != 0) foreground = centred(res, if (primary) 25 else 20, if (primary) BASE else TEXT)
-            if (primary) {
-                fun face(focused: Boolean) = GradientDrawable().apply {
-                    setColor(if (focused) HomeStyle.WHITE else TEXT); cornerRadius = dp(radius).toFloat() // D10: one focus white
-                }
-                background = face(false)
-                setOnFocusChangeListener { view, focused ->
-                    view.background = face(focused)
-                    view.grow(focused).start()
-                    words.visibility = if (focused) View.VISIBLE else View.INVISIBLE
-                }
-            } else {
-                fun face(focused: Boolean) = android.graphics.drawable.LayerDrawable(arrayOf(
-                    rounded(VIDEO_CONTROL_BASE, radius), glass(radius, focused)))
-                background = face(false)
-                setOnFocusChangeListener { view, focused ->
-                    view.background = face(focused)
-                    words.visibility = if (focused) View.VISIBLE else View.INVISIBLE
-                }
+            if (res != 0) foreground = centred(res, radius, TEXT) // the icon is as wide as the corner radius (showPlayIntent repeats the 28)
+            // White means the remote is on it, and nothing else: glass at rest (the main control adds a ring).
+            val rest = android.graphics.drawable.LayerDrawable(listOfNotNull(
+                rounded(VIDEO_CONTROL_BASE, radius), glass(radius),
+                if (primary) rounded(Color.TRANSPARENT, radius).apply { setStroke(dp(2), TEXT and 0x8CFFFFFF.toInt()) } else null
+            ).toTypedArray())
+            val lit = rounded(HomeStyle.WHITE, radius) // D10: one focus white
+            background = rest
+            setOnFocusChangeListener { view, focused ->
+                view.background = if (focused) lit else rest
+                view.foreground?.setTint(if (focused) BASE else TEXT)
+                if (primary) view.grow(focused).start()
+                words.visibility = if (focused) View.VISIBLE else View.INVISIBLE
             }
             setOnClickListener { onClick() }
         }
@@ -2947,17 +2941,18 @@ class PlayerActivity : Screen() {
     private fun buttonCell(control: TextView, primary: Boolean = false) = FrameLayout(this).apply {
         clipChildren = false
         clipToPadding = false
-        addView(control, FrameLayout.LayoutParams(dp(if (primary) 50 else 40), dp(if (primary) 50 else 40),
+        addView(control, FrameLayout.LayoutParams(dp(if (primary) 56 else 40), dp(if (primary) 56 else 40),
             Gravity.TOP or Gravity.CENTER_HORIZONTAL))
         addView(buttonLabels.getValue(control), FrameLayout.LayoutParams(dp(160), dp(18),
-            Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(if (primary) 53 else 48) })
+            Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(if (primary) 59 else 48) })
         layoutParams = LinearLayout.LayoutParams(dp(if (primary) 70 else 62), dp(76))
     }
 
     /** Brings the controls up with [focus] focused (null: leaves focus where it is) and restarts the time to hide. */
     /** The Play/Pause button shows what OK would do: Pause while playing, Play while paused. */
     private fun showPlayIntent(playing: Boolean) {
-        playPause.foreground = centred(if (playing) R.drawable.ic_pause else R.drawable.ic_play, 25, BASE)
+        playPause.foreground = centred(if (playing) R.drawable.ic_pause else R.drawable.ic_play, 28,
+            if (playPause.isFocused) BASE else TEXT) // in step with button()'s focus listener
         buttonLabels[playPause]?.text = getString(if (playing) R.string.player_pause else R.string.action_play)
     }
 
