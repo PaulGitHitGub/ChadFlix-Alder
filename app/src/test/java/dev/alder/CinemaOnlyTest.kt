@@ -140,6 +140,43 @@ class CinemaOnlyTest {
         assertNull(digital)
     }
 
+    @Test fun anAddOnThatDidNotAnswerIsAskedAgainInAnHourNotFour() {
+        val now = today * CinemaOnly.DAY_MS
+        val was = CinemaOnly.Check(CinemaOnly.HIDDEN, null, now - 1)
+        val again = CinemaOnly.Check(CinemaOnly.HIDDEN, null, now, opens = today - 15, dated = true)
+        // Still hidden with a real answer (no good copy): every four hours. With no answer (a timeout, an error): in an hour.
+        assertEquals(CinemaOnly.RECHECK_MS, recheckIn(was, again, now))
+        assertEquals(CinemaOnly.SECOND_ASK_MS, recheckIn(was, again, now, unknown = true))
+        // A film shown is never hurried by it, and a digital date's midnight still comes first.
+        val out = CinemaOnly.Check(CinemaOnly.OPEN, null, now)
+        assertEquals(CinemaOnly.RECHECK_MS, recheckIn(was, out, now, unknown = true))
+        inLosAngeles {
+            val soon = CinemaOnly.Check(CinemaOnly.HIDDEN, today + 2, localMidnight(today + 2) - 1800_000L)
+            assertEquals(1800_000L, recheckIn(was, soon, soon.at, unknown = true))
+        }
+    }
+
+    @Test fun theTitlePageAsksAgainAboutAFilmHiddenInTheatersOnceItsVerdictIsTenMinutesOld() {
+        val now = today * CinemaOnly.DAY_MS + 12 * 3_600_000L
+        val minute = 60_000L
+        fun hiddenAt(at: Long, opens: Long? = today - 15) = CinemaOnly.Check(CinemaOnly.HIDDEN, null, at, opens = opens, dated = true)
+        // "In Theaters Only" (opened, hidden): not due for hours, but the page asks once the verdict is ten minutes old.
+        assertFalse(due(hiddenAt(now - 9 * minute), now))
+        assertFalse(pageAsks(hiddenAt(now - 9 * minute), now, today))
+        assertTrue(pageAsks(hiddenAt(now - 10 * minute), now, today))
+        assertTrue(pageAsks(hiddenAt(now - 3 * 3_600_000L), now, today))
+        // Opening today counts; one still to open (Upcoming) or with no opening day waits for its timer.
+        assertTrue(pageAsks(hiddenAt(now - 10 * minute, opens = today), now, today))
+        assertFalse(pageAsks(hiddenAt(now - 10 * minute, opens = today + 1), now, today))
+        assertFalse(pageAsks(hiddenAt(now - 10 * minute, opens = null), now, today))
+        // A shown film (playable, out, open) isn't asked sooner than before.
+        for (state in listOf(CinemaOnly.EARLY, CinemaOnly.OUT, CinemaOnly.OPEN))
+            assertFalse(state, pageAsks(CinemaOnly.Check(state, null, now - 10 * minute, opens = today - 15), now, today))
+        // Due is due, as before: a verdict past its four hours, or one from a clock that was ahead.
+        assertTrue(pageAsks(hiddenAt(now - CinemaOnly.RECHECK_MS, opens = today + 1), now, today))
+        assertTrue(pageAsks(hiddenAt(now + minute), now, today))
+    }
+
     @Test fun theFirstEmptyAnswerHidesTheFilmAndItIsAskedAgainInAnHourThenEveryFour() {
         val now = today * CinemaOnly.DAY_MS
         assertEquals(CinemaOnly.HIDDEN, judgeWith(dates(Triple("US", 3, "2026-11-20")), 0)!!.first)
@@ -443,7 +480,7 @@ class CinemaOnlyTest {
     private fun verdicts(): MutableMap<String, CinemaOnly.Check> = CinemaOnly::class.java.getDeclaredField("checks")
         .apply { isAccessible = true }.get(CinemaOnly) as MutableMap<String, CinemaOnly.Check>
     private fun runCheck(id: String, year: Int) = CinemaOnly::class.java
-        .getDeclaredMethod("check", String::class.java, Int::class.javaPrimitiveType).apply { isAccessible = true }.invoke(CinemaOnly, id, year)
+        .getDeclaredMethod("check", String::class.java, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType).apply { isAccessible = true }.invoke(CinemaOnly, id, year, CinemaOnly.SOURCES_WAIT_MS)
     private fun forgetAnswers() = CinemaOnly::class.java.getDeclaredField("answers").apply { isAccessible = true }
         .let { (it.get(CinemaOnly) as MutableMap<*, *>).clear() }
     /** Runs [block] with TMDB answering [answer] for every film, and the TV in the US. */
@@ -785,23 +822,23 @@ class CinemaOnlyTest {
         val us = JSONObject().put("iso_3166_1", "US").put("release_dates", JSONArray()
             .put(JSONObject().put("type", 4).put("release_date", java.time.LocalDate.ofEpochDay(now + 20).toString() + "T00:00:00.000Z")))
         val details = JSONObject().put("release_dates", JSONObject().put("results", JSONArray().put(us)))
-        val check = CinemaOnly::class.java.getDeclaredMethod("check", String::class.java, Int::class.javaPrimitiveType).apply { isAccessible = true }
+        val check = CinemaOnly::class.java.getDeclaredMethod("check", String::class.java, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType).apply { isAccessible = true }
         var asked = 0
         val tmdb = CinemaOnly.askDates
         try {
             CinemaOnly.askDates = { asked++; null } // TMDB times out
             CinemaOnly.noteDates("tt9001", 9001, CinemaOnly.calendarDates(details))
             assertTrue(CinemaOnly.slated("tt9001"))
-            check.invoke(CinemaOnly, "tt9001", year)
+            check.invoke(CinemaOnly, "tt9001", year, CinemaOnly.SOURCES_WAIT_MS)
             assertEquals(0, asked)
             assertTrue(CinemaOnly.slated("tt9001"))
             CinemaOnly::class.java.getDeclaredField("answers").apply { isAccessible = true }
                 .let { (it.get(CinemaOnly) as MutableMap<*, *>).clear() } // ten minutes on, the kept answer gone
-            check.invoke(CinemaOnly, "tt9001", year) // the next check fails
+            check.invoke(CinemaOnly, "tt9001", year, CinemaOnly.SOURCES_WAIT_MS) // the next check fails
             assertEquals(1, asked)
             assertTrue(CinemaOnly.slated("tt9001"))
             assertFalse(CinemaOnly.waitsForDates("tt9001", year))
-            check.invoke(CinemaOnly, "tt9002", year)
+            check.invoke(CinemaOnly, "tt9002", year, CinemaOnly.SOURCES_WAIT_MS)
             assertNull(CinemaOnly.slate("tt9002"))
             assertTrue(CinemaOnly.waitsForDates("tt9002", year)) // the title page still asks for its dates
         } finally { CinemaOnly.askDates = tmdb }
@@ -817,7 +854,7 @@ class CinemaOnlyTest {
     /** Recheck5 must-fix 1: the title page's dates and its check, at the same moment on a cold film, ask TMDB once. */
     @Test fun datesAndCheckTogetherAskOnce() {
         val year = java.time.LocalDate.ofEpochDay(localEpochDay()).year
-        val check = CinemaOnly::class.java.getDeclaredMethod("check", String::class.java, Int::class.javaPrimitiveType).apply { isAccessible = true }
+        val check = CinemaOnly::class.java.getDeclaredMethod("check", String::class.java, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType).apply { isAccessible = true }
         val us = JSONObject().put("iso_3166_1", "US").put("release_dates", JSONArray()
             .put(JSONObject().put("type", 4).put("release_date", java.time.LocalDate.ofEpochDay(localEpochDay() + 20).toString() + "T00:00:00.000Z")))
         val tmdb = CinemaOnly.askDates
@@ -828,7 +865,7 @@ class CinemaOnlyTest {
                 CinemaOnly.askDates = { asked.incrementAndGet(); first.countDown(); Thread.sleep(300); reply?.let { JSONObject(it.toString()) } }
                 val page = Thread { CinemaOnly.dates(film, year) }.apply { start() }
                 first.await(5, java.util.concurrent.TimeUnit.SECONDS) // the slow answer under way
-                val checker = Thread { check.invoke(CinemaOnly, film, year) }.apply { start() }
+                val checker = Thread { check.invoke(CinemaOnly, film, year, CinemaOnly.SOURCES_WAIT_MS) }.apply { start() }
                 page.join(5000); checker.join(5000)
                 assertEquals(film, 1, asked.get())
                 assertEquals(reply != null, CinemaOnly.slated(film))
@@ -936,7 +973,7 @@ class CinemaOnlyTest {
     private fun withSources(count: (goodOnly: Boolean) -> Int?, block: () -> Unit) {
         val field = CinemaOnly::class.java.getDeclaredField("sources").apply { isAccessible = true }
         val was = field.get(CinemaOnly)
-        try { field.set(CinemaOnly, { _: String, good: Boolean -> count(good) }); block() } finally { field.set(CinemaOnly, was) }
+        try { field.set(CinemaOnly, { _: String, good: Boolean, _: Int -> count(good) }); block() } finally { field.set(CinemaOnly, was) }
     }
 
     // The owner's two films' kind of data on 2026-12-18 (US): open in US theaters within 150 days with no home date reached

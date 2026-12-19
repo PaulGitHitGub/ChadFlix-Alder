@@ -29,6 +29,10 @@ object CinemaOnly {
     internal const val STALE_MS = 48 * 3600_000L
     /** Each stream add-on's wait; one that doesn't answer in time makes the film "unknown", so it shows. */
     internal const val SOURCES_WAIT_MS = 15_000
+    /** The title page's own check waits as long as Sources does (Addon.STREAM_WAIT): its thread holds up nothing else. */
+    internal const val PAGE_WAIT_MS = 45_000
+    /** A film hidden in theaters is asked again when its title page opens, once its verdict is this old ([pageAsks]). */
+    internal const val PAGE_RECHECK_MS = 10 * 60_000L
     /** Only films from last year onwards are checked. */
     internal const val RECENT_YEARS = 1
 
@@ -73,7 +77,7 @@ object CinemaOnly {
     private val queued = AtomicInteger()
     @Volatile private var dirty = false
     @Volatile private var profile: String? = null
-    @Volatile private var sources: ((String, Boolean) -> Int?)? = null // an IMDb id's copies; true: good ones only ([goodCopy])
+    @Volatile private var sources: ((String, Boolean, Int) -> Int?)? = null // an IMDb id's copies; true: good ones only ([goodCopy]); each add-on's wait
     /** How many films have been hidden, or shown again: a row built before a change is built again, not kept. */
     @Volatile var turned = 0
         private set
@@ -363,13 +367,13 @@ object CinemaOnly {
             if (sources != null || owner(profileId, authKey) != profile) return
             // Any list that can't be read makes the film unknown, so it shows. Stremio's own add-ons (Local Files) and
             // anything on this TV can't answer here.
-            sources = { imdb, good ->
+            sources = { imdb, good, wait ->
                 val own = Stremio.addons(authKey).filter { it.providesStreams }
                 val lent = Profiles.streamLenders(app).flatMap { lender ->
                     (Stremio.savedAddons(lender.authKey) ?: Stremio.addons(lender.authKey)).filter { it.shareable }
                 }
                 val addons = StreamsResolver.mergeStreamAddons(own, lent, "movie", imdb).filter { !it.official && !onThisDevice(it.transportUrl) }
-                countStreams(imdb, addons, Device.of(app), good)
+                countStreams(imdb, addons, Device.of(app), good, wait)
             }
             takePending()
         }
@@ -420,9 +424,9 @@ object CinemaOnly {
         val check = checks[id]
         // One already queued (a row's, or a cache upgrade's recheck) may wait behind many: the page asks now, and the queued
         // one finds a fresh verdict ([queue]) and stops. One already running is waited for, not asked again.
-        if (check == null || due(check, System.currentTimeMillis()) || id in asked) {
+        if (check == null || pageAsks(check, System.currentTimeMillis(), today()) || id in asked) {
             val mine = asked.add(id)
-            try { owning(id) { if (checks[id] === check) check(id, y) } } finally { if (mine) asked.remove(id) }
+            try { owning(id) { if (checks[id] === check) check(id, y, PAGE_WAIT_MS) } } finally { if (mine) asked.remove(id) }
             onWorker {} // saved with the others once the queue drains
         }
         return line(context, id)
@@ -474,7 +478,7 @@ object CinemaOnly {
     /** [job] as [id]'s only check: a second waits, then finds the first one's verdict, so an older answer never lands last. */
     private inline fun owning(id: String, job: () -> Unit) = synchronized(owners.getOrPut(id) { Any() }, job)
 
-    private fun check(asked: String, year: Int) {
+    private fun check(asked: String, year: Int, wait: Int = SOURCES_WAIT_MS) {
         val mine = profile
         if (!recent(year, thisYear())) return synchronized(this) { if (profile == mine) forget(asked) }
         val now = System.currentTimeMillis()
@@ -485,7 +489,7 @@ object CinemaOnly {
         var copyUnknown = false // the add-ons were asked and didn't answer (a timeout, an error, no IMDb id)
         val (state, digital) = judge(year, thisYear(), answer, localEpochDay(now)) { good ->
             imdb = imdb ?: Tmdb.movieImdb(tmdbId!!.toInt())
-            imdb?.let { runCatching { sources?.invoke(it, good) }.getOrNull() }.also { if (it == null) copyUnknown = true }
+            imdb?.let { runCatching { sources?.invoke(it, good, wait) }.getOrNull() }.also { if (it == null) copyUnknown = true }
         } ?: return
         val key = imdb ?: asked
         val today = localEpochDay(now)
@@ -518,14 +522,19 @@ object CinemaOnly {
             dirty = true
             // A film out with a source but still slated (a copy ahead of its date) is asked again until its date: its title page goes by the slate.
             if (state == OUT && check.slate?.slated != true) timers.remove(key)?.cancel(false)
-            else later(key, year, spread(key, recheckIn(was, check, now)))
+            else later(key, year, spread(key, recheckIn(was, check, now, copyUnknown)))
         }
     }
 
-    /** The add-ons' stream count for a film ([good]: good copies only, [goodCount]); null when unknown. */
-    private fun countStreams(imdb: String, addons: List<Addon>, tv: Device, good: Boolean): Int? = streamCount(addons.map { addon ->
+    /** The add-ons' stream count for a film ([good]: good copies only, [goodCount]), each waited for [wait] ms; null when unknown. */
+    private fun countStreams(imdb: String, addons: List<Addon>, tv: Device, good: Boolean, wait: Int): Int? = streamCount(addons.map { addon ->
         {
-            val s = addon.streams("movie", imdb, allowTorrents = supportsTorrentPlayback, timeoutMs = SOURCES_WAIT_MS, missingIsEmpty = false)
+            val s = try {
+                addon.streams("movie", imdb, allowTorrents = supportsTorrentPlayback, timeoutMs = wait, missingIsEmpty = false)
+            } catch (e: Exception) { // the add-on's name and the failure's kind only: never its URL (it can hold a key)
+                android.util.Log.w("Alder", "cinema check: ${addon.name} failed for $imdb: ${e.javaClass.simpleName}")
+                throw e
+            }
             if (good) goodCount(s.playable, tv) else readyCount(s.playable, tv)
         }
     })
@@ -731,10 +740,20 @@ internal fun spread(id: String, delayMs: Long) =
     if (delayMs < CinemaOnly.RECHECK_MS) delayMs
     else delayMs + (((id.hashCode() * -1640531535).toLong() and 0xffffffffL) * (delayMs / 10) ushr 32) // the hash mixed: ids differ by a letter
 
-/** The timer after a check that replaced [was]: [nextIn], but within [CinemaOnly.SECOND_ASK_MS] when it just hid the film. */
-internal fun recheckIn(was: CinemaOnly.Check?, check: CinemaOnly.Check, now: Long) =
-    if (check.state == CinemaOnly.HIDDEN && was?.state != CinemaOnly.HIDDEN) minOf(CinemaOnly.SECOND_ASK_MS, nextIn(check, now))
+/**
+ * The timer after a check that replaced [was]: [nextIn], but within [CinemaOnly.SECOND_ASK_MS] when it just hid the film, or
+ * hid it because an add-on didn't answer ([unknown]: a timeout or an error is no word on a copy, so not four hours of one).
+ */
+internal fun recheckIn(was: CinemaOnly.Check?, check: CinemaOnly.Check, now: Long, unknown: Boolean = false) =
+    if (check.state == CinemaOnly.HIDDEN && (unknown || was?.state != CinemaOnly.HIDDEN)) minOf(CinemaOnly.SECOND_ASK_MS, nextIn(check, now))
     else nextIn(check, now)
+
+/**
+ * Whether the title page asks about its film now: when it's [due], or hidden in theaters ([saysInTheaters]'s opening day come)
+ * by a verdict over [CinemaOnly.PAGE_RECHECK_MS] old, so a copy Sources lists isn't kept from the page for hours.
+ */
+internal fun pageAsks(check: CinemaOnly.Check, now: Long, today: Long) = due(check, now) ||
+    (check.state == CinemaOnly.HIDDEN && check.opens.let { it != null && it <= today } && now - check.at >= CinemaOnly.PAGE_RECHECK_MS)
 
 /**
  * Whether a re-arm ([CinemaOnly.recheck], a screen coming back) sets a new timer [delayMs] away, given what the film's timer
