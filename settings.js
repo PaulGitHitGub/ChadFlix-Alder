@@ -157,7 +157,7 @@ const GROUPS = [['Quick Settings', 'settings', 'Your selected settings. Hold OK 
   ['Advanced', 'settings', 'Settings most people never need to change.'], ['About', 'info', 'About ChadFlix.']];
 const lang = (key, label, hint, empty = 'TV Language') => ({ kind: 'lang', key, label, hint, empty, perProfile: true });
 const act = (label, value, hint, open, o = {}) => Object.assign({ kind: 'action', label, value, hint, open }, o);
-const VERSION = '1.4-chadflix.26', DEMO_UPDATE = '1.4-chadflix.27';
+const VERSION = '1.4-chadflix.27', DEMO_UPDATE = '1.4-chadflix.28';
 let updateReady = new URLSearchParams(location.hash.slice(1)).has('update');
 const updateDot = () => updateReady ? '<i class="update-dot"></i>' : '';
 function groupRows(g) {
@@ -247,13 +247,14 @@ function confirmDemoClear() {
   animateSettings();
 }
 
-// Only the 1.4-chadflix.26 entries from CHANGELOG.md are listed.
+// Only the 1.4-chadflix.27 entries from CHANGELOG.md are listed.
 const RELEASE_NOTES = [
-  ["New", "Move Home Rows", "Hold <b>OK</b> to pick up a row. Move it up or down, then press <b>OK</b> to put it in place.", null, "Settings → Customize Home"],
-  ["", "A New Look for Ask AI", "Choose <b>Movies</b> or <b>Shows</b> for a grid of posters. With <b>Auto</b>, scroll sideways through each row."],
-  ["Easier to use", "Search Opens on Voice", "When <b>Voice</b> is available, press <b>OK</b> as soon as <b>Search</b> opens to start speaking."],
-  ["", "TV Premieres This Month", "In <b>All Upcoming TV</b>, <b>This Month</b> now includes premieres through the last day of the month."],
-  ["Fixes", "Plain Posters", "<b>Continue Watching</b> now uses posters without ratings printed on them whenever possible."],
+  ["New", "A Bell for Notifications", "The bell beside <b>Settings</b> on <b>Home</b>, <b>Search</b> and <b>Calendar</b> lists films that are <b>Now Available</b> and <b>New Episodes</b> from <b>Notify Me</b>."],
+  ["", "Movies or TV in the Calendar", "Switch between <b>Movies</b> and <b>TV</b> beside <b>Filters</b>. The buttons now sit in two short rows, and each profile keeps its choice."],
+  ["Easier to use", "Films in Theaters Leave New Releases", "Films still only in theaters now leave rows like <b>New Releases</b>, and <b>Search</b> marks them <b>In Theaters Only</b>. A film with a good copy to stream says <b>In Theaters · Stream Available</b>."],
+  ["", "Clearer Player Buttons", "Only the button you're on turns white. <b>Pause</b> keeps a thin ring while you're on another button."],
+  ["Fixes", "Sharper Continue Watching", "<b>Continue Watching</b> posters are sharper, and the time left now shows only on the poster you're on."],
+  ["", "Letterboxd Friend Count", "The number of new <b>Friends</b> activities now sits on the corner of the <b>Letterboxd</b> mark, like the bell's."],
 ];
 let releaseFocus = -1, releaseNote = 0, releaseThenUpdate = false, releaseDue = false; // releaseDue: What's New is about to open (the Hold OK tip waits)
 function openWhatsNew() {

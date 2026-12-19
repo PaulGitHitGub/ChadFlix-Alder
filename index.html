@@ -57,7 +57,7 @@ img.broken { visibility: hidden; }
 .tb.ico { width:58px; }
 .tb.tab { padding: 0 32px; }
 #topbar .tb.ico { width: 88px; }
-#topbar .tb.ico:last-child { top:32px; height:64px; border-radius:32px; }
+#topbar .tb.ico:last-child, #topbar .tb.bell { top:32px; height:64px; border-radius:32px; }
 .tb.avatar { left: 96px; top: 34px; width: 60px; height: 60px; border-radius: 50%; background: var(--avatar); font-weight: 600; }
 .tb.open { background: #fff; color: #000; }
 #topbar.away .tb.open { background: var(--open); color: #fff; }
@@ -66,8 +66,8 @@ img.broken { visibility: hidden; }
 .tb.avatar.focus { transform:scale(1.06); }
 /* The one moving white pill (pill.js styleHomeBar) in place of the names' and the magnifier's own */
 #hpill { position: absolute; border-radius: 29px; background: #fff; }
-#hpill ~ .tb.tab, #hpill ~ .tb.ico:not(:last-child) { background: transparent !important; color: #fff !important; transition: color .08s; }
-#hpill ~ .tb.tab.on, #hpill ~ .tb.ico:not(:last-child).on { color: #000 !important; }
+#hpill ~ .tb.tab, #hpill ~ .tb.ico:not(:last-child):not(.bell) { background: transparent !important; color: #fff !important; transition: color .08s; }
+#hpill ~ .tb.tab.on, #hpill ~ .tb.ico:not(:last-child):not(.bell).on { color: #000 !important; }
 
 .row { position: absolute; left: 0; width: 1920px; transition: transform .2s var(--ease); }
 .rtitle { position: absolute; left: 66px; top: 0; height: 44px; line-height: 44px; font-size: 33px; font-weight: 600; color: #fff; white-space: nowrap; }
@@ -441,6 +441,7 @@ const cardBadge = (f, letterboxd) => {
   return score != null ? `<div class="badge">${lbx ? LETTERBOXD_MARK : IMDB}${score.toFixed(1)}</div>` : '';
 };
 const SEARCH_ICON = svg(32, 32, '0 0 24 24', '<circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M15.5,15.5L20.5,20.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>');
+const BELL_ICON = svg(34, 34, '0 0 24 24', '<path d="M12,22c1.1,0 2,-0.9 2,-2h-4c0,1.1 0.89,2 2,2zM18,16v-5c0,-3.07 -1.63,-5.64 -4.5,-6.32V4c0,-0.83 -0.67,-1.5 -1.5,-1.5s-1.5,0.67 -1.5,1.5v0.68C7.64,5.36 6,7.92 6,11v5l-2,2v1h16v-1l-2,-2zM16,17H8v-6c0,-2.48 1.51,-4.5 4,-4.5s4,2.02 4,4.5v6z"/>'); // ic_bell
 const GEAR_ICON = svg(34, 34, '0 0 24 24', '<path d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7.6 7.6 0 0 0 1.7-1l2.4 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/>');
 const MENU_ICON = svg(26, 26, '0 0 24 24', '<path d="M4,7H20M4,12H20M4,17H20" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>');
 const BOOKMARK = stroke(30, 'M6.5,3.5h11V20.5l-5.5,-4 -5.5,4Z', 1.9);
@@ -467,8 +468,8 @@ function markOf(f) {
   if (IN_THEATERS.has(f.id)) return { word: 'In Theaters Only', date: streamingIn(IN_THEATERS.get(f.id)) };
   return watchedTitle(f) ? { word: 'Watched' } : null;
 }
-const leftOut = (f, specific = false) => (!specific && f.lang !== 'en' && f.votes < settingValue('foreignVotes')) ||
-  (!f.show && (IN_THEATERS.has(f.id) || (settingValue('hideWatched') && watchedTitle(f))));
+const leftOut = (f, specific = false, search = false) => (!specific && f.lang !== 'en' && f.votes < settingValue('foreignVotes')) ||
+  (!f.show && ((!search && IN_THEATERS.has(f.id)) || (settingValue('hideWatched') && watchedTitle(f))));
 const markCls = f => { const m = markOf(f); return m ? ' marked' : ''; };
 const posterArt = (f, mark = true) => {
   if (f.series) return `<div class="art"><img src="${IMG('w500',f.still || f.poster)}" alt=""><strong class="partLabel">${f.label}</strong></div>`;
@@ -515,7 +516,7 @@ const yearLabel = f => String(f.y);
 const listCount = (films, unit = 'Movie') => `${films.length} ${unit}${films.length === 1 ? '' : 's'}`;
 
 /* ===== Home ===== */
-const TOP = [{ id: 'avatar' }, { id: 'search', icon: SEARCH_ICON }, { id: 'settings', icon: GEAR_ICON }]; // the tabs come from Settings → Tabs (syncTop)
+const TOP = [{ id: 'avatar' }, { id: 'search', icon: SEARCH_ICON }, { id: 'bell', icon: BELL_ICON }, { id: 'settings', icon: GEAR_ICON }]; // the tabs come from Settings → Tabs (syncTop)
 const SHOWING = ['Trending', 'New Releases', 'Blockbusters', 'Most Watched', 'Top Rated'];
 const SHOW_LISTS = ['Trending', 'New Series', 'Most Watched', 'Top Rated', 'Complete Series'];
 const showingLists = () => H.tab === 'shows' ? SHOW_LISTS : SHOWING;
@@ -693,11 +694,11 @@ function syncTop() {
   const shown = TABS.filter(([, on]) => on).map(([label, , id]) => ({ id, label }));
   if (H.tab !== 'home' && !(H.tab === 'calendar' && cal.fromMovies) && !shown.some(t => t.id === H.tab)) { H.tab = 'home'; H.row = 0; }
   if (H.tab === 'home' || settingValue('startTab') === 'home') shown.unshift({ id: 'home', label: 'Home' });
-  const ids = shown.map(t => t.id), changed = ids.join() !== TOP.slice(2, -1).map(t => t.id).join();
+  const ids = shown.map(t => t.id), changed = ids.join() !== TOP.slice(2, -2).map(t => t.id).join();
   if (!changed) return;
   const homeFocus = TOP[H.top]?.id, searchFocus = X && BAR[X.bi];
-  TOP.splice(2, TOP.length - 3, ...shown);
-  BAR.splice(4, BAR.length - 5, ...ids);
+  TOP.splice(2, TOP.length - 4, ...shown);
+  BAR.splice(4, BAR.length - 6, ...ids);
   H.top = TOP.findIndex(t => t.id === homeFocus);
   if (H.top < 0) H.top = TOP.findIndex(t => t.id === H.tab);
   if (X) { X.bi = BAR.indexOf(searchFocus); if (X.bi < 0) X.bi = BAR_VOICE; }
@@ -712,9 +713,10 @@ function buildHome() {
     let style = '', cls = 'tb';
     if (t.id === 'avatar') cls += ' avatar';
     else if (t.id === 'settings') { cls += ' ico'; style = 'left:1736px'; }
+    else if (t.id === 'bell') { cls += ' ico bell'; style = 'left:1620px'; }
     else if (t.icon) cls += ' ico';
     else cls += ' tab';
-    return `<div class="${cls}" data-i="${i}" data-go="t:${i}" style="${style}">${t.id === 'avatar' ? esc(initialOf(profileName())) : t.icon || tabLabel(t)}${t.id === 'settings' ? updateDot() : ''}</div>`;
+    return `<div class="${cls}" data-i="${i}" data-go="t:${i}" style="${style}">${t.id === 'avatar' ? esc(initialOf(profileName())) : t.icon || tabLabel(t)}${t.id === 'settings' ? updateDot() : t.id === 'bell' ? bellCount() : ''}</div>`;
   }).join('');
   const rows = H.rows.map((r, ri) => {
     const count = r.kind === 'lists' ? r.items.length - 1 : r.items.length;
@@ -741,7 +743,7 @@ function buildHome() {
   L.innerHTML = `<div id="topbar">${H.feed ? '' : '<div id="hpill"></div>'}${top}</div>${letterboxdLanding() || H.feed ? `<div class="activity-rows">${rows}</div>` : rows}`;
   // Centre the middle of the top bar like the TV (search + tabs as one group).
   if (!H.feed) {
-    const mids = [...L.querySelectorAll('#topbar .tb')].slice(1, -1);
+    const mids = [...L.querySelectorAll('#topbar .tb')].slice(1, -2);
     let w = mids.reduce((s, el) => s + el.offsetWidth, 0) + 20 * (mids.length - 1), x = 960 - w / 2;
     mids.forEach(el => { el.style.left = x + 'px'; x += el.offsetWidth + 20; });
   }
@@ -956,6 +958,7 @@ function homeKey(k, o = {}) {
       if (id === 'search') { clearTimeout(homeSwitch); return openExplore({ mode: 'search' }); }
       if (id === 'avatar') return openProfiles();
       if (id === 'settings') return openSettings();
+      if (id === 'bell') return openCenter();
       if (id !== H.tab) { H.tab = id; H.row = 0; buildHome(); }
       if (id === 'calendar') return enterCalendar();
       if (H.rows.length) H.zone = 'rows';
@@ -1083,7 +1086,7 @@ function results(q = X.q) {
   const g = f => !q.genres.length || (q.any ? q.genres.some(x => f.g.includes(x)) : q.genres.every(x => f.g.includes(x)));
   const ids = q.studio ? optIds(q.movie ? STUDIOS : NETWORKS, q.studio) : null;
   const lang = q.lang ? LANGS.find(l => l[1] === q.lang)[0] : null;
-  return sortItems(src.filter(f => !leftOut(f, lang) && g(f) && inYear(f.y, q.year) && (!ids || f.co.some(c => ids.includes(c))) && (!lang || f.lang === lang) && (!q.exclude || !f.g.some(genre => ['News', 'Soap', 'Talk'].includes(genre)))), X.sort);
+  return sortItems(src.filter(f => !leftOut(f, lang, true) && g(f) && inYear(f.y, q.year) && (!ids || f.co.some(c => ids.includes(c))) && (!lang || f.lang === lang) && (!q.exclude || !f.g.some(genre => ['News', 'Soap', 'Talk'].includes(genre)))), X.sort);
 }
 function emptySuggestions(q) {
   const alts = [];
@@ -1762,6 +1765,7 @@ function press(k, o = {}) {
     if (k === 'OK') { if (!o.rep) tipEl.classList.add('fill'); } else { closeTip(k === 'Back'); if (k === 'Back') return; }
   }
   if (CH) return chooseKey(k, o);
+  if (NC) return centerKey(k, o);
   if (releaseFocus >= 0) return releaseKey(k, o.rep);
   if (SET) return settingsKey(k, o);
   if (ST) return streamsKey(k, o);
@@ -1803,6 +1807,7 @@ $('#tv').addEventListener('click', e => {
   const el = e.target.closest('[data-go]'); if (!el) return;
   const [g, a, b] = el.dataset.go.split(':'), P = X && X.panel;
   if (CH) return chooseClick(g, a);
+  if (NC) return centerClick(g, a, b);
   if (releaseFocus >= 0) { if (g === 'release') releaseClick(+a); return; }
   if (SET) return settingsClick(g, a, b);
   if (ST) { if (g === 'st') { ST.focus = +a; streamsKey('OK'); } return; }
@@ -1928,5 +1933,6 @@ Promise.all([document.fonts && document.fonts.load ? document.fonts.load('500 26
 <script src="release-data.js"></script>
 <script src="calendar.js"></script>
 <script src="ask.js"></script>
+<script src="notify.js"></script>
 </body>
 </html>

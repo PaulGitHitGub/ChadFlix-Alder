@@ -5,7 +5,7 @@
    Left from Movies opens it again with the slingshot (400 ms): the left edge thrown out past the capsule's end, the
    right edge 50 ms later, the magnifier shrinking away, the black pill popping out over Voice, the icons and words after.
    About 20 floats, each moved from its live value, so a new move carries on from wherever the last one is. */
-const BAR = ['avatar', 'keyboard', 'ai', 'voice', 'settings']; // the tabs go in between from Settings → Tabs (syncTop)
+const BAR = ['avatar', 'keyboard', 'ai', 'voice', 'bell', 'settings']; // the tabs go in between from Settings → Tabs (syncTop)
 const BAR_VOICE = 3;
 const bez = (x1, y1, x2, y2) => t => { // cubic-bezier, y may overshoot (PathInterpolator)
   if (t <= 0) return 0; if (t >= 1) return 1;
@@ -52,7 +52,8 @@ function searchBarHtml() {
   return `<div id="xbar"><div class="tb avatar" data-go="xb:0">${esc(initialOf(profileName()))}</div>
     <div id="xpw"></div><div id="xpk"></div><div id="xglyph">${SEARCH_ICON}</div>${cap('ink')}${cap('lit')}
     <div class="xhit" data-go="xb:1"></div><div class="xhit" data-go="xb:2"></div><div class="xhit" data-go="xb:3"></div>
-    ${TOP.slice(2, -1).map((t, i) => `<div class="tb tab xn" data-go="xb:${i + 4}">${tabLabel(t)}</div>`).join('')}
+    ${TOP.slice(2, -2).map((t, i) => `<div class="tb tab xn" data-go="xb:${i + 4}">${tabLabel(t)}</div>`).join('')}
+    <div class="tb ico xbell bell" data-go="xb:${BAR.length - 2}">${BELL_ICON}${bellCount()}</div>
     <div class="tb ico xgear" data-go="xb:${BAR.length - 1}">${GEAR_ICON}${updateDot()}</div></div>`;
 }
 /* Places, as Home's bar: the magnifier's room and the names centred as one group; the capsule's right edge on the magnifier's */
@@ -82,7 +83,7 @@ function measureBar() {
 }
 const rectOf = id => id === 'ai' ? G.ai : id === 'keyboard' ? G.k : id === 'voice' ? G.v : G.names[BAR.indexOf(id) - 4];
 const inCap = id => id === 'keyboard' || id === 'ai' || id === 'voice';
-const isName = id => BAR.indexOf(id) >= 4 && id !== 'settings';
+const isName = id => BAR.indexOf(id) >= 4 && id !== 'settings' && id !== 'bell';
 function restOn(id) { // no motion: the capsule at rest with [id] lit, or the pill on a name
   PA = {};
   if (inCap(id)) Object.assign(PV, { pillL: G.cap.l, pillR: G.cap.r, squash: 1, blackL: rectOf(id).l, blackR: rectOf(id).r, blackA: 1, blackS: 1, blackSy: 1, glyphA: 0, glyphS: .6, kIconA: 1, kIconS: 1, kWordsA: 1, kWordsX: 0, vIconA: 1, vIconS: 1, vWordsA: 1, vWordsX: 0 });
@@ -130,7 +131,7 @@ function moveBlack(id) {
 }
 function pillFocus(to) {
   const from = pillOn;
-  if (to === 'avatar' || to === 'settings') { pillLit = false; anim('blackA', [0, 0, 80, EZ.lin]); return startPill(); } // hide the capsule while the avatar or gear has focus
+  if (to === 'avatar' || to === 'settings' || to === 'bell') { pillLit = false; anim('blackA', [0, 0, 80, EZ.lin]); return startPill(); } // hide the capsule while the avatar or gear has focus
   pillLit = true;
   if (inCap(to)) {
     if (from && isName(from)) openCapsule(to);
@@ -164,12 +165,13 @@ function drawPill() {
   bar.querySelectorAll('.xn').forEach((el, i) => { const r = G.names[i], c = (r.l + r.r) / 2; el.classList.toggle('on', pillLit && PV.pillL < c && PV.pillR > c); });
   bar.querySelector('.avatar').classList.toggle('focus', X && X.focus === 'bar' && BAR[X.bi] === 'avatar');
   bar.querySelector('.xgear').classList.toggle('focus', X && X.focus === 'bar' && BAR[X.bi] === 'settings');
+  bar.querySelector('.xbell').classList.toggle('focus', X && X.focus === 'bar' && BAR[X.bi] === 'bell');
 }
 /* renderExplore's hook: a new page puts the capsule at rest; a move in the bar moves the pill; the page drops 80 px under the bar */
 function styleSearchBar(full) {
   const inBar = X.focus === 'bar' && !X.panel;
   $('#explore').classList.toggle('inbar', inBar);
-  if (full) { measureBar(); pillOn = BAR[X.bi]; pillLit = !['avatar', 'settings'].includes(pillOn); restOn(inCap(pillOn) || isName(pillOn) ? pillOn : 'voice'); return; }
+  if (full) { measureBar(); pillOn = BAR[X.bi]; pillLit = !['avatar', 'bell', 'settings'].includes(pillOn); restOn(inCap(pillOn) || isName(pillOn) ? pillOn : 'voice'); return; }
   if (inBar && (BAR[X.bi] !== pillOn || !pillLit)) pillFocus(BAR[X.bi]);
   else drawPill();
 }
@@ -195,6 +197,7 @@ function searchBarKey(k) {
   else if (k === 'OK') {
     if (id === 'avatar') return openProfiles();
     if (id === 'settings') return openSettings();
+    if (id === 'bell') return openCenter();
     if (id === 'ai') return askAI();
     if (inCap(id)) return openEntry(id);
     const tab = id; closeExplore(); H.tab = tab; H.row = 0; H.zone = 'rows'; homeOn = null; return buildHome(); // a page's name: that page on Home (Search's pill already went there: Home's rests on it)
@@ -215,9 +218,9 @@ addEventListener('blur', () => { if (searchFocused) clearTimeout(homeSwitch); })
 let homeOn = null, homeLit = true, homeMids = [], homeSwitch = 0; // homeOn null: the pill rests on its place at the next style
 const homeRect = el => ({ l: el.offsetLeft, r: el.offsetLeft + el.offsetWidth });
 function styleHomeBar() {
-  const tbs = [...$('#topbar').querySelectorAll('.tb')].slice(1, -1), rects = tbs.map(homeRect); // the magnifier and the names
+  const tbs = [...$('#topbar').querySelectorAll('.tb')].slice(1, -2), rects = tbs.map(homeRect); // the magnifier and the names
   homeMids = rects.map(r => (r.l + r.r) / 2);
-  const id = H.zone === 'top' ? TOP[H.top].id : H.tab, lit = id !== 'avatar' && id !== 'settings';
+  const id = H.zone === 'top' ? TOP[H.top].id : H.tab, lit = id !== 'avatar' && id !== 'settings' && id !== 'bell';
   const to = lit ? id : homeOn || H.tab, T = rects[TOP.findIndex(t => t.id === to) - 1];
   if (lit !== homeLit) { homeLit = lit; anim('hA', [lit ? 1 : 0, 0, 120, EZ.lin]); }
   if (homeOn == null) { delete PA.hL; delete PA.hR; Object.assign(PV, { hL: T.l, hR: T.r, hS: 1, hA: lit ? 1 : 0 }); }

@@ -77,7 +77,7 @@ function drawAI() {
   const a = X.ask, {stage,zone,i} = a;
   const button = (z,j,content) => `<button data-go="ask:${z}:${j}" class="${z === zone && i === j ? 'focus' : ''}">${content}</button>`;
   const actions = (...names) => `<div class="askActions">${names.map((t,j) => button('action',j,t)).join('')}</div>`;
-  const mic = micIcon(24), header = TOP.map((t,j) => button('nav',j,j === 0 ? esc(initialOf(profileName())) :
+  const mic = micIcon(24), header = TOP.filter(t => t.id !== 'bell').map((t,j) => button('nav',j,j === 0 ? esc(initialOf(profileName())) :
     t.icon || tabLabel(t))).join('');
   const gallery = `<div class="prompts"><h2>Try Asking</h2>${examples.slice(0,stage === 'listen' ? 2 : 4).map(([title,posters],j) =>
     button('example',j,`<span class="slices">${posters.map(([,path,y]) =>
@@ -128,7 +128,7 @@ function askKey(k, o = {}) {
       if (stage === 'listen') aiStage('idle');
       if (!i) return openProfiles();
       if (i === 1) return openExplore({mode:'search', refreshHome:X.refreshHome});
-      if (i === TOP.length - 1) return openSettings();
+      if (i === TOP.length - 2) return openSettings(); // the gear: Ask AI's bar has no bell
       closeExplore(); H.zone = 'top'; H.top = i; return homeKey('OK');
     }
     if (stage === 'results' && zone === 'action') {

@@ -34,8 +34,7 @@ function releaseDetails(f) {
   DT.acts[0] = notifyLabel(f);
   actions.firstChild.innerHTML = bell + DT.acts[0];
   if (!col.querySelector('.notice')) actions.insertAdjacentHTML('afterend','<div class="notice"></div>');
-  col.querySelector('.notice').textContent = notifications().has(f) ?
-    'We’ll alert you in My Lists when a non-cam source is ready.' : 'No non-cam source found from your add-ons yet.';
+  col.querySelector('.notice').textContent = notifications().has(f) ? '' : 'No non-cam source found from your add-ons yet.'; // Notifying: the button says it
 }
 function datedPoster(f, dim) {
   if (f.show) return posterArt(f,false) + '<div class="datecard">New Episode</div>';
@@ -216,15 +215,14 @@ function drawCalendar() {
           ${wide?`<div class="calMeta"><b>${esc(m.t)}</b>${m.number} · ${m.service}<small>${m.title}</small><strong>${m.event || ''}</strong></div>`:''}`;
       }).join('')}</div></div>`).join('')}</section>`;
   }).join('');
-  page.innerHTML = `<header><button class="mode ${focus(3)}" data-go="cal:mode:0"><span data-go="cal:mode:0" class="${tv?'':'active'}">Movies</span><span data-go="cal:mode:1" class="${tv?'active':''}">TV</span></button>
-    ${tv?`<button class="${focus(4)}" data-go="cal:action:4">Blur Spoilers<span class="sw${blur?' on':''}"><i></i></span></button>`:''}</header>
-    ${f ? `<img class="calArt" src="${IMG('w1280',f.back)}"><h1>${esc(f.t)}</h1>
+  page.innerHTML = `    ${f ? `<img class="calArt" src="${IMG('w1280',f.back)}"><h1>${esc(f.t)}</h1>
       <p>${tv ? [f.number,f.title,f.service].join(DOT) : [f.y,f.g[0],f.rt,f.cert].filter(Boolean).join(DOT)}</p>
       <article class="${blur?'spoiler':''}">${blur?'':esc(f.plot)}</article>
       <div class="faces">${f.cast.slice(0,5).map(c=>`<div>${c.p?`<img src="${IMG('w185',c.p)}">`:`<b>${esc(initials(c.n))}</b>`}${esc(c.n)}</div>`).join('')}</div>` :
       `<h1>${tv ? 'No Upcoming Episodes' : 'No Matches'}</h1>`}
-    <div class="calActions"><button class="${focus(0)}" data-go="cal:action:0">${week?releaseDate(week):q.month?'This Month':'Upcoming'} ›</button>
+    <div class="calActions"><div><button class="mode ${focus(3)}" data-go="cal:mode:0"><span data-go="cal:mode:0" class="${tv?'':'active'}">Movies</span><span data-go="cal:mode:1" class="${tv?'active':''}">TV</span></button>
     <button class="${focus(1)}" data-go="cal:action:1">${tv && !q.all ? tvLabel(q) : "Filters"} ›</button></div>
+    <div>${tv?`<button class="${focus(4)}" data-go="cal:action:4">Blur Spoilers<span class="sw${blur?' on':''}"><i></i></span></button>`:''}<button class="${focus(0)}" data-go="cal:action:0">${week?releaseDate(week):q.month?'This Month':'Upcoming'} ›</button></div></div>
     <div class="days ${large?'large':''}">${lines}</div>`;
 }
 function calendarClick(kind,i) {
@@ -243,28 +241,34 @@ function calendarKey(k,o={}) {
     cal.fromMovies = false; H.tab = 'movies'; H.row = Math.max(0,tabRows('movies').findIndex(r => r.coming)); return buildHome();
   }
   const {rows,row} = dateLines(items);
-  if (k === 'Back' || (k === 'Up' && (action>=3 || (action<0 && row===0)))) {
+  if (k === 'Back' || (k === 'Up' && (action===3 || action===1 || (action<0 && row===0)))) {
     if (cal.fromMovies && !TOP.some(t => t.id === 'calendar')) return calendarKey('Back');
     cal.fromMovies = false;
     H.zone = 'top'; H.top = TOP.findIndex(t => t.id === 'calendar'); return updateHome();
   }
   if (delta || k==='OK') cal.column = null;
+  // The pills two by two: Movies | TV and Filters, then Blur Spoilers (TV only) and the Dates menu. Up and Down within a column,
+  // Left and Right within a line, Right from a line's last to the poster selected; Up from the top line to the tab bar.
   if (action === 3) {
-    if (k === 'Right' && cal.tv) cal.action = 4;
-    else if (delta) {
-      const tv = k !== 'Left';
-      if (cal.tv !== tv) { cal.tv = tv; cal.index = cal.week = 0; }
+    if (delta && !o.rep) {
+      if (delta > 0 && cal.tv) cal.action = 1;
+      else if (cal.tv !== delta > 0) { cal.tv = delta > 0; cal.index = cal.week = 0; }
     } else if (k === 'OK') cal.action = f ? -1 : 1;
-    else if (k === 'Down') cal.action = 0;
+    else if (k === 'Down') cal.action = cal.tv ? 4 : 0;
   } else if (action === 4) {
     if (k === 'OK' && !o.rep) setSetting('blurThumbnails',!settingValue('blurThumbnails'));
-    if (k === 'Down') cal.action = 1;
-    if (delta) cal.action = delta<0 ? 3 : f ? -1 : 1;
-  } else if (action >= 0) {
-    if (delta) cal.action = action === 1 && delta>0 && f ? -1 : clamp(action+delta,0,1);
-    if (k === 'Up') cal.action = action && cal.tv ? 4 : 3;
-    if (k === 'OK' && action === 1) return calendarFilters();
-    if (k === 'OK' && action === 0) {
+    if (k === 'Right') cal.action = 0;
+    if (k === 'Up') cal.action = 3;
+  } else if (action === 1) {
+    if (k === 'Left') cal.action = 3;
+    if (k === 'Right' && f) cal.action = -1;
+    if (k === 'Down') cal.action = 0;
+    if (k === 'OK') return calendarFilters();
+  } else if (action === 0) {
+    if (k === 'Left' && cal.tv) cal.action = 4;
+    if (k === 'Right' && f) cal.action = -1;
+    if (k === 'Up') cal.action = cal.tv ? 1 : 3;
+    if (k === 'OK') {
       const dates = [[filtersNow().month?'Today':'Upcoming',0]];
       if (cal.week) dates.push(['Previous Week',cal.week-7]);
       if (items.some(m=>releaseDay(m)>=cal.week+7)) dates.push(['Next Week',cal.week+7]);

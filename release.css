@@ -3,8 +3,8 @@
 #topbar.calAway { visibility:hidden }
 #calendar, #ask { position:absolute; inset:0; padding:46px 72px; overflow:hidden }
 #calendar { padding:44px 96px; font:500 26px Inter; background:linear-gradient(105deg,rgba(29,23,19,.91),#000 55%) }
-#calendar header, .days section, .calActions { display:flex; align-items:center; gap:16px }
-#calendar header { margin:4px 0 16px }
+.days section, .calActions > div { display:flex; align-items:center; gap:16px }
+#calendar .calArt { margin-top:4px }
 #calendar.down { padding-top:140px }
 #calendar.down .days { top:144px }
 #calendar.down .faces { display:none }
@@ -30,7 +30,7 @@
 .faces { display:flex; margin-top:20px; width:640px }
 .faces div { text-align:center; width:128px; font-size:20px; line-height:24px; max-height:148px; overflow:hidden; text-wrap:balance }
 .faces img,.faces b { display:block; width:88px; height:88px; object-fit:cover; object-position:center 30%; border-radius:50%; margin:0 auto 8px; background:var(--seg); line-height:88px }
-.calActions { position:absolute; bottom:72px }
+.calActions { position:absolute; bottom:72px; display:flex; flex-direction:column; gap:16px }
 .days { position:absolute; left:800px; right:96px; top:48px; --w:148px; --gap:27.2px }
 .days.large { --w:192px; --gap:16px }
 .days section,.covers { display:flex; gap:var(--gap); align-items:center }
@@ -164,3 +164,39 @@
 .aiRails.auto section:last-child { height:544px }
 .aiRails h2 { font-size:33px; margin:0 0 16px }
 .aiRails small { color:var(--text2); font-size:22px }
+/* The bell beside the gear, and its Notification Center (NotifyCenter): one panel under the bar, the page dimmed */
+#xbar .xbell { width: 88px; height: 64px; top: 32px; left: 1620px; }
+.tb.bell.ncopen { background: rgba(255,255,255,.2) !important; color: #fff !important; }
+.tb .friend-count.tbcount, #ask nav button .friend-count.tbcount { position: absolute; left: calc(50% + 2px); top: -7px; margin: 0; padding: 0 8px; min-width: 32px; height: 32px; box-sizing: border-box; line-height: 32px; font-size: 20px; pointer-events: none; }
+.tb.bell .friend-count.tbcount { top: -4px; }
+#ask nav button:has(.friend-count.tbcount) { position: relative; }
+.tb .releaseTab { position: relative; }
+#ncenter { position: absolute; inset: 0; z-index: 40; }
+.ncscrim { position: absolute; inset: 130px 0 0; background: rgba(0,0,0,.5); }
+#ncenter section { position: absolute; left: 946px; top: 130px; width: 876px; max-height: 884px; display: flex; flex-direction: column; box-sizing: border-box;
+  background: #1e1a17f7; border: 2px solid rgba(243,238,230,.22); border-radius: 26px; box-shadow: 0 24px 80px rgba(0,0,0,.6); font-family: Inter; }
+#ncenter header { display: flex; align-items: center; gap: 16px; padding: 28px 26px 14px 38px; }
+#ncenter h2 { flex: 1; margin: 0; font-size: 33px; font-weight: 600; color: #fff; white-space: nowrap; }
+#ncenter h2 small { font-size: 27px; font-weight: 600; color: #ff4d55; }
+#ncenter button { height: 60px; padding: 0 28px; border-radius: 30px; border: 2px solid rgba(243,238,230,.22); background: rgba(243,238,230,.06); color: #fff; font: 600 26px Inter; cursor: pointer; }
+#ncenter button.focus { background: #fff; color: #000; border-color: #fff; }
+.nclist { overflow: hidden; padding: 0 24px 24px; }
+.nclist h3 { margin: 24px 0 8px 40px; font-size: 25px; font-weight: 500; color: var(--text2); }
+.ncrow { position: relative; display: flex; align-items: center; height: 132px; border-radius: 16px; padding: 0 16px 0 40px; gap: 20px; cursor: pointer; }
+.ncrow.focus { background: rgba(243,238,230,.16); }
+.ncdot { position: absolute; left: 14px; top: 60px; width: 12px; height: 12px; border-radius: 50%; }
+.ncrow.unread .ncdot { background: #ff3b47; }
+.ncposter { flex: none; width: 72px; height: 108px; border-radius: 6px; overflow: hidden; background: var(--seg); }
+.ncposter img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ncrow.focus .ncposter { outline: 3px solid #fff; outline-offset: 2px; }
+.nctext { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.nctext strong { font-size: 30px; font-weight: 600; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ncrow:not(.unread) .nctext strong { font-weight: 500; color: rgba(243,238,230,.85); }
+.nctext span { font-size: 25px; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nctext span b { font-weight: 600; color: var(--tungsten); }
+.ncrow em { font-style: normal; font-size: 24px; color: var(--text2); white-space: nowrap; }
+.ncrow .ncx { flex: none; width: 60px; height: 60px; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 50%; }
+.ncempty { display: flex; flex-direction: column; align-items: center; padding: 34px 60px 52px; text-align: center; color: var(--text2); }
+.ncempty svg { color: rgba(243,238,230,.6); }
+.ncempty strong { margin-top: 20px; font-size: 38px; font-weight: 600; color: #fff; }
+.ncempty p { margin: 16px 0 28px; font-size: 27px; line-height: 38px; max-width: 540px; }
