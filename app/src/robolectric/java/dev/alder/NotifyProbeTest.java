@@ -57,7 +57,7 @@ public class NotifyProbeTest {
             assertEquals(f == ready, !words(stack).contains("Notify"));
             if (f == ready) assertTrue(words(stack).contains("4K Web from Torrentio"));
             if (f == null) assertTrue(words(stack), words(stack).contains("No non-cam source found from your add-ons yet."));
-            if (f == waiting) assertTrue(words(stack), words(stack).contains("We’ll alert you in My Lists when a non-cam source is ready."));
+            if (f == waiting) assertFalse(words(stack), words(stack).contains("alert you")); // the Notifying button says it; the note is empty
         }
     }
 
@@ -138,7 +138,7 @@ public class NotifyProbeTest {
         Settings.INSTANCE.setTabShown(home,"discover",true); // Exercise the gap before a visible neighbour.
         View header = callInstanceMethod(home,"header");
         Map<Object,TextView> nav = getField(home,"navItems");
-        TextView tab = nav.get(getStaticField(pageClass, "CALENDAR")), lists = nav.get(library); // owner 2026-12-15: the count is Calendar's
+        TextView tab = nav.get(getStaticField(pageClass, "CALENDAR")), lists = nav.get(library); // the count is the bell's (notifcenter-20261217)
         int spec = View.MeasureSpec.makeMeasureSpec(1920,View.MeasureSpec.EXACTLY);
         header.measure(spec,View.MeasureSpec.makeMeasureSpec(120,View.MeasureSpec.EXACTLY));
         header.layout(0,0,1920,120);
@@ -150,12 +150,14 @@ public class NotifyProbeTest {
         assertTrue(home.getSharedPreferences("settings",0).contains("showing:Releases:notify@1"));
         NotifyList shown = callInstanceMethod(home,"readNotify");
         assertEquals(1,shown.getUnread());
-        assertEquals("Calendar, 1 New", tab.getContentDescription());
+        assertEquals("Calendar", tab.getContentDescription());
         assertNull(lists.getContentDescription()); // My Lists has no count any more
         assertEquals(0,((LinearLayout.LayoutParams)lists.getLayoutParams()).getMarginEnd());
-        TextView badge = getField(home,"notifyBadge"), other = getField(home,"friendBadge");
+        Bell bell = getField(home,"bell");
+        TextView badge = getField(bell,"badge"), other = getField(home,"friendBadge");
         assertEquals(View.VISIBLE,badge.getVisibility());
-        assertTrue(params.getMarginEnd()>0);
+        assertEquals("Notifications, 1 New", bell.getView().getContentDescription());
+        assertEquals(0,params.getMarginEnd()); // Calendar's gap went with its count
         assertSame(badge.getTypeface(),other.getTypeface());
         assertEquals(badge.getTextSize(),other.getTextSize(),0);
         assertNull(tab.getCompoundDrawablesRelative()[2]);
@@ -189,12 +191,14 @@ public class NotifyProbeTest {
         assertTrue(words(host).contains("Ready from Notify Me"));
         assertNull(host.findViewWithTag("notify:tt1"));
         assertTrue(store.write(store.getList().read("tt2")));
+        NotifyLog.INSTANCE.seen(store,null); // and in the center, whose read state is its own (owner 2026-12-17)
         callInstanceMethod(home,"readNotify");
         callInstanceMethod(home,"drawNotifyHome");
         assertNull(tab.getCompoundDrawablesRelative()[2]);
         assertEquals(View.INVISIBLE,badge.getVisibility());
         assertEquals(0,params.getMarginEnd());
         assertEquals("Calendar",tab.getContentDescription());
+        assertEquals("Notifications", bell.getView().getContentDescription());
         assertEquals(0,content.getChildCount());
         assertEquals(2,store.getList().getFilms().size());
     }
@@ -386,9 +390,9 @@ public class NotifyProbeTest {
         var root = home.findViewById(android.R.id.content);
         NotifyMeKt.nowWatchable(home,List.of(ready,ready));
         assertTrue(focus.hasFocus());
-        assertTrue(words(root).contains("NOW WATCHABLE") && words(root).contains("+1"));
+        assertTrue(words(root).contains("NOW AVAILABLE") && words(root).contains("+1"));
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(6));
-        assertFalse(words(root).contains("NOW WATCHABLE"));
+        assertFalse(words(root).contains("NOW AVAILABLE"));
         assertTrue(focus.hasFocus());
     }
 
@@ -451,6 +455,35 @@ public class NotifyProbeTest {
             server.setSoTimeout(150);
             assertThrows(java.net.SocketTimeoutException.class,server::accept);
             NotifyMe.INSTANCE.leave(s);
+        }
+    }
+
+    /** Neon MUST 2 / Fable MUST 2: the first film found, the check cut short before the next: the center has it, as the bell says. */
+    @Test public void aCheckCutShortStillLogsWhatItFound() throws Exception {
+        try (var server = new java.net.ServerSocket(0,2,java.net.InetAddress.getByName("127.0.0.1"))) {
+            var s = sourceFixture(server);
+            var store = NotifyMe.INSTANCE.store(s,"showing:Releases:notify@1");
+            var first = store.getList().getFilms().get(0);
+            var second = new NotifyFilm("tt2","Movie Two",now + 1,"2026",null,null,20802L,0,0,0,false,false,null,null);
+            assertTrue(store.write(new NotifyList(List.of(first,second),0,0,0,Map.of())));
+            assertTrue(NotifyLog.INSTANCE.write(store,List.of())); // a history already there: nothing migrates to cover a miss
+            try (var client = request(s,server)) {
+                String body = "{\"streams\":[{\"url\":\"https://media.invalid/play\",\"name\":\"1080p WEB-DL\"}]}";
+                client.getOutputStream().write(("HTTP/1.1 200 OK\r\nContent-Length: "+body.length()+"\r\nConnection: close\r\n\r\n"+body).getBytes());
+            }
+            for (int i=0;i<200 && store.getList().getUnread()==0;i++) {
+                Thread.sleep(10);
+                shadowOf(Looper.getMainLooper()).idle();
+            }
+            assertEquals(1,store.getList().getUnread());
+            assertEquals(0,store.getList().find("tt2").getAttempt()); // waiting its turn
+            NotifyMe.INSTANCE.leave(s); // a title page opened: the check stops before the second film
+            assertNull(getField(NotifyChecks.INSTANCE,"active"));
+            var log = NotifyLog.INSTANCE.read(store);
+            assertEquals(1,log.size());
+            assertEquals("tt1",log.get(0).getId());
+            assertTrue(log.get(0).getUnread());
+            assertEquals(1,NotifyLog.INSTANCE.unread(store)); // the bell's 1 has its row
         }
     }
 

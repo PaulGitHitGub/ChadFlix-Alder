@@ -418,26 +418,28 @@ public class VoiceTest {
         until(() -> getField(ai,"mode") != AiStage.WAIT);
     }
 
-    /** Review re-check 2: Ask AI's Calendar count follows the store on return, sits above the focused white pill, and TalkBack says it. */
-    @Test public void askAiCalendarCountRefreshesAboveFocus() throws Exception {
+    /** Ask AI's bar: the unread count is on the bell (moved off the Calendar tab), follows the store on return, TalkBack says it. */
+    @Test public void askAiBellCountRefreshesAboveFocus() throws Exception {
         long now = System.currentTimeMillis();
         var store = NotifyMe.INSTANCE.store(activity, Settings.INSTANCE.profileKey(activity, NotifyListKt.NOTIFY_KEY));
         var films = new ArrayList<NotifyFilm>();
         for (int i = 1; i <= 3; i++) films.add(new NotifyFilm("tt"+i,"Movie "+i,now,"2026",null,null,null,now,now,now,true,true,"4K","4K"));
         assertTrue(store.write(new NotifyList(films,now,0,0,Map.of())));
+        NotifyLog.INSTANCE.add(store,films); // as the check logs them
         controller.pause().resume(); // back from a title page or Notify Me
         advance(200);
         LinearLayout nav = getField(activity,"nav");
         TextView calendar = nav.findViewWithTag("calendar");
-        TextView badge = getField(getField(activity,"barBadges"),"notify");
+        Bell bell = getField(activity,"bell");
+        TextView badge = getField(bell,"badge");
         assertEquals("3",badge.getText().toString());
         assertEquals(View.VISIBLE,badge.getVisibility());
-        assertEquals("Calendar, 3 New",calendar.getContentDescription().toString());
-        assertEquals("3",activity.getIntent().getStringExtra("notifyBadge")); // passed on to Calendar or Search
-        assertTrue(((LinearLayout.LayoutParams)calendar.getLayoutParams()).getMarginEnd() > 0);
-        calendar.requestFocus();
+        assertEquals("Notifications, 3 New",bell.getView().getContentDescription().toString());
+        assertEquals("Calendar",calendar.getContentDescription().toString());
+        assertEquals(0,((LinearLayout.LayoutParams)calendar.getLayoutParams()).getMarginEnd());
+        bell.getView().requestFocus();
         advance(300);
-        assertTrue(calendar.isFocused());
+        assertTrue(bell.getView().isFocused());
         Bitmap b = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888);
         activity.getWindow().getDecorView().draw(new Canvas(b));
         String dir = System.getProperty("voiceFrames");
@@ -446,16 +448,15 @@ public class VoiceTest {
         }
         int[] at = new int[2];
         badge.getLocationInWindow(at);
-        int red = b.getPixel(at[0] + 3, at[1] + badge.getHeight() / 2); // the circle's left edge, inside the white pill's reach
+        int red = b.getPixel(at[0] + 3, at[1] + badge.getHeight() / 2); // the circle's left edge, over the bell's white pill
         assertTrue(Integer.toHexString(red), android.graphics.Color.red(red) > 180 && android.graphics.Color.green(red) < 120);
-        // The last notice read: no circle, the plain name, no gap, nothing passed on.
-        assertTrue(store.write(new NotifyList(List.of(),now,0,0,Map.of())));
+        // The last notice read in the center: no circle, the plain name; the bell stays.
+        NotifyLog.INSTANCE.seen(store,null);
         controller.pause().resume();
         advance(200);
         assertEquals(View.INVISIBLE,badge.getVisibility());
-        assertEquals("Calendar",calendar.getContentDescription().toString());
-        assertEquals(0,((LinearLayout.LayoutParams)calendar.getLayoutParams()).getMarginEnd());
-        assertNull(activity.getIntent().getStringExtra("notifyBadge"));
+        assertEquals("Notifications",bell.getView().getContentDescription().toString());
+        assertEquals(View.VISIBLE,bell.getView().getVisibility());
     }
 
     @Test public void lateAnswerAfterBackAndTimeout() throws Exception {
@@ -727,6 +728,7 @@ public class VoiceTest {
             var ready = new NotifyFilm("tt2","Movie Two",now,"2026",null,null,null,now,now,now,true,true,"4K","4K");
             var store = NotifyMe.INSTANCE.store(home, Settings.INSTANCE.profileKey(home, NotifyListKt.NOTIFY_KEY));
             assertTrue(store.write(new NotifyList(List.of(ready),now,0,0,Map.of())));
+            NotifyLog.INSTANCE.add(store,List.of(ready)); // as the check logs it
             callInstanceMethod(home,"readNotify");
             callInstanceMethod(home,"showFriendCount",ClassParameter.from(int.class,12),
                 ClassParameter.from(int.class,(int)getField(home,"badgeRevision")));
@@ -754,6 +756,36 @@ public class VoiceTest {
             assertEquals(bar.getTop() + original.getTop(), nav.getTop() + tab.getTop());
         }
         assertEquals(nav.getChildCount(), next);
+    }
+
+    /** Both circles one size, and one offset from their 18 dp mark's top-end corner (8 dp in, 9 dp above). */
+    private static void assertCornerAsTheBell(View tab, TextView circle, View bellView, TextView bellCircle) {
+        int mark = (int) (18 * tab.getResources().getDisplayMetrics().density);
+        int[] t = in(tab, (View) circle.getParent()), b = in(bellView, (View) bellCircle.getParent());
+        int tabEnd = t[0] + tab.getPaddingLeft() + mark, tabTop = t[1] + (tab.getHeight() - mark) / 2;
+        int bellEnd = b[0] + bellView.getPaddingLeft() + mark, bellTop = b[1] + bellView.getPaddingTop();
+        assertEquals(bellCircle.getHeight(), circle.getHeight());
+        assertEquals(bellCircle.getX() - bellEnd, circle.getX() - tabEnd, 0f);
+        assertEquals(bellCircle.getY() - bellTop, circle.getY() - tabTop, 0f);
+        assertEquals(-16f, circle.getX() - tabEnd, 0f);
+        assertEquals(-18f, circle.getY() - tabTop, 0f);
+    }
+
+    /** [v]'s left and top in [ancestor]. */
+    private static int[] in(View v, View ancestor) {
+        int x = 0, y = 0;
+        for (View cur = v; cur != ancestor; cur = (View) cur.getParent()) { x += (int) cur.getX(); y += (int) cur.getY(); }
+        return new int[]{x, y};
+    }
+
+    private static void saveBar(View bar, String name) throws Exception {
+        String dir = System.getProperty("voiceFrames");
+        if (dir == null) return;
+        var b = Bitmap.createBitmap(1920, 152, Bitmap.Config.ARGB_8888);
+        var c = new android.graphics.Canvas(b);
+        c.drawColor(0xFF000000);
+        bar.draw(c);
+        try (var out = new java.io.FileOutputStream(new File(dir, name + ".png"))) { b.compress(Bitmap.CompressFormat.PNG, 100, out); }
     }
 
     private void enableSpeech() {
@@ -788,23 +820,34 @@ public class VoiceTest {
                 LinearLayout nav = getField(screen,"nav");
                 View library = nav.findViewWithTag("library"), calendarTab = nav.findViewWithTag("calendar");
                 assertEquals(0, ((LinearLayout.LayoutParams)library.getLayoutParams()).getMarginEnd()); // no count on My Lists
-                assertEquals(counts && nav.indexOfChild(calendarTab) != nav.getChildCount() - 1,
-                    ((LinearLayout.LayoutParams)calendarTab.getLayoutParams()).getMarginEnd() > 0);
+                assertEquals(0, ((LinearLayout.LayoutParams)calendarTab.getLayoutParams()).getMarginEnd()); // nor on Calendar
                 Object badges = getField(screen,"barBadges");
-                for (String key : List.of("friends","notify")) {
-                    TextView badge = getField(badges,key);
+                callInstanceMethod(badges,"refresh"); // as on resume
+                layoutBar(getField(screen, screen instanceof ReleasesActivity ? "bar" : "headerBar"));
+                TextView friends = getField(badges,"friends"), bell = getField(getField(screen,"bell"),"badge");
+                for (TextView badge : List.of(friends, bell)) {
                     assertEquals(counts ? View.VISIBLE : View.INVISIBLE, badge.getVisibility());
                     if (counts) {
-                        TextView original = getField(home,key.equals("friends") ? "friendBadge" : "notifyBadge");
-                        assertEquals(key.equals("friends") ? "9+" : "1",badge.getText().toString());
+                        TextView original = badge == friends ? getField(home,"friendBadge") : getField(getField(home,"bell"),"badge");
+                        assertEquals(badge == friends ? "9+" : "1",badge.getText().toString());
                         assertEquals(original.getX(),badge.getX(),0f);
+                        assertEquals(original.getY(),badge.getY(),0f);
                     }
                 }
+                // lbbadge-20261217: the friend circle sits on the Letterboxd mark's corner exactly as this bar's bell circle does.
+                if (counts) assertCornerAsTheBell(nav.findViewWithTag("letterboxd"), friends, getField(getField(screen,"bell"),"view"), bell);
+                saveBar(getField(screen, screen instanceof ReleasesActivity ? "bar" : "headerBar"), "lbbadge-bar-" + pass + "-"
+                    + (screen == regular.get() ? "search" : screen == ask.get() ? "askai" : "calendar"));
+            }
+            if (counts) {
+                assertCornerAsTheBell(((Map<?,TextView>)getField(home,"navItems")).get(getStaticField(Class.forName("dev.alder.MainActivity$Page"),"LETTERBOXD")),
+                    getField(home,"friendBadge"), getField(getField(home,"bell"),"view"), getField(getField(home,"bell"),"badge"));
+                saveBar(getField(home,"header"), "lbbadge-bar-" + pass + "-home");
             }
             ((View)getField(calendar.get(),"magnifier")).performClick();
             Intent back = shadowOf(calendar.get()).getNextStartedActivity();
             assertEquals(counts ? 12 : 0, back.getIntExtra("friendsBadge", 0)); // the exact count; the circle says 9+
-            assertEquals(counts ? "1" : null, back.getStringExtra("notifyBadge"));
+            assertNull(back.getStringExtra("notifyBadge")); // the bell reads the store itself
             calendar.destroy();
             ask.destroy();
             regular.destroy();
@@ -876,6 +919,8 @@ public class VoiceTest {
                 press(KEYCODE_DPAD_LEFT);
                 assertSame(aiSegment, focus());
                 assertEquals(((View)getField(activity,"heroButton")).getId(), aiSegment.getNextFocusDownId());
+                // Down from the bell as from the gear: Filters (Neon review SHOULD 1).
+                assertEquals(((View)getField(activity,"heroButton")).getId(), ((Bell)getField(activity,"bell")).getView().getNextFocusDownId());
                 advance(550);
                 assertSame(aiSegment, getField(getField(activity,"topPill"),"on"));
                 assertEquals(1f, (Float)getField(getField(activity,"topPill"),"blackA"),0.01f);
@@ -1210,6 +1255,33 @@ public class VoiceTest {
         assertEquals(1f, ((View)getField(activity, "headerBar")).getAlpha(), 0f);
         press(KEYCODE_DPAD_DOWN);
         assertEquals(0f, ((View)getField(activity, "headerBar")).getAlpha(), 0f);
+    }
+
+    /** Neon MUST 3 / Fable SHOULD 3: the bell opens the center over Ask AI's results; the bar stays, the list doesn't follow. */
+    @Test public void askAiResultsKeepTheBarUnderTheCenter() throws Exception {
+        callStaticMethod(android.animation.ValueAnimator.class, "setDurationScale", ClassParameter.from(float.class, 0f));
+        try {
+            catalogs("movie");
+            auto();
+            submit("paging");
+            View header = getField(activity, "headerBar");
+            Bell bell = getField(activity, "bell");
+            bell.getView().requestFocus();
+            advance(300);
+            assertEquals(1f, header.getAlpha(), 0f);
+            float scrolled = ((View) getField(activity, "resultsScroll")).getTranslationY();
+            bell.getView().performClick();
+            advance(300);
+            assertTrue(((NotifyCenter) getField(activity, "center")).getOpen());
+            assertEquals(1f, header.getAlpha(), 0f); // the bell the panel hangs from is still there
+            assertTrue(bell.getView().isShown());
+            assertEquals(scrolled, ((View) getField(activity, "resultsScroll")).getTranslationY(), 0f);
+            press(KEYCODE_BACK);
+            assertSame(bell.getView(), focus());
+            assertEquals(1f, header.getAlpha(), 0f);
+        } finally {
+            callStaticMethod(android.animation.ValueAnimator.class, "setDurationScale", ClassParameter.from(float.class, 1f));
+        }
     }
 
     @Test public void moviesLinksLeftToSearchWithBingeCat() throws Exception {

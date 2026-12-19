@@ -19,6 +19,7 @@ import android.graphics.drawable.LayerDrawable
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -277,6 +278,33 @@ abstract class Screen : Activity() {
     internal var notifyStore: NotifyStore? = null
     internal open fun notifyChanged() {}
 
+    /** The top bar's bell (Home, Search, Calendar), and the Notification Center once it has been opened here. */
+    internal var bell: Bell? = null
+    internal var center: NotifyCenter? = null
+    /** The center has just opened over this screen: nothing under the scrim needs to play. */
+    internal open fun centerOpened() {}
+
+    /**
+     * The Notification Center and the banner take the remote before the screen's own keys: screens that steer keys
+     * themselves ask this first. [ate]: a key they handled lets go here too, never reaching the screen after the center shut.
+     */
+    private var ate = -1
+    private var asked = false // this key has been through [notifyKeys] already (a screen asked first, then called super)
+    internal fun notifyKeys(e: KeyEvent): Boolean {
+        asked = true
+        if (e.action == KeyEvent.ACTION_UP && e.keyCode == ate) { ate = -1; return true }
+        val handled = center?.takeIf { it.open }?.key(e) ?: NotifyMe.key(this, e)
+        // A press it didn't take: an eaten key's lift that never came (OK that opened a title page) is forgotten.
+        if (e.action == KeyEvent.ACTION_DOWN) ate = if (handled) e.keyCode else -1
+        return handled
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val again = asked
+        asked = false
+        return !again && notifyKeys(event).also { asked = false } || super.dispatchKeyEvent(event)
+    }
+
     override fun onPause() {
         NotifyMe.leave(this)
         notifyStore = null
@@ -342,86 +370,56 @@ abstract class Screen : Activity() {
     protected fun plural(words: Int, count: Int, vararg more: Any): String =
         resources.getQuantityString(words, count, count, *more)
 
-    internal fun placeBadge(tab: TextView, badge: TextView, pill: SearchPill?, glass: android.graphics.drawable.Drawable? = null) {
+    /** A count's red circle on [tab]'s mark, as on the bell ([cornerBadge]). INVISIBLE at zero: nothing moves. */
+    internal fun placeBadge(tab: TextView, badge: TextView) {
         val navBar = tab.parent as View
         badge.alpha = if (tab.visibility == View.VISIBLE) 1f else 0f
-        val rtl = resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
-        val inset = tab.paddingEnd - dp(4)
-        val edge = FriendsBadge.left(if (rtl) tab.left else tab.right, inset, badge.width, rtl)
-        badge.x = (navBar.left + edge).toFloat()
-        badge.y = (navBar.top + tab.top + (tab.height - badge.height) / 2).toFloat()
-        if (pill == null) return
-        val extra = if (badge.visibility == View.VISIBLE)
-            FriendsBadge.pillExtension(inset, badge.width, dp(8), rtl) else 0
-        pill.extendName(tab, extra)
-        if (glass == null) return
-        // The tab would clip its own glass background. Draw it on the pill's overlay, under the text and badge.
-        val x = navBar.left + tab.left - pill.left
-        val y = navBar.top + tab.top - pill.top
-        glass.setBounds(x + minOf(0, extra), y, x + tab.width + maxOf(0, extra), y + tab.height)
-        if (glass.callback != null) glass.invalidateSelf()
-    }
-
-    /** Home keeps Letterboxd's space even at zero. Calendar's Notify Me count needs it only while there's news. */
-    internal fun badgeGap(id: String, last: Boolean, notify: Boolean, badge: TextView, padEnd: Int): Int {
-        if (last || id != "letterboxd" && (id != "calendar" || !notify)) return 0
-        val cap = kotlin.math.ceil(badge.paint.measureText(FriendsBadge.CAP)).toInt()
-        val width = maxOf(badge.minWidth, cap + badge.paddingLeft + badge.paddingRight)
-        return FriendsBadge.pillExtension(padEnd - dp(4), width, dp(8), rtl = false)
+        cornerBadge(badge, tab, navBar.left + tab.left, navBar.top + tab.top)
     }
 
     /**
-     * Search, Ask AI and Calendar keep Home's count snapshots outside the measured tab names. Calendar's Notify Me count
-     * is read again on resume and on every change ([refresh]), so a notice read meanwhile shows here too.
+     * A red count circle over the top-end corner of an 18 dp mark centred in [slot] (the bell, the Letterboxd tab), whose
+     * start is at [left], [top] in the circle's parent: 23 dp in from the slot's start, 9 dp above the mark.
      */
-    internal inner class BarBadges(header: FrameLayout, private val nav: LinearLayout, private val pill: () -> SearchPill?) {
+    internal fun cornerBadge(badge: View, slot: View, left: Int, top: Int) {
+        val rtl = slot.layoutDirection == View.LAYOUT_DIRECTION_RTL // as laid out: this app doesn't mirror (no supportsRtl)
+        badge.x = (if (rtl) left + slot.width - dp(23) - badge.width else left + dp(23)).toFloat()
+        badge.y = (top + (slot.height - dp(GLYPH_DP.toInt())) / 2 - dp(9)).toFloat()
+    }
+
+    /**
+     * Search, Ask AI and Calendar keep Home's friend count snapshot outside the measured tab names. The bell's unread count
+     * is read on resume and on every change ([refresh]), so a notice read meanwhile shows here too.
+     */
+    internal inner class BarBadges(header: FrameLayout, private val nav: LinearLayout) {
         // Above the names: Ask AI's focused name draws its own white pill, which would cover a badge drawn under it.
         private var friendsCount = intent.getIntExtra("friendsBadge", 0) // Home's snapshot; TalkBack says the exact count
         private val friends = countBadge(header).apply { text = FriendsBadge.label(friendsCount); above() }
-        private val notify = countBadge(header).apply { text = intent.getStringExtra("notifyBadge").orEmpty(); above() }
-        private var notifyCount = -1 // not read yet: the snapshot's circle, the plain name for TalkBack
 
         private fun TextView.above() { outlineProvider = null; translationZ = 1f } // no shadow, no layout
 
         private fun position(id: String, badge: TextView) {
             val tab = nav.findViewWithTag<TextView>(id)
             badge.visibility = if (tab != null && badge.text.isNotEmpty()) View.VISIBLE else View.INVISIBLE
-            if (tab != null) placeBadge(tab, badge, pill())
+            if (tab != null) placeBadge(tab, badge)
         }
 
         init {
-            header.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-                position("letterboxd", friends)
-                position("calendar", notify)
-            }
+            header.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> position("letterboxd", friends) }
         }
 
-        /** "Calendar, 3 New" / "Letterboxd, 3 New" while there's news, else the plain name, as Home's tabs say it. */
-        private fun describe(tab: TextView, count: Int = notifyCount) {
+        /** "Letterboxd, 3 New" while there's news, else the plain name, as Home's tab says it. */
+        private fun describe(tab: TextView, count: Int) {
             tab.contentDescription = if (count > 0) "${tab.words()}, ${getString(R.string.lbx_new_count, count)}" else tab.words()
         }
 
-        /** Unread films and episode notices, as Home counts them: the circle, TalkBack and what's passed on; the gap only across zero. */
+        /** The friend count from Home, and the bell's unread rows, as Home counts them. */
         fun refresh() {
             friends() // a reused Calendar: Home's count may have changed meanwhile
-            notifyCount = NotifyMe.store(this@Screen).list?.unread ?: 0
-            val label = if (notifyCount > 0) FriendsBadge.label(notifyCount) else ""
-            intent.putExtra("notifyBadge", label.ifEmpty { null })
-            val tab = nav.findViewWithTag<TextView>("calendar") ?: return run { notify.text = label }
-            describe(tab)
-            if (notify.text.toString() == label) return
-            if (gliding()) return waitForPill() // Home's guard: a new gap would shift the names under the moving pill
-            val crossed = notify.text.isEmpty() != label.isEmpty()
-            notify.text = label
-            if (crossed) {
-                val params = tab.layoutParams as LinearLayout.LayoutParams
-                val gap = badgeGap("calendar", nav.indexOfChild(tab) == nav.childCount - 1, label.isNotEmpty(), friends, tab.paddingEnd)
-                if (params.marginEnd != gap) { params.marginEnd = gap; tab.layoutParams = params }
-            }
-            position("calendar", notify)
+            bell?.show(NotifyLog.unread(NotifyMe.store(this@Screen)))
         }
 
-        /** The friend circle and its TalkBack count from the current intent. Letterboxd keeps its gap at zero: nothing moves. */
+        /** The friend circle and its TalkBack count from the current intent. */
         private fun friends() {
             val count = intent.getIntExtra("friendsBadge", 0)
             if (count == friendsCount) return
@@ -432,35 +430,19 @@ abstract class Screen : Activity() {
             position("letterboxd", friends)
         }
 
-        private var waiting = false
-        private fun gliding() = (pill()?.landsIn ?: 0L) > 0L
-
-        /**
-         * Home's movement guard ([MainActivity.notifyChanged]): the circle and its gap change once the pill lands, then
-         * read again (a chained glide waits once more). TalkBack and the count passed on are already current.
-         */
-        private fun waitForPill() {
-            if (waiting) return
-            waiting = true
-            nav.postDelayed({ waiting = false; if (resumedNow) refresh() }, pill()?.landsIn ?: 0L) // paused: onResume reads it
-        }
-
-        fun name(key: String, words: String, last: Boolean) = text(words, HomeStyle.TAB_SP, color = HomeStyle.WHITE).apply {
+        fun name(key: String, words: String) = text(words, HomeStyle.TAB_SP, color = HomeStyle.WHITE).apply {
             id = View.generateViewId()
             tag = key
             gravity = Gravity.CENTER
             setPadding(dp(16), dp(5), dp(16), dp(5))
             isFocusable = true
-            if (key == "calendar") { calendarMark(); describe(this) }
+            if (key == "calendar") calendarMark()
             if (key == "letterboxd") { letterboxdMark(); describe(this, friendsCount) }
-            layoutParams = LinearLayout.LayoutParams(-2, -2).apply {
-                marginStart = dp(10)
-                marginEnd = badgeGap(key, last, notify.text.isNotEmpty(), friends, paddingEnd)
-            }
+            layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(10) }
         }
     }
 
-    protected fun countBadge(header: FrameLayout) = text("", LABEL_SP, color = Color.BLACK).apply {
+    internal fun countBadge(header: FrameLayout) = text("", LABEL_SP, color = Color.BLACK).apply {
         typeface = heavyFace
         fontFeatureSettings = "'tnum'"
         textDirection = View.TEXT_DIRECTION_LTR
@@ -571,7 +553,7 @@ abstract class Screen : Activity() {
 
     internal fun rounded(color: Int, radiusDp: Int) = GradientDrawable().apply { setColor(color); cornerRadius = dp(radiusDp).toFloat() }
 
-    protected fun pickerSurface(): Drawable = LayerDrawable(arrayOf(
+    internal fun pickerSurface(): Drawable = LayerDrawable(arrayOf(
         rounded(0xF01E1A16.toInt(), 14).apply { setStroke(dp(1), GLASS_EDGE) }, Highlight(dp(14).toFloat())
     ))
 

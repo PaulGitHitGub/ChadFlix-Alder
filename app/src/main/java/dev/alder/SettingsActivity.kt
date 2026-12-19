@@ -1587,7 +1587,6 @@ class SettingsActivity : Screen() {
     private fun buildTabsEditor(initialAvailable: List<String>, tabsPill: View): TabsEditorHandle {
         var state = TabsEditorState.fromSettings(this, initialAvailable)
         var pendingAddons: List<String>? = null
-        val notifyCount = NotifyMe.store(this).list?.unread ?: 0
 
         val root = column(Gravity.START).apply {
             clipChildren = false; clipToPadding = false
@@ -1921,21 +1920,14 @@ class SettingsActivity : Screen() {
         }
 
         fun makeBarEntry(id: String): BarEntry {
-            val badgeLabel = if (id == "calendar") FriendsBadge.label(notifyCount).takeIf { it.isNotEmpty() } else null
             val pill: View = when (id) {
                 "calendar" -> LinearLayout(this).apply {
                     gravity = Gravity.CENTER; isFocusable = true
-                    setPadding(dp(10), 0, dp(if (badgeLabel != null) 8 else 10), 0); minimumWidth = dp(40)
+                    setPadding(dp(10), 0, dp(10), 0); minimumWidth = dp(40)
                     addView(ImageView(context).apply {
                         setImageResource(R.drawable.ic_release_calendar)
                         imageTintList = ColorStateList.valueOf(HomeStyle.WHITE)
                     }, LinearLayout.LayoutParams(dp(18), dp(18)))
-                    if (badgeLabel != null) addView(text(badgeLabel, LABEL_SP, color = HomeStyle.BLACK).apply {
-                        typeface = heavyFace; fontFeatureSettings = "'tnum'"; textDirection = View.TEXT_DIRECTION_LTR
-                        gravity = Gravity.CENTER; includeFontPadding = false; minWidth = dp(16)
-                        setPadding(dp(4), 0, dp(4), 0); background = rounded(HomeStyle.LIST_RED, 8)
-                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                    }, LinearLayout.LayoutParams(-2, dp(16)).apply { marginStart = dp(5) })
                 }
                 "letterboxd" -> LinearLayout(this).apply {
                     gravity = Gravity.CENTER; isFocusable = true

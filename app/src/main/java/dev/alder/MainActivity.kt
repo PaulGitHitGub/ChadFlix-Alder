@@ -536,11 +536,11 @@ class MainActivity : Screen() {
             }
         }
         friendsNew = count
-        showCount(tab, friendBadge, friendGlass, count)
+        showCount(tab, friendBadge, count)
     }
     private var friendsNew = 0 // the friend count the circle shows, passed on to the off-Home bars
 
-    private fun showCount(tab: TextView, badge: TextView, glass: android.graphics.drawable.Drawable?, count: Int) {
+    private fun showCount(tab: TextView, badge: TextView, count: Int) {
         if (count > 0) {
             val label = FriendsBadge.label(count)
             if (badge.text != label) badge.text = label
@@ -549,7 +549,7 @@ class MainActivity : Screen() {
         val visibility = if (count > 0) View.VISIBLE else View.INVISIBLE
         if (badge.visibility != visibility) {
             badge.visibility = visibility
-            placeBadge(tab, badge, launchPill, glass) // INVISIBLE keeps its size, so a visibility change alone needs no layout.
+            placeBadge(tab, badge) // INVISIBLE keeps its size, so a visibility change alone needs no layout.
         }
     }
 
@@ -1072,6 +1072,7 @@ class MainActivity : Screen() {
         })
 
         window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener { old, now ->
+            if (center?.open == true) return@addOnGlobalFocusChangeListener // the remote is in the center: Home stays as it was
             if (page.hasGenreShortcuts && now is MediaCardView && old != null && isInside(old, header)) main.post(::updateImages)
             // Rows held back for the first one go in once the remote leaves the bar: a quick second Down never waits.
             if (deferredRows.isNotEmpty() && old != null && isInside(old, header) && now != null && !isInside(now, header)) releaseLowerRows()
@@ -1106,6 +1107,7 @@ class MainActivity : Screen() {
         showPage(initialPage)
         if (savedInstanceState == null && intent.getStringExtra("returnPage") != null) avatarSlot.requestFocus()
         if (savedInstanceState?.getBoolean("onGear") == true) settingsGear.requestFocus()
+        if (savedInstanceState?.getBoolean("onBell") == true) bell?.view?.requestFocus() // as the gear: a recreate keeps the remote there
         main.postDelayed(::warmPages, WARM_AFTER)
         main.postDelayed({
             if (isDestroyed) return@postDelayed
@@ -1122,6 +1124,7 @@ class MainActivity : Screen() {
         super.onSaveInstanceState(outState)
         outState.putString("shownPage", page.label)
         outState.putBoolean("onGear", ::settingsGear.isInitialized && settingsGear.isFocused)
+        outState.putBoolean("onBell", bell?.view?.isFocused == true)
     }
 
     // Home above Calendar (its tab bar, Search): exiting Home must close the Calendar underneath too.
@@ -1354,6 +1357,8 @@ class MainActivity : Screen() {
     }
 
     private var preview: HomeTrailerPreview? = null // exists only while resumed with Trailer Previews enabled
+
+    override fun centerOpened() { preview?.stop() } // nothing under the scrim plays; a card the remote rests on later starts again
 
     private fun releasePreview() {
         preview?.release()
@@ -1629,6 +1634,7 @@ class MainActivity : Screen() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (notifyKeys(event)) return true
         remoteAt = event.eventTime
         // A-821: the card that took a removed title's place widens with the next key, wherever the remote goes then.
         if (event.action == KeyEvent.ACTION_DOWN) quietCard?.let { card -> quietCard = null; main.post { if (card.isFocused) card.expand(true) } }
@@ -1793,16 +1799,11 @@ class MainActivity : Screen() {
 
     // ---------- top bar ----------
 
-    private val friendGlass = HomeStyle.pill(GLASS_EDGE)
-
-    private var notifyBadge: TextView? = null // on the Calendar tab (owner 2026-12-15), which never opens here: no glass
-
     private fun header(): View {
         header = object : FrameLayout(this) {
             override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
                 super.onLayout(changed, l, t, r, b)
-                placeBadge(navItems.getValue(Page.LETTERBOXD), friendBadge, launchPill, friendGlass)
-                notifyBadge?.let { placeBadge(navItems.getValue(Page.CALENDAR), it, launchPill) }
+                placeBadge(navItems.getValue(Page.LETTERBOXD), friendBadge)
             }
 
             // Coming up from below, the remote lands on the page you're on.
@@ -1883,6 +1884,7 @@ class MainActivity : Screen() {
             setOnClickListener { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }
         }
         header.addView(settingsGear, FrameLayout.LayoutParams(dp(44), dp(32), Gravity.END or Gravity.CENTER_VERTICAL))
+        bell = Bell(this, header, settingsGear) { has -> if (has) styleNav() else main.post { styleNav() } } // as the gear's
         val dot = View(this).apply {
             background = rounded(TUNGSTEN, 4)
             elevation = dp(4).toFloat()
@@ -1978,20 +1980,10 @@ class MainActivity : Screen() {
         // ChadFlix: Home shows only when it's the start page (Settings › Default tab) or open.
         navItems[Page.HOME]?.visibility = if (page == Page.HOME || Settings.startTab(this) == "home") View.VISIBLE else View.GONE
         // Keep horizontal navigation in the header after tabs are hidden, revealed or reordered.
-        val letterboxd = navItems.getValue(Page.LETTERBOXD)
-        var right: View = settingsGear
+        var right: View = bell!!.view // Right from the last name: the bell, then the gear
         for (i in navBar.childCount - 1 downTo 0) {
             val item = navBar.getChildAt(i)
             if (item.visibility != View.VISIBLE) continue
-            if (item === letterboxd || item === navItems[Page.CALENDAR]) {
-                val id = if (item === letterboxd) "letterboxd" else "calendar"
-                val space = badgeGap(id, right === settingsGear, notifyCount > 0, friendBadge, item.paddingEnd)
-                val params = item.layoutParams as LinearLayout.LayoutParams
-                if (params.marginEnd != space) {
-                    params.marginEnd = space
-                    item.layoutParams = params
-                }
-            }
             item.nextFocusRightId = right.id
             right.nextFocusLeftId = item.id
             right = item
@@ -2022,7 +2014,6 @@ class MainActivity : Screen() {
 
     private fun Intent.withBarCounts() = apply {
         putExtra("friendsBadge", friendsNew) // the exact count, zero too: the circle says 9+, TalkBack the number
-        if (notifyCount > 0) putExtra("notifyBadge", FriendsBadge.label(notifyCount))
     }
 
     /** Search, with no screen change: its capsule is at rest in the same top bar. ChadFlix: from a row's [more] tile, on its filters. */
@@ -2053,7 +2044,7 @@ class MainActivity : Screen() {
         navItems.forEach { (p, item) ->
             val lit = item.isFocused || (p == page && !inBar)
             item.background = if (pill == null && lit) HomeStyle.pill(HomeStyle.WHITE)
-                else if (aside && p == page && p != Page.LETTERBOXD) HomeStyle.pill(GLASS_EDGE) else null
+                else if (aside && p == page) HomeStyle.pill(GLASS_EDGE) else null
             if (pill == null) item.setTextColor(if (lit) HomeStyle.BLACK else HomeStyle.WHITE)
             if (p != Page.CALENDAR && p != Page.LETTERBOXD) item.text = pageName(p) // Calendar and Letterboxd are marks ([calendarMark], [letterboxdMark])
         }
@@ -2064,8 +2055,6 @@ class MainActivity : Screen() {
             imageAlpha = if (pill != null) 0 else 255 // the pill draws the magnifier
         }
         if (pill == null) return
-        if (aside && page == Page.LETTERBOXD) pill.overlay.add(friendGlass)
-        else if (friendGlass.callback != null) pill.overlay.remove(friendGlass)
         val target = navTarget() ?: return
         pill.moveTo(target, navLit(target))
     }
@@ -2431,7 +2420,7 @@ class MainActivity : Screen() {
             val row = rows.firstOrNull { it.cards.getOrNull(it.selected) === card } ?: return
             val target = row.listFacts ?: return
             target.translationX = (row.selected * row.cardStep - row.scroller.scrollX).toFloat()
-            // A Notify Me caption runs past its poster to the screen's margin ("Now Watchable • 1080p • 2026", tv4-notify);
+            // A Notify Me caption runs past its poster to the screen's margin ("Now Available • 1080p • 2026", tv4-notify);
             // the others keep the poster's width.
             val poster = target.tag as? Int ?: target.layoutParams.width.also { target.tag = it }
             val width = if (item.notify != null) android.view.ViewGroup.LayoutParams.WRAP_CONTENT else poster
@@ -4303,14 +4292,10 @@ class MainActivity : Screen() {
     private fun readNotify(): NotifyList? {
         val key = "$NOTIFY_KEY@${profile.id}"
         notifyList = if (getSharedPreferences("settings", MODE_PRIVATE).contains(key)) NotifyMe.store(this, key).list else null
-        val count = notifyList?.unread ?: 0
-        if (count != notifyCount) {
-            val changedWidth = notifyCount == 0 || count == 0
-            notifyCount = count
-            if (changedWidth) arrangeTabs()
-            val badge = notifyBadge ?: countBadge(header).also { notifyBadge = it }
-            showCount(navItems.getValue(Page.CALENDAR), badge, null, count)
-        }
+        notifyCount = notifyList?.unread ?: 0 // Home's Ready row
+        val demo = NotifyDemo.isDemo(this) // pretend notifications: log rows only, never Notify Me or the Ready row
+        if (demo) NotifyDemo.start(this, NotifyMe.store(this, key))
+        bell?.show(if (notifyList == null && !demo) 0 else NotifyLog.unread(NotifyMe.store(this, key)))
         return notifyList
     }
 
@@ -4385,7 +4370,7 @@ class MainActivity : Screen() {
     private fun notifyInTheaters(f: NotifyFilm) = localEpochDay().let { today -> CinemaOnly.slate(f.id)?.takeIf { it.on(today) }?.opens?.let { it <= today } == true }
 
     /**
-     * The caption under a focused Notify Me poster (design C 4, tbd-C d2): "Now Watchable · 4K · Web · 2026", or
+     * The caption under a focused Notify Me poster (design C 4, tbd-C d2): "Now Available · 4K · Web · 2026", or
      * "In Theaters Only · Digital Release TBD · 2026", its status in tungsten.
      */
     private fun notifyFacts(f: NotifyFilm): CharSequence {

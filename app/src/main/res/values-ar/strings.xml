@@ -946,12 +946,8 @@
         <item quantity="many">%1$d فيلمًا قيد الانتظار</item>
         <item quantity="other">%1$d فيلم قيد الانتظار</item>
     </plurals>
-    <string name="notify_on_upcoming">التنبيه مفعّل — سننبهك في قوائمي عند توفر مصدر غير مصوَّر من السينما.</string>
-    <string name="notify_on_far">سنراقب أي طرح مبكر وننبهك في قوائمي عندما يصبح متاحًا.</string>
     <string name="notify_off_theaters">في السينما الآن — لم تجد إضافاتك مصدرًا غير مصوَّر من السينما بعد.</string>
-    <string name="notify_on_theaters">سننبهك في قوائمي فور ظهور مصدر غير مصوَّر من السينما.</string>
     <string name="notify_off_dated">لم تجد إضافاتك مصدرًا غير مصوَّر من السينما بعد.</string>
-    <string name="notify_on_dated">سننبهك في قوائمي عند توفر مصدر غير مصوَّر من السينما.</string>
     <string name="notify_ready_now">متاح الآن</string>
     <string name="notify_tomorrow">غدًا</string>
     <string name="notify_when">%1$s (%2$s)</string>
@@ -965,7 +961,6 @@
     <string name="notify_found_any">وُجد مصدر غير مصوَّر</string>
     <string name="notify_last_found">آخر ما وُجد</string>
     <string name="notify_last_note">آخر ما وُجد: %1$s. لم يُؤكَّد منذ ذلك الحين.</string>
-    <string name="notify_ready_in">جاهز في قوائمي › أبلغني</string>
     <plurals name="notify_in_days">
         <item quantity="zero">اليوم</item>
         <item quantity="one">خلال يوم</item>
@@ -989,14 +984,6 @@
         <item quantity="few">خلال %1$d أشهر</item>
         <item quantity="many">خلال %1$d شهرًا</item>
         <item quantity="other">خلال %1$d شهر</item>
-    </plurals>
-    <plurals name="notify_ready_more">
-        <item quantity="zero">جاهز في قوائمي › أبلغني</item>
-        <item quantity="one">جاهز في قوائمي › أبلغني (+فيلم آخر)</item>
-        <item quantity="two">جاهز في قوائمي › أبلغني (+فيلمان آخران)</item>
-        <item quantity="few">جاهز في قوائمي › أبلغني (+%1$d)</item>
-        <item quantity="many">جاهز في قوائمي › أبلغني (+%1$d)</item>
-        <item quantity="other">جاهز في قوائمي › أبلغني (+%1$d)</item>
     </plurals>
     <string name="notify_digital">يُطرح %1$s</string>
     <string name="notify_off_upcoming">لم يُطرح بعد. فعّل أبلغني وسنراقب موعد طرحه.</string>
@@ -1057,4 +1044,27 @@
     <string-array name="ai_words_or">
         <item>و|أو|بالإضافة إلى</item>
     </string-array>
+    <!-- The Notification Center (notifcenter-20261217, imp design) -->
+    <string name="notif_title">الإشعارات</string>
+    <string name="notif_mark_read">تحديد الكل كمقروء</string>
+    <string name="notif_clear_all">مسح الكل</string>
+    <string name="notif_clear">مسح</string>
+    <string name="notif_caught_up">لا جديد</string>
+    <string name="notif_open_notify">فتح أبلغني</string>
+    <string name="notif_empty">تظهر هنا الأفلام المتاحة الآن والحلقات الجديدة من أبلغني.</string>
+    <string name="notif_link">الإشعارات ›</string>
+    <plurals name="notif_link_more">
+        <item quantity="zero">الإشعارات ›</item>
+        <item quantity="one">+واحد آخر · الإشعارات ›</item>
+        <item quantity="two">+اثنان آخران · الإشعارات ›</item>
+        <item quantity="few">+%1$d أخرى · الإشعارات ›</item>
+        <item quantity="many">+%1$d أخرى · الإشعارات ›</item>
+        <item quantity="other">+%1$d أخرى · الإشعارات ›</item>
+    </plurals>
+    <string name="new_episodes">حلقات جديدة</string>
+    <string name="notif_just_now">الآن</string>
+    <string name="notif_minutes_ago">قبل %1$d د</string>
+    <string name="notif_hours_ago">قبل %1$d س</string>
+    <string name="notif_days_ago">قبل %1$d ي</string>
+    <string name="notif_episode_range">م%1$d ح%2$d – ح%3$d</string>
 </resources>

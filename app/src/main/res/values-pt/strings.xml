@@ -890,12 +890,8 @@
         <item quantity="one">%1$d aguardando</item>
         <item quantity="other">%1$d aguardando</item>
     </plurals>
-    <string name="notify_on_upcoming">Aviso ativo — avisaremos em Minhas listas quando houver uma fonte sem gravação de cinema.</string>
-    <string name="notify_on_far">Vamos acompanhar um lançamento antecipado e avisar em Minhas listas quando estiver disponível.</string>
     <string name="notify_off_theaters">Nos cinemas agora — seus complementos ainda não acharam uma fonte sem gravação de cinema.</string>
-    <string name="notify_on_theaters">Avisaremos em Minhas listas assim que surgir uma fonte sem gravação de cinema.</string>
     <string name="notify_off_dated">Seus complementos ainda não acharam uma fonte sem gravação de cinema.</string>
-    <string name="notify_on_dated">Avisaremos em Minhas listas quando houver uma fonte sem gravação de cinema.</string>
     <string name="notify_ready_now">Pronto agora</string>
     <string name="notify_tomorrow">Amanhã</string>
     <string name="notify_when">%1$s (%2$s)</string>
@@ -909,7 +905,6 @@
     <string name="notify_found_any">Fonte sem gravação encontrada</string>
     <string name="notify_last_found">Última encontrada</string>
     <string name="notify_last_note">Última encontrada: %1$s. Ainda não reconfirmada.</string>
-    <string name="notify_ready_in">Pronto em Minhas listas › Avise-me</string>
     <plurals name="notify_in_days">
         <item quantity="one">Em %1$d dia</item>
         <item quantity="other">Em %1$d dias</item>
@@ -921,10 +916,6 @@
     <plurals name="notify_in_months">
         <item quantity="one">Em %1$d mês</item>
         <item quantity="other">Em %1$d meses</item>
-    </plurals>
-    <plurals name="notify_ready_more">
-        <item quantity="one">Pronto em Minhas listas › Avise-me (+%1$d outro)</item>
-        <item quantity="other">Pronto em Minhas listas › Avise-me (+%1$d outros)</item>
     </plurals>
     <string name="notify_digital">Sai em %1$s</string>
     <string name="notify_off_upcoming">Ainda não lançado. Ative Avise-me e vamos acompanhar o lançamento.</string>
@@ -981,4 +972,23 @@
     <string-array name="ai_words_or">
         <item>e|ou|além de</item>
     </string-array>
+    <!-- The Notification Center (notifcenter-20261217, imp design) -->
+    <string name="notif_title">Notificações</string>
+    <string name="notif_mark_read">Marcar tudo como lido</string>
+    <string name="notif_clear_all">Limpar tudo</string>
+    <string name="notif_clear">Limpar</string>
+    <string name="notif_caught_up">Tudo em dia</string>
+    <string name="notif_open_notify">Abrir Avise-me</string>
+    <string name="notif_empty">Filmes já disponíveis e episódios novos do Avise-me aparecem aqui.</string>
+    <string name="notif_link">Notificações ›</string>
+    <plurals name="notif_link_more">
+        <item quantity="one">+%1$d mais · Notificações ›</item>
+        <item quantity="other">+%1$d mais · Notificações ›</item>
+    </plurals>
+    <string name="new_episodes">Novos episódios</string>
+    <string name="notif_just_now">Agora mesmo</string>
+    <string name="notif_minutes_ago">há %1$d min</string>
+    <string name="notif_hours_ago">há %1$d h</string>
+    <string name="notif_days_ago">há %1$d d</string>
+    <string name="notif_episode_range">T%1$d E%2$d – E%3$d</string>
 </resources>
