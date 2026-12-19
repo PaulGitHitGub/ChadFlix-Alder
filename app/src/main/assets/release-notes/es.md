@@ -2,16 +2,8 @@
 
 ### Novedades
 <!-- Spotlight -->
-- **Noche de Cine.** Mira una película sincronizada con tus amigos, cada uno en su tele. Abre una sala con **Noche de Cine** en la página de una película, después de **Tráiler**.
-<!-- Spotlight -->
-- **Únete con un código.** Tus amigos escriben el **Código de la Sala** en **Unirse a la Sala**, lo primero en **Ajustes rápidos**. Todos pulsan **Listo** y luego el anfitrión pulsa **Empezar para Todos**. **Configuración → Perfil y complementos → Unirse a la Sala**
-<!-- Spotlight -->
-- **El anfitrión mueve la película.** Cualquiera puede pausar o reproducir. Solo el anfitrión puede saltar o moverse por la película, y los invitados ven **Solo el anfitrión puede mover la película.**
-<!-- Spotlight -->
-- **Chat y reacciones.** Pulsa **Reaccionar** para enviar una reacción. Para el **Chat**, pulsa **Vincular teléfono** y escanea su código con tu teléfono. Las caras de la esquina muestran quién está mirando.
-- **De vuelta en la sala.** Si una tele se desconecta, muestra **Reconectando…** y vuelve sola. Pulsa **Salir de la Sala** para irte, y los demás pueden seguir mirando.
-- **Quién puede unirse.** Una sala admite hasta seis personas. Todos necesitan esta versión de ChadFlix o una más nueva.
-- **Qué comparte una sala.** Quienes están en la sala ven el nombre de tu perfil y la película que estás viendo.
+- **Noche de Cine.** Mira una película sincronizada con tus amigos, cada uno en su tele. Abre una sala con **Noche de Cine** en la página de una película, después de **Tráiler**. **Únete con un código.** Tus amigos escriben el **Código de la Sala** en **Unirse a la Sala**, lo primero en **Ajustes rápidos**. Todos pulsan **Listo** y luego el anfitrión pulsa **Empezar para Todos**. **El anfitrión mueve la película.** Cualquiera puede pausar o reproducir. Solo el anfitrión puede saltar o moverse por la película. **Chat y reacciones.** Pulsa **Reaccionar** para enviar una reacción. Para el **Chat**, pulsa **Vincular teléfono** y escanea su código con tu teléfono. Las caras de la esquina muestran quién está mirando. **Configuración → Perfil y complementos → Unirse a la Sala**
+- **Conviene saber.** Una sala admite hasta seis personas. Todos necesitan esta versión de ChadFlix o una más nueva. Quienes están en la sala ven el nombre de tu perfil y la película que estás viendo.
 
 ### Más fácil de usar
 <!-- Spotlight -->

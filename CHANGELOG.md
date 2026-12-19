@@ -21,16 +21,10 @@ each entry that does not follow these rules. Then rename that heading to the ver
 
 ### New
 <!-- Spotlight -->
-- **Watch Party.** Watch a movie in sync with friends on their own TVs. Start a room with **Watch Party** on a movie's page, after **Trailer**.
-<!-- Spotlight -->
-- **Join with a Code.** Friends enter the **Room Code** in **Join Room**, first in **Quick Settings**. Everyone presses **Ready**, then the host presses **Start for Everyone**. **Settings → Profile & Add-ons → Join Room**
-<!-- Spotlight -->
-- **The Host Moves the Movie.** Anyone can pause or play. Only the host can skip or move through the movie, and guests see **Only the host can move the movie.**
-<!-- Spotlight -->
-- **Chat and Reactions.** Press **React** to send a reaction. For **Chat**, press **Pair Phone** and scan its code with your phone. Faces in the corner show who's watching.
-- **Back in the Room.** If a TV drops, it shows **Reconnecting…** and rejoins by itself. Press **Leave Room** to go, and the others can keep watching.
-- **Who Can Join.** Up to six people can share a room. Everyone needs this version of ChadFlix or newer.
-- **What a Room Shares.** People in a room see your profile name and the movie you're watching.
+- **Watch Party.** Watch a movie in sync with friends on their own TVs. Start a room with **Watch Party** on a movie's page, after **Trailer**. **Join with a Code.** Friends enter the **Room Code** in **Join Room**, first in **Quick Settings**. Everyone presses **Ready**, then the host presses **Start for Everyone**. **The Host Moves the Movie.** Anyone can pause or play. Only the host can skip or move through the movie. **Chat and Reactions.** Press **React** to send a reaction. For **Chat**, press **Pair Phone** and scan its code with your phone. Faces in the corner show who's watching. **Settings → Profile & Add-ons → Join Room**
+- **Good to Know.** Up to six people can share a room. Everyone needs this version of ChadFlix or newer. People in a room see your profile name and the movie you're watching.
+
+> **Back in the Room.** If a TV drops, it shows **Reconnecting…** and rejoins by itself. Press **Leave Room** to go, and the others can keep watching. A room that cannot be joined says why: **Room Unavailable**, **Invite Expired**, **Room Full**, **You Were Removed** or **Too Many Tries**.
 
 ### Easier to use
 <!-- Spotlight -->

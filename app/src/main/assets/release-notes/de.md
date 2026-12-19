@@ -2,16 +2,8 @@
 
 ### Neu
 <!-- Spotlight -->
-- **Watchparty.** Schau einen Film synchron mit Freunden, jeder an seinem eigenen Fernseher. Starte einen Raum mit **Watchparty** auf der Seite eines Films, nach **Trailer**.
-<!-- Spotlight -->
-- **Mit Code beitreten.** Freunde geben den **Raumcode** unter **Raum Beitreten** ein, ganz oben in den **Schnelleinstellungen**. Alle drücken **Bereit**, dann drückt der Gastgeber **Für Alle Starten**. **Einstellungen → Profil und Add-ons → Raum Beitreten**
-<!-- Spotlight -->
-- **Der Gastgeber bewegt den Film.** Jeder kann pausieren oder abspielen. Nur der Gastgeber kann springen oder im Film vor- und zurückgehen, und Gäste sehen **Nur der Gastgeber kann den Film verschieben.**
-<!-- Spotlight -->
-- **Chat und Reaktionen.** Drücke **Reagieren**, um eine Reaktion zu senden. Für den **Chat** drückst du **Handy koppeln** und scannst den Code mit deinem Handy. Gesichter in der Ecke zeigen, wer zuschaut.
-- **Zurück im Raum.** Bricht die Verbindung eines Fernsehers ab, zeigt er **Verbindet neu…** und kehrt von selbst zurück. Mit **Raum Verlassen** gehst du, und die anderen können weiterschauen.
-- **Wer beitreten kann.** Bis zu sechs Personen passen in einen Raum. Alle brauchen diese Version von ChadFlix oder neuer.
-- **Was ein Raum teilt.** Wer im Raum ist, sieht deinen Profilnamen und den Film, den du schaust.
+- **Watchparty.** Schau einen Film synchron mit Freunden, jeder an seinem eigenen Fernseher. Starte einen Raum mit **Watchparty** auf der Seite eines Films, nach **Trailer**. **Mit Code beitreten.** Freunde geben den **Raumcode** unter **Raum Beitreten** ein, ganz oben in den **Schnelleinstellungen**. Alle drücken **Bereit**, dann drückt der Gastgeber **Für Alle Starten**. **Der Gastgeber bewegt den Film.** Jeder kann pausieren oder abspielen. Nur der Gastgeber kann springen oder im Film vor- und zurückgehen. **Chat und Reaktionen.** Drücke **Reagieren**, um eine Reaktion zu senden. Für den **Chat** drückst du **Handy koppeln** und scannst den Code mit deinem Handy. Gesichter in der Ecke zeigen, wer zuschaut. **Einstellungen → Profil und Add-ons → Raum Beitreten**
+- **Gut zu wissen.** Bis zu sechs Personen passen in einen Raum. Alle brauchen diese Version von ChadFlix oder neuer. Wer im Raum ist, sieht deinen Profilnamen und den Film, den du schaust.
 
 ### Einfachere Bedienung
 <!-- Spotlight -->

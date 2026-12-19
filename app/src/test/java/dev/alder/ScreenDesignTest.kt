@@ -165,15 +165,19 @@ class ScreenDesignTest {
         val spotlights = changesFor(log, version).filter { it.spotlight }
         assertTrue("$version has no Spotlight", spotlights.isNotEmpty())
         if (version == "1.4-chadflix.28") {
-            assertEquals(listOf("Watch Party", "Join with a Code", "The Host Moves the Movie", "Chat and Reactions",
-                "Player Buttons Sit Lower"), spotlights.map { it.title })
+            // Watch Party is one Spotlight: its points are bold-led sentences in its text (the app reads no sub-bullets).
+            assertEquals(listOf("Watch Party", "Player Buttons Sit Lower"), spotlights.map { it.title })
+            assertTrue(listOf("**Join with a Code.**", "**The Host Moves the Movie.**", "**Chat and Reactions.**")
+                .all { it in spotlights[0].summary })
+            assertEquals("Good to Know", changesFor(log, version)[1].title)
+            assertFalse("GitHub-only", changesFor(log, version).any { "Back in the Room" in it.text })
             for (language in listOf("en", "ar", "de", "es", "fr", "hi", "it", "pt")) {
                 val notes = if (language == "en") log else java.io.File(root, "app/src/main/assets/release-notes/$language.md").readText()
                 val entries = changesFor(notes, build)
                 assertEquals(language, changesFor(notes, version).map { it.text }, entries.map { it.text })
-                assertEquals(language, 10, entries.size)
-                assertEquals(language, listOf(0, 1, 2, 3, 7), entries.indices.filter { entries[it].spotlight })
-                if (language == "en") assertEquals("Settings → Profile & Add-ons → Join Room", entries[1].settingsPath)
+                assertEquals(language, 5, entries.size)
+                assertEquals(language, listOf(0, 2), entries.indices.filter { entries[it].spotlight })
+                if (language == "en") assertEquals("Settings → Profile & Add-ons → Join Room", entries[0].settingsPath)
                 assertTrue(language, entries.all { it.title.isNotBlank() && it.summary.isNotBlank() })
                 assertTrue(language, entries.all { it.image == null && it.detailImage == null && it.player == null })
             }

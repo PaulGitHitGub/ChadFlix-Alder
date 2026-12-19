@@ -2,16 +2,8 @@
 
 ### Novidades
 <!-- Spotlight -->
-- **Sessão em Grupo.** Assista a um filme sincronizado com amigos, cada um na sua TV. Abra uma sala com **Sessão em Grupo** na página de um filme, depois de **Trailer**.
-<!-- Spotlight -->
-- **Entre com um código.** Os amigos digitam o **Código da Sala** em **Entrar na Sala**, o primeiro em **Configurações rápidas**. Todos apertam **Pronto**, e então o anfitrião aperta **Começar para Todos**. **Configurações → Perfil e complementos → Entrar na Sala**
-<!-- Spotlight -->
-- **O anfitrião move o filme.** Qualquer um pode pausar ou continuar. Só o anfitrião pode pular ou se mover pelo filme, e os convidados veem **Só o anfitrião pode mover o filme.**
-<!-- Spotlight -->
-- **Chat e reações.** Aperte **Reagir** para enviar uma reação. Para o **Chat**, aperte **Parear celular** e escaneie o código com seu celular. Os rostos no canto mostram quem está assistindo.
-- **De volta à sala.** Se uma TV cair, ela mostra **Reconectando…** e volta sozinha. Aperte **Sair da Sala** para sair, e os outros podem continuar assistindo.
-- **Quem pode entrar.** Uma sala comporta até seis pessoas. Todos precisam desta versão do ChadFlix ou de uma mais nova.
-- **O que uma sala compartilha.** Quem está na sala vê o nome do seu perfil e o filme que você está assistindo.
+- **Sessão em Grupo.** Assista a um filme sincronizado com amigos, cada um na sua TV. Abra uma sala com **Sessão em Grupo** na página de um filme, depois de **Trailer**. **Entre com um código.** Os amigos digitam o **Código da Sala** em **Entrar na Sala**, o primeiro em **Configurações rápidas**. Todos apertam **Pronto**, e então o anfitrião aperta **Começar para Todos**. **O anfitrião move o filme.** Qualquer um pode pausar ou continuar. Só o anfitrião pode pular ou se mover pelo filme. **Chat e reações.** Aperte **Reagir** para enviar uma reação. Para o **Chat**, aperte **Parear celular** e escaneie o código com seu celular. Os rostos no canto mostram quem está assistindo. **Configurações → Perfil e complementos → Entrar na Sala**
+- **Bom saber.** Uma sala comporta até seis pessoas. Todos precisam desta versão do ChadFlix ou de uma mais nova. Quem está na sala vê o nome do seu perfil e o filme que você está assistindo.
 
 ### Mais fácil de usar
 <!-- Spotlight -->
