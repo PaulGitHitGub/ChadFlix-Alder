@@ -13,6 +13,17 @@ class ImageSizeTest {
     }
 
     @Test
+    fun titlePageArtAsksForTheOriginal() {
+        assertEquals(original, sizedImageUrl(original, 1920, original = true))
+        assertEquals(original, sizedImageUrl("https://image.tmdb.org/t/p/w1280/abc.jpg", 3840, original = true))
+        // Only wider than the 1280 px copy; a card stays on the small copy; MetaHub's large copy is already its biggest.
+        assertEquals("https://image.tmdb.org/t/p/w1280/abc.jpg", sizedImageUrl(original, 1280, original = true))
+        assertEquals("https://image.tmdb.org/t/p/w780/abc.jpg", sizedImageUrl(original, 496, original = true))
+        assertEquals("https://images.metahub.space/background/large/tt1/img",
+            sizedImageUrl("https://images.metahub.space/background/medium/tt1/img", 1920, original = true))
+    }
+
+    @Test
     fun cardsAskForTheSmallCopy() {
         assertEquals("https://image.tmdb.org/t/p/w780/abc.jpg", sizedImageUrl(original, 496))
     }

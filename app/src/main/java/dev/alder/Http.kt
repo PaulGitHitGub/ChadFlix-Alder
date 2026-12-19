@@ -31,7 +31,7 @@ object Http {
         text(url, json, keep, timeoutMs, false, headers)
 
     /** [strict]: an error answer throws [HttpError] instead of handing back its page. */
-    fun bytes(url: String, strict: Boolean = false): ByteArray = request(url, null, cache = true).let { (code, body) ->
+    fun bytes(url: String, strict: Boolean = false, cache: Boolean = true): ByteArray = request(url, null, cache).let { (code, body) ->
         if (strict && code >= 400) throw HttpError(code) else body
     }
 

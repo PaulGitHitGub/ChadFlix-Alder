@@ -539,7 +539,7 @@ class DetailsActivity : Screen() {
             refrost()
         }
         fun showArt(art: String?) {
-            if (heroArt.tag != art) Images.load(art, heroArt, artWidth, urgent = true) {
+            if (heroArt.tag != art) Images.load(art, heroArt, artWidth, urgent = true, original = art != poster) {
                 if (!directGuide && !guideOpen) heroArt.enter().alpha(1f).start()
                 refrost()
             }
@@ -553,7 +553,7 @@ class DetailsActivity : Screen() {
             else -> Tmdb.savedBackdrop(metaId) ?: m?.background ?: initialArt ?: poster // the kept title-free one, as Sources shows
         }
         (initialArt ?: poster)?.let { first ->
-            Images.load(first, heroArt, artWidth, urgent = true, failed = {
+            Images.load(first, heroArt, artWidth, urgent = true, original = first != poster, failed = {
                 if (first == initialArt) { cardArtFailed = true; showArt(pageArt(meta)) }
             }) { arrive() }
             // ChadFlix: still on its way: the home card's backdrop (the same picture, smaller, already in memory) opens
