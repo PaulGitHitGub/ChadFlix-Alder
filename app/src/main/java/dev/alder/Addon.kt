@@ -893,6 +893,11 @@ internal fun askImdbCertificate(imdbId: String, pool: java.util.concurrent.Execu
         pool.execute { imdbCertificate(imdbId) }
 }
 
+/** ChadFlix: [imdbCertificate] on the caller's thread, once a session per title: a miss isn't asked again (a Watch Party
+ *  reopen checks the title each try, and a miss used to block each one up to 5 s). */
+internal fun imdbCertificateOnce(imdbId: String): String? =
+    knownCertificate(imdbId) ?: if (imdbId.startsWith("tt") && imdbCertificateAsked.add(imdbId)) imdbCertificate(imdbId) else null
+
 internal fun imdbCertificate(imdbId: String): String? {
     if (!imdbId.startsWith("tt")) return null
     imdbCertificateCache[imdbId]?.let { return it }

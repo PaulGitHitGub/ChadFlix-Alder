@@ -390,10 +390,11 @@ internal fun roomMetadata(main: Handler, key: String, id: String, done: (RoomMov
         Tmdb.readSavedBackdrops()
         val kept = Tmdb.savedBackdrop(id)
         val cert = meta.certification ?: knownCertificate(id)
-        // No art until the room's own is known: the add-on's could show, then change.
-        main.post { done(movie(cert, kept)) }
+        // Review 14 (S1): the add-on's art at once (a guest's lobby had none until TMDb answered), and the kept backdrop in
+        // its place once looked up: one change, before the count. From the count on the room's art stays ([RoomAdapter]).
+        main.post { done(movie(cert, kept ?: meta.background)) }
         if (kept != null && cert != null) return@execute
-        val found = movie(cert ?: imdbCertificate(id), kept ?: Tmdb.backdropNow(id) ?: meta.background)
+        val found = movie(cert ?: imdbCertificateOnce(id), kept ?: Tmdb.backdropNow(id) ?: meta.background)
         main.post { done(found) }
     }
 }

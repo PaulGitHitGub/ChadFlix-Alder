@@ -425,7 +425,7 @@ internal class RoomAdapter(
             }
         }
         val next = RoomState(title.title, title.cert, title.facts, session.invitation.orEmpty(),
-            seats, title.logo, roomArt(title), lobby.seconds, lobby.cancelled, lobby.updating || startCommand != null, lobby,
+            seats, title.logo, shownArt(title), lobby.seconds, lobby.cancelled, lobby.updating || startCommand != null, lobby,
             matching = !lobby.you.host && lobby.mode != "finished" &&
                 (file == null && session.playback == null || lobby.you.phase !in listOf("fileReady", "catching", "watching")),
             late = late, change = notice,
@@ -474,7 +474,7 @@ internal class RoomAdapter(
             .putExtra("id", prepared.movie.id).putExtra("videoId", prepared.movie.id)
             .putExtra("name", movie?.title ?: prepared.movie.title)
             // The lobby's art under the player's shade: its first frame is the countdown's last one (the same cached picture).
-            .putExtra("background", roomArt(movie ?: prepared.movie)),
+            .putExtra("background", shownArt(movie ?: prepared.movie)),
             // So no window animation either: the player's own (the lobby dimmed to black, the player faded up) blinked between two equal pictures.
             android.app.ActivityOptions.makeCustomAnimation(from, 0, 0).toBundle())
         // A player not come after NO_PLAYER_MS: with the lobby still up, its own net brings the lobby back and the viewer stays
@@ -534,6 +534,16 @@ internal class RoomAdapter(
      *  backdrop once this TV keeps it (the host's title page asks for it; a guest's [roomMetadata] looks it up), else the art
      *  that came with the title. */
     internal fun roomArt(title: RoomMovie) = Tmdb.savedBackdrop(title.id) ?: title.art
+
+    private var countArt: Pair<String, String?>? = null // the film's id, and the art its count started on
+    /** [roomArt], held from the count on (review 14, S1): it may change once before (a guest's add-on art, then the backdrop
+     *  when its lookup lands, or the host's when its own is kept), but never during the count, at the hand-off or after. */
+    private fun shownArt(title: RoomMovie): String? {
+        val lobby = session?.lobby
+        if (lobby?.mode == "lobby" && lobby.seconds == 0) countArt = null // no count yet, or it was called off
+        else if (lobby != null && lobby.seconds > 0 && countArt?.first != title.id) countArt = title.id to roomArt(title)
+        return countArt?.takeIf { it.first == title.id }?.second ?: roomArt(title)
+    }
 
     /** What the host's film plays in (its start, then the host's own picks), which a guest's player starts in too. Null on the
      *  host's own TV, or when none came. */

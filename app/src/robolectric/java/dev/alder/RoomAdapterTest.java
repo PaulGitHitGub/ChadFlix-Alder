@@ -220,6 +220,98 @@ public class RoomAdapterTest extends RoomActivityFixture {
         } finally { backdrops.remove(film.getId()); }
     }
 
+    /** Review 14 (S1), through roomMetadata as a guest's check runs it: the add-on's art comes at once (pass 14 left a guest's
+     *  lobby bare until TMDb answered), with the rating the session knows; a kept title-free backdrop is the art when there is
+     *  one; and a title whose rating was asked and missed is not asked again (each reopen used to wait on it). */
+    @Test public void roomMetadataGivesTheAddonsArtAtOnceThenTheKeptPicture() throws Exception {
+        String id = film.getId(), addonArt = "https://addon.test/bg.jpg", kept = "https://image.tmdb.org/t/p/w1280/titlefree.jpg";
+        Http.INSTANCE.setSaved(new java.io.File(app.getCacheDir(), "room_meta"));
+        Map<String, List<Addon>> addons = getField(Stremio.INSTANCE, "addonsCache");
+        org.json.JSONObject manifest = new org.json.JSONObject().put("id", "fixture.meta")
+            .put("resources", new org.json.JSONArray().put("meta")).put("types", new org.json.JSONArray().put("movie"))
+            .put("idPrefixes", new org.json.JSONArray().put("tt")).put("catalogs", new org.json.JSONArray());
+        addons.put("metakey", List.of(new Addon(new org.json.JSONObject().put("transportUrl", "https://meta.test/manifest.json")
+            .put("manifest", manifest))));
+        Http.INSTANCE.keep("https://meta.test/meta/movie/" + id + ".json", null, new org.json.JSONObject().put("meta",
+            new org.json.JSONObject().put("id", id).put("type", "movie").put("name", "Dune").put("background", addonArt)).toString());
+        Map<String, String> certificates = org.robolectric.util.ReflectionHelpers.getStaticField(AddonKt.class, "imdbCertificateCache");
+        java.util.Set<String> certAsked = org.robolectric.util.ReflectionHelpers.getStaticField(AddonKt.class, "imdbCertificateAsked");
+        java.util.Map<String, String> backdrops = org.robolectric.util.ReflectionHelpers.getStaticField(Tmdb.class, "backdrops");
+        java.util.Set<String> backdropAsked = org.robolectric.util.ReflectionHelpers.getStaticField(Tmdb.class, "backdropsAsked");
+        backdropAsked.add(id); // TMDb's answer is still on its way: no picture of its own yet
+        certificates.put(id, "PG-13");
+        try {
+            List<RoomMovie> posts = metadataPosts(id, 2);
+            assertEquals("the add-on's art at once", addonArt, posts.get(0).getArt());
+            assertEquals("PG-13", posts.get(0).getCert());
+            assertEquals("no better picture: no change", addonArt, posts.get(1).getArt());
+            backdrops.put(id, kept);
+            posts = metadataPosts(id, 1);
+            assertEquals("the kept picture", kept, posts.get(0).getArt());
+            assertEquals("PG-13", posts.get(0).getCert());
+            // A rating asked and missed this session: no rating, and no wait for IMDb.
+            certificates.remove(id);
+            certAsked.add(id);
+            long began = System.currentTimeMillis();
+            posts = metadataPosts(id, 2);
+            assertNull(posts.get(1).getCert());
+            assertTrue(System.currentTimeMillis() - began < 2000);
+        } finally {
+            backdrops.remove(id);
+            backdropAsked.remove(id);
+            certificates.remove(id);
+            certAsked.remove(id);
+            addons.remove("metakey");
+        }
+    }
+
+    private List<RoomMovie> metadataPosts(String id, int count) throws InterruptedException {
+        List<RoomMovie> posts = new java.util.ArrayList<>();
+        RoomPreparationKt.roomMetadata(new android.os.Handler(android.os.Looper.getMainLooper()), "metakey", id, info -> {
+            posts.add(info);
+            return Unit.INSTANCE;
+        });
+        for (int i = 0; i < 250 && posts.size() < count; i++) {
+            Thread.sleep(20);
+            shadowOf(android.os.Looper.getMainLooper()).idle();
+        }
+        Thread.sleep(100);
+        shadowOf(android.os.Looper.getMainLooper()).idle();
+        assertEquals(count, posts.size());
+        return posts;
+    }
+
+    /** Review 14 (S1): the guest's lobby shows the add-on's art, swaps once to the room's picture when it is kept before the
+     *  count, and from the count on keeps it: a picture kept mid-count changes neither the count nor the hand-off. */
+    @Test public void theRoomsArtChangesOnceBeforeTheCountAndNeverAfter() {
+        String first = "https://image.tmdb.org/t/p/w1280/titlefree.jpg", late = "https://image.tmdb.org/t/p/w1280/other.jpg";
+        java.util.Map<String, String> backdrops = org.robolectric.util.ReflectionHelpers.getStaticField(Tmdb.class, "backdrops");
+        try {
+            setting("audioLang", "fr");
+            level = 3;
+            adapter.join("0042");
+            handshake(false);
+            metadata.invoke(new RoomMovie(film.getId(), "Film", "PG-13", List.of("2021"), null, "https://art.test/poster"));
+            assertEquals("the add-on's art at once", "https://art.test/poster", ui.getState().getArt());
+            backdrops.put(film.getId(), first);
+            complete.invoke(new RoomFile(film, source("First"), new Opened("", Map.of(), null, 8000, () -> Unit.INSTANCE),
+                copy(List.of("fr"), List.of("de")), new DialogueAudioProcessor(), null, true, new RoomTiming(80000, 23976), null));
+            roster(false, "fileReady", true, 5);
+            assertEquals("the room's picture, before the count", first, ui.getState().getArt());
+            getLink().receive("HOST", "\"member\":2,\"term\":1,\"previous\":1,\"until\":0");
+            getLink().receive("PEOPLE", "\"g\":1,\"seq\":6,\"members\":[[1,\"Jo\",\"fileReady\",true,true],[2,\"Jo\",\"fileReady\",true,true]]");
+            getLink().receive("STATE", "\"g\":1,\"rev\":2,\"mode\":\"running\",\"cause\":\"start\",\"media\":0,\"actor\":2" +
+                ",\"at\":" + (now() + 4000) + ",\"until\":" + (now() + 84000));
+            tick(1000);
+            backdrops.put(film.getId(), late); // kept mid-count
+            getLink().receive("PEOPLE", "\"g\":1,\"seq\":7,\"members\":[[1,\"Jo\",\"fileReady\",true,true],[2,\"Jo\",\"fileReady\",true,true]]");
+            assertEquals("the count keeps its picture", first, ui.getState().getArt());
+            tick(3000);
+            Intent intent = shadowOf(lobby.get()).getNextStartedActivity();
+            assertEquals("so does the hand-off", first, intent.getStringExtra("background"));
+        } finally { backdrops.remove(film.getId()); }
+    }
+
     /** Countdown deviation 8 (owner): a film that never opens gives way to the lobby after 6 s, and the viewer stays in the room.
      *  The adapter's own give-up on the untaken hand-off used to leave the room at 5 s, before the lobby's net. One more try at
      *  opening the player follows on the next room update, and no more after that. */
