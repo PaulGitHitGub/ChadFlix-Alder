@@ -3697,6 +3697,15 @@ class PlayerActivity : Screen() {
         val px = if (down) dp(DOCK_BAR_DROP).toFloat() else 0f
         timeRow?.translationY = px
         room?.barDrop = px
+        liftCues(down)
+    }
+
+    /** The cues' feet stay [cuesLift] px down the player or higher ([lifted]): the timeline alone's top less 16 px while it is up, 0 else. */
+    private var cuesLift = 0
+
+    private fun liftCues(on: Boolean) {
+        val lift = if (on) view.height - dp(DOCK_ROW_BOTTOM + DOCK_SEEK_H + 8) else 0
+        if (lift != cuesLift) { cuesLift = lift; showCues(player.currentCues.cues) }
     }
 
     private fun hideControls(force: Boolean = false) {
@@ -3716,6 +3725,7 @@ class PlayerActivity : Screen() {
         controls.exit(ENTER_MS).alpha(0f).withEndAction {
             if (!shown) {
                 controls.visibility = View.GONE
+                liftCues(false) // the timeline alone gone: the cues back where the file puts them
                 placeCaptions()
                 // Skip Intro back over the picture as the fade ends, not up to half a second later.
                 if (!paused && !stopped && !isTrailer) { main.removeCallbacks(skipTask); main.post(skipTask) }
@@ -4969,7 +4979,7 @@ class PlayerActivity : Screen() {
         // Decided as a cue comes: while one that was up stays up (a second speaker joining it, a sign sent again), so does the side.
         if (cues.none { it in cuesUp }) subsBeside = if (room?.chatUp == true) subsAside else 0
         cuesUp = cues
-        if (captionsInBar || cuesClear > 0 || subsAside != 0) showCues(cues)
+        if (captionsInBar || cuesClear > 0 || cuesLift > 0 || subsAside != 0) showCues(cues)
         room?.subtitlesMoved() // a taller or file-placed cue: what is up moves or goes, nothing else is rebuilt
     }
 
@@ -5001,7 +5011,49 @@ class PlayerActivity : Screen() {
 
     /** [cues] into the subtitles as the chat ([besideCues]), Subtitle Position ([barCues]) and the room's top ([lowered]) have them. Once per cue. */
     private fun showCues(cues: List<Cue>) {
-        view.subtitleView?.setCues(lowered(besideCues(if (captionsInBar) barCues(cues) else cues)))
+        view.subtitleView?.setCues(lifted(lowered(besideCues(if (captionsInBar) barCues(cues) else cues))))
+    }
+
+    /**
+     * Watch Party, a guest's timeline alone (owner TV check 2026-12-19): the cues the file places at the foot (a line counted from
+     * the bottom, or a fraction in the lower half) move up together, so the lowest ends at [cuesLift], each keeping its anchor and
+     * their spacing. Ordinary cues already sit the controls' [CONTROLS_CAPTION_PADDING] up; nothing moves with nothing in the way.
+     * Once per cue.
+     */
+    private fun lifted(cues: List<Cue>): List<Cue> {
+        val subs = view.subtitleView
+        if (cuesLift <= 0 || cues.isEmpty() || subs == null) return cues
+        val box = subs.height - subs.paddingTop - subs.paddingBottom
+        if (box <= 0) return cues
+        subs.getLocationInWindow(spot); view.getLocationInWindow(spotFrom)
+        val clear = (cuesLift - (spot[1] - spotFrom[1]) - subs.paddingTop) / box.toFloat()
+        if (clear <= 0.5f) return cues
+        captionPaint.getFontMetricsInt(cueMetrics) // placeFor sized it
+        val firstLine = cueMetrics.bottom - cueMetrics.top
+        val step = cueMetrics.descent - cueMetrics.ascent
+        // Where a foot-placed cue ends, as a fraction of the box (as Media3 lays it out, never below it); NaN for any other.
+        fun footOf(cue: Cue): Float {
+            if (cue.line == Cue.DIMEN_UNSET || cue.verticalType != Cue.TYPE_UNSET) return Float.NaN
+            val tall = if (cue.bitmap != null) maxOf(cue.bitmapHeight, 0f)
+                else (firstLine + (shownLinesAt(cue, 0.9f * (subs.width - subs.paddingLeft - subs.paddingRight)) - 1) * step) / box.toFloat()
+            val foot = if (cue.lineType == Cue.LINE_TYPE_FRACTION)
+                cue.line + tall * when (cue.lineAnchor) { Cue.ANCHOR_TYPE_END -> 0f; Cue.ANCHOR_TYPE_MIDDLE -> 0.5f; else -> 1f }
+                else if (cue.line < 0f) 1f + (cue.line + 1f) * firstLine / box else cue.line * firstLine / box + tall
+            return if (foot < 0.5f) Float.NaN else minOf(foot, 1f)
+        }
+        var lowest = 0f
+        for (cue in cues) footOf(cue).let { if (it > lowest) lowest = it } // NaN never is
+        if (lowest <= clear) return cues
+        val by = lowest - clear
+        val out = cues.toMutableList()
+        for (i in cues.indices) {
+            val cue = cues[i]
+            val foot = footOf(cue)
+            if (foot.isNaN()) continue
+            out[i] = if (cue.lineType == Cue.LINE_TYPE_FRACTION) cue.buildUpon().setLine(cue.line - by, Cue.LINE_TYPE_FRACTION).build()
+                else cue.buildUpon().setLine(foot - by, Cue.LINE_TYPE_FRACTION).setLineAnchor(Cue.ANCHOR_TYPE_END).build()
+        }
+        return out
     }
 
     /**
