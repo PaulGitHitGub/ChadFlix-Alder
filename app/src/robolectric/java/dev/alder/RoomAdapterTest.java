@@ -2141,6 +2141,12 @@ public class RoomAdapterTest extends RoomActivityFixture {
         press(KeyEvent.KEYCODE_BACK,false);
         shadowOf(android.os.Looper.getMainLooper()).idle();
         for (String words : List.of("Leave Room?","Stay","Exit","Continue Alone")) assertNotNull(words,find(layer,words));
+        // Pass 14, report item 5: this TV was the host. The room may have a new host by now and nothing can be sent: no End for
+        // Everyone, and no host line.
+        assertTrue(((RoomPlay)playUI.getState()).getCanSeek());
+        assertNull("no End for Everyone",find(layer,"End for Everyone"));
+        assertNull("no host line",find(layer,"After 30 seconds, the longest-joined guest still here will host."));
+        assertNotNull(find(layer,"Everyone else can keep watching."));
         assertTrue("the remote on Stay",find(layer,"Stay").isFocused());
         assertNotNull("not out of the room",getField(screen,"roomExit"));
         assertFalse(screen.isFinishing());
@@ -2153,6 +2159,25 @@ public class RoomAdapterTest extends RoomActivityFixture {
         shadowOf(android.os.Looper.getMainLooper()).idle();
         assertEquals("nothing sent",sentBefore,getLink().getSent().size());
         assertNotNull("still not out of the room",getField(screen,"roomExit"));
+        assertFalse(screen.isFinishing());
+    }
+
+    /** Pass 14, report item 5: the host's Leave Room?, open while the link is out, is asked again without End for Everyone
+     *  and the host line once the link is given up on (Couldn't Reconnect). */
+    @Test public void aHostsLeaveRoomLosesEndForEveryoneWhenTheLinkIsGivenUp() {
+        playFilm();
+        RoomPlayLayer layer = mountLayer();
+        tick(1000);
+        getLink().lose();
+        backOnLost(false);
+        assertNotNull(find(layer,"End for Everyone"));
+        tick(32000);
+        assertEquals(Link.FAILED,playUI.getState().getLink());
+        shadowOf(android.os.Looper.getMainLooper()).idle();
+        assertNotNull(find(layer,"Leave Room?"));
+        for (String words : List.of("Stay","Exit","Continue Alone")) assertNotNull(words,find(layer,words));
+        assertNull(find(layer,"End for Everyone"));
+        assertNull(find(layer,"After 30 seconds, the longest-joined guest still here will host."));
         assertFalse(screen.isFinishing());
     }
 

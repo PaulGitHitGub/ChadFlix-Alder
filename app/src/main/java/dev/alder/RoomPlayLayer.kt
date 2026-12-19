@@ -1593,8 +1593,9 @@ internal class RoomPlayLayer @JvmOverloads constructor(
     private var leaveAsked = -1 // the open Leave Room?'s [leaveShape]
     val asking get() = askKey != null
 
-    /** Leave Room?'s three shapes: 0 a guest, 1 the host with guests, 2 the host on their own. */
-    private fun leaveShape(s: RoomPlay) = if (!s.canSeek) 0 else if (s.viewers.size > 1) 1 else 2
+    /** Leave Room?'s three shapes: 0 a guest, 1 the host with guests, 2 the host on their own. After Couldn't Reconnect a
+     *  host's too is a guest's: the room may have a new host by now, and nothing can be sent to it (no End for Everyone). */
+    private fun leaveShape(s: RoomPlay) = if (!s.canSeek || s.link == Link.FAILED) 0 else if (s.viewers.size > 1) 1 else 2
 
     /** Back over the picture, or Leave Room in People: Stay, Exit and Continue Alone, with the host's End
      *  for Everyone; the host on their own gets only Stay and Exit. The movie plays on. */
