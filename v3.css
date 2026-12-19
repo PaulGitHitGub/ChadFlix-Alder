@@ -180,47 +180,45 @@
 .pexit-hint { margin-top: 24px; font-size: 25px; color: var(--text2); }
 .pexit-hint kbd { margin: 0 4px; }
 .ptop { position: absolute; left: 0; right: 0; top: 0; height: 240px; background: linear-gradient(180deg, rgba(14,12,10,.6), transparent); }
-.pbot { position: absolute; left: 0; right: 0; bottom: 0; height: 440px; background: linear-gradient(0deg, rgba(14,12,10,.75), rgba(14,12,10,.35) 50%, transparent); }
+.pbot { position: absolute; left: 0; right: 0; bottom: 0; height: 300px; background: linear-gradient(0deg, rgba(14,12,10,.84), rgba(14,12,10,.5) 40%, transparent); }
 .pends { left: 96px; top: 62px; font-size: 29px; font-weight: 600; color: rgba(255,255,255,.7); text-shadow: 0 2px 16px rgba(0,0,0,.8); }
-.pchap { left: 96px; bottom: 274px; padding: 6px 20px; border-radius: 24px; background: rgba(14,12,10,.8); font-size: 25px; color: var(--text2); white-space: pre; visibility: hidden; }
+.pchap { left: 226px; bottom: 180px; padding: 6px 20px; border-radius: 24px; background: rgba(14,12,10,.8); font-size: 25px; color: var(--text2); white-space: pre; visibility: hidden; }
 .pchap.snap { background: rgba(14,12,10,.9); box-shadow: inset 0 0 0 2px rgba(243,217,177,.6); color: var(--tungsten); }
-.pbar { left: 96px; bottom: 222px; width: 1728px; height: 48px; cursor: pointer; }
+.ptimes { left: 80px; right: 80px; bottom: 132px; height: 44px; border-radius: 22px; } /* lit as a row while the timeline has the remote */
+.ptimes.focus { background: var(--rowf); }
+.pbar { left: 226px; bottom: 132px; width: 1468px; height: 44px; cursor: pointer; }
 .pbar > * { position: absolute; top: 50%; }
-.pbar .trk, .pbar .buf, .pbar .pld, .pbar .seg { left: 12px; height: 6px; margin-top: -3px; border-radius: 3px; }
-.pbar .trk { right: 12px; background: rgba(243,238,230,.25); }
+.pbar .trk, .pbar .buf, .pbar .pld, .pbar .seg { left: 9px; height: 4px; margin-top: -2px; border-radius: 2px; }
+.pbar .trk { right: 9px; background: rgba(243,238,230,.25); }
 .pbar .buf { background: rgba(243,238,230,.45); }
 .pbar .seg { border-radius: 0; background: rgba(243,217,177,.2); }
-.pbar .pld { background: var(--tungsten); box-shadow: 0 0 8px rgba(243,217,177,.35); }
+.pbar .pld { background: var(--tungsten); } /* no glow */
 .pbar .tk { width: 3.2px; height: 10px; margin: -5px 0 0 -1.6px; background: rgba(243,238,230,.8); box-shadow: 0 0 0 1.4px var(--base); }
 .pbar .tk.accent { background: var(--tungsten); }
-.pbar .knob { width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 50%; background: var(--text); }
-.pbar.focus .trk, .pbar.focus .buf, .pbar.focus .pld, .pbar.focus .seg { left: 18px; height: 8px; margin-top: -4px; }
-.pbar.focus .trk { right: 18px; }
-.pbar.focus .tk { height: 18px; margin-top: -9px; }
-.pbar.focus .knob { width: 36px; height: 36px; margin: -18px 0 0 -18px; }
-.pel, .prem { bottom: 182px; font-size: 25px; color: var(--text); text-shadow: 0 2px 16px rgba(0,0,0,.8); font-variant-numeric: tabular-nums; }
-.pel { left: 96px; } .prem { right: 96px; }
-.pbtns { left: 0; right: 0; bottom: 22px; height: 152px; display: flex; justify-content: center; }
-.pside { flex: 1; display: flex; align-items: flex-start; }
-.pside.l { justify-content: flex-end; } .pside.r { justify-content: flex-start; }
-.pdiv { width: 2px; height: 44px; margin: 28px 20px 0; background: var(--edge); }
-.pcell { position: relative; width: 124px; height: 152px; display: flex; justify-content: center; transition: opacity .15s; }
-.pcell.prim { width: 140px; }
+.pbar .knob { width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: #fff; box-shadow: 0 0 6px rgba(0,0,0,.45); }
+.pbar.focus .trk, .pbar.focus .buf, .pbar.focus .pld, .pbar.focus .seg { left: 15px; height: 6px; margin-top: -3px; }
+.pbar.focus .trk { right: 15px; }
+.pbar.focus .tk { height: 14px; margin-top: -7px; }
+.pbar.focus .knob { width: 30px; height: 30px; margin: -15px 0 0 -15px; }
+.pel, .prem { bottom: 132px; height: 44px; line-height: 44px; min-width: 96px; font-size: 25px; color: #fff; text-shadow: 0 2px 16px rgba(0,0,0,.8); font-variant-numeric: tabular-nums; }
+.pel { left: 96px; font-size: 29px; font-weight: 600; } .prem { right: 96px; text-align: right; }
+/* Under it the dock's 72 px pills, 40 px over the bottom: Pause (ringed at rest), Audio & Subtitles and Info; Next Episode and Change Source on the right */
+.pbtns { left: 96px; right: 96px; bottom: 40px; height: 72px; display: flex; align-items: center; gap: 12px; }
+.pgap { flex: 1; }
+.pcell { flex: none; transition: opacity .15s; }
 .pcell.dim { opacity: .45; }
-.pbtn { width: 80px; height: 80px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--text); cursor: pointer;
-  background: linear-gradient(var(--glass), var(--glass)), rgba(14,12,10,.65); box-shadow: inset 0 2px rgba(255,245,230,.3), inset 0 0 0 2px var(--edge); transition: transform .15s var(--ease), background-color .15s; }
-.pcell.focus .pbtn { background: #fff; color: var(--base); }
-.prim .pbtn { width: 112px; height: 112px; box-shadow: inset 0 2px rgba(255,245,230,.3), inset 0 0 0 4px rgba(243,238,230,.55); }
-.pcell.prim.focus .pbtn { background: #fff; box-shadow: none; transform: scale(1.06); }
-.plab { position: absolute; top: 96px; left: 50%; width: 320px; margin-left: -160px; text-align: center; font-size: 25px; color: var(--text2); white-space: nowrap; visibility: hidden; text-shadow: 0 2px 16px rgba(0,0,0,.8); }
-.prim .plab { top: 118px; }
-.pcell.focus .plab { visibility: visible; }
+.pbtn { height: 72px; padding: 0 26px 0 22px; border-radius: 36px; display: flex; align-items: center; gap: 10px; color: #fff; cursor: pointer; font-size: 25px; font-weight: 600; white-space: nowrap;
+  background: linear-gradient(var(--glass), var(--glass)), rgba(14,12,10,.65); box-shadow: inset 0 0 0 2px var(--edge); transition: background-color .15s; }
+.pbtn svg { flex: none; }
+.pcell.round .pbtn { width: 72px; padding: 0; justify-content: center; gap: 0; }
+.prim .pbtn { min-width: 174px; box-shadow: inset 0 0 0 4px rgba(243,238,230,.55); } /* fixed: Play doesn't move the row */
+.pcell.focus .pbtn, .pcell.prim.focus .pbtn { background: #fff; color: var(--base); box-shadow: none; }
 /* Audio | Subtitles | Appearance, over the picture dimmed black at 0.6 */
 .pmenu { position: absolute; inset: 0; opacity: 0; pointer-events: none; transition: opacity .18s ease-in, visibility 0s .18s; visibility: hidden; }
 .pmenu.on { opacity: 1; pointer-events: auto; visibility: visible; transition: opacity .24s var(--ease); }
 .pmenu .mdim { position: absolute; inset: 0; background: rgba(0,0,0,.6); }
 /* Compact language columns expand for More. */
-.mpanel { left: 0; bottom: 286px; display: flex; align-items: flex-start; }
+.mpanel { left: 0; bottom: 194px; display: flex; align-items: flex-start; }
 .mcol { position: relative; flex: none; }
 .mcol + .mcol { margin-left: 84px; }
 .mh { text-align: center; position: relative; height: 60px; margin-right: 12px; padding: 0 24px; line-height: 34px; font-size: 25px; font-weight: 600; color: var(--text2); white-space: nowrap; text-shadow: 0 2px 16px rgba(0,0,0,.8); }
@@ -256,7 +254,7 @@
 .pinfoshade { position: absolute; inset: 0; background: rgba(0,0,0,.72); opacity: 0; transition: opacity .18s ease-in, visibility 0s .18s; visibility: hidden; pointer-events: none; }
 .pinfoshade.on, .pinfo.on { opacity: 1; visibility: visible; transition: opacity .24s var(--ease); }
 .pinfo { position: absolute; inset: 0; opacity: 0; transition: opacity .18s ease-in, visibility 0s .18s; visibility: hidden; pointer-events: none; }
-.istack { left: 96px; bottom: 366px; width: 1120px; }
+.istack { left: 96px; bottom: 272px; width: 1120px; }
 .ilogo { position: relative; width: 1120px; height: 150px; }
 .ilogo img { position: absolute; left: 0; bottom: 0; max-width: 450px; max-height: 150px; object-fit: contain; object-position: left bottom; }
 .ilogo .ttl { position: absolute; left: 0; bottom: 0; font-size: 58px; font-weight: 700; color: var(--text); visibility: hidden; }
@@ -274,7 +272,7 @@
 /* Skip Intro / Next Episode (DrainButton): the cream fill is the timer; the words black over it, cream over the dark */
 .pskip { position: absolute; right: 96px; bottom: 176px; display: none; transition: transform .2s ease; }
 .pskip.on { display: block; }
-.pskip.raise { transform: translateY(-98px); } /* Skip Intro with the controls up: its foot level with the chapter pill's, above the bar (SKIP_RAISE 49 dp) */
+.pskip.raise { transform: translateY(-20px); } /* Skip Intro with the controls up: its foot 20 px over the timeline row (SKIP_RAISE 10 dp) */
 .pskip.on > * { animation: pillIn .2s ease-out; } /* Next Episode and Skip Intro fade in, rising 8 dp (BUTTON_RISE) */
 @keyframes pillIn { from { opacity: 0; transform: translateY(16px); } }
 .pskip.focus .drain::after { border-width: 4px; border-color: #fff; } /* focused with the controls up: a white edge */
@@ -445,7 +443,7 @@
 .pfh { position: absolute; inset: 244px 0 auto; font-size: 58px; font-weight: 600; text-shadow: 0 2px 6px #000; }
 .pfrow { position: absolute; inset: 392px 0 auto; display: flex; justify-content: center; gap: 40px; }
 .pfwrap .pf { width: 248px; display: flex; flex-direction: column; align-items: center; }
-.pfa { width: 200px; height: 200px; border-radius: 50%; display: grid; place-items: center; font-size: 96px; font-weight: 600; color: var(--base); }
+.pfa { width: 200px; height: 200px; border-radius: 50%; display: grid; place-items: center; font-size: 96px; font-weight: 600; color: #fff; }
 .pf .pfa { opacity: .6; transition: transform .15s var(--ease), opacity .15s var(--ease); }
 .pf.add .pfa { color: var(--text2); font-size: 84px; font-weight: 500; }
 .pf .pfa.pfglass { border-radius: 50%; border-style: dashed; }

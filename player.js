@@ -315,12 +315,15 @@ function openPlayer(f, ep, at, src, streams = null) {
   chapters.unshift({ t: 0, title: 'Chapter 1' });
   PL = { f, ep: ep ? { s: ep.s, e: ep.e } : null, src, streams, dur, pos: Math.min(at || 0, dur - 60000), playing: false, phase: 'start', phaseAt: performance.now(), pct: -1,
     shown: false, focus: 'btn', bi: 0, menu: null, info: false, scrubTo: -1, snap: false, rep: 0, last: performance.now(),
-    btns: show && ep && nextEp(f, ep) ? ['stream', 'audio', 'play', 'next', 'info'] : ['stream', 'audio', 'play', 'info'],
+    btns: ['play', 'audio', 'info', ...(show && ep && nextEp(f, ep) ? ['next'] : []), 'stream'], // the dock, left to right
     chapters, segs: show ? [{ name: 'Skip Recap', start: 0, end: 8000, skipped: false }, { name: 'Skip Intro', start: 8000, end: 72000, skipped: false }] : [],
     skipOf: null, upAt: dur - clamp(dur / 30, 40000, 90000), upNext: false, upDismissed: false, // the made-up credits start: Next Episode opens there and fills to the end
     audio: 'a0', sub: show ? 's1' : 'off', exp: { audio: false, subs: false } };
+  PL.room = typeof takeRoom === 'function' ? takeRoom() : null; // a Watch Party's film (room.js): React, Chat and People take the right
+  if (PL.room) PL.btns = ['play', 'audio', 'info', 'react', 'chat', 'people'];
   PL.bi = PL.btns.indexOf('play');
   buildPlayer();
+  if (PL.room) roomLayer();
   clearInterval(plTimer); plTimer = setInterval(plTick, 100);
 }
 function closePlayer(creditsExit = false) {
@@ -347,6 +350,7 @@ function closePlayer(creditsExit = false) {
     if (H.rows[H.row] && H.rows[H.row].cw) { H.cols[H.tab + ':' + H.row] = Math.max(0, H.rows[H.row].items.indexOf(f)); updateHome(); }
   }
   if (p.streams) { ST = p.streams; showStreams(); }
+  if (p.room || p.roomLeft) roomClosed(p.room || p.roomLeft); // back where the room was opened
 }
 function plTick() {
   const p = PL; if (!p) return;
@@ -416,24 +420,26 @@ function reload(src) { const p = PL; p.src = src; p.phase = 'start'; p.phaseAt =
 
 /* ===== Layout ===== */
 const clock = ms => { const s = Math.floor(ms / 1000); return s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-const BTN = { stream: ['Change Source', 'layers'], audio: ['Audio & Subtitles', 'subtitles'], play: ['Pause', 'pause'], next: ['Next Episode', 'next'], info: ['Info', 'info'] };
-const BAR_W = 1728;
+const BTN = { stream: ['Change Source', 'layers'], audio: ['Audio & Subtitles', 'subtitles'], play: ['Pause', 'pause'], next: ['Next Episode', 'next'], info: ['Info', 'info'],
+  react: ['React', 'react'], chat: ['Chat', 'chat'], people: ['People', 'people'] }; // a Watch Party's three (room.js)
+const BAR_W = 1468;
 function buildPlayer() {
   const p = PL, f = p.f, el = $('#player');
   const markers = [...p.chapters.slice(1), ...p.segs.filter(g => g.start > 0).map(g => ({ t: g.start, accent: true }))];
   if (p.btns.includes('next')) markers.push({ t: p.upAt, accent: true }); // the credits start
-  const btn = (id, i) => `<div class="pcell${id === 'play' ? ' prim' : ''}" data-b="${id}"><div class="pbtn" data-go="pl:btn:${i}">${ico(BTN[id][1], id === 'play' ? 50 : 40)}</div><div class="plab">${BTN[id][0]}</div></div>`;
-  const left = p.btns.slice(0, p.btns.indexOf('play')), right = p.btns.slice(p.btns.indexOf('play') + 1);
+  // The dock (PlayerActivity.buildDock): each pill its icon and words, Info round; a guest's host in the middle of a Watch Party's row
+  const btn = (id, i) => `<div class="pcell${id === 'play' ? ' prim' : ''}${id === 'info' ? ' round' : ''}" data-b="${id}"><div class="pbtn" data-go="pl:btn:${i}">${ico(BTN[id][1], 36)}${id === 'info' ? '' : `<span class="plab">${BTN[id][0]}</span>`}</div></div>`;
+  const left = p.btns.slice(0, 3), right = p.btns.slice(3);
   el.innerHTML = `<img class="pv" src="${IMG('w1280', f.back)}" alt="" data-go="pl:wake">
     <div class="pshade" data-go="pl:wake"></div><div class="psample"><span>Your subtitles will look like this.</span></div><div class="pinfoshade"></div>
     <div class="pctl">
       <div class="ptop"></div><div class="pbot"></div>
       <div class="a pends"></div>
-      <div class="a pchap"></div>
+      <div class="a ptimes"></div><div class="a pchap"></div>
       <div class="a pbar" data-go="pl:bar"><div class="trk"></div>${p.segs.map(() => '<div class="seg"></div>').join('')}<div class="buf"></div><div class="pld"></div>${markers.map(m => `<i class="tk${m.accent ? ' accent' : ''}" data-at="${m.t}"></i>`).join('')}<div class="knob"></div></div>
       <div class="a pel"></div><div class="a prem"></div>
       <div class="pmenu"></div><div class="pinfo"></div>
-      <div class="a pbtns"><div class="pside l">${left.map(id => btn(id, p.btns.indexOf(id))).join('')}<i class="pdiv"></i></div>${btn('play', p.btns.indexOf('play'))}<div class="pside r"><i class="pdiv"></i>${right.map(id => btn(id, p.btns.indexOf(id))).join('')}</div></div>
+      <div class="a pbtns">${left.map(id => btn(id, p.btns.indexOf(id))).join('')}<i class="pgap"></i>${p.room ? '<div class="phost"></div><i class="pgap"></i>' : ''}${right.map(id => btn(id, p.btns.indexOf(id))).join('')}</div>
     </div>
     <div class="pskip"></div><div class="pstill"></div><div class="pload"></div>
     <div class="pexit" role="dialog" aria-modal="true" aria-labelledby="pexit-title" aria-describedby="pexit-hint" inert>
@@ -500,16 +506,17 @@ function renderControls() {
     c.classList.toggle('dim', !!p.menu && c.dataset.b !== 'audio');
   });
   const play = el.querySelector('.pcell[data-b="play"]');
-  play.querySelector('.pbtn').innerHTML = ico(p.playing ? 'pause' : 'play', 50);
-  play.querySelector('.plab').textContent = p.playing ? 'Pause' : 'Play';
+  play.querySelector('.pbtn').innerHTML = ico(p.playing ? 'pause' : 'play', 36) + `<span class="plab">${p.playing ? 'Pause' : 'Play'}</span>`;
   el.querySelector('.pbar').classList.toggle('focus', p.shown && p.focus === 'bar');
+  el.querySelector('.ptimes').classList.toggle('focus', p.shown && p.focus === 'bar');
   renderProgress(); renderMenu(); renderInfo();
+  if (p.room) renderRoom();
 }
 function renderProgress() {
   const p = PL, el = $('#player'); if (!el || !p || !el.querySelector('.pbar')) return;
   p.drawnAt = performance.now();
   const pos = p.scrubTo >= 0 ? p.scrubTo : p.pos, focused = p.shown && p.focus === 'bar';
-  const r = focused ? 18 : 12, x = t => r + (BAR_W - 2 * r) * clamp(t / p.dur, 0, 1);
+  const r = focused ? 15 : 9, x = t => r + (BAR_W - 2 * r) * clamp(t / p.dur, 0, 1);
   const bar = el.querySelector('.pbar');
   bar.querySelector('.buf').style.width = x(Math.min(p.dur, p.pos + (p.phase === 'play' ? 150000 : 0))) - r + 'px';
   bar.querySelector('.pld').style.width = x(pos) - r + 'px';
@@ -833,6 +840,7 @@ function playerKey(k, o) {
   }
   if (p.still) return stillKey(k);
   if (p.phase === 'start') { if (k === 'Back') closePlayer(); return; } // only Back works before the picture
+  if (p.room && roomPlayerKey(k, o)) return; // the room's panels, Leave Room? and a guest's seek keys first (RoomPlayLayer.key)
   if (k === 'PlayPause') return togglePlay();
   if (k === 'FF' || k === 'RW') { if (p.upNext) dismissUpNext(); showControls('bar'); return scrub(k === 'FF' ? SKIP : -SKIP); }
   // Back during credits skips Sources. Returning to More Episodes keeps its place.
@@ -915,6 +923,7 @@ function playerClick(g, a, b) {
     if (g === 'pl' && a === 'exit') return b === 'yes' ? closePlayer() : setExitConfirm(false);
     return;
   }
+  if (g === 'rp') return roomClick(a, b);
   if (g === 'pl' && a === 'wake') { if (p.phase !== 'start') { if (p.shown) hideControls(true); else showControls('play'); } return; }
   if (p.phase === 'start') return;
   if (g === 'pl' && a === 'drain') return p.upNext ? playNext() : closeSkip(true);

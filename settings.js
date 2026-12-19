@@ -157,7 +157,7 @@ const GROUPS = [['Quick Settings', 'settings', 'Your selected settings. Hold OK 
   ['Advanced', 'settings', 'Settings most people never need to change.'], ['About', 'info', 'About ChadFlix.']];
 const lang = (key, label, hint, empty = 'TV Language') => ({ kind: 'lang', key, label, hint, empty, perProfile: true });
 const act = (label, value, hint, open, o = {}) => Object.assign({ kind: 'action', label, value, hint, open }, o);
-const VERSION = '1.4-chadflix.27', DEMO_UPDATE = '1.4-chadflix.28';
+const VERSION = '1.4-chadflix.28', DEMO_UPDATE = '1.4-chadflix.29';
 let updateReady = new URLSearchParams(location.hash.slice(1)).has('update');
 const updateDot = () => updateReady ? '<i class="update-dot"></i>' : '';
 function groupRows(g) {
@@ -172,7 +172,8 @@ function groupRows(g) {
       lang('audioFallback', 'Fallback Audio Language', 'With My language first, ChadFlix tries your chosen language, this fallback, then English. Select Off to use only your chosen language.', OFF),
       act('App Language', () => APP_LANGUAGES[SV.appLang || 0], 'Menus, buttons and settings show in this language. Titles and descriptions come from your add-ons.',
         () => choose({ title: 'App Language', items: APP_LANGUAGES, checked: SV.appLang || 0, pick: i => { SV.appLang = i; if (i > 1) toast('The demo stays in English.'); renderSettings(); } }), { right: true })];
-    case 6: return [act('Switch Profile', () => '', 'Choose who is watching.', () => openProfiles(true)),
+    case 6: return [act('Join Room', () => '', `Joining as ${profileName()}.`, openJoin, { right: true }),
+      act('Switch Profile', () => '', 'Choose who is watching.', () => openProfiles(true)),
       act('My Add-ons', () => `${ADDONS.length} Installed`, 'Add by URL, reorder or remove this profile’s add-ons.', openAddons),
       act('Reload Add-ons from Stremio', () => SV.reload || '', 'Fetch this profile’s add-ons after installing some elsewhere.', () => { SV.reload = 'Reloading…'; renderSettings(); setTimeout(() => { SV.reload = `${ADDONS.length} Installed`; if (SET) renderSettings(); }, 900); }),
       act('Share My Streaming Sources', () => profileSettings().share ? ON : OFF, 'Other profiles on this TV can find sources with this profile’s stream add-ons. Your add-on’s provider may see what they play.', () => { profileSettings().share = !profileSettings().share; saveProfiles(); renderSettings(); }),
@@ -196,7 +197,11 @@ const NO_QUICK = ['Switch Profile', 'My Add-ons', 'Shared by Sam', 'Reload Add-o
 const quickId = row => row.key || row.label;
 const quickRows = () => [1, 2, 3, 4, 6, 7].flatMap(groupRows).concat(generalRows(), tabsShortcut).filter(r => !NO_QUICK.includes(r.label));
 const quickRow = id => quickRows().find(r => quickId(r) === id);
-const quickIds = () => (profileSettings().quick ||= []).filter(quickRow);
+const quickIds = () => { // Join Room is pinned first until it's removed, then stays where it's put (QuickSettings.OPTIONAL)
+  const p = profileSettings(), ids = p.quick ||= [];
+  if (!p.joinPinned) { p.joinPinned = true; if (!ids.includes('Join Room')) ids.unshift('Join Room'); }
+  return ids.filter(quickRow);
+};
 function endQuickReorder() { SV.quickReorder = false; if (SET) SET.picked = null; }
 function quickMenu(row) {
   const ids = quickIds(), id = quickId(row), at = ids.indexOf(id);
@@ -247,14 +252,13 @@ function confirmDemoClear() {
   animateSettings();
 }
 
-// Only the 1.4-chadflix.27 entries from CHANGELOG.md are listed.
+// Only the 1.4-chadflix.28 entries from CHANGELOG.md are listed.
 const RELEASE_NOTES = [
-  ["New", "A Bell for Notifications", "The bell beside <b>Settings</b> on <b>Home</b>, <b>Search</b> and <b>Calendar</b> lists films that are <b>Now Available</b> and <b>New Episodes</b> from <b>Notify Me</b>."],
-  ["", "Movies or TV in the Calendar", "Switch between <b>Movies</b> and <b>TV</b> beside <b>Filters</b>. The buttons now sit in two short rows, and each profile keeps its choice."],
-  ["Easier to use", "Films in Theaters Leave New Releases", "Films still only in theaters now leave rows like <b>New Releases</b>, and <b>Search</b> marks them <b>In Theaters Only</b>. A film with a good copy to stream says <b>In Theaters · Stream Available</b>."],
-  ["", "Clearer Player Buttons", "Only the button you're on turns white. <b>Pause</b> keeps a thin ring while you're on another button."],
-  ["Fixes", "Sharper Continue Watching", "<b>Continue Watching</b> posters are sharper, and the time left now shows only on the poster you're on."],
-  ["", "Letterboxd Friend Count", "The number of new <b>Friends</b> activities now sits on the corner of the <b>Letterboxd</b> mark, like the bell's."],
+  ["New", "Watch Party", "Watch a movie in sync with friends on their own TVs. Start a room with <b>Watch Party</b> on a movie's page, after <b>Trailer</b>. <b>Join with a Code.</b> Friends enter the <b>Room Code</b> in <b>Join Room</b>, first in <b>Quick Settings</b>. Everyone presses <b>Ready</b>, then the host presses <b>Start for Everyone</b>. <b>The Host Moves the Movie.</b> Anyone can pause or play. Only the host can skip or move through the movie. <b>Chat and Reactions.</b> Press <b>React</b> to send a reaction. For <b>Chat</b>, press <b>Pair Phone</b> and scan its code with your phone. Faces in the corner show who's watching.", null, "Settings → Profile & Add-ons → Join Room"],
+  ["", "Good to Know", "Up to six people can share a room. Everyone needs this version of ChadFlix or newer. People in a room see your profile name and the movie you're watching."],
+  ["Easier to use", "Player Buttons Sit Lower", "In the player, the timeline and buttons now sit closer to the bottom of the screen, for every movie and show."],
+  ["", "New Profile Colors", "Profiles now come in orange, green, blue, violet and rose, with white initials."],
+  ["", "Gold Ends At", "<b>Ends at</b> on a title's page is now gold."],
 ];
 let releaseFocus = -1, releaseNote = 0, releaseThenUpdate = false, releaseDue = false; // releaseDue: What's New is about to open (the Hold OK tip waits)
 function openWhatsNew() {
@@ -652,7 +656,7 @@ function custClick() {
 
 /* ===== Switch Profile ===== */
 const PF_BRAND = '<img class="pfbrand" src="wordmark.png" alt="ChadFlix">';
-const PF_COLOURS = ['Tungsten', 'Clay', 'Sage', 'Lavender', 'Honey'];
+const PF_COLOURS = ['Orange', 'Green', 'Blue', 'Violet', 'Rose']; // Jewel (Profiles.COLORS)
 const PF_KEYS = ['abcdef', 'ghijkl', 'mnopqr', 'stuvwx', 'yz'].map(row => [...row])
   .concat([['⇧', 'SPACE', '⌫', '⌨']]);
 let profileClockTimer;

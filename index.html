@@ -246,6 +246,7 @@ img.broken { visibility: hidden; }
 /* One left column, stacked like the app's (a short plot moves what's below it up) */
 .dcol { left: 96px; top: 48px; width: 1040px; display: flex; flex-direction: column; align-items: flex-start; }
 .dends { height: 36px; line-height: 36px; font-size: 25px; color: var(--text2); }
+.dends.gold { color: rgba(243,217,177,.8); font-variant-numeric: tabular-nums; } .dends.gold b { font-weight: 600; color: var(--tungsten); }
 /* Ends at is the column's first line (24 dp), so it scrolls with the title. The title starts at one height (50 dp) on every page: the box is top-pinned and wraps the logo, or the text title's caps to its
    baseline (Inter's ascent above the caps and the descent trimmed by margins), and the facts sit 8 dp under it. */
 .dcol[hidden] { display:none; }
@@ -330,6 +331,7 @@ img.broken { visibility: hidden; }
 </style>
 <link rel="stylesheet" href="v3.css">
 <link rel="stylesheet" href="release.css">
+<link rel="stylesheet" href="room.css">
 </head>
 <body>
 <div id="stage"><div id="tv">
@@ -1446,6 +1448,8 @@ function endsLine(f) {
   const left = durOf(f) - resumeOf(f);
   return (f.mins || f.show) && left > 0 ? `Ends at ${endsAt(left / 60000)}` : '';
 }
+/* .28: the Home facts line's gold, as the lobby draws it: "Ends at" in tungsten at 80%, the time in tungsten, semibold */
+const endsHtml = f => esc(endsLine(f)).replace(/^Ends at (.+)$/, 'Ends at <b>$1</b>');
 function editWatchlistName(list, first, done) {
   chooseText(list ? 'Rename' : 'New Watchlist', list?.name || '', name => {
     if (!name || watchlists.some(l => l !== list && l.name.toLowerCase() === name.toLowerCase())) {
@@ -1567,14 +1571,14 @@ function openDetails(f) {
   const parent = DT?.row ? DT : null;
   const resumeAt = resumeOf(f), up = upToDate(f); // player.js: where this title was left, 0 for none; guide.js: nothing left to watch
   // DetailsActivity.addWatch: [Play (More Episodes leads when caught up on a show)] [More Episodes] [Trailer] in a row, the icons 12 dp under them
-  DT = { f, parent, people: peopleOf(f), zone: 'acts', i: 0, upFrom: 0, acts: [...(up ? [] : [playLabel(f)]), ...(f.show ? ['More Episodes'] : []), ...(window.TRAILERS?.[f.id] ? ['Trailer'] : [])],
+  DT = { f, parent, people: peopleOf(f), zone: 'acts', i: 0, upFrom: 0, acts: [...(up ? [] : [playLabel(f)]), ...(f.show ? ['More Episodes'] : []), ...(window.TRAILERS?.[f.id] ? ['Trailer'] : []), ...(f.show ? [] : ['Watch Party'])], // Watch Party: a released film (DetailsActivity, room.js)
     icons: [...(resumeAt ? ['over'] : []), 'rate', 'list', 'similar'] }; // Start Over only for a title part-watched (DetailsActivity)
   if (f.show) DT.acts.push(alertOn(f) ? "Stop Notifying" : "Notify Me");
   if (f.out) DT.acts = [notifyLabel(f), ...(window.TRAILERS?.[f.id] ? ['Trailer'] : []), 'Sources'];
   const el = $('#details');
   const facts = [String(f.y), f.out && IN_THEATERS.has(f.id) && 'In Theaters Only', f.g[0], f.show ? f.rt : summaryLength(f)].filter(Boolean).join(DOT);
   el.innerHTML = `<img class="bg" src="${IMG('w1280', f.back)}" alt=""><div class="scrim"></div>
-    <div class="a dcol"><div class="dends">${endsLine(f)}</div>
+    <div class="a dcol"><div class="dends${f.out ? '' : ' gold'}">${endsHtml(f)}</div>
     <div class="dtitle${f.logo ? '' : ' text'}"><div class="ttl">${esc(f.t)}</div>${f.logo ? `<img src="${IMG('w500', f.logo)}" alt="${esc(f.t)}" onerror="this.parentNode.classList.add('text')">` : ''}</div>
     <div class="dmeta">${f.cert ? `<span class="cert">${esc(f.cert)}</span>${DOT}` : ''}<span>${esc(facts)}</span></div>
     ${ratingHtml('dscore', f)}
@@ -1598,7 +1602,7 @@ function openDetails(f) {
   el.classList.remove('hidden');
   fitCastNames();
   fitPlot();
-  clearInterval(endsTimer); endsTimer = setInterval(() => { const d = $('#details .dends'); if (d) d.textContent = f.out ? releaseWhen(f) : endsLine(f); }, 60000);
+  clearInterval(endsTimer); endsTimer = setInterval(() => { const d = $('#details .dends'); if (d) { if (f.out) d.textContent = releaseWhen(f); else d.innerHTML = endsHtml(f); } }, 60000);
   updateDetails();
 }
 /* Details shares a size across the strip. Search and lists give each name two lines under its portrait. */
@@ -1681,6 +1685,7 @@ function detailsKey(k, o = {}) {
     if (f.out && DT.i === 0) { if (!o.rep) { toggleNotify(f); releaseDetails(f); } return; }
     if (f.show && ['Stop Notifying','Notify Me'].includes(a)) return showAlerts(f);
     if (a === 'Sources') return playTitle(f, false, undefined, true);
+    if (a === 'Watch Party') return hostParty(f);
     if (a === 'More Episodes') return showGuide();
     if (DT.i === 0) { // Play or Resume (player.js); holding OK opens the streams
       if (!o.kb) return playTitle(f, false);
@@ -1765,6 +1770,7 @@ function press(k, o = {}) {
     if (k === 'OK') { if (!o.rep) tipEl.classList.add('fill'); } else { closeTip(k === 'Back'); if (k === 'Back') return; }
   }
   if (CH) return chooseKey(k, o);
+  if (RC || RM) return roomKey(k, o);
   if (NC) return centerKey(k, o);
   if (releaseFocus >= 0) return releaseKey(k, o.rep);
   if (SET) return settingsKey(k, o);
@@ -1807,6 +1813,7 @@ $('#tv').addEventListener('click', e => {
   const el = e.target.closest('[data-go]'); if (!el) return;
   const [g, a, b] = el.dataset.go.split(':'), P = X && X.panel;
   if (CH) return chooseClick(g, a);
+  if (RC || RM) return partyClick(g, a, b);
   if (NC) return centerClick(g, a, b);
   if (releaseFocus >= 0) { if (g === 'release') releaseClick(+a); return; }
   if (SET) return settingsClick(g, a, b);
@@ -1904,7 +1911,7 @@ function fit() {
   $('#tv').style.transform = `translate(${(w - 1920 * s) / 2}px, ${(h - 1080 * s) / 2}px) scale(${s})`;
 }
 addEventListener('resize', fit); fit();
-Trailer.home = () => !(CH || SET || PL || DT || POP || X || releaseFocus >= 0); // Home is the screen on top
+Trailer.home = () => !(CH || RC || RM || SET || PL || DT || POP || X || releaseFocus >= 0); // Home is the screen on top
 Trailer.explore = () => !!(X && (X.focus === 'grid' || X.panel?.kind === 'filters') && !X.entry && !(CH || SET || PL || DT || POP || releaseFocus >= 0));
 function start() {
   if (!FILMS.length) { toast('data.js didn’t load.'); return; }
@@ -1934,5 +1941,6 @@ Promise.all([document.fonts && document.fonts.load ? document.fonts.load('500 26
 <script src="calendar.js"></script>
 <script src="ask.js"></script>
 <script src="notify.js"></script>
+<script src="room.js"></script>
 </body>
 </html>
