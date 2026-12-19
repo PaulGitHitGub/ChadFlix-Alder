@@ -46,10 +46,13 @@ internal object RecapText {
 
     /** For TV tests' timing: when this TV's join code was entered (elapsedRealtime), 0 when it did not join by code. */
     @Volatile @JvmField var since = 0L
-    /** One log line per recap step with the ms since [since]: the step's name only, never text or URLs. */
+    /** One RoomRecap debug line per recap step (adb shell setprop log.tag.RoomRecap DEBUG) with the ms since [since]: the step's name only, never text or URLs. */
     fun lap(step: String) {
         val at = since
-        if (at > 0) runCatching { android.util.Log.i("RoomReopen", "recap step=$step ms=${android.os.SystemClock.elapsedRealtime() - at}") }
+        if (at > 0) runCatching {
+            if (android.util.Log.isLoggable("RoomRecap", android.util.Log.DEBUG))
+                android.util.Log.d("RoomRecap", "step=$step ms=${android.os.SystemClock.elapsedRealtime() - at}")
+        }
     }
 
     /** The service's reply to POST /recap: its recap, or null for anything but HTTP 200 with a JSON `recap` string of 1 to
