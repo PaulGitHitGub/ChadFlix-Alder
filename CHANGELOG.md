@@ -17,6 +17,27 @@ Put changes that are not released under `## Unreleased`. Before each release, re
 each entry that does not follow these rules. Then rename that heading to the version number.
 
 <!-- ChadFlix: give each release its own section here, named as versionName. Do not rename Unreleased: it is Alder's. -->
+## 1.4-chadflix.28
+
+### New
+<!-- Spotlight -->
+- **Watch Party.** Watch a movie in sync with friends on their own TVs. Start a room with **Watch Party** on a movie's page, after **Trailer**.
+<!-- Spotlight -->
+- **Join with a Code.** Friends enter the **Room Code** in **Join Room**, first in **Quick Settings**. Everyone presses **Ready**, then the host presses **Start for Everyone**. **Settings → Profile & Add-ons → Join Room**
+<!-- Spotlight -->
+- **The Host Moves the Movie.** Anyone can pause or play. Only the host can skip or move through the movie, and guests see **Only the host can move the movie.**
+<!-- Spotlight -->
+- **Chat and Reactions.** Press **React** to send a reaction. For **Chat**, press **Pair Phone** and scan its code with your phone. Faces in the corner show who's watching.
+- **Back in the Room.** If a TV drops, it shows **Reconnecting…** and rejoins by itself. Press **Leave Room** to go, and the others can keep watching.
+- **Who Can Join.** Up to six people can share a room. Everyone needs this version of ChadFlix or newer.
+- **What a Room Shares.** People in a room see your profile name and the movie you're watching.
+
+### Easier to use
+<!-- Spotlight -->
+- **Player Buttons Sit Lower.** In the player, the timeline and buttons now sit closer to the bottom of the screen, for every movie and show.
+- **New Profile Colors.** Profiles now come in orange, green, blue, violet and rose, with white initials.
+- **Gold Ends At.** **Ends at** on a title's page is now gold.
+
 ## 1.4-chadflix.27
 
 ### New

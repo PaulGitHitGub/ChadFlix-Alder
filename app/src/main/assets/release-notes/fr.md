@@ -1,3 +1,24 @@
+## 1.4-chadflix.28
+
+### Nouveautés
+<!-- Spotlight -->
+- **Soirée Ciné.** Regardez un film en même temps que vos amis, chacun sur sa télé. Ouvrez une salle avec **Soirée Ciné** sur la page d’un film, après **Bande-annonce**.
+<!-- Spotlight -->
+- **Rejoindre avec un code.** Vos amis saisissent le **Code de la Salle** dans **Rejoindre la Salle**, en tête des **Réglages rapides**. Chacun appuie sur **Prêt**, puis l’hôte appuie sur **Lancer pour Tous**. **Paramètres → Profil et extensions → Rejoindre la Salle**
+<!-- Spotlight -->
+- **L’hôte déplace le film.** Tout le monde peut mettre en pause ou relancer. Seul l’hôte peut sauter ou avancer et reculer dans le film, et les invités voient **Seul l’hôte peut déplacer le film.**
+<!-- Spotlight -->
+- **Chat et réactions.** Appuyez sur **Réagir** pour envoyer une réaction. Pour le **Chat**, appuyez sur **Associer un téléphone** et scannez son code avec votre téléphone. Les visages dans le coin montrent qui regarde.
+- **De retour dans la salle.** Si une télé perd la connexion, elle affiche **Reconnexion…** et revient toute seule. Appuyez sur **Quitter la Salle** pour partir, et les autres peuvent continuer à regarder.
+- **Qui peut rejoindre.** Une salle accueille jusqu’à six personnes. Tout le monde a besoin de cette version de ChadFlix ou d’une plus récente.
+- **Ce qu’une salle partage.** Les personnes de la salle voient le nom de votre profil et le film que vous regardez.
+
+### Plus simple à utiliser
+<!-- Spotlight -->
+- **Boutons du lecteur plus bas.** Dans le lecteur, la ligne de temps et les boutons sont maintenant plus près du bas de l’écran, pour chaque film et série.
+- **Nouvelles couleurs de profil.** Les profils sont maintenant orange, vert, bleu, violet et rose, avec des initiales blanches.
+- **« Se termine à » en or.** **Se termine à** sur la page d’un titre est maintenant doré.
+
 ## 1.4-chadflix.27
 
 ### Nouveautés

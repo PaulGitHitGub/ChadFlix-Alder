@@ -164,6 +164,21 @@ class ScreenDesignTest {
             .replace(Regex("""(chadflix\.\d+)\.\d+$"""), "$1") // a hotfix (1.4-chadflix.17.1) of its release
         val spotlights = changesFor(log, version).filter { it.spotlight }
         assertTrue("$version has no Spotlight", spotlights.isNotEmpty())
+        if (version == "1.4-chadflix.28") {
+            assertEquals(listOf("Watch Party", "Join with a Code", "The Host Moves the Movie", "Chat and Reactions",
+                "Player Buttons Sit Lower"), spotlights.map { it.title })
+            for (language in listOf("en", "ar", "de", "es", "fr", "hi", "it", "pt")) {
+                val notes = if (language == "en") log else java.io.File(root, "app/src/main/assets/release-notes/$language.md").readText()
+                val entries = changesFor(notes, build)
+                assertEquals(language, changesFor(notes, version).map { it.text }, entries.map { it.text })
+                assertEquals(language, 10, entries.size)
+                assertEquals(language, listOf(0, 1, 2, 3, 7), entries.indices.filter { entries[it].spotlight })
+                if (language == "en") assertEquals("Settings → Profile & Add-ons → Join Room", entries[1].settingsPath)
+                assertTrue(language, entries.all { it.title.isNotBlank() && it.summary.isNotBlank() })
+                assertTrue(language, entries.all { it.image == null && it.detailImage == null && it.player == null })
+            }
+            return
+        }
         if (version == "1.4-chadflix.27") {
             assertEquals(listOf("A Bell for Notifications", "Movies or TV in the Calendar", "Films in Theaters Leave New Releases",
                 "Clearer Player Buttons"), spotlights.map { it.title })

@@ -1,3 +1,24 @@
+## 1.4-chadflix.28
+
+### Novità
+<!-- Spotlight -->
+- **Serata Cinema.** Guarda un film in sincrono con gli amici, ognuno sulla sua TV. Apri una stanza con **Serata Cinema** nella pagina di un film, dopo **Trailer**.
+<!-- Spotlight -->
+- **Entra con un codice.** Gli amici inseriscono il **Codice della Stanza** in **Entra nella Stanza**, primo in **Impostazioni rapide**. Tutti premono **Pronto**, poi l’host preme **Avvia per Tutti**. **Impostazioni → Profilo e add-on → Entra nella Stanza**
+<!-- Spotlight -->
+- **L’host sposta il film.** Chiunque può mettere in pausa o riprodurre. Solo l’host può saltare o muoversi nel film, e gli ospiti vedono **Solo l’host può spostare il film.**
+<!-- Spotlight -->
+- **Chat e reazioni.** Premi **Reagisci** per inviare una reazione. Per la **Chat**, premi **Associa telefono** e scansiona il suo codice con il telefono. I volti nell’angolo mostrano chi sta guardando.
+- **Di nuovo nella stanza.** Se una TV perde la connessione, mostra **Riconnessione…** e rientra da sola. Premi **Esci dalla Stanza** per uscire, e gli altri possono continuare a guardare.
+- **Chi può entrare.** Una stanza accoglie fino a sei persone. Tutti hanno bisogno di questa versione di ChadFlix o di una più recente.
+- **Cosa condivide una stanza.** Chi è nella stanza vede il nome del tuo profilo e il film che stai guardando.
+
+### Più facile da usare
+<!-- Spotlight -->
+- **Pulsanti del player più in basso.** Nel player, la barra del tempo e i pulsanti ora stanno più vicini al bordo inferiore dello schermo, per ogni film e serie.
+- **Nuovi colori dei profili.** I profili ora sono arancione, verde, blu, viola e rosa, con iniziali bianche.
+- **«Finisce alle» in oro.** **Finisce alle** nella pagina di un titolo ora è dorato.
+
 ## 1.4-chadflix.27
 
 ### Novità
