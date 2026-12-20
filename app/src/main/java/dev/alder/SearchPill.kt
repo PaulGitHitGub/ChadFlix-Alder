@@ -53,7 +53,7 @@ internal fun forgetSearchAi(c: Context, id: String) {
  */
 internal fun searchTabs(c: Context, save: List<String>? = null): List<String> = withFixedTabs(savedTabs(c, save))
 
-/** [tabs] with Home's fixed pages a list saved by an earlier version lacks (Calendar), each after the one it follows. */
+/** Insert missing built-in tabs in older saved lists, including Home at the front. */
 internal fun withFixedTabs(tabs: List<String>): List<String> {
     val fixed = tabsFor(emptyList())
     if (fixed.all { it in tabs }) return tabs
@@ -75,11 +75,11 @@ private fun savedTabs(c: Context, save: List<String>?): List<String> {
 
 /**
  * The top bar's page names after the magnifier, as Home shows them: (Settings › Tabs id, the words), in the profile's order,
- * hidden ones gone, Home only when it's the start page. For the bars drawn off Home (Search, the Calendar tab).
+ * hidden ones gone (a hidden Home still shows while it's the start page). For the bars drawn off Home (Search, the Calendar tab).
  */
 internal fun Screen.barTabs(available: List<String>): List<Pair<String, String>> {
     val visible = orderTabs(Settings.tabOrder(this), available).filter { Settings.tabShown(this, it) }
-    return (listOfNotNull("home".takeIf { Settings.startTab(this) == "home" }) + visible).map { id ->
+    return (listOfNotNull("home".takeIf { Settings.startTab(this) == "home" && it !in visible }) + visible).map { id ->
         id to when (id) {
             "home" -> getString(R.string.tab_home)
             "discover" -> getString(R.string.tab_discover)

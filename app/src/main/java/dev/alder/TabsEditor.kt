@@ -7,6 +7,9 @@ import android.content.Context
 internal fun defaultTabShown(id: String): Boolean =
     id != "discover" && id != "live" && !id.startsWith("type:")
 
+internal fun barTabVisible(id: String, shown: Boolean, openTab: String, startTab: String): Boolean =
+    shown || id == openTab || (id == "home" && startTab == "home")
+
 /** Which tab Home actually opens on, matching MainActivity's fallback to Home when [startTab] is hidden. */
 internal fun effectiveStartTab(startTab: String, shown: List<String>): String =
     if (startTab == "home" || startTab !in shown) "home" else startTab
