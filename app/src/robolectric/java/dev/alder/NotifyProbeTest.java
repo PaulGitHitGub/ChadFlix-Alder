@@ -111,31 +111,38 @@ public class NotifyProbeTest {
         var movie = new Meta(new JSONObject().put("type","movie").put("id","tt1").put("name","Movie One"),null);
         long today = java.time.LocalDate.now().toEpochDay();
         Map<String,CinemaOnly.Check> checks = getField(CinemaOnly.INSTANCE,"checks");
-        checks.put("tt1",new CinemaOnly.Check(CinemaOnly.HIDDEN,null,System.currentTimeMillis(),0,0,today-1,null,true,null,0));
-        for (int state=0;state<3;state++) {
+        try {
+            checks.put("tt1",new CinemaOnly.Check(CinemaOnly.HIDDEN,null,System.currentTimeMillis(),0,0,today-1,null,true,null,0));
+            for (int state=0;state<3;state++) {
+                var a = Robolectric.buildActivity(DetailsActivity.class,new Intent().putExtra("id","tt1")).get();
+                slates().put("tt1",new CinemaOnly.Slate(true,state==0?today+5:null,state==2?null:today-1));
+                callInstanceMethod(a,"movieLayout");
+                var stack = new LinearLayout(a);
+                callInstanceMethod(a,"addWatch",ClassParameter.from(Meta.class,movie),ClassParameter.from(LinearLayout.class,stack));
+                TextView ends = callInstanceMethod(a,"getEndsAt");
+                String label = ends.getText().toString();
+                // Owner: no "Digital" anywhere; "Out Fri, Dec 18 (In 3 Days)", else "Release Date TBD".
+                if (state==0) assertTrue(label,label.startsWith("Out ") && !label.contains("TBD"));
+                else assertEquals("Release Date TBD",label);
+                assertEquals(state!=2,words(stack).contains("Sources"));
+                LinearLayout facts = callInstanceMethod(a,"buildMetadataRow",ClassParameter.from(Meta.class,movie),
+                    ClassParameter.from(LinearLayout.class,null),ClassParameter.from(List.class,null));
+                assertTrue(words(facts),words(facts).contains(state==2?"Upcoming":"In Theaters Only"));
+            }
+            // "In Theaters Only" is the verdict's (hidden, as the film's card says), not the dates' alone: with none, the page says nothing.
+            checks.remove("tt1");
+            slates().put("tt1",new CinemaOnly.Slate(true,null,today-1));
             var a = Robolectric.buildActivity(DetailsActivity.class,new Intent().putExtra("id","tt1")).get();
-            slates().put("tt1",new CinemaOnly.Slate(true,state==0?today+5:null,state==2?null:today-1));
             callInstanceMethod(a,"movieLayout");
-            var stack = new LinearLayout(a);
-            callInstanceMethod(a,"addWatch",ClassParameter.from(Meta.class,movie),ClassParameter.from(LinearLayout.class,stack));
-            TextView ends = callInstanceMethod(a,"getEndsAt");
-            String label = ends.getText().toString();
-            // Owner: no "Digital" anywhere; "Out Fri, Dec 18 (In 3 Days)", else "Release Date TBD".
-            if (state==0) assertTrue(label,label.startsWith("Out ") && !label.contains("TBD"));
-            else assertEquals("Release Date TBD",label);
-            assertEquals(state!=2,words(stack).contains("Sources"));
             LinearLayout facts = callInstanceMethod(a,"buildMetadataRow",ClassParameter.from(Meta.class,movie),
                 ClassParameter.from(LinearLayout.class,null),ClassParameter.from(List.class,null));
-            assertTrue(words(facts),words(facts).contains(state==2?"Upcoming":"In Theaters Only"));
+            assertFalse(words(facts),words(facts).contains("In Theaters Only"));
+            kotlin.Pair<String,Integer> note = callInstanceMethod(a,"movieNote");
+            assertEquals("",note.getFirst());
+        } finally {
+            checks.remove("tt1");
+            slates().remove("tt1");
         }
-        // "In Theaters Only" is the verdict's (hidden, as the film's card says), not the dates' alone: with none, the page says nothing.
-        checks.remove("tt1");
-        var a = Robolectric.buildActivity(DetailsActivity.class,new Intent().putExtra("id","tt1")).get();
-        callInstanceMethod(a,"movieLayout");
-        LinearLayout facts = callInstanceMethod(a,"buildMetadataRow",ClassParameter.from(Meta.class,movie),
-            ClassParameter.from(LinearLayout.class,null),ClassParameter.from(List.class,null));
-        assertFalse(words(facts),words(facts).contains("In Theaters Only"));
-        slates().remove("tt1");
     }
 
     @Test public void collectionBadgeReadAndHomeRow() throws Exception {
