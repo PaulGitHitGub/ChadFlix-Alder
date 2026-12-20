@@ -7,6 +7,7 @@ import android.text.Layout
 import android.text.Spanned
 import android.text.style.StyleSpan
 import androidx.media3.common.text.Cue
+import androidx.media3.common.text.CueGroup
 import androidx.media3.extractor.text.webvtt.WebvttParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
@@ -23,6 +24,33 @@ class CueReflowSpansTest {
 
     private fun italics(text: CharSequence) = (text as Spanned).let { s ->
         s.getSpans(0, s.length, StyleSpan::class.java).filter { it.style == Typeface.ITALIC }.map { s.subSequence(s.getSpanStart(it), s.getSpanEnd(it)).toString() }
+    }
+
+    @Test fun overlappingGroupsKeepTheirSideThroughChatChangesUntilEveryCueIsNew() {
+        val captions = CaptionCues()
+        val a = subrip("<i>We reached town,</i>", "met her brother,", "then went home.")
+        val b = subrip("A second voice")
+        val c = subrip("He wins it", "for his brother David,", "for his father Fritz.")
+        var side = 0
+        lateinit var lines: List<Cue>
+        val output = ViewerTextOutput { lines = captions.display(it.cues, side, tv) }
+        output.onCues(CueGroup(listOf(a), 0))
+        val wide = "We reached town, met her\nbrother, then went home."
+        assertEquals(wide, lines.first().text.toString())
+        side = -1
+        output.onCues(CueGroup(listOf(a, b), 1))
+        assertEquals(0, captions.beside)
+        assertEquals(wide, lines.first().text.toString())
+        output.onCues(CueGroup(listOf(c), 2))
+        assertEquals(-1, captions.beside)
+        assertEquals(c.text.toString(), lines.first().text.toString())
+        side = 0
+        output.onCues(CueGroup(listOf(c, b), 3))
+        assertEquals(-1, captions.beside)
+        assertEquals(c.text.toString(), lines.first().text.toString())
+        output.onCues(CueGroup(listOf(a), 4))
+        assertEquals(0, captions.beside)
+        assertEquals(wide, lines.first().text.toString())
     }
 
     @Test fun italicsOverAllThreeLinesStayOneSpanOverTheWhole() {

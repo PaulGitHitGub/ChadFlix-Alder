@@ -442,13 +442,9 @@ internal fun Cue.withViewerStyle(stacked: Boolean = false): Cue {
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal class ViewerTextOutput(private val output: TextOutput) : TextOutput {
-    // Each player gets its own measure after layout, including when a room prewarms the next player.
-    var measure: (() -> LineShare?)? = null
-
     override fun onCues(group: CueGroup) {
         val stacked = stackedWebvtt(group.cues)
-        val share = measure?.invoke()
-        val styled = CueGroup(group.cues.map { it.withViewerStyle(stacked).reflowed(share) }, group.presentationTimeUs)
+        val styled = CueGroup(group.cues.map { it.withViewerStyle(stacked) }, group.presentationTimeUs)
         @Suppress("DEPRECATION")
         output.onCues(styled.cues)
         output.onCues(styled)
@@ -457,8 +453,7 @@ internal class ViewerTextOutput(private val output: TextOutput) : TextOutput {
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal class OffsettableTextRenderer(
-    private val delegate: TextRenderer,
-    val captions: ViewerTextOutput
+    private val delegate: TextRenderer
 ) : Renderer by delegate, RendererCapabilities by delegate {
     @Volatile
     var offsetUs: Long = 0L
@@ -518,7 +513,7 @@ internal inline fun moviePlayer(context: Context, dialogueProcessor: DialogueAud
             super.buildTextRenderers(context, styledOutput, outputLooper, extensionRendererMode, list)
             val wrapped = list.map { r ->
                 if (r is TextRenderer) {
-                    OffsettableTextRenderer(r, styledOutput).also { onText(it) }
+                    OffsettableTextRenderer(r).also { onText(it) }
                 } else r
             }
             out.addAll(wrapped)
@@ -3513,7 +3508,7 @@ class PlayerActivity : Screen() {
             controlsShown = { shown },
             covered = { paused || stopped || panelUp(tray = false) || loading.visibility == View.VISIBLE || stallPanel.visibility == View.VISIBLE },
             captionTop = { captionTop() },
-            cueTop = { now -> captionTop(1, if (now) player.currentCues.cues else emptyList()) },
+            cueTop = { now -> captionTop(1, if (now) captionCues.current(player.currentCues.cues) else emptyList()) },
             timelineX = { ms ->
                 player.duration.takeIf { it != C.TIME_UNSET && it > 0 && bar.width > 0 }?.let { (timeRow?.left ?: 0) + bar.left + bar.xAt(ms) }
             },
@@ -3534,7 +3529,7 @@ class PlayerActivity : Screen() {
      * Watch Together: the highest point the subtitles can reach now, in the player's px (null: none are on). Chat lines and
      * reactions stay above it. It is [subtitlesTop] on where [placeCaptions] puts them, at their size, with the current cues.
      */
-    private fun captionTop(keep: Int = 3, cues: List<androidx.media3.common.text.Cue> = player.currentCues.cues): Int? {
+    private fun captionTop(keep: Int = 3, cues: List<Cue> = captionCues.current(player.currentCues.cues)): Int? {
         if (!player.currentTracks.groups.any { it.type == C.TRACK_TYPE_TEXT && it.isSelected }) return null
         val frame = view.findViewById<View>(androidx.media3.ui.R.id.exo_content_frame) ?: return 0
         val place = placeFor(Settings.subtitlePosition(this), shown) ?: return 0
@@ -4899,26 +4894,24 @@ class PlayerActivity : Screen() {
     private var barPicLine = 0f
     private val captionPaint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG) // Media3's painter's, at its size, default face
     private var barTextWidth = 0f // the width the painter wraps a cue's text to in the bar, less 10% for word wrap, bold and italic
-    /** [captionLineShare] while this player shows: a range's width over the subtitles' line as the painter wraps it now, without the 10%. */
+    /** A range's width over the subtitles' line as the painter wraps it now, including the React tray's padding. */
     private val captionShare = { text: CharSequence, start: Int, end: Int ->
         val subs = view.subtitleView
         val line = if (subs == null) 0 else subs.width - subs.paddingLeft - subs.paddingRight - 2 * (captionPaint.textSize * 0.125f + 0.5f).toInt()
         if (line > 0) captionPaint.measureText(text, start, end) / line else Float.MAX_VALUE // placeFor sized it
     }
-    private val captionMeasure = { captionLineShare(captionShare, subsAside, subsBeside, room?.chatUp == true) }
+    private var captionMeasure: LineShare? = null
 
     /** Puts the subtitles where Subtitle Position, the picture's bars and the controls say ([captionPlace]). Runs when one of those changes, not per cue. */
     /** A menu or Info has faded out: the subtitles back, unless the controls are still fading too (their own end places them). */
     private fun panelGone() { if (shown || controls.visibility != View.VISIBLE) placeCaptions() }
 
     private fun placeCaptions() {
-        textRenderer?.captions?.measure = null
+        captionMeasure = null
         val subs = view.subtitleView ?: return
         val frame = view.findViewById<View>(androidx.media3.ui.R.id.exo_content_frame) ?: return
         val margin = dp(CAPTION_BAR_MARGIN)
         val place = placeFor(Settings.subtitlePosition(this), shown) ?: return
-        textRenderer?.captions?.measure = captionMeasure // the paint is sized: cues from now on re-flow ([reflowed])
-        val wasInBar = captionsInBar
         captionsInBar = place.inBar
         if (place.inBar) {
             barPicScale = frame.height / (view.height - margin).toFloat()
@@ -4931,22 +4924,19 @@ class PlayerActivity : Screen() {
         subs.setPadding(subs.paddingLeft, 0, subs.paddingRight, if (place.inBar) margin else 0)
         placeBeside()
         applySubtitleSize()
-        if (place.inBar || wasInBar || cuesClear > 0 || subsBeside != 0 || subsAside != 0) showCues(player.currentCues.cues)
+        captionMeasure = captionShare
+        showCues(player.currentCues.cues)
         room?.subtitlesMoved() // chat and reactions keep clear of where the subtitles now are
     }
 
     /** Watch Party (owner 2026-12-18): the side the subtitles keep clear of while chat shows ([subsBesideChat]), 0 never... */
     private var subsAside = 0
-    /** ...and the side the cues up now were placed beside, decided as each cue comes ([cuesCame]), so none moves while it shows. */
-    private var subsBeside = 0
-    private var cuesUp: List<Cue> = emptyList()
+    private val captionCues = CaptionCues()
+    private val subsBeside get() = captionCues.beside
 
     /** New cues (PlayerView has just given them to the subtitles as they are): beside the chat if it shows, and what is up moves. */
     private fun cuesCame(cues: List<Cue>) {
-        // Decided as a cue comes: while one that was up stays up (a second speaker joining it, a sign sent again), so does the side.
-        if (cues.none { it in cuesUp }) subsBeside = if (room?.chatUp == true) subsAside else 0
-        cuesUp = cues
-        if (captionsInBar || cuesClear > 0 || cuesLift > 0 || subsAside != 0) showCues(cues)
+        showCues(cues, fromPlayer = true)
         room?.subtitlesMoved() // a taller or file-placed cue: what is up moves or goes, nothing else is rebuilt
     }
 
@@ -4976,9 +4966,11 @@ class PlayerActivity : Screen() {
     /** Watch Party: the lowest point of the room's pill row and the chip under its faces ([RoomPlayLayer.topClear]), 0 with neither. */
     private var cuesClear = 0
 
-    /** [cues] into the subtitles as the chat ([besideCues]), Subtitle Position ([barCues]) and the room's top ([lowered]) have them. Once per cue. */
-    private fun showCues(cues: List<Cue>) {
-        view.subtitleView?.setCues(lifted(lowered(besideCues(if (captionsInBar) barCues(cues) else cues))))
+    /** Recompute breaks from the file after choosing the chat side and applying any tray padding, before counting bar lines. */
+    private fun showCues(cues: List<Cue>, fromPlayer: Boolean = false) {
+        val lines = captionCues.display(cues, if (room?.chatUp == true) subsAside else 0, captionMeasure)
+        if (fromPlayer && lines === cues && !captionsInBar && cuesClear == 0 && cuesLift == 0 && subsAside == 0 && subsBeside == 0) return
+        view.subtitleView?.setCues(lifted(lowered(besideCues(if (captionsInBar) barCues(lines) else lines))))
     }
 
     /**
@@ -5291,7 +5283,6 @@ class PlayerActivity : Screen() {
     }
 
     override fun onDestroy() {
-        textRenderer?.captions?.measure = null
         roomExit?.exit()
         (RoomPlayUi.actions as? RoomPlayerBridge)?.takeIf { it.screen === this }?.detach()
         removeExitPanel()

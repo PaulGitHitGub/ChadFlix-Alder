@@ -135,35 +135,37 @@ class CueReflowTest {
             Cue.Builder().setText(text).setVerticalType(Cue.VERTICAL_TYPE_RL).build())
         for (cue in cues) assertSame(cue, cue.reflowed(tv))
         val plain = Cue.Builder().setText(text).build()
-        assertSame(plain, plain.reflowed(null)) // no captions placed yet
+        assertSame(plain, CaptionCues().display(listOf(plain), 0, null).single()) // no captions placed yet
     }
 
     private val threeLines = "He wins it\nfor his brother David,\nfor his father Fritz."
     private val twoLines = "He wins it for his brother\nDavid, for his father Fritz."
 
-    @Test fun chatKeepsFileBreaksForNewAndContinuingCues() {
-        val cue = Cue.Builder().setText("We reached town,\nmet her brother,\nthen went home.").build()
-        val wide = line(36)
+    @Test fun openingAndClosingTheReactTrayRemeasuresTheSameCurrentCue() {
+        val file = "We reached town,\nmet her brother,\nthen went home."
+        val group = CueGroup(listOf(Cue.Builder().setText(file).build()), 123)
+        lateinit var current: CueGroup
+        ViewerTextOutput { current = it }.onCues(group)
+        val captions = CaptionCues()
         val flowed = "We reached town, met her\nbrother, then went home."
-        assertEquals(flowed, cue.reflowed(captionLineShare(wide, 0, 0, true)).text.toString())
-        assertSame(cue, cue.reflowed(captionLineShare(wide, -1, 0, true))) // 23-character zone
-        assertSame(cue, cue.reflowed(captionLineShare(wide, 1, 1, false))) // still beside a previous cue
-        assertEquals(flowed, cue.reflowed(captionLineShare(wide, 1, 0, false)).text.toString())
+        assertEquals(flowed, captions.display(current.cues, 0, line(36)).single().text.toString())
+        assertEquals(flowed, captions.current(current.cues).single().text.toString())
+        assertSame(current.cues, captions.display(current.cues, 0, line(23)))
+        assertEquals(file, captions.current(current.cues).single().text.toString())
+        assertEquals(flowed, captions.display(current.cues, 0, line(36)).single().text.toString())
+        assertEquals(file, current.cues.single().text.toString())
+        assertEquals(123L, current.presentationTimeUs)
     }
 
     @Test fun prewarmingAnotherPlayerDoesNotShareOrClearTheFirstMeasure() {
         val group = CueGroup(listOf(Cue.Builder().setText(threeLines).build()), 0)
-        val shown = mutableListOf<String>()
-        val first = ViewerTextOutput { shown += it.cues.single().text.toString() }
-        val next = ViewerTextOutput { shown += it.cues.single().text.toString() }
-        first.measure = { tv }
-        first.onCues(group)
-        next.onCues(group)
-        next.measure = { line(28) }
-        next.onCues(group)
-        next.measure = null
-        first.onCues(group)
-        assertEquals(listOf(twoLines, threeLines, threeLines, twoLines), shown)
+        val first = CaptionCues()
+        val next = CaptionCues()
+        assertEquals(twoLines, first.display(group.cues, 0, tv).single().text.toString())
+        assertSame(group.cues, next.current(group.cues))
+        assertSame(group.cues, next.display(group.cues, 0, null))
+        assertSame(group.cues, next.display(group.cues, 0, line(28)))
+        assertEquals(twoLines, first.current(group.cues).single().text.toString())
     }
 
     /**

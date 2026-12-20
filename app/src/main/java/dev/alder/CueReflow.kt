@@ -8,19 +8,39 @@ import androidx.media3.common.text.Cue
 /** A range's width as a fraction of the line Media3 wraps to. */
 internal typealias LineShare = (CharSequence, Int, Int) -> Float
 
-/** Before cuesCame, chat can narrow a new group or keep a continuing cue in the previous zone. */
-internal fun captionLineShare(share: LineShare, aside: Int, beside: Int, chatUp: Boolean): LineShare? =
-    if (beside != 0 || aside != 0 && chatUp) null else share
+/** Keep the player's styled originals for overlap checks and tray resizes. Only the display copy gets new breaks. */
+internal class CaptionCues {
+    private var originals: List<Cue> = emptyList()
+    private var shown = originals
+    var beside = 0
+        private set
+
+    /** Chat and reactions measure the displayed lines, including before a prewarmed player's first cue callback. */
+    fun current(cues: List<Cue>) = if (cues === originals) shown else cues
+
+    fun display(cues: List<Cue>, chatSide: Int, share: LineShare?): List<Cue> {
+        // While any cue continues, keep the whole group's side. The narrower chat zone keeps file breaks.
+        if (cues !== originals && cues.none { it in originals }) beside = chatSide
+        originals = cues
+        var out: MutableList<Cue>? = null
+        if (beside == 0 && share != null) for (i in cues.indices) {
+            val cue = cues[i].reflowed(share)
+            if (cue !== cues[i]) (out ?: cues.toMutableList().also { out = it })[i] = cue
+        }
+        shown = out ?: cues
+        return shown
+    }
+}
 
 /**
  * Subtitle re-flow (owner 2026-12-19): a text cue the file breaks into 3 or more lines (TV-caption style files) shows in 2 balanced
  * lines when they fit [share]'s line, otherwise as the file has it. Only cues the file doesn't place (no line, [hasDefaultBox], not
- * vertical); the cue keeps its box and spans keep their characters. Runs once per cue on output, after [withViewerStyle]; a cue with
+ * vertical); the cue keeps its box and spans keep their characters. Runs at display after [withViewerStyle]; a cue with
  * fewer lines allocates nothing.
  */
-internal fun Cue.reflowed(share: LineShare?): Cue {
+internal fun Cue.reflowed(share: LineShare): Cue {
     val source = text ?: return this // image subtitles keep their pixels
-    if (share == null || verticalType != Cue.TYPE_UNSET || line != Cue.DIMEN_UNSET || !hasDefaultBox()) return this
+    if (verticalType != Cue.TYPE_UNSET || line != Cue.DIMEN_UNSET || !hasDefaultBox()) return this
     val flowed = reflowedText(source, share) ?: return this
     if (source !is Spanned) return buildUpon().setText(flowed).build()
     val styled = SpannableString(flowed) // the same length: each span stays on its characters
