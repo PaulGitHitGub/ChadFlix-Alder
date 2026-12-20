@@ -1219,12 +1219,21 @@ public class NotifyCenterScenesTest {
         reads.submit(() -> {}).get(5, TimeUnit.SECONDS);
     }
 
-    private MainActivity pendingFriends() throws Exception {
+    private MainActivity friendsHome() throws Exception {
         assertEquals("1", Profiles.INSTANCE.add(app, "Alex", "original", 0).getId());
         MainActivity home = home("home-plain.png", true);
         friendsSource(home, "first");
+        app.getSharedPreferences("settings", 0).edit().putString("notifFriendSeen@1", "old").apply();
+        return home;
+    }
+
+    private void visit(MainActivity home, List<Meta> row) {
+        callInstanceMethod(home, "friendCount", ClassParameter.from(List.class, row), ClassParameter.from(boolean.class, true));
+    }
+
+    private MainActivity pendingFriends() throws Exception {
+        MainActivity home = friendsHome();
         SharedPreferences prefs = app.getSharedPreferences("settings", 0);
-        prefs.edit().putString("notifFriendSeen@1", "old").apply();
         feed(home, List.of(entry("tt9100001", "Film One", "Rated ★★★★ by Maya on 2026-12-12")));
         finishScan();
         assertEquals("old", prefs.getString("notifFriendSeen@1", null));
@@ -1299,7 +1308,7 @@ public class NotifyCenterScenesTest {
         MainActivity home = pendingFriends();
         List<Meta> next = List.of(entry("tt9100002", "Film Two", "Rated ★★★ by Theo on 2026-12-13"));
         feed(home, next);
-        callInstanceMethod(home, "friendCount", ClassParameter.from(List.class, next), ClassParameter.from(boolean.class, true));
+        visit(home, next);
         finishScan();
         shadowOf(Looper.getMainLooper()).idle();
         SharedPreferences prefs = app.getSharedPreferences("settings", 0);
@@ -1310,6 +1319,50 @@ public class NotifyCenterScenesTest {
         assertFalse(log.contains("Maya"));
         assertTrue(app.getSharedPreferences("home", 0).getString("letterboxdSeen:1", "").contains("Theo"));
         assertEquals(0, (int) getField(home, "friendsNew"));
+    }
+
+    @Test public void aRefreshQueuedAfterAVisitCountsOnlyTheUnvisitedFilm() throws Exception {
+        MainActivity home = friendsHome();
+        SharedPreferences visits = app.getSharedPreferences("home", 0);
+        visits.edit().putString("letterboxdSeen:1", "earlier").apply();
+        Meta maya = entry("tt9100001", "Film One", "Rated ★★★★ by Maya on 2026-12-12");
+        Meta theo = entry("tt9100002", "Film Two", "Rated ★★★ by Theo on 2026-12-13");
+        visit(home, List.of(maya));
+        feed(home, List.of(theo, maya));
+        finishScan();
+        assertEquals("earlier", visits.getString("letterboxdSeen:1", null));
+        shadowOf(Looper.getMainLooper()).idle();
+        String seen = visits.getString("letterboxdSeen:1", "");
+        assertTrue(seen.contains("earlier"));
+        assertTrue(seen.contains("Maya"));
+        assertFalse(seen.contains("Theo"));
+        assertEquals(1, (int) getField(home, "friendsNew"));
+        String log = app.getSharedPreferences("settings", 0).getString("showing:Releases:notify:log@1", "");
+        assertTrue(log.contains("Maya"));
+        assertTrue(log.contains("Theo"));
+    }
+
+    @Test public void aQueuedVisitCannotRestoreADeletedProfilesBadge() throws Exception {
+        MainActivity home = friendsHome();
+        visit(home, List.of(entry("tt9100001", "Film One", "Rated ★★★★ by Maya on 2026-12-12")));
+        finishScan();
+        Profiles.INSTANCE.remove(app, "1");
+        assertEquals("1", Profiles.INSTANCE.add(app, "Alex", "original", 0).getId());
+        assertNoDelivery(null);
+    }
+
+    @Test public void hidingAndReshowingTheSameCatalogDropsAPendingVisit() throws Exception {
+        MainActivity home = friendsHome();
+        Object source = getField(home, "badgeSource");
+        visit(home, List.of(entry("tt9100001", "Film One", "Rated ★★★★ by Maya on 2026-12-12")));
+        finishScan();
+        Settings.INSTANCE.setTabShown(home, "letterboxd", false);
+        callInstanceMethod(home, "configureBadge");
+        assertNull(getField(home, "badgeSource"));
+        Settings.INSTANCE.setTabShown(home, "letterboxd", true);
+        callInstanceMethod(home, "configureBadge");
+        assertSame(source, getField(home, "badgeSource"));
+        assertNoDelivery("old");
     }
 
     @Test public void homesFriendFeedFillsTheBellOnceAndTheBannerOnlyAtAllAlerts() throws Exception {

@@ -474,6 +474,7 @@ class MainActivity : Screen() {
     private var badgeJob: java.util.concurrent.Future<*>? = null
     private var badgeDue: Long? = 0L // null while the first Friends row owes us an answer
     private var badgeRevision = 0
+    private var badgeReset = 0 // a source change invalidates pending visits as well as scans
     private var feedRevision = 0 // visiting the row clears its badge but doesn't supersede a fresh bell scan
     private var profileRemovals = 0
     private var remoteAt = 0L
@@ -518,7 +519,11 @@ class MainActivity : Screen() {
         val revision = ++badgeRevision
         if (!entered) feedRevision = revision
         if (entered || feed == null) showFriendCount(0)
-        if (feed == null || !currentProfile()) return
+        if (feed == null) {
+            badgeReset = revision
+            return
+        }
+        if (!currentProfile()) return
         val source = badgeSource ?: return
         val id = profile.id
         val key = "letterboxdSeen:$id"
@@ -526,17 +531,23 @@ class MainActivity : Screen() {
         val lists = store?.let { Settings.watchlists(this) } // capture the same profile before the cache read
         val addon = lastAddons.firstOrNull { Stremboxd.installed(it.id) }
         background({
-            val update = FriendsBadge.update(feed, visitPrefs.getString(key, null), entered)
+            val pending = FriendsBadge.Pending(feed, visitPrefs.getString(key, null), entered)
             val scan = if (store == null || lists == null) null else runCatching {
                 FriendAlerts.check(store.prefs, id, feed, { ownTitles(lists, addon) }, System.currentTimeMillis())
             }.getOrNull()
-            update to scan // the bell's rows never cost the badge its count
+            pending to scan // the bell's rows never cost the badge its count
         }, cacheReads) { result ->
-            if (revision != (if (entered) badgeRevision else feedRevision) || source !== badgeSource || !currentProfile()) return@background
+            if (revision < badgeReset || !entered && revision != feedRevision) return@background
+            if (source !== badgeSource || !currentProfile()) return@background
             val live = Stremio.liveAddons(profile.authKey)
             if (live != null && !sameBadgeSource(friendsCatalog(live))) return@background
-            val (update, scan) = result.getOrDefault(FriendsBadge.Update(0) to null)
-            if (revision == badgeRevision) {
+            val (pending, scan) = result.getOrElse {
+                if (!entered) showFriendCount(0, revision)
+                return@background
+            }
+            // Visits accumulate in cache queue order. Only the latest answer may publish a count.
+            if (entered || revision == badgeRevision) {
+                val update = pending.resolve(visitPrefs.getString(key, null))
                 update.save?.let { visitPrefs.edit().putString(key, it).apply() }
                 if (!entered) showFriendCount(update.count, revision)
             }

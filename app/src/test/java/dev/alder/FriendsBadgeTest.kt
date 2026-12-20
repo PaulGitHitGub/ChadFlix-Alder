@@ -8,6 +8,24 @@ class FriendsBadgeTest {
     private fun film(id: String, event: String = "Watched by Maya on 2026-12-12") =
         Meta(JSONObject().put("id", id).put("name", "Film").put("description", event), Stremboxd.FRIENDS)
 
+    private fun FriendsBadge.update(feed: List<Meta>, seen: String?, entered: Boolean) =
+        FriendsBadge.Pending(feed, seen, entered).resolve(seen)
+
+    @Test fun queuedVisitsAccumulateAndRefreshCountsOnlyTheRemainingKeys() {
+        val a = film("tt1")
+        val b = film("tt2")
+        for (seen in listOf(null, "earlier")) {
+            val visitA = FriendsBadge.Pending(listOf(a), seen, true)
+            val refresh = FriendsBadge.Pending(listOf(a, b), seen, false)
+            val visitB = FriendsBadge.Pending(listOf(b), seen, true)
+            val accepted = visitA.resolve(seen).save!!
+            assertEquals(FriendsBadge.Update(1), refresh.resolve(accepted))
+            val both = visitB.resolve(accepted).save!!
+            assertEquals(FriendsBadge.Update(0), refresh.resolve(both))
+            if (seen != null) assertTrue(seen in both.lines())
+        }
+    }
+
     @Test fun firstFeedSeedsAndOnlyEnteringTheRowConsumesNewActivities() {
         val first = listOf(film("tt1"))
         val seed = FriendsBadge.update(first, null, false)
