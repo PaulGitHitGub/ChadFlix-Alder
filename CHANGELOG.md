@@ -30,7 +30,7 @@ each entry that does not follow these rules. Then rename that heading to the ver
 
 ### New
 <!-- Spotlight: whats-new/29-home.webp -->
-- **Home Is Back.** **Home** is every profile’s first tab, with **Continue Watching** (movies and shows together, newest first), then **Notify Me** and **Coming This Week**. In **Settings**, use **Tabs** to hide or move it.
+- **Home Is Back.** **Home** is the first tab for every profile. To hide or move it, open **Settings**, choose **Customize Home**, then **Tabs**.
 
 ### Easier to use
 - **No Comes First When You Exit.** Press **Back** during playback and **No** is already selected. HDR and Dolby Vision show the paused picture dimmed behind the question.

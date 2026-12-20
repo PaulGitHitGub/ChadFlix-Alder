@@ -2,7 +2,7 @@
 
 ### Novedades
 <!-- Spotlight: whats-new/29-home.webp -->
-- **Vuelve Inicio.** **Inicio** vuelve a ser la primera pestaña de cada perfil. **Seguir viendo** reúne películas y series, lo más reciente primero. Después vienen **Avisarme** y **Estrenos de esta semana**. En **Configuración**, usa **Pestañas** para ocultar o mover **Inicio**.
+- **Vuelve Inicio.** **Inicio** es la primera pestaña de cada perfil. Para ocultarla o moverla, abre **Configuración**, elige **Personalizar inicio** y luego **Pestañas**.
 
 ### Más fácil de usar
 - **«No» aparece primero al salir.** Al pulsar **Atrás** durante la reproducción, **No** aparece primero y ya está seleccionado. En HDR y Dolby Vision, la imagen queda en pausa y atenuada detrás de la pregunta.

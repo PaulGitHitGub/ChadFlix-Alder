@@ -150,6 +150,7 @@ public class WhatsNewDeckTest {
         assertNotEquals("card 1 glows with its picture, not the neutral brown", 0xFF34271F, ambient());
         assertTrue(on("Watch Party"));
         assertTrue(on("New · 5 Parts"));
+        assertEquals("1 Part", activity.getResources().getQuantityString(R.plurals.whats_new_parts, 1, 1));
         assertTrue(on("Host a Watch Party")); // in the contents and in Next
         shot("ref-1-top");
         shot("ref-2-watchparty");
@@ -247,29 +248,28 @@ public class WhatsNewDeckTest {
         press(KeyEvent.KEYCODE_DPAD_CENTER);
         picker = ShadowDialog.getLatestDialog();
         ViewGroup rows = (ViewGroup) picker.getCurrentFocus().getParent();
-        TextView v27 = null;
+        TextView v29 = null;
         for (int i = 0; i < rows.getChildCount(); i++)
-            if (rows.getChildAt(i) instanceof TextView && ((TextView) rows.getChildAt(i)).getText().toString().equals("1.4-chadflix.27"))
-                v27 = (TextView) rows.getChildAt(i);
-        assertNotNull(v27);
-        v27.performClick();
+            if (rows.getChildAt(i) instanceof TextView && ((TextView) rows.getChildAt(i)).getText().toString().equals("1.4-chadflix.29"))
+                v29 = (TextView) rows.getChildAt(i);
+        assertNotNull(v29);
+        v29.performClick();
         idle();
         assertFalse(picker.isShowing());
         assertEquals("deck", focusName());
-        assertTrue(on("Version 1.4-chadflix.27"));
-        assertEquals("1 of 6", count());
-        assertTrue(on("A Bell for Notifications"));
+        assertTrue(on("Version 1.4-chadflix.29"));
+        assertEquals("1 of 5", count());
+        assertTrue(on("Home Is Back"));
         assertNotNull(pictureView().getDrawable());
         assertNotEquals("a picked version's card 1 glows with its picture", 0xFF34271F, ambient());
-        shot("ref-8-27");
+        shot("ref-8-29");
         press(KeyEvent.KEYCODE_DPAD_DOWN);
         press(KeyEvent.KEYCODE_DPAD_DOWN);
         press(KeyEvent.KEYCODE_DPAD_DOWN);
         press(KeyEvent.KEYCODE_DPAD_DOWN);
-        press(KeyEvent.KEYCODE_DPAD_DOWN);
-        assertEquals("6 of 6", count());
+        assertEquals("5 of 5", count());
         assertTrue(on("Fixes"));
-        shot("ref-8b-27-late");
+        shot("ref-8b-29-late");
 
         // Back closes the page.
         press(KeyEvent.KEYCODE_BACK);
@@ -378,10 +378,9 @@ public class WhatsNewDeckTest {
             press(KeyEvent.KEYCODE_DPAD_RIGHT);
             shot("ref-7-large@wide");
             dialog.dismiss();
-            open("1.4-chadflix.27");
-            press(KeyEvent.KEYCODE_DPAD_RIGHT);
-            press(KeyEvent.KEYCODE_DPAD_RIGHT);
-            shot("ref-7d-large-27-theaters@wide");
+            open("1.4-chadflix.29");
+            assertTrue(on("Home Is Back"));
+            shot("ref-7d-large-29-home@wide");
             dialog.dismiss();
             ends("tv-largest-wide");
         } finally {
@@ -419,15 +418,13 @@ public class WhatsNewDeckTest {
         assertEquals("8 of 9", count());
         shot("ref-7c-large-textonly" + tag);
         dialog.dismiss();
-        open("1.4-chadflix.27");
-        press(KeyEvent.KEYCODE_DPAD_RIGHT);
-        press(KeyEvent.KEYCODE_DPAD_RIGHT);
-        assertTrue(on("Films in Theaters Leave New Releases"));
-        shot("ref-7d-large-27-theaters" + tag);
+        open("1.4-chadflix.29");
+        assertTrue(on("Home Is Back"));
+        shot("ref-7d-large-29-home" + tag);
         dialog.dismiss();
     }
 
-    /** Every English card of .28 and .27 keeps its words above the limit (none cut); writes where each column ends. */
+    /** Every English card of .28 and .29 keeps its words above the limit (none cut); writes where each column ends. */
     void fits(String label) throws Exception {
         for (String cut : ends(label)) fail("words cut at the limit: " + cut);
     }
@@ -436,7 +433,7 @@ public class WhatsNewDeckTest {
     List<String> ends(String label) throws Exception {
         StringBuilder out = new StringBuilder(label + "\n");
         List<String> cut = new ArrayList<>();
-        for (String version : new String[] {"1.4-chadflix.28", "1.4-chadflix.27"}) {
+        for (String version : new String[] {"1.4-chadflix.28", "1.4-chadflix.29"}) {
             open(version);
             String total = count().replaceAll(".* of ", "");
             for (int n = 1; n <= Integer.parseInt(total); n++) {

@@ -27,7 +27,10 @@
     <string name="whats_new_group">Novo</string>
     <string name="whats_new_earlier">Versões Anteriores</string>
     <string name="whats_new_part">Parte %1$d de %2$d</string>
-    <string name="whats_new_parts">%1$d Partes</string>
+    <plurals name="whats_new_parts">
+        <item quantity="one">%1$d Parte</item>
+        <item quantity="other">%1$d Partes</item>
+    </plurals>
     <string name="whats_new_next">Próximo</string>
     <string name="whats_new_count">%1$d de %2$d</string>
 

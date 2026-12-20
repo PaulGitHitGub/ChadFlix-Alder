@@ -2048,7 +2048,7 @@ abstract class Screen : Activity() {
             meta.text = when {
                 card.part > 0 -> getString(R.string.whats_new_part, card.part, story.parts.size) + " · " + story.title
                 story.parts.isEmpty() -> group(story)
-                else -> group(story) + " · " + getString(R.string.whats_new_parts, story.parts.size)
+                else -> group(story) + " · " + plural(R.plurals.whats_new_parts, story.parts.size)
             }
             val copy = if (entry.title.isEmpty()) "" else entry.summary
             summary.text = glue(bold(copy))

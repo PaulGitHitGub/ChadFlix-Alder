@@ -2,7 +2,7 @@
 
 ### Neu
 <!-- Spotlight: whats-new/29-home.webp -->
-- **Start ist zurück.** **Start** ist wieder der erste Tab in jedem Profil. **Weiterschauen** zeigt Filme und Serien zusammen, die neuesten zuerst. Danach folgen **Benachrichtigen** und **Neu diese Woche**. In den **Einstellungen** kannst du unter **Tabs** den Tab verschieben oder ausblenden.
+- **Start ist zurück.** **Start** ist der erste Tab jedes Profils. Zum Ausblenden oder Verschieben wähle in **Einstellungen** erst **Startseite anpassen**, dann **Tabs**.
 
 ### Einfachere Bedienung
 - **Nein steht beim Beenden vorn.** Drückst du bei der Wiedergabe **Zurück**, steht **Nein** an erster Stelle und ist vorausgewählt. Bei HDR und Dolby Vision bleibt das Standbild hinter der Frage abgedunkelt sichtbar.

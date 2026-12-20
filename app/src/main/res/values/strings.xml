@@ -28,7 +28,10 @@
     <string name="whats_new_group">New</string>
     <string name="whats_new_earlier">Earlier Versions</string>
     <string name="whats_new_part">Part %1$d of %2$d</string>
-    <string name="whats_new_parts">%1$d Parts</string>
+    <plurals name="whats_new_parts">
+        <item quantity="one">%1$d Part</item>
+        <item quantity="other">%1$d Parts</item>
+    </plurals>
     <string name="whats_new_next">Next</string>
     <string name="whats_new_count">%1$d of %2$d</string>
 

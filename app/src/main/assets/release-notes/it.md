@@ -2,7 +2,7 @@
 
 ### Novità
 <!-- Spotlight: whats-new/29-home.webp -->
-- **Torna Home.** **Home** è di nuovo la prima scheda di ogni profilo. **Continua a guardare** riunisce film e serie, dai più recenti. Poi trovi **Avvisami** e **In uscita questa settimana**. In **Impostazioni**, scegli **Schede** per nascondere o spostare **Home**.
+- **Torna Home.** **Home** è la prima scheda di ogni profilo. Per nasconderla o spostarla, apri **Impostazioni**, scegli **Personalizza Home**, poi **Schede**.
 
 ### Più facile da usare
 - **No al primo posto quando esci.** Se premi **Indietro** durante la riproduzione, **No** è la prima opzione ed è già selezionata. Con HDR e Dolby Vision, dietro la domanda resta l’immagine in pausa, oscurata.

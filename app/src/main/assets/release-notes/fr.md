@@ -2,7 +2,7 @@
 
 ### Nouveautés
 <!-- Spotlight: whats-new/29-home.webp -->
-- **Retour de l’accueil.** **Accueil** redevient le premier onglet de chaque profil. **Reprendre** réunit films et séries, les plus récents en premier, puis viennent **Me prévenir** et **Sorties de la semaine**. Dans **Paramètres**, choisissez **Onglets** pour masquer ou déplacer **Accueil**.
+- **Accueil revient.** **Accueil** est le premier onglet de chaque profil. Pour le déplacer ou le masquer, ouvrez **Paramètres**, puis **Personnaliser l'accueil** et **Onglets**.
 
 ### Plus simple à utiliser
 - **Non en premier pour quitter.** En appuyant sur **Retour** pendant la lecture, vous trouvez **Non** en premier, déjà sélectionné. En HDR et Dolby Vision, l’image en pause reste visible, assombrie, derrière la question.

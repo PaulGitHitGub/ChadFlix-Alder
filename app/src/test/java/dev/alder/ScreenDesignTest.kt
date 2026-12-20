@@ -194,17 +194,18 @@ class ScreenDesignTest {
     }
 
     @Test fun whatsNewPicturesShipForTheLastTwoReleases() {
-        // Every picture the .28 and .27 notes name is in the app, in all 8 languages, and each translation has English's shape.
+        // Every picture the .29 and .28 notes name is in the app, in all 8 languages, and each translation has English's shape.
         val root = listOf(java.io.File("."), java.io.File("..")).first { java.io.File(it, "CHANGELOG.md").isFile }
         val log = java.io.File(root, "CHANGELOG.md").readText()
         val assets = java.io.File(root, "app/src/main/assets/whats-new").list()!!.map { "whats-new/$it" }
-        for (version in listOf("1.4-chadflix.28", "1.4-chadflix.27")) {
+        for (version in listOf("1.4-chadflix.29", "1.4-chadflix.28")) {
             fun shape(notes: String) = changesFor(notes, version).map { c ->
                 listOf(c.spotlight, c.image, c.detailImage, c.parts.map { listOf(it.detailImage, it.image) })
             }
             val english = shape(log)
             val named = changesFor(log, version).flatMap { c -> listOf(c.image, c.detailImage) + c.parts.map { it.detailImage } }.filterNotNull()
-            assertTrue(version, named.size >= 5)
+            if (version == "1.4-chadflix.29") assertEquals(listOf("whats-new/29-home.webp"), named)
+            else assertEquals(version, 6, named.size)
             named.forEach { assertTrue("$version names a missing $it", it in assets) }
             for (language in listOf("ar", "de", "es", "fr", "hi", "it", "pt")) {
                 val notes = java.io.File(root, "app/src/main/assets/release-notes/$language.md").readText()
@@ -245,19 +246,17 @@ class ScreenDesignTest {
             }
             return
         }
-        if (version == "1.4-chadflix.27") {
-            assertEquals(listOf("A Bell for Notifications", "Movies or TV in the Calendar", "Films in Theaters Leave New Releases",
-                "Clearer Player Buttons"), spotlights.map { it.title })
+        if (version == "1.4-chadflix.29") {
+            assertEquals(listOf("Home Is Back"), spotlights.map { it.title })
             for (language in listOf("en", "ar", "de", "es", "fr", "hi", "it", "pt")) {
                 val notes = if (language == "en") log else java.io.File(root, "app/src/main/assets/release-notes/$language.md").readText()
                 val entries = changesFor(notes, build)
                 assertEquals(language, changesFor(notes, version).map { it.text }, entries.map { it.text })
-                assertEquals(language, 6, entries.size)
-                assertEquals(language, listOf(0, 1, 2, 3), entries.indices.filter { entries[it].spotlight })
-                assertTrue(language, entries.all { it.settingsPath == null })
-                assertTrue(language, entries.all { it.title.isNotBlank() && it.summary.isNotBlank() })
+                assertEquals(language, 5, entries.size)
+                assertEquals(language, listOf(0), entries.indices.filter { entries[it].spotlight })
+                assertEquals(language, "whats-new/29-home.webp", entries.first().image)
+                assertTrue(language, entries.all { it.settingsPath == null && it.title.isNotBlank() && it.summary.isNotBlank() })
             }
-            return
         }
         if (version == "1.4-chadflix.26") {
             assertEquals(listOf("Move Home Rows", "A New Look for Ask AI", "Search Opens on Voice", "TV Premieres This Month"),
