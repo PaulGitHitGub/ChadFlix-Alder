@@ -1632,14 +1632,8 @@ abstract class Screen : Activity() {
         // Owner (batch29): [inlineMessage] puts the message after the heading ("Soubise  ·  S4 E2"), in its own size and
         // colour, as an episode row puts its runtime; a heading that wouldn't fit on one line keeps the message under it.
         if (inlineMessage && note != null) {
-            val line = android.text.SpannableStringBuilder(title).apply {
-                val from = length
-                append((DOT + message).replace(' ', '\u00A0'))
-                setSpan(android.text.style.ForegroundColorSpan(TEXT_2), from, length, 0)
-                setSpan(android.text.style.RelativeSizeSpan(SMALL / headingSp), from, length, 0)
-                if (android.os.Build.VERSION.SDK_INT >= 28) setSpan(android.text.style.TypefaceSpan(mediumFace), from, length, 0)
-            }
-            // The room it really gets: its cap, or the widest list (480 dp) less the list's and the words' padding (432 dp).
+            val line = withNote(title, note.text.toString(), headingSp)
+            // The room it really gets: its cap, or the window (at most 480 dp) less the list's and the words' padding, as computed.
             val room = minOf(heading.maxWidth, minOf(dp(LIST_MAX_W), resources.displayMetrics.widthPixels - dp(2 * PAD)) -
                 list.paddingLeft - list.paddingRight - words.paddingLeft - words.paddingRight)
             if (android.text.Layout.getDesiredWidth(line, heading.paint) <= room) {
@@ -1664,6 +1658,18 @@ abstract class Screen : Activity() {
         dialog.show()
         rows.getOrNull(focus)?.requestFocus()
         lastChoose = dialog
+    }
+
+    /**
+     * [name] then "  ·  [note]" in the small grey medium words ("Mankind  ·  1h 7m", "Soubise  ·  S4 E2"), for words of
+     * [baseSp]. No break around the dot: it never ends a line, and the note keeps to the name.
+     */
+    internal fun withNote(name: CharSequence, note: String, baseSp: Float) = android.text.SpannableStringBuilder(name).apply {
+        val from = length
+        append((DOT + note).replace(' ', '\u00A0'))
+        setSpan(android.text.style.ForegroundColorSpan(TEXT_2), from, length, 0)
+        setSpan(android.text.style.RelativeSizeSpan(SMALL / baseSp), from, length, 0)
+        if (android.os.Build.VERSION.SDK_INT >= 28) setSpan(android.text.style.TypefaceSpan(mediumFace), from, length, 0)
     }
 
     /**
