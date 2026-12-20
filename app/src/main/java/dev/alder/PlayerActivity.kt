@@ -40,8 +40,6 @@ import androidx.media3.common.util.Util
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
-import android.os.SystemClock
-import android.view.ViewTreeObserver
 import android.os.Looper
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -852,7 +850,6 @@ class PlayerActivity : Screen() {
     // "Still watching?": episodes before this one that ended with no key pressed (carried in the intent from one
     // episode to the next, and to another source).
     private lateinit var stillPanel: FrameLayout
-    private var exitArtTask: java.util.concurrent.Future<*>? = null
     private var exitPanel: FrameLayout? = null
     private val playBeforeExit: Boolean? get() = exitPanel?.tag as? Boolean
     private var exitKeyDown = KeyEvent.KEYCODE_UNKNOWN
@@ -2432,12 +2429,8 @@ class PlayerActivity : Screen() {
             }
             if (animationsOn()) panel.enter(EXIT_FADE_MS).alpha(1f).start() else panel.alpha = 1f
         }
-        if (hdr) {
-            reveal(null)
-            if (animationsOn()) showExitArtwork(panel, frame, scrim)
-            return
-        }
-        if (Build.VERSION.SDK_INT < 24 || surface == null || surface.width < 8 || surface.height < 8) return reveal(null)
+        // HDR video can't be copied: the prompt stays over the dimmed paused frame.
+        if (hdr || Build.VERSION.SDK_INT < 24 || surface == null || surface.width < 8 || surface.height < 8) return reveal(null)
         traceExit("pixelCopy request")
         val fallback = Runnable { reveal(null) }
         main.postDelayed(fallback, 250)
@@ -2448,62 +2441,13 @@ class PlayerActivity : Screen() {
         }
     }
 
-    private fun showExitArtwork(panel: FrameLayout, frame: ImageView, scrim: View) {
-        val deadline = SystemClock.uptimeMillis() + EXIT_FADE_MS
-        fun remaining() = deadline - SystemClock.uptimeMillis()
-        fun showing() = exitPanel === panel && panel.isEnabled && !isFinishing && !paused && remaining() > 0
-        fun load() {
-            if (!showing() || panel.alpha == 1f) return
-            val still = if (type == "movie") null else intent.getStringExtra("still")
-                ?: meta?.videos?.firstOrNull { it.id == videoId }?.thumbnail
-            val backdrop = intent.getStringExtra("background") ?: meta?.background
-            val width = panel.width
-            if (width < 8 || (still.isNullOrBlank() && backdrop.isNullOrBlank())) return
-            exitArtTask = pool.submit {
-                val bitmap = exitArtwork(still, backdrop) { url ->
-                    Images.cachedExitArt(url, width) { !Thread.currentThread().isInterrupted && remaining() > 0 }
-                } ?: return@submit
-                main.post {
-                    if (!showing() || panel.alpha == 1f) {
-                        bitmap.recycle()
-                        return@post
-                    }
-                    panel.setBackgroundColor(0xBF000000.toInt())
-                    scrim.visibility = View.GONE
-                    frame.layoutParams = FrameLayout.LayoutParams(-1, -1)
-                    frame.scaleType = ImageView.ScaleType.CENTER_CROP
-                    frame.foreground = android.graphics.drawable.ColorDrawable(0x660E0C0A)
-                    frame.alpha = 0f
-                    frame.setImageBitmap(bitmap)
-                    frame.enter(EXIT_FADE_MS).alpha(1f).start()
-                }
-            }
-        }
-        // Wait for a visible dialog frame before starting any cache read, decode or blur.
-        val tree = panel.viewTreeObserver
-        tree.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
-            override fun onPreDraw(): Boolean {
-                if (showing() && panel.alpha == 0f) return true
-                tree.removeOnPreDrawListener(this)
-                if (showing()) {
-                    if (Build.VERSION.SDK_INT >= 29 && panel.isHardwareAccelerated) tree.registerFrameCommitCallback(::load)
-                    else main.post(::load)
-                }
-                return true
-            }
-        })
-    }
-
     private fun removeExitPanel() {
         val panel = exitPanel ?: return
         exitPanel = null
-        exitArtTask?.cancel(true)
-        exitArtTask = null
         panel.animate().cancel()
         screen.removeView(panel)
         traceExit("panelRemoved")
         val frame = panel.getChildAt(0) as ImageView
-        if (frame.foreground != null) frame.animate().cancel()
         val bitmap = (frame.drawable as? BitmapDrawable)?.bitmap
         frame.setImageDrawable(null)
         bitmap?.recycle()
@@ -2516,7 +2460,6 @@ class PlayerActivity : Screen() {
             ExitAction.RESUME -> {
                 val panel = exitPanel ?: return
                 panel.isEnabled = false
-                exitArtTask?.cancel(true)
                 exitTraceTicks = 2
                 traceExit("dismiss beforeRestore")
                 if (playBeforeExit == true) player.play() else if (started) pausedShade.visibility = View.VISIBLE
@@ -5263,7 +5206,6 @@ class PlayerActivity : Screen() {
         paused = true
         // An overlay can pause this TV without taking it off screen. Keep the seat until onStop.
         roomExit?.let { if (isFinishing) it.exit() else { roomPlayback?.sync(); room?.sync() } }
-        exitArtTask?.cancel(true)
         if (::loadingType.isInitialized) {
             traceExit("onPause")
             main.removeCallbacks(tickTask)

@@ -35,13 +35,6 @@ object Http {
         if (strict && code >= 400) throw HttpError(code) else body
     }
 
-    /** Android's HTTP stack follows cached redirects and handles encoded bodies. A cache miss returns 504 locally. */
-    internal fun cachedImage(url: String): ByteArray? {
-        if (android.net.http.HttpResponseCache.getInstalled() == null) return null
-        val (code, bytes) = request(url, null, cache = true, headers = mapOf("Cache-Control" to "only-if-cached, max-stale=2147483647"), maxBytes = 8 * 1024 * 1024)
-        return bytes.takeIf { code == 200 }
-    }
-
     private fun text(url: String, json: String?, keep: Boolean, timeoutMs: Int = 20_000, strict: Boolean = false, headers: Map<String, String> = emptyMap(),
                      onOpen: ((HttpURLConnection) -> Unit)? = null): String {
         val (code, body) = request(url, json, cache = false, timeoutMs, headers, onOpen = onOpen)

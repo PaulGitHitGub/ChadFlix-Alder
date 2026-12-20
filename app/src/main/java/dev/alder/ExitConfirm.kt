@@ -23,11 +23,6 @@ internal fun atCredits(episodic: Boolean, durationMs: Long, positionMs: Long, cr
     else -> positionMs >= durationMs - 5 * 60_000L && Library.inFilmCreditsWindow(positionMs, durationMs)
 }
 
-/** A missing or uncached still can fall back to the title backdrop. A miss on both keeps the scrim. */
-internal fun <T> exitArtwork(still: String?, backdrop: String?, load: (String) -> T?): T? =
-    still?.takeIf { it.isNotBlank() }?.let(load)
-        ?: backdrop?.takeIf { it.isNotBlank() && it != still }?.let(load)
-
 internal fun exitKeyAction(key: Int, open: Boolean, focusedLabel: Int?): ExitAction? = when (key) {
     KeyEvent.KEYCODE_BACK -> if (open) ExitAction.RESUME else ExitAction.OPEN
     KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A ->

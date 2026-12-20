@@ -543,10 +543,7 @@ class DetailsActivity : Screen() {
         fun showArt(art: String?) {
             val sharp = art != null && art != poster && art != sharpArt
             if (heroArt.tag != art || sharp) {
-                if (sharp) {
-                    sharpArt = art
-                    if (!fromHome) Images.warmDisk(art!!, artWidth) // the exit blur's copy, which Home would have fetched
-                }
+                if (sharp) sharpArt = art
                 // keep: the picture showing stays until this one lands (other art from the details no longer blanks the hero).
                 Images.load(art, heroArt, artWidth, urgent = true, original = sharp, keep = true) {
                     if (!directGuide && !guideOpen) heroArt.enter().alpha(1f).start()

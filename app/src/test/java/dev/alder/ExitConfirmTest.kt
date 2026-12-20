@@ -81,17 +81,6 @@ class ExitConfirmTest {
         assertFalse(atCredits(false, 1_800_000, 1_530_000, 0)) // 25:30 of 30:00
     }
 
-    @Test fun artworkPrefersAvailableEpisodeStillThenBackdropThenScrim() {
-        val tried = mutableListOf<String>()
-        fun load(url: String) = url.also { tried.add(it) }.takeIf { it != "missing" }
-        assertEquals("still", exitArtwork("still", "back", ::load))
-        assertEquals(listOf("still"), tried)
-        assertEquals("back", exitArtwork("missing", "back", ::load))
-        assertEquals("back", exitArtwork(null, "back", ::load))
-        assertNull(exitArtwork(" ", null, ::load))
-        assertNull(exitArtwork(null, "missing", ::load))
-    }
-
     @Test fun hiddenBackOpensConfirmation() {
         assertEquals(ExitAction.OPEN, exitKeyAction(KeyEvent.KEYCODE_BACK, false, null))
         assertNull(exitKeyAction(KeyEvent.KEYCODE_DPAD_CENTER, false, null))
