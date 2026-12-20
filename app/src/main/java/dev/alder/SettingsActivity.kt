@@ -64,7 +64,7 @@ object Settings {
         prefs(c).edit().putStringSet(profileKey(c, "hiddenRows"), current).apply()
     }
     fun startTab(c: Context) = prefs(c).getString(profileKey(c, "startTab"), "movies").orEmpty() // ChadFlix: opens on Movies
-    /** Whether a tab after Home shows in the top bar, by its id in [tabsFor]; hiding an add-on's tab keeps the add-on. */
+    /** Whether a tab shows in the top bar, by its id in [tabsFor]; hiding an add-on's tab keeps the add-on. */
     fun tabShown(c: Context, id: String) = prefs(c).getBoolean(profileKey(c, tabKey(id)), defaultTabShown(id)) // ChadFlix: Movies, Shows, My Lists
     fun setTabShown(c: Context, id: String, shown: Boolean) = prefs(c).edit().putBoolean(profileKey(c, tabKey(id)), shown).apply()
     // Movies, Shows and Live keep the keys of the switches they had before Settings › Tabs, so those choices carry over.
@@ -75,7 +75,7 @@ object Settings {
         "library" -> "showLibrary"
         else -> "showTab:" + id.removePrefix("type:")
     }
-    /** The tabs after Home in this profile's order ([orderTabs] fills in the ones it never placed). */
+    /** The tabs in this profile's order ([orderTabs] fills in the ones it never placed). */
     fun tabOrder(c: Context): List<String> =
         runCatching { org.json.JSONArray(prefs(c).getString(profileKey(c, "tabOrder"), "[]")).strings() }.getOrDefault(emptyList())
     fun setTabOrder(c: Context, ids: List<String>) = prefs(c).edit().putString(profileKey(c, "tabOrder"), org.json.JSONArray(ids).toString()).apply()

@@ -1972,7 +1972,7 @@ class MainActivity : Screen() {
     }
 
     /**
-     * The tabs after Home as this profile arranged them in Settings › Tabs, hidden ones gone. Live, and a page for each
+     * The tabs as this profile arranged them in Settings › Tabs, hidden ones gone. Live, and a page for each
      * other catalog type (Anime, Trakt…), are there only while the add-ons list such catalogs. The open page keeps its tab.
      */
     private fun arrangeTabs() {
@@ -1994,10 +1994,10 @@ class MainActivity : Screen() {
             }
             at++
         }
+        val startTab = Settings.startTab(this)
         navItems.forEach { (p, item) ->
             // ChadFlix: Home is a tab like the others (first, shown unless hidden); as the start page it always shows.
-            item.visibility = if ((p.tabId in order && Settings.tabShown(this, p.tabId)) || p == page ||
-                (p == Page.HOME && Settings.startTab(this) == "home")) View.VISIBLE else View.GONE
+            item.visibility = if (barTabVisible(p.tabId, p.tabId in order && Settings.tabShown(this, p.tabId), page.tabId, startTab)) View.VISIBLE else View.GONE
         }
         // Keep horizontal navigation in the header after tabs are hidden, revealed or reordered.
         var right: View = bell!!.view // Right from the last name: the bell, then the gear
@@ -3374,7 +3374,7 @@ class MainActivity : Screen() {
             }.sortedBy { it.second.rank }
             val catalogs = shelves.map { it.first }
             // ChadFlix: Home has Movies' Coming This Week row too (after Continue Watching and Notify Me), hidden like its other rows.
-            val homeCalendar = p == Page.HOME && activityCatalog == null && HomeStyle.CALENDAR !in Settings.hiddenRows(this@MainActivity)
+            val homeCalendar = p == Page.HOME && HomeStyle.CALENDAR !in Settings.hiddenRows(this@MainActivity)
             if (catalogs.isEmpty() && !p.hasGenreShortcuts && p != Page.SERVICES && !homeCalendar) { // ChadFlix: Movies and Shows have their genre rows
                 val none = when (p) {
                     Page.HOME -> R.string.home_no_picks

@@ -53,7 +53,7 @@ internal fun forgetSearchAi(c: Context, id: String) {
  */
 internal fun searchTabs(c: Context, save: List<String>? = null): List<String> = withFixedTabs(savedTabs(c, save))
 
-/** [tabs] with Home's fixed pages a list saved by an earlier version lacks (Calendar), each after the one it follows. */
+/** Insert missing built-in tabs in older saved lists, including Home at the front. */
 internal fun withFixedTabs(tabs: List<String>): List<String> {
     val fixed = tabsFor(emptyList())
     if (fixed.all { it in tabs }) return tabs
