@@ -474,6 +474,8 @@ class MainActivity : Screen() {
     private var badgeJob: java.util.concurrent.Future<*>? = null
     private var badgeDue: Long? = 0L // null while the first Friends row owes us an answer
     private var badgeRevision = 0
+    private var feedRevision = 0 // visiting the row clears its badge but doesn't supersede a fresh bell scan
+    private var profileRemovals = 0
     private var remoteAt = 0L
 
     private fun badgeMoving() = held || slideAnim != null || railMoving() || pageHold.holding ||
@@ -507,27 +509,37 @@ class MainActivity : Screen() {
         }
     }
 
-    // Serialize the initial seed and real row visits with other small cache reads. Never wait on network here.
+    private fun currentProfile() = !isFinishing && profileRemovals == Profiles.removalCount(profile.id) &&
+        Profiles.active(this)?.let { it.id == profile.id && it.authKey == profile.authKey } == true && !Profiles.signedOut(this, profile.id)
+
+    // Only the main-thread delivery can save a seed, a row visit or a bell scan.
     // A fetched feed (not a row entry) is also the bell's friend rows and the Letterboxd sign-out row ([FriendAlerts]).
     private fun friendCount(feed: List<Meta>?, entered: Boolean = false) {
         val revision = ++badgeRevision
+        if (!entered) feedRevision = revision
         if (entered || feed == null) showFriendCount(0)
-        if (feed == null) return
+        if (feed == null || !currentProfile()) return
+        val source = badgeSource ?: return
         val id = profile.id
         val key = "letterboxdSeen:$id"
-        val store = if (entered || Profiles.active(this)?.id != id) null else NotifyMe.store(this)
+        val store = if (entered) null else NotifyMe.store(this)
         val lists = store?.let { Settings.watchlists(this) } // capture the same profile before the cache read
         val addon = lastAddons.firstOrNull { Stremboxd.installed(it.id) }
         background({
             val update = FriendsBadge.update(feed, visitPrefs.getString(key, null), entered)
-            update.save?.let { visitPrefs.edit().putString(key, it).apply() }
             val scan = if (store == null || lists == null) null else runCatching {
                 FriendAlerts.check(store.prefs, id, feed, { ownTitles(lists, addon) }, System.currentTimeMillis())
             }.getOrNull()
-            update.count to scan // the bell's rows never cost the badge its count
+            update to scan // the bell's rows never cost the badge its count
         }, cacheReads) { result ->
-            val (count, scan) = result.getOrDefault(0 to null)
-            if (!entered) showFriendCount(count, revision)
+            if (revision != (if (entered) badgeRevision else feedRevision) || source !== badgeSource || !currentProfile()) return@background
+            val live = Stremio.liveAddons(profile.authKey)
+            if (live != null && !sameBadgeSource(friendsCatalog(live))) return@background
+            val (update, scan) = result.getOrDefault(FriendsBadge.Update(0) to null)
+            if (revision == badgeRevision) {
+                update.save?.let { visitPrefs.edit().putString(key, it).apply() }
+                if (!entered) showFriendCount(update.count, revision)
+            }
             if (scan == null || store == null) return@background
             val added = FriendAlerts.apply(store, scan, getString(R.string.tab_letterboxd)) ?: return@background
             notifyChecked()
@@ -548,11 +560,16 @@ class MainActivity : Screen() {
             main.postDelayed(refreshBadge, maxOf(WARM_AFTER, due - SystemClock.elapsedRealtime()))
     }
 
+    private fun friendsCatalog(addons: List<Addon>) = addons.firstOrNull { Stremboxd.installed(it.id) }?.catalogs
+        ?.firstOrNull { LetterboxdLanding.friends(it.id) && LetterboxdLanding.onPage(it, true) }
+
+    private fun sameBadgeSource(c: Addon.Catalog?) = c?.addon?.transportUrl == badgeSource?.addon?.transportUrl &&
+        c?.type == badgeSource?.type && c?.id == badgeSource?.id
+
     private fun configureBadge() {
-        val source = lastAddons.firstOrNull { Stremboxd.installed(it.id) }?.catalogs
-            ?.firstOrNull { LetterboxdLanding.friends(it.id) && LetterboxdLanding.onPage(it, true) }
+        val source = friendsCatalog(lastAddons)
             ?.takeIf { Settings.tabShown(this, "letterboxd") && HomeStyle.rowsOn(this, LETTERBOXD).optBoolean(it.id, true) }
-        if (source?.addon?.transportUrl == badgeSource?.addon?.transportUrl && source?.id == badgeSource?.id) return
+        if (sameBadgeSource(source)) return
         badgeSource = source
         badgeJob?.cancel(true)
         badgeDue = 0L
@@ -890,6 +907,7 @@ class MainActivity : Screen() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         profile = Profiles.active(this) ?: return switchProfile()
+        profileRemovals = Profiles.removalCount(profile.id)
         Watched.selectShows(profile.authKey)
         HomeStyle.forgetPlatformsOnMoviesAndShows(this) // ChadFlix: the platform rows moved to the Services tab
         ratingPick = Settings.ratings(this)
@@ -3741,7 +3759,7 @@ class MainActivity : Screen() {
                             previous else items
                     }, if (letterboxd) letterboxdCatalogs else pool) { fresh ->
                         if (g != generation || build != catalogBuild) return@background
-                        if (friends && badgeSource != null) {
+                        if (friends && sameBadgeSource(catalog)) {
                             badgeDue = SystemClock.elapsedRealtime() + BADGE_INTERVAL
                             scheduleBadge()
                             freshFriends?.takeIf { it.isNotEmpty() }?.let { friendCount(it) }
@@ -5678,7 +5696,7 @@ class MainActivity : Screen() {
             if (entering) {
                 friendsFeed?.let {
                     friendsFeed = null
-                    friendCount(it, entered = true)
+                    if (sameBadgeSource(items.firstOrNull()?.feedCatalog)) friendCount(it, entered = true)
                 }
                 scrollRail.enteringRow(homeRow && scroller.scrollX > 0)
                 val at = railRows.indexOf(this)

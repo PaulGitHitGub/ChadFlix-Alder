@@ -3,6 +3,7 @@ package dev.alder;
 import android.app.Application;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
@@ -20,6 +21,8 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.TimeUnit;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.*;
@@ -1200,8 +1203,118 @@ public class NotifyCenterScenesTest {
         return new Meta(new JSONObject().put("id", id).put("name", name).put("description", header), "letterboxd-friends");
     }
 
+    private void friendsSource(MainActivity home, String path) throws Exception {
+        JSONObject catalog = new JSONObject().put("type", "movie").put("id", "letterboxd-friends");
+        JSONObject manifest = new JSONObject().put("id", "community.stremboxd").put("name", "Stremboxd")
+            .put("catalogs", new JSONArray().put(catalog));
+        Addon addon = new Addon(new JSONObject().put("manifest", manifest).put("transportUrl", "http://127.0.0.1/" + path + "/manifest.json"));
+        setField(home, "lastAddons", List.of(addon));
+        callInstanceMethod(home, "configureBadge");
+        assertNotNull(getField(home, "badgeSource"));
+    }
+
+    // The real serial cache queue has posted its answer, but the paused main looper hasn't delivered it.
+    private void finishScan() throws Exception {
+        ExecutorService reads = getStaticField(MainActivity.class, "cacheReads");
+        reads.submit(() -> {}).get(5, TimeUnit.SECONDS);
+    }
+
+    private MainActivity pendingFriends() throws Exception {
+        assertEquals("1", Profiles.INSTANCE.add(app, "Alex", "original", 0).getId());
+        MainActivity home = home("home-plain.png", true);
+        friendsSource(home, "first");
+        SharedPreferences prefs = app.getSharedPreferences("settings", 0);
+        prefs.edit().putString("notifFriendSeen@1", "old").apply();
+        feed(home, List.of(entry("tt9100001", "Film One", "Rated ★★★★ by Maya on 2026-12-12")));
+        finishScan();
+        assertEquals("old", prefs.getString("notifFriendSeen@1", null));
+        assertFalse(prefs.contains("notifFriendNames@1"));
+        assertFalse(app.getSharedPreferences("home", 0).contains("letterboxdSeen:1"));
+        return home;
+    }
+
+    private void assertNoDelivery(String seen) {
+        shadowOf(Looper.getMainLooper()).idle();
+        SharedPreferences prefs = app.getSharedPreferences("settings", 0);
+        assertEquals(seen, prefs.getString("notifFriendSeen@1", null));
+        assertFalse(prefs.contains("notifFriendNames@1"));
+        assertFalse(prefs.getString("showing:Releases:notify:log@1", "").contains("Maya"));
+        assertFalse(app.getSharedPreferences("home", 0).contains("letterboxdSeen:1"));
+    }
+
+    @Test public void delayedFriendsCannotRestoreARemovedProfile() throws Exception {
+        pendingFriends();
+        Profiles.INSTANCE.remove(app, "1");
+        assertNoDelivery(null);
+    }
+
+    @Test public void delayedFriendsCannotCrossIntoAReusedNumber() throws Exception {
+        pendingFriends();
+        Profiles.INSTANCE.remove(app, "1");
+        assertEquals("1", Profiles.INSTANCE.add(app, "Bo", "replacement", 0).getId());
+        assertNoDelivery(null);
+    }
+
+    @Test public void deletingAndReaddingEvenTheSameAccountStartsClean() throws Exception {
+        pendingFriends();
+        Profiles.INSTANCE.remove(app, "1");
+        assertEquals("1", Profiles.INSTANCE.add(app, "Alex", "original", 0).getId());
+        assertNoDelivery(null);
+    }
+
+    @Test public void switchingProfilesDropsTheAnswerAndSwitchingBackCanStillLogIt() throws Exception {
+        MainActivity home = pendingFriends();
+        Profiles.INSTANCE.setActive(app, "p1");
+        assertNoDelivery("old");
+        SharedPreferences prefs = app.getSharedPreferences("settings", 0);
+        assertFalse(prefs.contains("notifFriendSeen@p1"));
+        assertFalse(prefs.contains("notifFriendNames@p1"));
+        Profiles.INSTANCE.setActive(app, "1");
+        feed(home, List.of(entry("tt9100001", "Film One", "Rated ★★★★ by Maya on 2026-12-12")));
+        finishScan();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals("Maya", prefs.getString("notifFriendNames@1", null));
+        assertTrue(prefs.getString("showing:Releases:notify:log@1", "").contains("Maya"));
+        assertTrue(app.getSharedPreferences("home", 0).contains("letterboxdSeen:1"));
+    }
+
+    @Test public void replacingTheFriendsSourceDropsItsPendingResult() throws Exception {
+        MainActivity home = pendingFriends();
+        friendsSource(home, "replacement");
+        assertNoDelivery("old");
+    }
+
+    @Test public void signingBackInWithANewKeyDropsTheOldAnswer() throws Exception {
+        pendingFriends();
+        Profiles.INSTANCE.signIn(app, "1", "replacement");
+        assertNoDelivery("old");
+    }
+
+    @Test public void finishingHomeDropsItsPendingResult() throws Exception {
+        pendingFriends().finish();
+        assertNoDelivery("old");
+    }
+
+    @Test public void aNewerFeedSupersedesTheScanButVisitingTheRowOnlyClearsTheBadge() throws Exception {
+        MainActivity home = pendingFriends();
+        List<Meta> next = List.of(entry("tt9100002", "Film Two", "Rated ★★★ by Theo on 2026-12-13"));
+        feed(home, next);
+        callInstanceMethod(home, "friendCount", ClassParameter.from(List.class, next), ClassParameter.from(boolean.class, true));
+        finishScan();
+        shadowOf(Looper.getMainLooper()).idle();
+        SharedPreferences prefs = app.getSharedPreferences("settings", 0);
+        assertEquals("Theo", prefs.getString("notifFriendNames@1", null));
+        assertFalse(prefs.getString("notifFriendSeen@1", "").contains("Maya"));
+        String log = prefs.getString("showing:Releases:notify:log@1", "");
+        assertTrue(log.contains("Theo"));
+        assertFalse(log.contains("Maya"));
+        assertTrue(app.getSharedPreferences("home", 0).getString("letterboxdSeen:1", "").contains("Theo"));
+        assertEquals(0, (int) getField(home, "friendsNew"));
+    }
+
     @Test public void homesFriendFeedFillsTheBellOnceAndTheBannerOnlyAtAllAlerts() throws Exception {
         MainActivity home = home("home-plain.png", true);
+        friendsSource(home, "first");
         NotifyStore store = NotifyMe.INSTANCE.store(home, KEY);
         android.content.SharedPreferences prefs = app.getSharedPreferences("settings", 0);
         int rows = NotifyLog.INSTANCE.rows(store).size();

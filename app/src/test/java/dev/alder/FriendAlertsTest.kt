@@ -70,11 +70,37 @@ class FriendAlertsTest {
         val next = FriendAlerts.scan(listOf(newer, maya, theo), again.seen, true, emptySet(), FriendAlerts.DEFAULTS, { emptySet() }, now)
         assertEquals(listOf("friend:tt6:Theo"), next.cards.map { it.id })
         assertEquals(listOf("Theo", "Maya"), next.friends)
-        // Kept per profile by check(): the second feed logs nothing again.
-        assertTrue(FriendAlerts.check(prefs, "1", listOf(maya), { emptySet() }, now).cards.isEmpty())
-        assertEquals(1, FriendAlerts.check(prefs, "1", listOf(theo, maya), { emptySet() }, now).cards.size)
-        assertTrue(FriendAlerts.check(prefs, "1", listOf(theo, maya), { emptySet() }, now).cards.isEmpty())
+        // Kept per profile on delivery: the second feed logs nothing again.
+        fun deliver(feed: List<Meta>) = FriendAlerts.check(prefs, "1", feed, { emptySet() }, now)
+            .also { FriendAlerts.apply(store, it, "Letterboxd") }
+        assertTrue(deliver(listOf(maya)).cards.isEmpty())
+        assertEquals(1, deliver(listOf(theo, maya)).cards.size)
+        assertTrue(deliver(listOf(theo, maya)).cards.isEmpty())
         assertEquals(listOf("Theo", "Maya"), FriendAlerts.known(prefs, "1"))
+    }
+
+    @Test fun aDroppedScanWritesNothingAndEachDeliveryUsesOneEditorForStateAndRows() {
+        var edits = 0
+        val watched = object : android.content.SharedPreferences by prefs {
+            override fun edit() = prefs.edit().also { edits++ }
+        }
+        val target = NotifyStore(watched, store.key)
+        prefs.edit().putString("notifFriendSeen@1", seed).apply()
+        fun check(film: Meta) = FriendAlerts.check(watched, "1", listOf(film), { emptySet() }, now)
+        check(maya) // Home destroyed before delivery
+        assertEquals(0, edits)
+        assertEquals(seed, prefs.getString("notifFriendSeen@1", null))
+        assertTrue(FriendAlerts.known(prefs, "1").isEmpty())
+        FriendAlerts.apply(target, check(maya), "Letterboxd")
+        assertEquals(1, edits)
+        assertEquals("Maya", NotifyLog.read(target).single().friend!!.who)
+        FriendAlerts.apply(target, check(entry("letterboxd-session-expired", "Session expired")), "Letterboxd")
+        assertEquals(2, edits)
+        assertTrue(prefs.getBoolean("notifLbxOut@1", false))
+        FriendAlerts.apply(target, check(theo), "Letterboxd")
+        assertEquals(3, edits)
+        assertFalse(prefs.contains("notifLbxOut@1"))
+        assertEquals(setOf("Maya", "Theo"), NotifyLog.read(target).map { it.friend!!.who }.toSet())
     }
 
     @Test fun oneRowPerFriendPerFilmAndABurstIsOneRow() {

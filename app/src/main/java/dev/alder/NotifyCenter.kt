@@ -28,11 +28,11 @@ internal object NotifyLog {
     private fun key(store: NotifyStore) = store.key.replaceFirst(NOTIFY_KEY, "$NOTIFY_KEY:log") // forgotten with the profile
 
     /** The history; the first read for a profile starts it from what's unread in Notify Me now. */
-    fun read(store: NotifyStore): List<NotifyFilm> {
+    @JvmOverloads fun read(store: NotifyStore, seed: Boolean = true): List<NotifyFilm> {
         runCatching { store.prefs.getString(key(store), null) }.getOrNull()?.let(::decode)?.let { return it }
         val list = store.list ?: return emptyList()
         return merged(emptyList(), (list.films.filter { it.news } + list.episodes.filter { it.unread && !it.removed }.map { it.card() })
-            .filter { NotifyKinds.logs(store, it) }).also { write(store, it) }
+            .filter { NotifyKinds.logs(store, it) }).also { if (seed) write(store, it) }
     }
 
     /**
@@ -47,8 +47,9 @@ internal object NotifyLog {
     /** The bell's count: rows with anything unread (a season drop is one). */
     fun unread(store: NotifyStore) = rows(store).count { r -> r.any { it.unread } }
 
-    fun write(store: NotifyStore, cards: List<NotifyFilm>) =
-        runCatching { store.prefs.edit().putString(key(store), encode(cards)).apply() }.isSuccess
+    /** A feed can commit its seen state in the same edit as its history. */
+    @JvmOverloads fun write(store: NotifyStore, cards: List<NotifyFilm>, edit: android.content.SharedPreferences.Editor? = null) =
+        runCatching { (edit ?: store.prefs.edit()).putString(key(store), encode(cards)).apply() }.isSuccess
 
     /** New arrivals, unread; one already here comes back to the top. A kind switched off in Settings › Notifications isn't kept. */
     fun add(store: NotifyStore, arrivals: List<NotifyFilm>) {

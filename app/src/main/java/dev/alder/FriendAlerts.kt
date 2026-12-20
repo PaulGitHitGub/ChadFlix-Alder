@@ -133,16 +133,10 @@ internal object FriendAlerts {
     /** "★★★★½" as "4½". */
     fun stars(s: String) = (s.count { it == '★' }.takeIf { it > 0 }?.toString() ?: "") + (if (s.endsWith('½')) "½" else "")
 
-    /**
-     * Off the main thread, one feed at a time (Home's cache reads): [scan] with this profile's settings, what is seen and the
-     * friends kept at once, so the next feed never logs the same entries again.
-     */
+    /** Read only. The profile or feed can disappear while Home's cache executor is scanning. */
     fun check(prefs: SharedPreferences, profile: String, feed: List<Meta>, watchlist: () -> Set<String>, now: Long): Scan {
-        val scan = scan(feed, prefs.getString("$SEEN@$profile", null), on(prefs, profile), who(prefs, profile), what(prefs, profile),
+        return scan(feed, prefs.getString("$SEEN@$profile", null), on(prefs, profile), who(prefs, profile), what(prefs, profile),
             watchlist, now)
-        if (scan.seen != null) prefs.edit().putString("$SEEN@$profile", scan.seen)
-            .putString("$KNOWN@$profile", scan.friends.take(50).joinToString("\n")).apply()
-        return scan
     }
 
     /**
@@ -154,17 +148,22 @@ internal object FriendAlerts {
         val prefs = store.prefs
         val p = profile(store)
         val out = prefs.getBoolean("$OUT@$p", false)
-        if (scan.expired) {
-            if (out) return null
-            prefs.edit().putBoolean("$OUT@$p", true).apply()
-            return listOf(signedOut(letterboxd, System.currentTimeMillis())).also { NotifyLog.add(store, it) }
+        if (scan.expired && out) return null
+        val edit = prefs.edit()
+        val added = if (scan.expired) {
+            edit.putBoolean("$OUT@$p", true)
+            listOf(signedOut(letterboxd, System.currentTimeMillis()))
+        } else scan.cards.filter { NotifyKinds.logs(store, it) }
+        if (scan.seen != null) edit.putString("$SEEN@$p", scan.seen)
+            .putString("$KNOWN@$p", scan.friends.take(50).joinToString("\n"))
+        if (!out && added.isEmpty()) {
+            edit.apply()
+            return null
         }
-        if (out) {
-            prefs.edit().remove("$OUT@$p").apply()
-            NotifyLog.clear(store, setOf(SIGNIN)) // signed in again
-        }
-        NotifyLog.add(store, scan.cards)
-        return scan.cards.takeIf { out || it.isNotEmpty() }
+        if (out) edit.remove("$OUT@$p")
+        val old = NotifyLog.read(store, seed = false)
+        val rows = NotifyLog.merged(if (out) old.filterNot { it.id == SIGNIN } else old, added)
+        return if (NotifyLog.write(store, rows, edit)) added else null
     }
 
     fun signedOut(letterboxd: String, at: Long) = NotifyFilm(SIGNIN, letterboxd, at, attempt = at, checked = at, match = at,
