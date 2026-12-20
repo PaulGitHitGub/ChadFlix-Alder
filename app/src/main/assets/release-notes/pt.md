@@ -1,3 +1,17 @@
+## 1.4-chadflix.29
+
+### Novidades
+<!-- Spotlight: whats-new/29-home.webp -->
+- **O Início voltou.** **Início** voltou a ser a primeira aba de cada perfil. **Continuar assistindo** reúne filmes e séries, com os mais recentes primeiro. Depois vêm **Avise-me** e **Estreias da semana**. Em **Configurações**, use **Abas** para ocultar ou mover **Início**.
+
+### Mais fácil de usar
+- **“Não” vem primeiro ao sair.** Ao pressionar **Voltar** durante a reprodução, **Não** aparece primeiro e já vem selecionado. Em HDR e Dolby Vision, a imagem fica pausada e escurecida atrás da pergunta.
+- **Episódios em uma linha.** Segure OK em um episódio para ver o nome, a temporada e o episódio juntos no menu, como **Soubise · T4 E2**.
+- **Pôsteres mais nítidos.** As imagens dos títulos e os pôsteres de **Avise-me** carregam em resolução mais alta.
+
+### Correções
+- **Filmes em cartaz.** Você já pode assistir a um filme em cartaz assim que houver uma boa cópia. **Só nos cinemas** aparece apenas se nenhuma boa cópia for encontrada.
+
 ## 1.4-chadflix.28
 
 ### Novidades

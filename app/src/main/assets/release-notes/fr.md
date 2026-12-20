@@ -1,3 +1,17 @@
+## 1.4-chadflix.29
+
+### Nouveautés
+<!-- Spotlight: whats-new/29-home.webp -->
+- **Retour de l’accueil.** **Accueil** redevient le premier onglet de chaque profil. **Reprendre** réunit films et séries, les plus récents en premier, puis viennent **Me prévenir** et **Sorties de la semaine**. Dans **Paramètres**, choisissez **Onglets** pour masquer ou déplacer **Accueil**.
+
+### Plus simple à utiliser
+- **Non en premier pour quitter.** En appuyant sur **Retour** pendant la lecture, vous trouvez **Non** en premier, déjà sélectionné. En HDR et Dolby Vision, l’image en pause reste visible, assombrie, derrière la question.
+- **Épisodes sur une ligne.** Maintenez OK sur un épisode. Son menu affiche le titre, la saison et l’épisode sur une ligne, par exemple **Soubise · S4 E2**.
+- **Affiches plus nettes.** Les illustrations des titres et les affiches de **Me prévenir** se chargent en plus haute résolution.
+
+### Corrections
+- **Films en salle.** Dès qu’une bonne copie est disponible, vous pouvez regarder un film encore en salle. **Uniquement au cinéma** ne s’affiche que si aucune bonne copie n’a été trouvée.
+
 ## 1.4-chadflix.28
 
 ### Nouveautés

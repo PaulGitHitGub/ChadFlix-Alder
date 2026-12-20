@@ -26,6 +26,20 @@ Put changes that are not released under `## Unreleased`. Before each release, re
 each entry that does not follow these rules. Then rename that heading to the version number.
 
 <!-- ChadFlix: give each release its own section here, named as versionName. Do not rename Unreleased: it is Alder's. -->
+## 1.4-chadflix.29
+
+### New
+<!-- Spotlight: whats-new/29-home.webp -->
+- **Home Is Back.** **Home** is every profile’s first tab, with **Continue Watching** (movies and shows together, newest first), then **Notify Me** and **Coming This Week**. In **Settings**, use **Tabs** to hide or move it.
+
+### Easier to use
+- **No Comes First When You Exit.** Press **Back** during playback and **No** is already selected. HDR and Dolby Vision show the paused picture dimmed behind the question.
+- **Episode Names on One Line.** Hold OK on an episode. Its menu shows the name, season and episode together, like **Soubise · S4 E2**.
+- **Sharper Posters.** Title art and **Notify Me** posters load in higher resolution.
+
+### Fixes
+- **Films in Theaters.** Films still in theaters play when a good copy is found. **In Theaters Only** appears only without one.
+
 ## 1.4-chadflix.28
 
 ### New

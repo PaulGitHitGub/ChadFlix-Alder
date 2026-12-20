@@ -1,3 +1,17 @@
+## 1.4-chadflix.29
+
+### Neu
+<!-- Spotlight: whats-new/29-home.webp -->
+- **Start ist zurück.** **Start** ist wieder der erste Tab in jedem Profil. **Weiterschauen** zeigt Filme und Serien zusammen, die neuesten zuerst. Danach folgen **Benachrichtigen** und **Neu diese Woche**. In den **Einstellungen** kannst du unter **Tabs** den Tab verschieben oder ausblenden.
+
+### Einfachere Bedienung
+- **Nein steht beim Beenden vorn.** Drückst du bei der Wiedergabe **Zurück**, steht **Nein** an erster Stelle und ist vorausgewählt. Bei HDR und Dolby Vision bleibt das Standbild hinter der Frage abgedunkelt sichtbar.
+- **Folgentitel in einer Zeile.** Halte OK auf einer Folge gedrückt. Im Menü stehen Titel, Staffel und Folge zusammen, etwa **Soubise · S4 F2**.
+- **Schärfere Poster.** Titelbilder und Poster unter **Benachrichtigen** laden jetzt in höherer Auflösung.
+
+### Fehlerbehebungen
+- **Filme im Kino.** Sobald eine gute Kopie vorliegt, kannst du den Film auch während der Kinozeit abspielen. **Nur im Kino** erscheint nur, wenn keine gefunden wurde.
+
 ## 1.4-chadflix.28
 
 ### Neu

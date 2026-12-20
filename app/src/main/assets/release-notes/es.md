@@ -1,3 +1,17 @@
+## 1.4-chadflix.29
+
+### Novedades
+<!-- Spotlight: whats-new/29-home.webp -->
+- **Vuelve Inicio.** **Inicio** vuelve a ser la primera pestaña de cada perfil. **Seguir viendo** reúne películas y series, lo más reciente primero. Después vienen **Avisarme** y **Estrenos de esta semana**. En **Configuración**, usa **Pestañas** para ocultar o mover **Inicio**.
+
+### Más fácil de usar
+- **«No» aparece primero al salir.** Al pulsar **Atrás** durante la reproducción, **No** aparece primero y ya está seleccionado. En HDR y Dolby Vision, la imagen queda en pausa y atenuada detrás de la pregunta.
+- **Episodios en una línea.** Mantén pulsado OK sobre un episodio para ver el nombre, la temporada y el episodio juntos en el menú, como **Soubise · T4 E2**.
+- **Pósteres más nítidos.** Las imágenes de los títulos y los pósteres de **Avisarme** se cargan con mayor resolución.
+
+### Correcciones
+- **Películas en cartelera.** Si hay una buena copia, ya puedes reproducir la película aunque siga en cartelera. **Solo en cines** aparece únicamente si no se ha encontrado ninguna.
+
 ## 1.4-chadflix.28
 
 ### Novedades

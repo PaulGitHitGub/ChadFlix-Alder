@@ -1,3 +1,17 @@
+## 1.4-chadflix.29
+
+### Novità
+<!-- Spotlight: whats-new/29-home.webp -->
+- **Torna Home.** **Home** è di nuovo la prima scheda di ogni profilo. **Continua a guardare** riunisce film e serie, dai più recenti. Poi trovi **Avvisami** e **In uscita questa settimana**. In **Impostazioni**, scegli **Schede** per nascondere o spostare **Home**.
+
+### Più facile da usare
+- **No al primo posto quando esci.** Se premi **Indietro** durante la riproduzione, **No** è la prima opzione ed è già selezionata. Con HDR e Dolby Vision, dietro la domanda resta l’immagine in pausa, oscurata.
+- **Episodi su una riga.** Tieni premuto OK su un episodio. Nel menu trovi titolo, stagione ed episodio sulla stessa riga, ad esempio **Soubise · S4 E2**.
+- **Locandine più nitide.** Le immagini dei titoli e le locandine di **Avvisami** si caricano a una risoluzione maggiore.
+
+### Correzioni
+- **Film al cinema.** Puoi guardare un film ancora in sala appena è disponibile una buona copia. **Solo al cinema** appare solo se non ne è stata trovata una.
+
 ## 1.4-chadflix.28
 
 ### Novità
