@@ -211,7 +211,7 @@ object Stremio {
     }
 
     // Stremio wraps every answer as {"result": …} or {"error": {"code", "message"}}.
-    private fun result(body: String): JSONObject {
+    internal fun result(body: String): JSONObject { // internal for tests
         val json = JSONObject(body)
         json.optJSONObject("error")?.let { throw ApiException(it.optInt("code"), it.optString("message")) }
         return json.optJSONObject("result") ?: JSONObject()
