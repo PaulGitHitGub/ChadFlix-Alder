@@ -1647,16 +1647,10 @@ class DetailsActivity : Screen() {
                     -(badge.measuredHeight + dp(4)).toFloat() else 0f
             }
             // Its name may wrap: the runtime follows the last word ("Mankind  ·  1h 7m"), not the far edge (tv7-main).
-            val inline = on && name.isNotEmpty() && time != null
-            val words: CharSequence = if (!inline) name else android.text.SpannableStringBuilder(name).apply {
-                val from = length
-                append((DOT + time).replace(' ', '\u00A0')) // no break around the dot: it never ends a line, the runtime keeps to it
-                setSpan(android.text.style.ForegroundColorSpan(TEXT_2), from, this.length, 0)
-                setSpan(android.text.style.RelativeSizeSpan(SMALL / BODY), from, this.length, 0)
-                if (android.os.Build.VERSION.SDK_INT >= 28) setSpan(android.text.style.TypefaceSpan(mediumFace), from, this.length, 0)
-            }
+            val inline = time?.takeIf { on && name.isNotEmpty() }
+            val words: CharSequence = if (inline == null) name else withNote(name, inline, BODY)
             if (title.text.toString() != words.toString()) title.text = words // only the rows whose words change lay out again
-            runtime.visibility = if (inline) View.GONE else View.VISIBLE
+            runtime.visibility = if (inline != null) View.GONE else View.VISIBLE
         }
         init {
             gravity = Gravity.CENTER_VERTICAL
@@ -1847,7 +1841,7 @@ class DetailsActivity : Screen() {
         val part = SavedPart(metaId, video.season, video.episode, video.id, name, showPoster = meta?.poster ?: poster)
         options += R.string.add_to_a_watchlist
         options += part.likeLabel(part.id in likedParts)
-        choose(title, options.map(::getString), message = message, header = true, wideHeading = true) { selected ->
+        choose(title, options.map(::getString), message = message, header = true, wideHeading = true, inlineMessage = true) { selected ->
             when (options[selected]) {
                 R.string.action_choose_source -> {
                     val next = videos.getOrNull(videos.indexOf(video) + 1)?.id
