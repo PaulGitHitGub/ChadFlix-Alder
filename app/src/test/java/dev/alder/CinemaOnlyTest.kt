@@ -480,8 +480,9 @@ class CinemaOnlyTest {
 
     private fun verdicts(): MutableMap<String, CinemaOnly.Check> = CinemaOnly::class.java.getDeclaredField("checks")
         .apply { isAccessible = true }.get(CinemaOnly) as MutableMap<String, CinemaOnly.Check>
-    private fun runCheck(id: String, year: Int) = CinemaOnly::class.java
-        .getDeclaredMethod("check", String::class.java, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType).apply { isAccessible = true }.invoke(CinemaOnly, id, year, CinemaOnly.SOURCES_WAIT_MS)
+    private fun runCheck(id: String, year: Int, page: CinemaOnly.Page? = null, timed: Boolean = true) = CinemaOnly::class.java
+        .getDeclaredMethod("check", String::class.java, Int::class.javaPrimitiveType, CinemaOnly.Page::class.java, Boolean::class.javaPrimitiveType)
+        .apply { isAccessible = true }.invoke(CinemaOnly, id, year, page, timed)
     private fun forgetAnswers() = CinemaOnly::class.java.getDeclaredField("answers").apply { isAccessible = true }
         .let { (it.get(CinemaOnly) as MutableMap<*, *>).clear() }
     /** Runs [block] with TMDB answering [answer] for every film, and the TV in the US. */
@@ -856,23 +857,22 @@ class CinemaOnlyTest {
         val us = JSONObject().put("iso_3166_1", "US").put("release_dates", JSONArray()
             .put(JSONObject().put("type", 4).put("release_date", java.time.LocalDate.ofEpochDay(now + 20).toString() + "T00:00:00.000Z")))
         val details = JSONObject().put("release_dates", JSONObject().put("results", JSONArray().put(us)))
-        val check = CinemaOnly::class.java.getDeclaredMethod("check", String::class.java, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType).apply { isAccessible = true }
         var asked = 0
         val tmdb = CinemaOnly.askDates
         try {
             CinemaOnly.askDates = { asked++; null } // TMDB times out
             CinemaOnly.noteDates("tt9001", 9001, CinemaOnly.calendarDates(details))
             assertTrue(CinemaOnly.slated("tt9001"))
-            check.invoke(CinemaOnly, "tt9001", year, CinemaOnly.SOURCES_WAIT_MS)
+            runCheck("tt9001", year)
             assertEquals(0, asked)
             assertTrue(CinemaOnly.slated("tt9001"))
             CinemaOnly::class.java.getDeclaredField("answers").apply { isAccessible = true }
                 .let { (it.get(CinemaOnly) as MutableMap<*, *>).clear() } // ten minutes on, the kept answer gone
-            check.invoke(CinemaOnly, "tt9001", year, CinemaOnly.SOURCES_WAIT_MS) // the next check fails
+            runCheck("tt9001", year) // the next check fails
             assertEquals(1, asked)
             assertTrue(CinemaOnly.slated("tt9001"))
             assertFalse(CinemaOnly.waitsForDates("tt9001", year))
-            check.invoke(CinemaOnly, "tt9002", year, CinemaOnly.SOURCES_WAIT_MS)
+            runCheck("tt9002", year)
             assertNull(CinemaOnly.slate("tt9002"))
             assertTrue(CinemaOnly.waitsForDates("tt9002", year)) // the title page still asks for its dates
         } finally { CinemaOnly.askDates = tmdb }
@@ -888,7 +888,6 @@ class CinemaOnlyTest {
     /** Recheck5 must-fix 1: the title page's dates and its check, at the same moment on a cold film, ask TMDB once. */
     @Test fun datesAndCheckTogetherAskOnce() {
         val year = java.time.LocalDate.ofEpochDay(localEpochDay()).year
-        val check = CinemaOnly::class.java.getDeclaredMethod("check", String::class.java, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType).apply { isAccessible = true }
         val us = JSONObject().put("iso_3166_1", "US").put("release_dates", JSONArray()
             .put(JSONObject().put("type", 4).put("release_date", java.time.LocalDate.ofEpochDay(localEpochDay() + 20).toString() + "T00:00:00.000Z")))
         val tmdb = CinemaOnly.askDates
@@ -899,7 +898,7 @@ class CinemaOnlyTest {
                 CinemaOnly.askDates = { asked.incrementAndGet(); first.countDown(); Thread.sleep(300); reply?.let { JSONObject(it.toString()) } }
                 val page = Thread { CinemaOnly.dates(film, year) }.apply { start() }
                 first.await(5, java.util.concurrent.TimeUnit.SECONDS) // the slow answer under way
-                val checker = Thread { check.invoke(CinemaOnly, film, year, CinemaOnly.SOURCES_WAIT_MS) }.apply { start() }
+                val checker = Thread { runCheck(film, year) }.apply { start() }
                 page.join(5000); checker.join(5000)
                 assertEquals(film, 1, asked.get())
                 assertEquals(reply != null, CinemaOnly.slated(film))
@@ -1009,7 +1008,7 @@ class CinemaOnlyTest {
     private fun withSources(count: (need: Int) -> Int?, block: () -> Unit) {
         val field = CinemaOnly::class.java.getDeclaredField("sources").apply { isAccessible = true }
         val was = field.get(CinemaOnly)
-        try { field.set(CinemaOnly, { _: String, need: Int, runtime: Int, _: Int -> sourcesRuntime = runtime; count(need) }); block() } finally { field.set(CinemaOnly, was) }
+        try { field.set(CinemaOnly, { _: String, need: Int, runtime: Int, _: () -> Int -> sourcesRuntime = runtime; count(need) }); block() } finally { field.set(CinemaOnly, was) }
     }
     /** A cached Torrentio copy named [name] (its group at the end) of [gb] GB. */
     private fun copy(name: String, gb: Double = 8.0) = Stream.from(JSONObject().put("name", "[RD+] Torrentio")
@@ -1147,6 +1146,77 @@ class CinemaOnlyTest {
     private val hourly = CinemaOnly.SECOND_ASK_MS - 60_000L..CinemaOnly.SECOND_ASK_MS * 11 / 10
     private val fourHourly = CinemaOnly.RECHECK_MS - 60_000L..CinemaOnly.RECHECK_MS * 11 / 10
 
+    @Test fun aClosedPageSkipsItsTurnAndOneDeadlineBoundsTheWholeJob() {
+        var open = true
+        val queued = CinemaOnly.Page({ open })
+        assertTrue(queued.left() in 44_000..45_000)
+        open = false
+        queued.run { error("closed page ran") }
+        assertEquals(0, queued.left())
+        val started = System.nanoTime()
+        val page = CinemaOnly.Page({ true }, started + 250_000_000L)
+        val interrupted = java.util.concurrent.CountDownLatch(1)
+        page.run {
+            try { Thread.sleep(5_000) } catch (_: InterruptedException) { interrupted.countDown() }
+        }
+        assertTrue(interrupted.await(2, java.util.concurrent.TimeUnit.SECONDS))
+        assertTrue(System.nanoTime() - started < 3_000_000_000L)
+        assertEquals(0, page.left())
+    }
+
+    @Test fun aPageNeverHoldsTheWorkerBehindItsOwnFilm() {
+        val held = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val page = Tmdb.pool.submit {
+            CinemaOnly.owning("tt9140", CinemaOnly.Page({ true })) {
+                held.countDown()
+                release.await(5, java.util.concurrent.TimeUnit.SECONDS)
+            }
+        }
+        try {
+            assertTrue(held.await(2, java.util.concurrent.TimeUnit.SECONDS))
+            CinemaOnly.owning("tt9140") { error("duplicate check") }
+            var next = false
+            CinemaOnly.owning("tt9141") { next = true }
+            assertTrue(next && !page.isDone)
+        } finally { release.countDown(); page.get(2, java.util.concurrent.TimeUnit.SECONDS) }
+    }
+
+    @Test fun aFailedStaleOutRecheckPreservesTheVerdictWithoutAnOpenTimer() = withSaved {
+        CinemaOnly.load(profile(), "key")
+        val year = java.time.LocalDate.now().year
+        val kept = CinemaOnly.Check(CinemaOnly.OUT, null, System.currentTimeMillis() - CinemaOnly.DAY_MS, year = year)
+        verdicts()["tt9142"] = kept
+        assertTrue(due(kept, System.currentTimeMillis()))
+        withTmdb({ null }) { runCheck("tt9142", year) }
+        assertTrue(kept === verdicts()["tt9142"])
+        assertNull(timers["tt9142"])
+    }
+
+    @Test fun onlyTimedChecksSpendTheHourlyRetries() = withSaved {
+        CinemaOnly.load(profile(), "key")
+        val day = localEpochDay()
+        val y = java.time.LocalDate.ofEpochDay(day).year
+        val id = "tt9143"
+        try {
+            withTmdb({ dates(Triple("US", 3, onDay(day - 15))) }) {
+                withSources({ null }) {
+                    runCheck(id, y, timed = false) // first row
+                    assertNull(unknowns[id])
+                    runCheck(id, y)
+                    val first = timers.getValue(id)
+                    repeat(4) { runCheck(id, y, CinemaOnly.Page({ true }), timed = false) }
+                    assertEquals(1, unknowns[id])
+                    assertTrue(first === timers[id])
+                    repeat(CinemaOnly.UNKNOWN_RETRIES - 1) { runCheck(id, y) }
+                    assertTrue(timers.getValue(id).getDelay(java.util.concurrent.TimeUnit.MILLISECONDS) in hourly)
+                    runCheck(id, y)
+                    assertTrue(timers.getValue(id).getDelay(java.util.concurrent.TimeUnit.MILLISECONDS) in fourHourly)
+                }
+            }
+        } finally { timers[id]?.cancel(false) }
+    }
+
     @Test fun anAddOnWithNoAnswerIsAskedHourlyThreeTimesThenEveryFour() = withSaved {
         CinemaOnly.load(profile(), "key")
         val day = localEpochDay()
@@ -1159,7 +1229,7 @@ class CinemaOnlyTest {
         val was = field.get(CinemaOnly)
         val waits = mutableListOf<Int>()
         try {
-            field.set(CinemaOnly, { _: String, _: Int, _: Int, wait: Int -> waits += wait; good })
+            field.set(CinemaOnly, { _: String, _: Int, _: Int, wait: () -> Int -> waits += wait(); good })
             withTmdb({ JSONObject(tmdb.toString()) }) {
                 repeat(CinemaOnly.UNKNOWN_RETRIES) {
                     forgetAnswers(); runCheck("tt9301", y)

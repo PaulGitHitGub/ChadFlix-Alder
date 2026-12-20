@@ -629,7 +629,8 @@ class DetailsActivity : Screen() {
                 // On the app's pool: TMDB alone, never behind an add-on still answering an earlier page's check.
                 if (waitingForCinema) background({ CinemaOnly.dates(m.id, year) }) { cinemaAnswered() }
                 askingCinema = profileId != null && CinemaOnly.pageAsks(m.id)
-                if (profileId != null) background({ CinemaOnly.lookup(this, key, profileId, m.id, year) }, CinemaOnly.titlePage) {
+                val page = CinemaOnly.Page({ !isFinishing && !isDestroyed })
+                if (profileId != null) background({ CinemaOnly.lookup(this, key, profileId, m.id, year, page) }, CinemaOnly.titlePage) {
                     if (askingCinema) { askingCinema = false; movieNote().let { (words, color) -> note?.apply { text = words; setTextColor(color) } } }
                     verdictsChanged()
                 }

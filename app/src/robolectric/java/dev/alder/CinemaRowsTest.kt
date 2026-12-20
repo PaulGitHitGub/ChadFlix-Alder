@@ -81,11 +81,11 @@ class CinemaRowsTest {
     private fun verdictArrives(id: String, good: Int = 0) {
         val waits = mutableListOf<Int>()
         CinemaOnly::class.java.getDeclaredField("sources").apply { isAccessible = true }
-            .set(CinemaOnly, { _: String, _: Int, _: Int, wait: Int -> waits += wait; good })
+            .set(CinemaOnly, { _: String, _: Int, _: Int, wait: () -> Int -> waits += wait(); good })
         CinemaOnly::class.java.getDeclaredField("answers").apply { isAccessible = true }.let { (it.get(CinemaOnly) as MutableMap<*, *>).clear() }
         CinemaOnly.askDates = { JSONObject(running.toString()) }
         CinemaOnly.lookup(app, "cr-fixture", "p1", id, year)
-        assertEquals(listOf(Addon.STREAM_WAIT), waits) // the title page waits on each add-on as Sources does
+        assertTrue(waits.single() in (CinemaOnly.SOURCES_WAIT_MS + 1)..Addon.STREAM_WAIT) // the remainder of the page’s single budget
         idle() // the resumed screen hears of it ([Screen.verdictsChanged])
     }
 
@@ -192,7 +192,7 @@ class CinemaRowsTest {
         idle()
         // The verdict lands; the screen isn't told, so the row is driven by hand.
         CinemaOnly.onChange = null
-        CinemaOnly::class.java.getDeclaredField("sources").apply { isAccessible = true }.set(CinemaOnly, { _: String, _: Int, _: Int, _: Int -> 0 })
+        CinemaOnly::class.java.getDeclaredField("sources").apply { isAccessible = true }.set(CinemaOnly, { _: String, _: Int, _: Int, _: () -> Int -> 0 })
         CinemaOnly.askDates = { JSONObject(running.toString()) }
         CinemaOnly.lookup(app, "cr-fixture", "p1", "tt0000103", year)
         assertTrue(CinemaOnly.hides("tt0000103"))
