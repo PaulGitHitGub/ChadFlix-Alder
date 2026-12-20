@@ -3118,7 +3118,7 @@ class MainActivity : Screen() {
         // Keep cached rows visible if a refresh fails.
         var failure: View? = null
         fun failedToLoad(error: Throwable) {
-            forgetIfSessionGone(error)
+            forgetIfSessionGone(error, "page ${p.label}")
             if (failure != null || isFinishing) return
             val view = failed(failureMessage(if (p == Page.HOME || p == Page.LIBRARY || grid) R.string.library_load_failed else R.string.home_unreachable,
                 failureOf(error))) { showPage(page) }
@@ -3927,7 +3927,7 @@ class MainActivity : Screen() {
                     if (builtFrom == null && p != Page.HOME) failedToLoad(it)
                     else {
                         if (builtFrom == null) openingSettled()
-                        forgetIfSessionGone(it)
+                        forgetIfSessionGone(it, "add-ons")
                         if (!isFinishing) catalogStatus("add-ons", failureOf(it))
                     }
                 }
@@ -4788,7 +4788,7 @@ class MainActivity : Screen() {
                 library = library.filterNot { it.optString("_id") == part.show } + updated
                 if (page == Page.LIBRARY && !isFinishing) redrawLibrary()
             }.onFailure { error ->
-                forgetIfSessionGone(error)
+                forgetIfSessionGone(error, "mark watched")
                 if (page == Page.LIBRARY && !isFinishing) choose(getString(R.string.library_edit_failed),
                     listOf(getString(R.string.action_try_again), getString(R.string.action_cancel)),
                     getString(failureOf(error).message)) { if (it == 0) markPart(title) }
@@ -4839,7 +4839,7 @@ class MainActivity : Screen() {
                         redrawLibrary(neighbor.takeIf { remove && stillOnTitle })
                     }
                 }) { error ->
-                    forgetIfSessionGone(error)
+                    forgetIfSessionGone(error, "library")
                     val reason = failureOf(error)
                     FailureLog.record(FailureLog.Operation.LIBRARY_EDIT, reason)
                     if (page == Page.LIBRARY && !isFinishing) {
@@ -4884,14 +4884,14 @@ class MainActivity : Screen() {
                     getString(R.string.menu_settings), getString(R.string.customize_home), getString(R.string.hidden_continue)), android.widget.Toast.LENGTH_LONG).show()
                 refreshLibrary?.invoke() // the row (and Google TV's) is drawn again without it
             }) { error ->
-                forgetIfSessionGone(error)
+                forgetIfSessionGone(error, "continue watching")
                 if (!isFinishing) choose(getString(R.string.remove_failed), listOf(getString(R.string.action_ok)), getString(R.string.check_connection)) { }
             }
         }
     }
 
     private fun setCardLiked(item: Item, liked: Boolean) =
-        setLiked(profile, WatchTitle(item.id, item.type, item.name, item.savedPoster, item.art), liked, ::forgetIfSessionGone) { updated ->
+        setLiked(profile, WatchTitle(item.id, item.type, item.name, item.savedPoster, item.art), liked, { forgetIfSessionGone(it, "liked") }) { updated ->
             library = library.filterNot { it.optString("_id") == item.id } + updated
             if (page == Page.LIBRARY) redrawLibrary()
         }
@@ -6306,8 +6306,10 @@ class MainActivity : Screen() {
     }
 
     // Signed out elsewhere (or the session expired): the profile stays, with its settings, and signs in again.
-    private fun forgetIfSessionGone(error: Throwable) {
-        if ((error as? Stremio.ApiException)?.code != Stremio.NO_SESSION || isFinishing) return
+    // [where]: which call Stremio rejected, logged with its message (never the key) so a sign-out can be traced.
+    private fun forgetIfSessionGone(error: Throwable, where: String) {
+        if (failureOf(error) != Failure.SIGN_IN || isFinishing) return
+        android.util.Log.i("Alder", "SIGN_OUT: profile ${profile.id} after $where, Stremio: ${error.message}")
         Profiles.markSignedOut(this, profile.id)
         startActivity(Intent(this, ProfilesActivity::class.java).putExtra("signIn", profile.id)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
