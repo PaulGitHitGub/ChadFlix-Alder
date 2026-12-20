@@ -1542,7 +1542,8 @@ abstract class Screen : Activity() {
                          extra: View? = null, stay: Boolean = false, maxHeightFraction: Float = 0.80f, shown: (List<TextView>) -> Unit = {},
                          // ChadFlix (A-919): [boxed] rows are choices marked by the filters' tick box, not a check at the end.
                          contentTint: Int = 0, boxed: IntRange = IntRange.EMPTY,
-                         wideHeading: Boolean = false, directionRows: Boolean = false, guideMenu: Boolean = false, pick: (Int) -> Unit) {
+                         wideHeading: Boolean = false, directionRows: Boolean = false, guideMenu: Boolean = false,
+                         inlineMessage: Boolean = false, pick: (Int) -> Unit) {
         val dialog = object : android.app.Dialog(this) {
             override fun dismiss() { // a pick, Back, or a screen closing it
                 // Only a list that held the focus hands it back: not one under another dialog or a system overlay.
@@ -1559,7 +1560,8 @@ abstract class Screen : Activity() {
             if (guideMenu) setPadding(dp(8), dp(10), dp(8), dp(10))
             else if (compact) setPadding(dp(8), 0, dp(8), dp(8)) else setPadding(dp(12), dp(22), dp(12), dp(12))
         }
-        val heading = text(title, if (compact || header) PICKER_HEADING_SP else PICKER_TITLE_SP, bold = true)
+        val headingSp = if (compact || header) PICKER_HEADING_SP else PICKER_TITLE_SP
+        val heading = text(title, headingSp, bold = true)
         val words = column(if (header) Gravity.CENTER_HORIZONTAL else Gravity.START, heading.apply {
             includeFontPadding = false
             maxWidth = dp(MESSAGE_W) // a long film name wraps, as the message does: the rows set the list's width
@@ -1571,11 +1573,11 @@ abstract class Screen : Activity() {
             if (directionRows && resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL)
                 gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
         }
-        message?.let { words.addView(text(it, SMALL, color = TEXT_2).apply {
+        val note = message?.let { text(it, SMALL, color = TEXT_2).apply {
             includeFontPadding = false
             if (header) gravity = Gravity.CENTER
             maxWidth = dp(MESSAGE_W) // a message wraps; the rows set the list's width
-        }.marginTop(4)) }
+        }.marginTop(4).also(words::addView) }
         list.addView(words, LinearLayout.LayoutParams(-1, -2))
         extra?.let { list.addView(it, LinearLayout.LayoutParams(-1, -2)) }
         val ticks = checked >= 0 || checkedRows.isNotEmpty() || stay // only a list that can tick keeps room for the check
@@ -1627,6 +1629,24 @@ abstract class Screen : Activity() {
         // A-738: long episode names may widen the list up to its normal cap.
         heading.maxWidth = maxOf(dp(if (wideHeading) LIST_MAX_W - 40 else MESSAGE_W), rowsWidth - dp(24))
         heading.breakStrategy = android.text.Layout.BREAK_STRATEGY_BALANCED
+        // Owner (batch29): [inlineMessage] puts the message after the heading ("Soubise  ·  S4 E2"), in its own size and
+        // colour, as an episode row puts its runtime; a heading that wouldn't fit on one line keeps the message under it.
+        if (inlineMessage && note != null) {
+            val line = android.text.SpannableStringBuilder(title).apply {
+                val from = length
+                append((DOT + message).replace(' ', '\u00A0'))
+                setSpan(android.text.style.ForegroundColorSpan(TEXT_2), from, length, 0)
+                setSpan(android.text.style.RelativeSizeSpan(SMALL / headingSp), from, length, 0)
+                if (android.os.Build.VERSION.SDK_INT >= 28) setSpan(android.text.style.TypefaceSpan(mediumFace), from, length, 0)
+            }
+            // The room it really gets: its cap, or the widest list (480 dp) less the list's and the words' padding (432 dp).
+            val room = minOf(heading.maxWidth, minOf(dp(LIST_MAX_W), resources.displayMetrics.widthPixels - dp(2 * PAD)) -
+                list.paddingLeft - list.paddingRight - words.paddingLeft - words.paddingRight)
+            if (android.text.Layout.getDesiredWidth(line, heading.paint) <= room) {
+                heading.text = line
+                words.removeView(note)
+            }
+        }
         dialog.window?.apply {
             setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0))
             // A floating window with WRAP_CONTENT can inherit the theme's minimum width: the list fits its widest row,

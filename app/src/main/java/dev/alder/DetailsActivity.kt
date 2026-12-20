@@ -1830,7 +1830,7 @@ class DetailsActivity : Screen() {
         val part = SavedPart(metaId, video.season, video.episode, video.id, name, showPoster = meta?.poster ?: poster)
         options += R.string.add_to_a_watchlist
         options += part.likeLabel(part.id in likedParts)
-        choose(title, options.map(::getString), message = message, header = true, wideHeading = true) { selected ->
+        choose(title, options.map(::getString), message = message, header = true, wideHeading = true, inlineMessage = true) { selected ->
             when (options[selected]) {
                 R.string.action_choose_source -> {
                     val next = videos.getOrNull(videos.indexOf(video) + 1)?.id
