@@ -104,7 +104,7 @@ DEFAULT_CUSTOM.services.off = []; DEFAULT_CUSTOM.letterboxd.off = [];
 let CUSTOM;
 const homeGenres = tab => CUSTOM[tab].on;
 const lbxRowOn = name => CUSTOM.letterboxd.on.includes(name);
-const DEFAULT_TABS = [['Movies', true, 'movies'], ['Shows', true, 'shows'], ['Calendar', true, 'calendar'], ['Services', true, 'services'], ['My Lists', true, 'mylists'], ['Letterboxd', true, 'letterboxd'], ['Discover', false, 'discover']];
+const DEFAULT_TABS = [['Home', true, 'home'], ['Movies', true, 'movies'], ['Shows', true, 'shows'], ['Calendar', true, 'calendar'], ['Services', true, 'services'], ['My Lists', true, 'mylists'], ['Letterboxd', true, 'letterboxd'], ['Discover', false, 'discover']];
 const TABS = [];
 function saveTabs() {
   profileSettings().tabs = TABS.map(tab => tab.slice());
@@ -127,6 +127,7 @@ function loadTabs(legacy = false) {
     return def && typeof tab[1] === 'boolean' ? [[def[0], tab[1], def[2]]] : [];
   }) : [];
   if (order.length && !order.some(t => t[2] === 'calendar')) order.splice(order.findIndex(t => t[2] === 'shows') + 1, 0, ['Calendar', true, 'calendar']);
+  if (order.length && !order.some(t => t[2] === 'home')) order.unshift(DEFAULT_TABS[0].slice());
   TABS.splice(0, TABS.length, ...order, ...DEFAULT_TABS.filter(([, , id]) => !order.some(tab => tab[2] === id)).map(tab => tab.slice()));
   prefs.tabs = TABS.map(tab => tab.slice());
 }
@@ -157,7 +158,7 @@ const GROUPS = [['Quick Settings', 'settings', 'Your selected settings. Hold OK 
   ['Advanced', 'settings', 'Settings most people never need to change.'], ['About', 'info', 'About ChadFlix.']];
 const lang = (key, label, hint, empty = 'TV Language') => ({ kind: 'lang', key, label, hint, empty, perProfile: true });
 const act = (label, value, hint, open, o = {}) => Object.assign({ kind: 'action', label, value, hint, open }, o);
-const VERSION = '1.4-chadflix.28', DEMO_UPDATE = '1.4-chadflix.29';
+const VERSION = '1.4-chadflix.29', DEMO_UPDATE = '1.4-chadflix.30';
 let updateReady = new URLSearchParams(location.hash.slice(1)).has('update');
 const updateDot = () => updateReady ? '<i class="update-dot"></i>' : '';
 function groupRows(g) {
@@ -252,13 +253,13 @@ function confirmDemoClear() {
   animateSettings();
 }
 
-// Only the 1.4-chadflix.28 entries from CHANGELOG.md are listed.
+// Only the 1.4-chadflix.29 entries from CHANGELOG.md are listed.
 const RELEASE_NOTES = [
-  ["New", "Watch Party", "Watch a movie in sync with friends on their own TVs. Start a room with <b>Watch Party</b> on a movie's page, after <b>Trailer</b>. <b>Join with a Code.</b> Friends enter the <b>Room Code</b> in <b>Join Room</b>, first in <b>Quick Settings</b>. Everyone presses <b>Ready</b>, then the host presses <b>Start for Everyone</b>. <b>The Host Moves the Movie.</b> Anyone can pause or play. Only the host can skip or move through the movie. <b>Chat and Reactions.</b> Press <b>React</b> to send a reaction. For <b>Chat</b>, press <b>Pair Phone</b> and scan its code with your phone. Faces in the corner show who's watching.", null, "Settings → Profile & Add-ons → Join Room"],
-  ["", "Good to Know", "Up to six people can share a room. Everyone needs this version of ChadFlix or newer. People in a room see your profile name and the movie you're watching."],
-  ["Easier to use", "Player Buttons Sit Lower", "In the player, the timeline and buttons now sit closer to the bottom of the screen, for every movie and show."],
-  ["", "New Profile Colors", "Profiles now come in orange, green, blue, violet and rose, with white initials."],
-  ["", "Gold Ends At", "<b>Ends at</b> on a title's page is now gold."],
+  ["New", "Home Is Back", "<b>Home</b> is the first tab for every profile. To hide or move it, open <b>Settings</b>, choose <b>Customize Home</b>, then <b>Tabs</b>.", "whats-new/29-home.webp"],
+  ["Easier to use", "No Comes First When You Exit", "Press <b>Back</b> during playback and <b>No</b> is already selected. HDR and Dolby Vision show the paused picture dimmed behind the question."],
+  ["", "Episode Names on One Line", "Hold OK on an episode. Its menu shows the name, season and episode together, like <b>Soubise · S4 E2</b>."],
+  ["", "Sharper Posters", "Title art and <b>Notify Me</b> posters load in higher resolution."],
+  ["Fixes", "Films in Theaters", "Films still in theaters play when a good copy is found. <b>In Theaters Only</b> appears only without one."],
 ];
 let releaseFocus = -1, releaseNote = 0, releaseThenUpdate = false, releaseDue = false; // releaseDue: What's New is about to open (the Hold OK tip waits)
 function openWhatsNew() {

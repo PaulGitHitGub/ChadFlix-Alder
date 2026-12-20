@@ -167,7 +167,7 @@ function episodeMenu() {
   if (prior.length) acts.push(['Mark Previous Episodes Watched', () => markPreviousEpisodesWatched(ref, prior)]);
   acts.push(...partActions(f, f.seasons.find(x => x.s === g.s), ep));
   const epNum = g.s > 0 ? `S${g.s} E${ep.e}` : `E${ep.e}`;
-  choose({ title: ep.t || epNum, message: ep.t ? epNum : null, header: true, items: acts.map(a => a[0]), pick: i => acts[i][1]() });
+  choose({ title: ep.t ? ep.t + " · " + epNum : epNum, episode: epNum, header: true, items: acts.map(a => a[0]), pick: i => acts[i][1]() });
 }
 function seasonMenu() {
   const f = DT.f, g = DT.guide, grp = f.seasons.find(x => x.s === g.s);

@@ -97,7 +97,7 @@ function renderChoose() {
   // centred; beside a pill, centred top to bottom (Sort); or hanging under a pill (All Activity's lists)
   const pos = o.x == null ? 'left:50%;top:50%;transform:translate(-50%,-50%)' : o.y == null ? `left:${o.x}px;top:50%;transform:translateY(-50%)` : `left:${o.x}px;top:${o.y}px`;
   m.innerHTML = `<div class="chdim${o.x == null ? ' deep' : ''}" data-go="chd"></div><div class="a choose${o.fit ? ' chfit' : ''}" style="${pos};width:${w}">
-    <div class="chtitle${o.header ? ' header' : ''}">${esc(o.title)}${o.message ? `<div class="chmsg">${esc(o.message)}</div>` : ''}</div>
+    <div class="chtitle${o.header ? ' header' : ''}">${o.episode && o.title !== o.episode ? '<span>' + esc(o.title.slice(0, -o.episode.length - 3)) + '</span> · ' + esc(o.episode) : esc(o.title)}${o.message ? `<div class="chmsg">${esc(o.message)}</div>` : ''}</div>
     <div class="chviewport"><div class="chlist" style="max-height:${Math.floor(room / CH_ROW) * CH_ROW}px"><div class="chin">${o.items.map((t, i) =>
       `${o.rule && o.rule(i) ? '<div class="chrule"></div>' : ''}<div class="chrow${o.ticked(i) ? ' set' : ''}${o.dim && o.dim(i) ? ' dim' : ''}${i === o.i ? ' focus' : ''}" data-go="ch:${i}">${o.mark ? o.mark(i) : ''}<span>${(o.html && o.html(i)) || esc(t)}</span>${o.ticked(i) ? ico('check', 32) : ''}</div>`).join('')}</div>
     </div>${scrollPill}</div></div>`;

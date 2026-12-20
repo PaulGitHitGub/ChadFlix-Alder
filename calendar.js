@@ -25,7 +25,7 @@ function toggleNotify(f) {
   if (saved.has(f)) saved.delete(f); else saved.add(f);
   if (!saved.size) { cal.show = 'All'; H.cols['mylists:0'] = 0; }
   if (X) X.refreshHome = true;
-  else if (myLists() || H.tab === 'movies') buildHome();
+  else if (myLists() || H.tab === 'movies' || H.tab === 'home') buildHome();
 }
 function releaseDetails(f) {
   const col = $('#details .dcol'), actions = col.querySelector('.dacts');
@@ -123,7 +123,7 @@ function comingWeek() {
   const items = weekMovies(defaults, 0);
   return {kind:'media', coming:true, title:'Coming This Week', subtitle:'US', items,
     tile:i => `<div class="card showing" data-go="c:${i}:0">${calendarIcon}<div class="v">Release<br>Calendar　›</div><small>${items.length} This Week</small></div>`,
-    open:() => { Object.assign(cal,{fromMovies:true,tv:false,index:0,week:0,action:-1}); H.tab = 'calendar'; H.zone = 'rows'; buildHome(); }};
+    open:() => { Object.assign(cal,{fromMovies:H.tab,tv:false,index:0,week:0,action:-1}); H.tab = 'calendar'; H.zone = 'rows'; buildHome(); }};
 }
 function enterCalendar() {
   H.zone = 'rows'; cal.action = -1; updateHome();
@@ -238,7 +238,7 @@ function calendarKey(k,o={}) {
   const items = agendaItems(), f = items[cal.index], action = cal.action;
   const delta = k === 'Left' ? -1 : k === 'Right' ? 1 : 0;
   if (k === 'Back' && cal.fromMovies) {
-    cal.fromMovies = false; H.tab = 'movies'; H.row = Math.max(0,tabRows('movies').findIndex(r => r.coming)); return buildHome();
+    H.tab = cal.fromMovies; cal.fromMovies = false; H.row = Math.max(0,tabRows(H.tab).findIndex(r => r.coming)); return buildHome();
   }
   const {rows,row} = dateLines(items);
   if (k === 'Back' || (k === 'Up' && (action===3 || action===1 || (action<0 && row===0)))) {

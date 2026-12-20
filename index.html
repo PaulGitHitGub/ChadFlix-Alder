@@ -466,12 +466,14 @@ function watchedTitle(f) {
   return f.seasons.some(s => s.s > 0 && s.episodes.some(episodeAired)) &&
     f.seasons.every(s => !s.s || s.episodes.every(ep => watchedEpisodes.has(episodeId(f, {s: s.s, e: ep.e})) || !episodeAired(ep)));
 }
+// In this fixed catalog, Ray is waiting for a copy and the other theatrical title has one.
+const theaterOnly = f => IN_THEATERS.has(f.id) && !!f.out;
 function markOf(f) {
-  if (IN_THEATERS.has(f.id)) return { word: 'In Theaters Only', date: streamingIn(IN_THEATERS.get(f.id)) };
+  if (theaterOnly(f)) return { word: 'In Theaters Only', date: streamingIn(IN_THEATERS.get(f.id)) };
   return watchedTitle(f) ? { word: 'Watched' } : null;
 }
 const leftOut = (f, specific = false, search = false) => (!specific && f.lang !== 'en' && f.votes < settingValue('foreignVotes')) ||
-  (!f.show && ((!search && IN_THEATERS.has(f.id)) || (settingValue('hideWatched') && watchedTitle(f))));
+  (!f.show && ((!search && theaterOnly(f)) || (settingValue('hideWatched') && watchedTitle(f))));
 const markCls = f => { const m = markOf(f); return m ? ' marked' : ''; };
 const posterArt = (f, mark = true) => {
   if (f.series) return `<div class="art"><img src="${IMG('w500',f.still || f.poster)}" alt=""><strong class="partLabel">${f.label}</strong></div>`;
@@ -587,8 +589,8 @@ function tabRows(tab) {
   if (tab === 'home') {
     const cw = cwRow(tab);
     const featured = [['Top Movies', FILMS], ['Top Shows', SHOWS], ['Trending Movies', FILMS], ['Trending Shows', SHOWS]];
-    return [...(cw ? [cw] : []), ...(settingValue('featuredHome') ? featured.map(([title, items], i) =>
-      ({ kind: 'media', title, items: i < 2 ? ordered(items.filter(f => !leftOut(f)), 4).slice(0, 20) : items.filter(f => !leftOut(f)).slice(0, 20) })) : [])];
+    return [...(cw ? [cw] : []), notificationRow(), comingWeek(), ...(settingValue('featuredHome') ? featured.map(([title, items], i) =>
+      ({ kind: 'media', title, items: i < 2 ? ordered(items.filter(f => !leftOut(f)), 4).slice(0, 20) : items.filter(f => !leftOut(f)).slice(0, 20) })) : [])].filter(r => r && !HIDDEN_ROWS.has(r.title));
   }
   if (tab === 'services') return serviceRows();
   if (tab === 'discover') return [
@@ -695,7 +697,7 @@ function listFacts(info, card, f) {
 function syncTop() {
   const shown = TABS.filter(([, on]) => on).map(([label, , id]) => ({ id, label }));
   if (H.tab !== 'home' && !(H.tab === 'calendar' && cal.fromMovies) && !shown.some(t => t.id === H.tab)) { H.tab = 'home'; H.row = 0; }
-  if (H.tab === 'home' || settingValue('startTab') === 'home') shown.unshift({ id: 'home', label: 'Home' });
+  if (!shown.some(t => t.id === 'home') && (H.tab === 'home' || settingValue('startTab') === 'home')) shown.unshift({ id: 'home', label: 'Home' });
   const ids = shown.map(t => t.id), changed = ids.join() !== TOP.slice(2, -2).map(t => t.id).join();
   if (!changed) return;
   const homeFocus = TOP[H.top]?.id, searchFocus = X && BAR[X.bi];
@@ -1576,7 +1578,7 @@ function openDetails(f) {
   if (f.show) DT.acts.push(alertOn(f) ? "Stop Notifying" : "Notify Me");
   if (f.out) DT.acts = [notifyLabel(f), ...(window.TRAILERS?.[f.id] ? ['Trailer'] : []), 'Sources'];
   const el = $('#details');
-  const facts = [String(f.y), f.out && IN_THEATERS.has(f.id) && 'In Theaters Only', f.g[0], f.show ? f.rt : summaryLength(f)].filter(Boolean).join(DOT);
+  const facts = [String(f.y), theaterOnly(f) && 'In Theaters Only', f.g[0], f.show ? f.rt : summaryLength(f)].filter(Boolean).join(DOT);
   el.innerHTML = `<img class="bg" src="${IMG('w1280', f.back)}" alt=""><div class="scrim"></div>
     <div class="a dcol"><div class="dends${f.out ? '' : ' gold'}">${endsHtml(f)}</div>
     <div class="dtitle${f.logo ? '' : ' text'}"><div class="ttl">${esc(f.t)}</div>${f.logo ? `<img src="${IMG('w500', f.logo)}" alt="${esc(f.t)}" onerror="this.parentNode.classList.add('text')">` : ''}</div>

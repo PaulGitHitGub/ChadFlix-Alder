@@ -444,20 +444,16 @@ function buildPlayer() {
     <div class="pskip"></div><div class="pstill"></div><div class="pload"></div>
     <div class="pexit" role="dialog" aria-modal="true" aria-labelledby="pexit-title" aria-describedby="pexit-hint" inert>
       <div class="pexit-body"><h2 id="pexit-title">Exit?</h2>
-        <div class="pexit-actions"><button class="stchip" data-go="pl:exit:yes">Yes</button><button class="stchip" data-go="pl:exit:no">No</button></div>
+        <div class="pexit-actions"><button class="stchip" data-go="pl:exit:no">No</button><button class="stchip" data-go="pl:exit:yes">Yes</button></div>
         <p class="pexit-hint" id="pexit-hint">No or <kbd>Back</kbd> to Resume</p>
       </div>
     </div>`;
   el.classList.remove('hidden', 'started', 'shown', 'exiting');
   const dialog = el.querySelector('.pexit');
-  dialog.addEventListener('focusin', e => {
-    dialog.querySelector('.focus')?.classList.remove('focus');
-    e.target.classList.add('focus');
-  });
   dialog.addEventListener('keydown', e => {
     if (e.key !== 'Tab') return;
     e.preventDefault();
-    playerKey(e.target === el.querySelector('[data-go="pl:exit:yes"]') ? 'Right' : 'Left', {});
+    playerKey(e.target === el.querySelector('[data-go="pl:exit:no"]') ? 'Right' : 'Left', {});
   });
   el.querySelector('.pbar').addEventListener('click', e => { // a click on the bar seeks there
     if (!PL || PL.phase === 'start') return;
@@ -815,6 +811,11 @@ function landed() {
 }
 
 /* ===== Keys (PlayerActivity.dispatchKeyEvent) ===== */
+function focusExit(button) {
+  button.parentNode.querySelector('.focus')?.classList.remove('focus');
+  button.classList.add('focus');
+  button.focus();
+}
 function setExitConfirm(open) {
   PL.exit = open;
   PL.playing = !open;
@@ -822,7 +823,7 @@ function setExitConfirm(open) {
   const el = $('#player'), dialog = el.querySelector('.pexit');
   el.classList.toggle('exiting', open);
   dialog.inert = !open;
-  if (open) dialog.querySelector('button').focus();
+  if (open) focusExit(dialog.querySelector('button'));
   else renderControls();
 }
 function playerKey(k, o) {
@@ -830,8 +831,8 @@ function playerKey(k, o) {
   QUIET = 0; // someone is awake: the count of episodes with no key pressed starts again
   if (p.exit) {
     const yes = $('#player [data-go="pl:exit:yes"]'), no = $('#player [data-go="pl:exit:no"]');
-    if (k === 'Left') yes.focus();
-    if (k === 'Right') no.focus();
+    if (k === 'Left') focusExit(no);
+    if (k === 'Right') focusExit(yes);
     if (!o.rep && (k === 'Back' || k === 'OK')) {
       if (k === 'OK' && yes.classList.contains('focus')) return closePlayer();
       setExitConfirm(false);

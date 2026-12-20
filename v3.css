@@ -42,6 +42,7 @@
 .chtitle { padding: 4px 24px 24px; font-size: 28px; font-weight: 600; color: var(--text); }
 .chtitle.header { text-align: center; font-size: 30px; color: #fff; }
 .chmsg { margin-top: 8px; font-size: 25px; line-height: 36px; font-weight: 500; color: var(--text2); text-align: left; }
+.chtitle.header span:only-child { display: inline-block; max-width: calc(100% - 164px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 .chtitle.header .chmsg { text-align: center; }
 .chviewport, .chlist { position: relative; }
 .chlist { overflow: auto; scrollbar-width: none; }
