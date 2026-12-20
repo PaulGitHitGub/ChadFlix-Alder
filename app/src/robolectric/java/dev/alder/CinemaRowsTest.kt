@@ -26,6 +26,8 @@ import org.robolectric.util.ReflectionHelpers.callInstanceMethod
 import org.robolectric.util.ReflectionHelpers.getField
 import org.robolectric.util.ReflectionHelpers.setField
 import java.io.File
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
 
 /**
  * Owner (2026-12-18, exp13): The Gallerist and Focker In-Law were in every genre's New Releases row, marked "In Theaters
@@ -85,8 +87,49 @@ class CinemaRowsTest {
         CinemaOnly::class.java.getDeclaredField("answers").apply { isAccessible = true }.let { (it.get(CinemaOnly) as MutableMap<*, *>).clear() }
         CinemaOnly.askDates = { JSONObject(running.toString()) }
         CinemaOnly.lookup(app, "cr-fixture", "p1", id, year)
-        assertTrue(waits.single() in (CinemaOnly.SOURCES_WAIT_MS + 1)..Addon.STREAM_WAIT) // the remainder of the page’s single budget
+        assertEquals(listOf(CinemaOnly.SOURCES_WAIT_MS), waits) // reserve time for later add-ons
         idle() // the resumed screen hears of it ([Screen.verdictsChanged])
+    }
+
+    @Test fun aTimedOutLookupRearmsEvenBeforeTheAddOnReturns() {
+        val id = "tt0000991"
+        val timers = getField<Map<String, ScheduledFuture<*>>>(CinemaOnly, "timers")
+        val waits = java.util.concurrent.CopyOnWriteArrayList<Int>()
+        CinemaOnly.askDates = { JSONObject(running.toString()) }
+        setField(CinemaOnly, "sources", { imdb: String, _: Int, _: Int, wait: () -> Int ->
+            if (imdb == id) {
+                waits += wait()
+                Thread.sleep(5_000)
+            }
+            2
+        })
+        try {
+            val page = CinemaOnly.Page({ true }, System.nanoTime() + 500_000_000L)
+            CinemaOnly.lookup(app, "cr-fixture", "p1", id, year, page)
+            assertTrue(waits.single() in 1..500)
+            assertFalse(CinemaOnly.early(id))
+            assertTrue(timers.getValue(id).getDelay(TimeUnit.SECONDS) in 3500L..3600L)
+            assertFalse(CinemaOnly.pageAsks(id))
+        } finally { timers[id]?.cancel(false) }
+    }
+
+    @Test fun aClosedPageSkipsLookupAndACompetingRowStillGetsARetry() {
+        val id = "tt0000992"
+        val timers = getField<Map<String, ScheduledFuture<*>>>(CinemaOnly, "timers")
+        val worker = getField<Lazy<java.util.concurrent.ScheduledExecutorService>>(CinemaOnly, "worker\$delegate").value
+        var asks = 0
+        CinemaOnly.askDates = { asks++; null }
+        CinemaOnly.lookup(app, "cr-fixture", "p1", id, year, CinemaOnly.Page({ false }))
+        assertFalse(id in timers)
+        try {
+            CinemaOnly.start(app, "cr-fixture", "p1")
+            CinemaOnly.owning(id, CinemaOnly.Page({ true })) {
+                CinemaOnly.note(listOf(film(992, "Busy")))
+                worker.submit {}.get(2, TimeUnit.SECONDS)
+            }
+            assertEquals(0, asks)
+            assertTrue(timers.getValue(id).getDelay(TimeUnit.SECONDS) in 3500L..3600L)
+        } finally { timers[id]?.cancel(false) }
     }
 
     /** A Movies genre row as [MainActivity] builds it (its films' verdicts unknown, so none is left out), on the page. */

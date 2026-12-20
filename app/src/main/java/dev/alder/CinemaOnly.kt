@@ -29,7 +29,7 @@ object CinemaOnly {
     internal const val NOTED_MS = 2 * RECHECK_MS // a timed recheck only for films a screen asked about lately ([wanted])
     /** A hidden verdict with no opening day (the add-ons' word alone) not checked again for this long (the app was closed) shows the film until it is. */
     internal const val STALE_MS = 48 * 3600_000L
-    /** Each stream add-on's wait on the queue (the title page's: [Addon.STREAM_WAIT]); one that doesn't answer makes the copy "unknown". */
+    /** Each stream add-on's cap, within [Addon.STREAM_WAIT] overall on the title page. */
     internal const val SOURCES_WAIT_MS = 15_000
     /** Hourly asks after an add-on didn't answer ([recheckIn]) before the film goes back to every four hours: a dead add-on isn't asked forever. */
     internal const val UNKNOWN_RETRIES = 3
@@ -100,6 +100,10 @@ object CinemaOnly {
     /** The title page's own checks ([lookup]): a thread of their own, so neither the queue nor the app's pool waits on an add-on. */
     val titlePage: java.util.concurrent.Executor by lazy {
         java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "chadflix-cinema-page").apply { isDaemon = true } }
+    }
+    // A cancelled socket can keep reading. Leave room for the next page without taking a TMDB thread.
+    private val pageJobs by lazy {
+        java.util.concurrent.Executors.newFixedThreadPool(2) { r -> Thread(r, "chadflix-cinema-lookup").apply { isDaemon = true } }
     }
 
     /**
@@ -363,7 +367,7 @@ object CinemaOnly {
         val now = System.currentTimeMillis()
         noted[id] = now
         val check = checks[id]
-        if (check != null && !due(check, now)) return
+        if (backingOff(id, check) || (check != null && !due(check, now))) return
         if (!asked.add(id)) return
         if (sources == null) synchronized(this) { if (sources == null) { pending += id to year; return } }
         queue(id, year)
@@ -423,22 +427,39 @@ object CinemaOnly {
     }
 
     /** One budget for queueing, TMDB, the add-on list and every add-on. A socket read timeout alone cannot bound the whole call. */
-    internal class Page(private val open: () -> Boolean,
+    internal class Page(val open: () -> Boolean,
                         private val end: Long = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(Addon.STREAM_WAIT.toLong())) {
         fun left() = if (open()) TimeUnit.NANOSECONDS.toMillis(end - System.nanoTime()).coerceAtLeast(0).toInt() else 0
 
         fun run(job: () -> Unit) {
             if (left() == 0) return
-            val task = Tmdb.pool.submit { if (left() > 0) job() }
-            try { task.get(left().toLong(), TimeUnit.MILLISECONDS) }
-            catch (_: TimeoutException) { warn("cinema page: timed out") }
-            finally { task.cancel(true) }
+            val task = pageJobs.submit { if (left() > 0) job() }
+            try {
+                while (true) {
+                    val remaining = left()
+                    if (remaining == 0) return
+                    try {
+                        task.get(minOf(remaining, 250).toLong(), TimeUnit.MILLISECONDS)
+                        return
+                    } catch (_: TimeoutException) { /* check for Back and the overall deadline */ }
+                }
+            } finally { task.cancel(true) }
         }
     }
 
     /** Off the main thread. A title page may be the first screen to ask about its film. */
     internal fun lookup(context: Context, authKey: String, profileId: String, id: String, year: Int?, page: Page = Page({ true })): String? {
+        if (!page.open()) return null
+        val before = checks[id]
         page.run { lookupMovie(context, authKey, profileId, id, year, page) }
+        // The job can still be in a socket or waiting for ownership. Re-arm here, without waiting for its finally.
+        if (page.left() == 0 && (page.open() || before == null)) synchronized(this) {
+            val y = year ?: thisYear()
+            if (profile == owner(profileId, authKey) && checks[id] === before && recent(y, thisYear())) {
+                noted[id] = System.currentTimeMillis()
+                later(id, y, SECOND_ASK_MS, sooner = true)
+            }
+        }
         return line(context, id)
     }
 
@@ -450,7 +471,7 @@ object CinemaOnly {
         val check = checks[id]
         // One already queued (a row's, or a cache upgrade's recheck) may wait behind many: the page asks now, and the queued
         // one finds a fresh verdict ([queue]) and stops. One already running is waited for, not asked again.
-        val asks = check == null || pageAsks(check, System.currentTimeMillis(), today()) || id in asked
+        val asks = pageAsks(id)
         if (asks) {
             val mine = asked.add(id)
             try {
@@ -481,7 +502,10 @@ object CinemaOnly {
             // A profile switch can leave a batch of old OUT checks waiting on the worker. One the title page has answered
             // since it was queued ([lookup]) isn't asked twice.
             if (who == profile) try {
-                owning(id) { if ((checks[id]?.at ?: Long.MIN_VALUE) < since) check(id, year, timed = timed) }
+                val acquired = owning(id) { if ((checks[id]?.at ?: Long.MIN_VALUE) < since) check(id, year, timed = timed) }
+                if (!acquired) synchronized(this) {
+                    if (who == profile && (checks[id]?.at ?: Long.MIN_VALUE) < since) later(id, year, SECOND_ASK_MS, sooner = true)
+                }
             } finally { if (who == profile) asked.remove(id) }
         }
     }
@@ -509,11 +533,12 @@ object CinemaOnly {
     private fun changed() = onChange?.invoke()
 
     /** A page can wait for a running check. The single background worker must never wait behind a page. */
-    internal fun owning(id: String, page: Page? = null, job: () -> Unit) {
+    internal fun owning(id: String, page: Page? = null, job: () -> Unit): Boolean {
         val lock = owners.getOrPut(id) { ReentrantLock() }
         val acquired = if (page == null) lock.tryLock() else lock.tryLock(page.left().toLong(), TimeUnit.MILLISECONDS)
-        if (!acquired) return
+        if (!acquired) return false
         try { job() } finally { lock.unlock() }
+        return true
     }
 
     private fun check(asked: String, year: Int, page: Page? = null, timed: Boolean = false) {
@@ -532,7 +557,7 @@ object CinemaOnly {
             // Each add-on's own failure is logged in [countStreams]; what fails before them (their list, the film's IMDb id) here.
             if (imdb == null) warn("cinema check: no IMDb id")
             imdb?.let { id ->
-                runCatching { sources?.invoke(id, need, runtimeOf(runtime)) { page?.left() ?: SOURCES_WAIT_MS } }
+                runCatching { sources?.invoke(id, need, runtimeOf(runtime)) { page?.left()?.coerceAtMost(SOURCES_WAIT_MS) ?: SOURCES_WAIT_MS } }
                     .onFailure { e -> warn("cinema check: add-on list failed: ${e.javaClass.simpleName}") }.getOrNull()
             }
                 .also { if (it == null) copyUnknown = true }
@@ -546,9 +571,8 @@ object CinemaOnly {
             if (profile != mine || page?.left() == 0) return // a late network result cannot publish after timeout or Back
             val was = checks[key] ?: checks[asked] // a TMDB-only check can gain an IMDb id once released
             // TMDB didn't answer (the TV just woke, a timeout): a hidden film stays hidden and is asked again, never shown
-            // on a failure. Its check time stays, so the next screen back asks too ([recheck]).
-            if (answer == null && was?.state == OUT) return
-            if (answer == null && was?.state == HIDDEN) return later(key, year, SECOND_ASK_MS, sooner = !timed)
+            // on a failure. Keep old OUT too, with a retry instead of asking on every visit.
+            if (answer == null && (was?.state == OUT || was?.state == HIDDEN)) return later(key, year, SECOND_ASK_MS, sooner = !timed)
             // Nor is a playable film taken away on a failure: TMDB or the add-on with its good copy not answering keeps
             // "In Theaters · Stream Available" and asks again soon. Only a real answer (no good copy, or out) changes it.
             if (was?.state == EARLY && answer == null) return later(key, year, SECOND_ASK_MS, sooner = !timed)
@@ -617,8 +641,15 @@ object CinemaOnly {
     /** A line in logcat; a unit test (no Android) has none. */
     private fun warn(message: String) { runCatching { android.util.Log.w("Alder", message) } }
 
+    // Neither an unanswered first lookup nor an old OUT without dates should bypass its pending retry on each visit.
+    private fun backingOff(id: String, check: Check?) =
+        (check == null || (check.state == OUT && check.slate == null)) && timers[id]?.isDone == false
+
     /** Whether the title page's [lookup] will ask the add-ons now, not just read the verdict ([pageAsks]). Memory only. */
-    internal fun pageAsks(id: String) = checks[id]?.let { pageAsks(it, System.currentTimeMillis(), today()) } ?: true || id in asked
+    internal fun pageAsks(id: String): Boolean {
+        val check = checks[id]
+        return !backingOff(id, check) && (check == null || id in asked || pageAsks(check, System.currentTimeMillis(), today()))
+    }
 
     internal fun save() {
         val profileId = profile ?: return

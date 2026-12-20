@@ -8,6 +8,9 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Unreleased films and films only in cinemas. Failed checks show the film. */
 class CinemaOnlyTest {
@@ -1164,6 +1167,40 @@ class CinemaOnlyTest {
         assertEquals(0, page.left())
     }
 
+    @Test fun backReleasesTheNextPageEvenWhenTheFirstSocketIgnoresCancellation() {
+        val open = AtomicBoolean(true)
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val cancelled = CountDownLatch(1)
+        val next = CountDownLatch(1)
+        CinemaOnly.titlePage.execute {
+            CinemaOnly.Page(open::get).run {
+                entered.countDown()
+                try { release.await(5, TimeUnit.SECONDS) } catch (_: InterruptedException) {
+                    cancelled.countDown()
+                    release.await(5, TimeUnit.SECONDS)
+                }
+            }
+        }
+        try {
+            assertTrue(entered.await(2, TimeUnit.SECONDS))
+            Thread.sleep(50) // the first job has started and its caller is waiting
+            open.set(false)
+            CinemaOnly.titlePage.execute { CinemaOnly.Page({ true }).run { next.countDown() } }
+            assertTrue("next page still queued", next.await(1, TimeUnit.SECONDS))
+            assertTrue("first job not cancelled", cancelled.await(1, TimeUnit.SECONDS))
+        } finally { release.countDown() }
+    }
+
+    @Test fun aPageCheckNeverSubmitsToTheSharedTmdbPool() {
+        val pool = Tmdb.pool as java.util.concurrent.ThreadPoolExecutor
+        val before = pool.taskCount
+        var ran = false
+        CinemaOnly.Page({ true }).run { ran = true }
+        assertTrue(ran)
+        assertEquals(before, pool.taskCount)
+    }
+
     @Test fun aPageNeverHoldsTheWorkerBehindItsOwnFilm() {
         val held = java.util.concurrent.CountDownLatch(1)
         val release = java.util.concurrent.CountDownLatch(1)
@@ -1182,7 +1219,7 @@ class CinemaOnlyTest {
         } finally { release.countDown(); page.get(2, java.util.concurrent.TimeUnit.SECONDS) }
     }
 
-    @Test fun aFailedStaleOutRecheckPreservesTheVerdictWithoutAnOpenTimer() = withSaved {
+    @Test fun aFailedStaleOutRecheckKeepsOutAndBacksOffForAnHour() = withSaved {
         CinemaOnly.load(profile(), "key")
         val year = java.time.LocalDate.now().year
         val kept = CinemaOnly.Check(CinemaOnly.OUT, null, System.currentTimeMillis() - CinemaOnly.DAY_MS, year = year)
@@ -1190,7 +1227,15 @@ class CinemaOnlyTest {
         assertTrue(due(kept, System.currentTimeMillis()))
         withTmdb({ null }) { runCheck("tt9142", year) }
         assertTrue(kept === verdicts()["tt9142"])
-        assertNull(timers["tt9142"])
+        val retry = timers.getValue("tt9142")
+        try {
+            assertTrue(retry.getDelay(TimeUnit.MILLISECONDS) in hourly)
+            assertFalse(CinemaOnly.pageAsks("tt9142"))
+            CinemaOnly.note(listOf(film("tt9142", year)))
+            assertTrue(CinemaOnly.takePending().isEmpty())
+            assertTrue(timers["tt9142"] === retry)
+        } finally { retry.cancel(false) }
+        assertTrue(CinemaOnly.pageAsks("tt9142"))
     }
 
     @Test fun onlyTimedChecksSpendTheHourlyRetries() = withSaved {
