@@ -28,8 +28,12 @@ class CueReflowTest {
         assertNull(reflowedText("Get him out of here,\nnow, I said\n– Fine.", tv))
         assertNull(reflowedText("Get him out of here,\nnow, I said\n—Fine.", tv))
         for (dash in "―‒‐‑") assertNull(reflowedText("Get him out of here,\nnow, I said\n${dash}Fine.", tv))
-        // A dash on the first line only is one speaker.
-        assertEquals("-He wins it for his\nbrother, for his father.", reflowedText("-He wins it\nfor his brother,\nfor his father.", tv))
+    }
+
+    @Test fun dialogueDashOnOnlyTheFirstLineKeepsTheFilesBreaks() {
+        assertNull(reflowedText("- Congratulations, son.\nYou did well.\nThanks, Pop.", tv))
+        assertNull(reflowedText("  – Congratulations, son.\nYou did well.\nThanks, Pop.", tv))
+        assertNull(reflowedText("-He wins it\nfor his brother,\nfor his father.", tv))
     }
 
     @Test fun songLyricsKeepTheFilesBreaks() {

@@ -32,7 +32,7 @@ internal fun Cue.reflowed(share: ((CharSequence, Int, Int) -> Float)?): Cue {
 /**
  * [text] (3 or more lines) in 2: joined with spaces, then broken at the space that balances the two lines' widths best, the bottom one
  * the longer on a tie (broadcast style). A first line that is a speaker label (`RING ANNOUNCER:`) stays line 1 and the rest becomes line 2.
- * Null to keep the file's breaks: fewer than 3 lines, a blank line, no spaces, a later line opening with a dialogue dash or a lyric mark,
+ * Null to keep the file's breaks: fewer than 3 lines, a blank line, no spaces, any line opening with a dialogue dash, a later line with a lyric mark,
  * or no 2 lines that fit [LINE_FILL] of [share]'s line. A break never goes at a space beside another, so no line starts or ends with one.
  */
 internal fun reflowedText(text: CharSequence, share: (CharSequence, Int, Int) -> Float): String? {
@@ -40,11 +40,14 @@ internal fun reflowedText(text: CharSequence, share: (CharSequence, Int, Int) ->
     if (firstBreak < 0 || indexOfBreak(text, firstBreak + 1) < 0) return null
     if (' ' !in text) return null // no spaces between words (Chinese, Japanese): joining would add some
     if (firstBreak == 0 || text[text.length - 1] == '\n') return null // a blank line first or last: the file's gap stays
+    var first = 0
+    while (text[first] == ' ') first++
+    if (text[first] in DIALOGUE_DASHES) return null
     var at = firstBreak
     while (at >= 0) {
         var c = at + 1
         while (c < text.length && text[c] == ' ') c++
-        if (c == text.length || text[c] == '\n' || text[c] in "-–—―‒‐‑♪#") return null // a blank line, a second speaker or a song
+        if (c == text.length || text[c] == '\n' || text[c] in (DIALOGUE_DASHES + "♪#")) return null // a blank line, a second speaker or a song
         at = indexOfBreak(text, at + 1)
     }
     val label = isSpeakerLabel(text, firstBreak)
@@ -74,6 +77,7 @@ internal fun reflowedText(text: CharSequence, share: (CharSequence, Int, Int) ->
  * re-flowed cue still counts 2 lines there and stays in the bar; it also leaves room for bold, which [share] measures as regular.
  */
 private const val LINE_FILL = 0.9f
+private const val DIALOGUE_DASHES = "-–—―‒‐‑"
 
 /**
  * Across, the file left it where the parser puts an unplaced cue: no position or size (SubRip), or centred on the middle at full width,
