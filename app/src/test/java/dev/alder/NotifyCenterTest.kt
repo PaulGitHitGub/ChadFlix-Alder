@@ -166,4 +166,84 @@ class NotifyCenterTest {
         assertTrue(store.list?.let { it.films.isEmpty() && it.episodes.isEmpty() } ?: true) // never Notify Me
         assertEquals(8, notifyRows(NotifyDemo.cards(now)).size) // a plain demo build: still 8
     }
+
+    // ---------- Settings › Notifications (notifideas-20261219) ----------
+
+    @Test fun aKindSwitchedOffIsNeitherKeptNorABannerAndNotifyMeKeepsIt() {
+        val film = found("tt1", now)
+        val ep = EpisodeNotice(episode(1), now).card()
+        assertTrue(store.write(NotifyList(films = listOf(film), episodes = listOf(EpisodeNotice(episode(1), now)))))
+        prefs.edit().putBoolean("${NotifyKinds.NOTIFY}@1", false).apply()
+        NotifyLog.add(store, listOf(film, ep))
+        assertEquals(listOf(ep.id), NotifyLog.read(store).map { it.id }) // the film isn't kept
+        assertFalse(NotifyKinds.pops(store, film))
+        assertTrue(NotifyKinds.pops(store, ep))
+        prefs.edit().putBoolean("${NotifyKinds.NOTIFY}@1", true).putBoolean("$EPISODE_ALERTS@1", false).apply()
+        assertFalse(NotifyKinds.logs(store, ep))
+        assertFalse(NotifyKinds.pops(store, ep))
+        assertTrue(NotifyKinds.pops(store, film))
+        // Notify Me's own list (Home's Ready row) is untouched by either switch.
+        assertEquals(listOf("tt1"), store.list!!.films.map { it.id })
+        assertEquals(2, store.list!!.unread) // Ready from Notify Me still counts the film and the episode
+        // Another profile's switches are its own.
+        val other = NotifyStore(prefs, "$NOTIFY_KEY@2")
+        assertTrue(NotifyKinds.logs(other, ep) && NotifyKinds.logs(other, film))
+    }
+
+    @Test fun popUpBannerGatesOnlyTheBanner() {
+        val film = found("tt1", now)
+        val ep = EpisodeNotice(episode(1), now).card()
+        val update = NotifyKinds.updateCard("ChadFlix", "1.4-chadflix.27", now)
+        assertTrue(store.write(NotifyList()))
+        for ((level, banners) in listOf("all" to true, "default" to true, "bell" to false)) {
+            prefs.edit().putString(NotifyKinds.BANNER, level).apply()
+            assertEquals(level, banners, NotifyKinds.pops(store, film))
+            assertEquals(level, banners, NotifyKinds.pops(store, ep))
+            assertFalse(level, NotifyKinds.pops(store, update)) // an update's pop-up is Home's ready dialog
+            assertTrue(level, NotifyKinds.logs(store, film) && NotifyKinds.logs(store, ep) && NotifyKinds.logs(store, update))
+        }
+        prefs.edit().putString(NotifyKinds.BANNER, "bell").apply()
+        NotifyLog.add(store, listOf(film, ep, update)) // Bell Only: all three still in the bell
+        assertEquals(3, NotifyLog.unread(store))
+    }
+
+    @Test fun aSwitchedOffKindHidesItsRowsUntilOnAgainAndAFollowedShowStillAlerts() {
+        val film = found("tt1", now)
+        val ep = EpisodeNotice(episode(1), now).card()
+        assertTrue(store.write(NotifyList(films = listOf(film), episodes = listOf(EpisodeNotice(episode(1), now)))))
+        NotifyLog.add(store, listOf(film, ep))
+        assertEquals(2, NotifyLog.unread(store))
+        prefs.edit().putBoolean("${NotifyKinds.NOTIFY}@1", false).apply()
+        assertEquals(listOf(ep.id), NotifyLog.rows(store).flatten().map { it.id }) // hidden, not deleted
+        assertEquals(1, NotifyLog.unread(store))
+        prefs.edit().putBoolean("${NotifyKinds.NOTIFY}@1", true).apply()
+        assertEquals(2, NotifyLog.unread(store))
+        // New Episodes off: a show only watched goes quiet; one the profile follows still alerts (review S4).
+        prefs.edit().putBoolean("$EPISODE_ALERTS@1", false).apply()
+        assertFalse(NotifyKinds.logs(store, ep))
+        val followed = store.list!!.copy(shows = listOf(ShowAlert("tt900", "tmdb:900", "The Show", null, muted = false, since = now)))
+        assertTrue(store.write(followed))
+        assertTrue(NotifyKinds.logs(store, ep) && NotifyKinds.pops(store, ep))
+        assertTrue(store.write(followed.copy(shows = listOf(followed.shows.single().copy(muted = true)))))
+        assertFalse(NotifyKinds.logs(store, ep))
+    }
+
+    @Test fun anUpdateRowRoundTripsAndFollowsAppUpdates() {
+        assertTrue(store.write(NotifyList()))
+        val update = NotifyKinds.updateCard("ChadFlix", "1.4-chadflix.27", now)
+        assertEquals("1.4-chadflix.27", update.update)
+        assertNull(found("tt1", now).update)
+        NotifyLog.add(store, listOf(update))
+        val back = NotifyLog.read(store).single()
+        assertEquals("ChadFlix 1.4-chadflix.27", back.name)
+        assertEquals("1.4-chadflix.27", back.update)
+        assertTrue(back.unread)
+        assertEquals(1, NotifyLog.rows(store).size) // not a Notify Me film: no lost source can take it away
+        // A damaged version is refused; App Updates off keeps none.
+        assertFalse(NotifyKinds.validVersion("1.4/../x"))
+        NotifyLog.clear(store, setOf(update.id))
+        prefs.edit().putBoolean(NotifyKinds.UPDATES, false).apply()
+        NotifyLog.add(store, listOf(update))
+        assertTrue(NotifyLog.read(store).isEmpty())
+    }
 }

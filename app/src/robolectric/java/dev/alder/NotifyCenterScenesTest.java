@@ -607,14 +607,15 @@ public class NotifyCenterScenesTest {
         bell().getView().requestFocus();
         key(KeyEvent.KEYCODE_DPAD_CENTER);
         assertEquals("Open Notify Me", ((TextView) focus()).getText().toString());
-        assertNotNull(text(root(), "Now Available films and new episodes from Notify Me show up here."));
+        assertNotNull(text(root(), "Now Available films, new episodes and friend activity show up here."));
         assertNull(text(root(), "Clear All"));
         View panel = getField(center(), "panel");
         assertTrue(panel.getHeight() < 600); // wraps its content
         shot("09-empty-state");
         key(KeyEvent.KEYCODE_DPAD_DOWN);
-        key(KeyEvent.KEYCODE_DPAD_UP);
         assertEquals("Open Notify Me", ((TextView) focus()).getText().toString());
+        key(KeyEvent.KEYCODE_DPAD_UP); // the gear, the only header control (notifideas-20261219)
+        assertSame(getField(center(), "gear"), focus());
     }
 
     @Test public void theBannerIsAWayInAndTheCenterTakesArrivals() throws Exception {
@@ -979,6 +980,288 @@ public class NotifyCenterScenesTest {
     // ---------- helpers for Kotlin data ----------
 
     /** Screen.notifyChanged (internal: its JVM name carries the module's). */
+    // ---------- Settings › Notifications (notifideas-20261219) ----------
+
+    private View gear() { return getField(center(), "gear"); }
+    private static final String READY = "1.4-chadflix.27";
+
+    /** As the update check leaves it: [version] waiting on GitHub (null: none, or installed). */
+    private void available(String version) {
+        android.content.SharedPreferences.Editor e = app.getSharedPreferences("updates", 0).edit();
+        if (version == null) e.remove("available_version").remove("available_apk");
+        else e.putString("available_version", version).putString("available_apk", "https://github.com/x/y.apk");
+        e.commit();
+    }
+
+    @Test public void theGearIsAfterClearAllAndAloneOnceEmpty() throws Exception {
+        MainActivity home = home("home-plain.png", true);
+        bell().getView().requestFocus();
+        key(KeyEvent.KEYCODE_DPAD_CENTER);
+        assertTrue(gear().isShown());
+        assertEquals("Notification Settings", gear().getContentDescription().toString());
+        key(KeyEvent.KEYCODE_DPAD_UP);
+        assertEquals("Mark All Read", ((TextView) focus()).getText().toString());
+        key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertSame(gear(), focus());
+        shot("08-center-gear-focused");
+        key(KeyEvent.KEYCODE_DPAD_RIGHT); // the end: it stays
+        assertSame(gear(), focus());
+        key(KeyEvent.KEYCODE_DPAD_LEFT);
+        assertEquals("Clear All", ((TextView) focus()).getText().toString());
+        key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        assertSame(rowView(0), focus());
+        // Empty: Mark All Read and Clear All go, the gear stays; Up from Open Notify Me reaches it, Down comes back.
+        key(KeyEvent.KEYCODE_DPAD_UP);
+        key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        key(KeyEvent.KEYCODE_DPAD_CENTER); // Clear All
+        assertEquals("Open Notify Me", ((TextView) focus()).getText().toString());
+        assertNull(text(root(), "Clear All"));
+        assertNull(text(root(), "Mark All Read"));
+        assertTrue(gear().isShown());
+        key(KeyEvent.KEYCODE_DPAD_UP);
+        assertSame(gear(), focus());
+        key(KeyEvent.KEYCODE_DPAD_LEFT);
+        assertSame(gear(), focus());
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        assertEquals("Open Notify Me", ((TextView) focus()).getText().toString());
+        gear().requestFocus(); // the reference shows it at rest: the remote on Open Notify Me
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        shot("08b-center-empty");
+    }
+
+    @Test public void theGearOpensSettingsNotificationsAndBackFindsTheBell() throws Exception {
+        MainActivity home = home("home-plain.png", true);
+        bell().getView().requestFocus();
+        key(KeyEvent.KEYCODE_DPAD_CENTER);
+        gear().requestFocus();
+        key(KeyEvent.KEYCODE_DPAD_CENTER);
+        assertFalse(center().getOpen());
+        assertNull(root().getParent()); // no close animation: gone at once
+        Intent next = shadowOf(home).getNextStartedActivity();
+        assertEquals(SettingsActivity.class.getName(), next.getComponent().getClassName());
+        assertEquals("NOTIFICATIONS", next.getStringExtra("group"));
+        assertSame(bell().getView(), focus());
+        // Back from Settings: Home again, the remote on the bell.
+        controller.pause().stop();
+        controller.restart().start().resume();
+        idle(500);
+        assertSame(bell().getView(), focus());
+    }
+
+    @Test public void aNewVersionIsOneRowOncePerVersionAndOpensAbout() throws Exception {
+        MainActivity home = home("home-plain.png", true);
+        NotifyStore store = NotifyMe.INSTANCE.store(home, KEY);
+        int before = NotifyLog.INSTANCE.read(store).size();
+        available(READY);
+        assertTrue(NotifyCenterKt.logUpdate(home));
+        assertFalse(NotifyCenterKt.logUpdate(home)); // once per version
+        assertEquals(before + 1, NotifyLog.INSTANCE.read(store).size());
+        NotifyFilm row = logged(store, "update:" + READY);
+        assertEquals("ChadFlix " + READY, row.getName());
+        assertTrue(row.getUnread());
+        // Cleared, it never comes back for that version.
+        NotifyLog.INSTANCE.clear(store, java.util.Set.of(row.getId()));
+        assertFalse(NotifyCenterKt.logUpdate(home));
+        assertEquals(before, NotifyLog.INSTANCE.read(store).size());
+        // A newer one: its own row. Installed (nothing newer waits): the row goes.
+        available("1.4-chadflix.28");
+        assertTrue(NotifyCenterKt.logUpdate(home));
+        logged(store, "update:1.4-chadflix.28");
+        available(null);
+        assertTrue(NotifyCenterKt.logUpdate(home));
+        for (NotifyFilm c : NotifyLog.INSTANCE.read(store)) assertNull(c.getId(), NotifyCenterKt.getUpdate(c));
+        // App Updates off: nothing logged for a new version.
+        app.getSharedPreferences("settings", 0).edit().putBoolean("updateAlerts", false).commit();
+        available("1.4-chadflix.29");
+        NotifyCenterKt.logUpdate(home);
+        for (NotifyFilm c : NotifyLog.INSTANCE.read(store)) assertNull(c.getId(), NotifyCenterKt.getUpdate(c));
+        // Switched on again with that version still waiting: its row now (review S2).
+        app.getSharedPreferences("settings", 0).edit().putBoolean("updateAlerts", true).commit();
+        assertTrue(NotifyCenterKt.logUpdate(home));
+        logged(store, "update:1.4-chadflix.29");
+        // On: the row reads as the design's and OK opens Settings › About (where the update dot leads).
+        app.getSharedPreferences("settings", 0).edit().putBoolean("updateAlerts", true).commit();
+        available("1.4-chadflix.30");
+        assertTrue(NotifyCenterKt.logUpdate(home));
+        changed(home);
+        bell().getView().requestFocus();
+        key(KeyEvent.KEYCODE_DPAD_CENTER);
+        assertEquals("ChadFlix 1.4-chadflix.30", rowTitle(0));
+        assertNotNull(text(root(), "Update Available · Install from Settings"));
+        key(KeyEvent.KEYCODE_DPAD_CENTER);
+        Intent next = shadowOf(home).getNextStartedActivity();
+        assertEquals(SettingsActivity.class.getName(), next.getComponent().getClassName());
+        assertEquals("ABOUT", next.getStringExtra("group"));
+        assertFalse(logged(store, "update:1.4-chadflix.30").getUnread());
+    }
+
+    @Test public void theCenterWithTodaysKindsAndAnUpdate() throws Exception {
+        MainActivity home = home("home-plain.png", true);
+        NotifyStore store = NotifyMe.INSTANCE.store(home, KEY);
+        List<NotifyFilm> log = new ArrayList<>(NotifyLog.INSTANCE.read(store));
+        log.add(NotifyKinds.INSTANCE.updateCard("ChadFlix", READY, now - 3 * 3600_000L));
+        assertTrue(NotifyLog.INSTANCE.write(store, NotifyLog.INSTANCE.merged(List.of(), log)));
+        changed(home);
+        bell().getView().requestFocus();
+        key(KeyEvent.KEYCODE_DPAD_CENTER);
+        assertNotNull(text(root(), "Update Available · Install from Settings"));
+    }
+
+    /** Review S3: a profile that never used Notify Me still sees the bell count an update's row. */
+    @Test public void theBellCountsARowWithNoNotifyMeList() throws Exception {
+        ActivityController<MainActivity> c = Robolectric.buildActivity(MainActivity.class).setup();
+        controller = c;
+        MainActivity home = c.get();
+        screen = home;
+        idle(300);
+        NotifyStore store = NotifyMe.INSTANCE.store(home, KEY);
+        assertTrue(NotifyLog.INSTANCE.write(store, List.of(NotifyKinds.INSTANCE.updateCard("ChadFlix", READY, now))));
+        changed(home);
+        assertEquals(1, (int) getField(bell(), "count"));
+    }
+
+    // ---------- Letterboxd friends and sign-in (notifideas-20261219 steps 2 and 3) ----------
+
+    private NotifyFilm friend(String film, String name, String poster, long at, boolean unread, FriendNote note) {
+        String id = note.getCount() > 1 ? "friend:*:" + note.getWho() + ":" + at : "friend:" + film + ":" + note.getWho();
+        return new NotifyFilm(id, name, at, null, poster == null ? null : "/p-" + poster + ".jpg", null, null, at, at, at, true, unread,
+            null, null, null, null, 0L, note);
+    }
+
+    private static FriendNote note(String who, String act, String film, String stars, String quote, boolean list) {
+        return new FriendNote(who, act, film, stars, quote, list, 1, null, null);
+    }
+
+    /** Scene 5's friend rows and sign-in row with the kinds this build has (no AI Search, Airs Today or Paused). */
+    private NotifyStore friendsLog(MainActivity home) {
+        NotifyStore store = NotifyMe.INSTANCE.store(home, KEY);
+        long h = 3600_000L;
+        List<NotifyFilm> log = new ArrayList<>();
+        log.add(friend("tt9000003", "Inception", "inception", now - 12 * 60_000, true, note("Maya", "rated", "tt9000003", "★★★★½", null, false)));
+        log.add(friend("tt9000002", "Dune: Part Two", "dune2", now - 40 * 60_000, true, note("Priya", "watched", "tt9000002", null, null, true)));
+        log.add(friend("tt9000001", "Godzilla Minus Zero", "godzilla", now - 3 * h, true,
+            note("Theo", "reviewed", "tt9000001", null, "Gorgeous and bleak.", false)));
+        log.add(episode("tt8000002", 1002, "The Last of Us", "lastofus", 2, 7, "Convergence", now - 5 * h, true).card());
+        log.add(film("tt9000009", "Ray Gunn", "raygunn", midnight - 6 * h, false, "1080p · Web"));
+        log.add(friend("tt9000010", "Jordan", null, midnight - 7 * h, false,
+            new FriendNote("Jordan", "rated", "tt9000010", null, null, false, 4, "Past Lives", null)));
+        log.add(film("tt9000004", "Dune: Part Two", "dune2", midnight - 8 * h, false, "4K · Web"));
+        log.add(NotifyKinds.INSTANCE.updateCard("ChadFlix", READY, midnight - 2 * 86_400_000L + 10 * h));
+        log.add(FriendAlerts.INSTANCE.signedOut("Letterboxd", midnight - 3 * 86_400_000L + 10 * h));
+        List<NotifyFilm> read = new ArrayList<>();
+        for (NotifyFilm c : log) read.add(c);
+        assertTrue(store.write(new NotifyList(List.of(), now, 0, 0, Map.of(), List.of(), List.of())));
+        assertTrue(NotifyLog.INSTANCE.write(store, NotifyLog.INSTANCE.merged(List.of(), read)));
+        return store;
+    }
+
+    @Test public void theCenterWithFriendsAndASignInProblem() throws Exception {
+        MainActivity home = home("home-plain.png", true);
+        NotifyStore store = friendsLog(home);
+        changed(home);
+        bell().getView().requestFocus();
+        key(KeyEvent.KEYCODE_DPAD_CENTER);
+        assertEquals("Inception", rowTitle(0));
+        assertNotNull(text(root(), "Maya Rated · 4½ Stars"));
+        assertNotNull(text(root(), "On Your Watchlist · Priya Watched It"));
+        assertNotNull(text(root(), "Theo Reviewed · “Gorgeous and bleak.”"));
+        shot("05-center-new-types");
+        for (int i = 0; i < rows().size() - 1; i++) key(KeyEvent.KEYCODE_DPAD_DOWN);
+        assertEquals("Letterboxd", rowTitle(rows().size() - 1));
+        assertSame(rowView(rows().size() - 1), focus());
+        assertNotNull(text(root(), "Jordan"));
+        assertNotNull(text(root(), "Rated 4 Films · Past Lives and 3 More"));
+        assertNotNull(text(root(), "Signed Out · Sign In to Keep Checking"));
+        shot("05b-center-scrolled");
+        // OK: the sign-in row opens Profile & Add-ons.
+        key(KeyEvent.KEYCODE_DPAD_CENTER);
+        Intent next = shadowOf(home).getNextStartedActivity();
+        assertEquals(SettingsActivity.class.getName(), next.getComponent().getClassName());
+        assertEquals("PROFILE", next.getStringExtra("group"));
+        // A friend's row opens the film's title page; the burst its newest film.
+        bell().getView().requestFocus();
+        key(KeyEvent.KEYCODE_DPAD_CENTER);
+        key(KeyEvent.KEYCODE_DPAD_CENTER);
+        next = shadowOf(home).getNextStartedActivity();
+        assertEquals("tt9000003", next.getStringExtra("id"));
+        assertFalse(logged(store, "friend:tt9000003:Maya").getUnread());
+    }
+
+    private void waitFor(java.util.function.BooleanSupplier done) throws Exception {
+        for (int i = 0; i < 100 && !done.getAsBoolean(); i++) { Thread.sleep(20); idle(20); }
+        assertTrue(done.getAsBoolean());
+    }
+
+    private static Meta entry(String id, String name, String header) throws Exception {
+        return new Meta(new JSONObject().put("id", id).put("name", name).put("description", header), "letterboxd-friends");
+    }
+
+    @Test public void homesFriendFeedFillsTheBellOnceAndTheBannerOnlyAtAllAlerts() throws Exception {
+        MainActivity home = home("home-plain.png", true);
+        NotifyStore store = NotifyMe.INSTANCE.store(home, KEY);
+        android.content.SharedPreferences prefs = app.getSharedPreferences("settings", 0);
+        int rows = NotifyLog.INSTANCE.rows(store).size();
+        Meta maya = entry("tt9100001", "Film One", "Rated ★★★★ by Maya on 2026-12-12");
+        Meta theo = entry("tt9100002", "Film Two", "Rated ★★★ by Theo on 2026-12-13");
+        Meta sam = entry("tt9100003", "Film Three", "Rated ★★½ by Sam on 2026-12-14");
+        feed(home, List.of(maya)); // first sight: marked, no rows
+        waitFor(() -> prefs.contains("notifFriendSeen@p1"));
+        assertEquals(rows, NotifyLog.INSTANCE.rows(store).size());
+        feed(home, List.of(theo, maya));
+        waitFor(() -> NotifyLog.INSTANCE.rows(store).size() == rows + 1);
+        assertEquals("Film Two", NotifyLog.INSTANCE.read(store).get(0).getName());
+        assertNull(getField(NotifyMe.INSTANCE, "notice")); // the default level: no banner for a friend
+        feed(home, List.of(theo, maya)); // the same feed again: nothing new
+        idle(300);
+        assertEquals(rows + 1, NotifyLog.INSTANCE.rows(store).size());
+        prefs.edit().putString("popupBanner", "all").commit();
+        feed(home, List.of(sam, theo, maya));
+        waitFor(() -> getField(NotifyMe.INSTANCE, "notice") != null);
+        NotifyMe.INSTANCE.hide();
+        // Signed out: one row, and at All Alerts its banner (review S2); signed in again, it goes.
+        feed(home, List.of(entry("letterboxd-session-expired", "Session Expired", "Sign in again")));
+        waitFor(() -> find(store, "signin:letterboxd") != null);
+        waitFor(() -> getField(NotifyMe.INSTANCE, "notice") != null);
+        NotifyMe.INSTANCE.hide();
+        feed(home, List.of(sam, theo, maya));
+        waitFor(() -> find(store, "signin:letterboxd") == null);
+    }
+
+    private void feed(MainActivity home, List<Meta> metas) {
+        callInstanceMethod(home, "friendCount", ClassParameter.from(List.class, metas), ClassParameter.from(boolean.class, false));
+    }
+
+    @Test public void aKindSwitchedOffShowsNoRowAndNoBannerAndBellOnlyKeepsTheRow() throws Exception {
+        MainActivity home = home("home.png", true);
+        NotifyStore store = NotifyMe.INSTANCE.store(home, KEY);
+        android.content.SharedPreferences prefs = app.getSharedPreferences("settings", 0);
+        NotifyFilm ray = film("tt9000009", "Ray Gunn", "raygunn", now, true, "1080p");
+        int rows = NotifyLog.INSTANCE.rows(store).size();
+        prefs.edit().putBoolean("notifyAlerts@p1", false).commit();
+        arrive(home, store, List.of(ray));
+        assertNull(getField(NotifyMe.INSTANCE, "notice"));
+        assertNull(find(store, "tt9000009"));
+        // Off also hides the films already in the center, and the bell follows; nothing is deleted (review S1).
+        for (NotifyFilm f : NotifyLog.INSTANCE.read(store)) if (f.getEpisode() == null) assertFalse(visibleIn(store, f));
+        EpisodeNotice ep = episode("tt8000005", 1005, "Shōgun", "shogun", 2, 1, "Rising Tide", now, true);
+        prefs.edit().putBoolean("notifyAlerts@p1", true).putBoolean("episodeAlerts@p1", false).commit();
+        arrive(home, store, List.of(ep.card()));
+        assertNull(getField(NotifyMe.INSTANCE, "notice"));
+        assertNull(find(store, ep.card().getId()));
+        // Bell Only: the row and the count, no banner. The default level: the banner too.
+        prefs.edit().putBoolean("episodeAlerts@p1", true).putString("popupBanner", "bell").commit();
+        arrive(home, store, List.of(ray));
+        assertNull(getField(NotifyMe.INSTANCE, "notice"));
+        assertEquals("Ray Gunn", logged(store, "tt9000009").getName());
+        assertEquals(rows + 1, NotifyLog.INSTANCE.rows(store).size());
+        prefs.edit().putString("popupBanner", "default").commit();
+        arrive(home, store, List.of(ep.card()));
+        assertNotNull(getField(NotifyMe.INSTANCE, "notice"));
+        NotifyMe.INSTANCE.hide();
+    }
+
     private static void changed(Screen s) throws Exception {
         for (java.lang.reflect.Method m : s.getClass().getMethods())
             if (m.getName().startsWith("notifyChanged") && m.getParameterCount() == 0) { m.invoke(s); break; }
@@ -992,6 +1275,16 @@ public class NotifyCenterScenesTest {
         NotifyLog.INSTANCE.add(store, arrivals);
         NotifyCenterKt.notifyChecked(s);
         NotifyKt_nowWatchable(s, arrivals);
+    }
+
+    private static boolean visibleIn(NotifyStore store, NotifyFilm f) {
+        for (List<NotifyFilm> r : NotifyLog.INSTANCE.rows(store)) for (NotifyFilm c : r) if (c.getId().equals(f.getId())) return true;
+        return false;
+    }
+
+    private static NotifyFilm find(NotifyStore store, String id) {
+        for (NotifyFilm c : NotifyLog.INSTANCE.read(store)) if (c.getId().equals(id)) return c;
+        return null;
     }
 
     private static NotifyFilm logged(NotifyStore store, String id) {

@@ -67,9 +67,15 @@ public class SettingsOrderTest {
         assertEquals(List.of(s(app, R.string.audio_language), s(app, R.string.dubbed), s(app, R.string.audio_fallback),
             s(app, R.string.app_language)), pages.get("LANGUAGE"));
         assertEquals(List.of(s(app, R.string.default_tab), s(app, R.string.hide_watched),
-            s(app, R.string.blur_thumbnails), s(app, R.string.episode_alerts), s(app, R.string.episode_badges),
+            s(app, R.string.blur_thumbnails), s(app, R.string.episode_badges),
             s(app, R.string.featured_home), s(app, R.string.ratings_source), s(app, R.string.hide_foreign),
             s(app, R.string.hidden_rows), s(app, R.string.hidden_continue)), pages.get("CUSTOMIZE"));
+        // Notifications (notifideas-20261219): after Customize Home, before Profile & Add-ons; New Episodes moved here.
+        assertEquals(List.of("QUICK", "STREAMS", "PICTURE", "SUBTITLES", "LANGUAGE", "CUSTOMIZE", "NOTIFICATIONS", "PROFILE",
+            "ADVANCED", "ABOUT"), groups.keySet().stream().map(Object::toString).collect(java.util.stream.Collectors.toList()));
+        // Without the Letterboxd add-on its row stays, greyed (Which Friends and Which Activity only show with it).
+        assertEquals(List.of(s(app, R.string.notify_me), s(app, R.string.new_episodes), s(app, R.string.notif_friends),
+            s(app, R.string.notif_updates), s(app, R.string.notif_banner)), pages.get("NOTIFICATIONS"));
         assertEquals(List.of(s(app, R.string.menu_switch_profile), s(app, R.string.my_addons), s(app, R.string.reload_addons),
             s(app, R.string.share_streams)), pages.get("PROFILE"));
         assertEquals(List.of(s(app, R.string.hdr_choice), s(app, R.string.audio_output), s(app, R.string.frame_rate),

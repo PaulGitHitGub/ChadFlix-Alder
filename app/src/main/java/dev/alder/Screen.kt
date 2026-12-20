@@ -1736,6 +1736,61 @@ abstract class Screen : Activity() {
     }
 
     /**
+     * A friends list ticked in place: [all] (on while none is ticked), then [names] with their initials. Ticking a friend
+     * unticks [all], unticking the last ticks it again, [all] clears them; [ticked] changes and [changed] follows each tick.
+     * Home's Showing › Friends and Settings › Notifications' Which Friends.
+     */
+    internal fun friendsMenu(title: String, all: String, names: List<String>, ticked: MutableSet<String>,
+                             left: (() -> Unit)? = null, back: (() -> Unit)? = null, changed: () -> Unit) {
+        val items = listOf(all) + names
+        fun picked(r: Int) = if (r == 0) ticked.isEmpty() else names[r - 1] in ticked
+        var rows = emptyList<TextView>()
+        choose(title, items, stay = true,
+            checkedRows = items.indices.filter(::picked).toSet(), focus = items.indices.firstOrNull { it > 0 && picked(it) } ?: 0,
+            left = left, back = back, boxed = items.indices,
+            shown = { r ->
+                rows = r
+                val like = text("", 10f, bold = true)
+                val words = LetterboxdText(this)
+                // The tick box, then the friend's initial 10 dp on: one drawable at the row's start.
+                val wide = dp(45)
+                val top = (dp(20) - dp(15)) / 2
+                r.drop(1).forEachIndexed { i, row ->
+                    row.setCompoundDrawablesRelative(LayerDrawable(arrayOf(tickBox(), initialMark(words.initial(names[i]), like))).apply {
+                        setLayerInset(0, 0, top, wide - dp(15), dp(20) - dp(15) - top)
+                        setLayerInset(1, wide - dp(20), 0, 0, 0)
+                        setBounds(0, 0, wide, dp(20))
+                    }, null, null, null)
+                }
+            }) { i ->
+            if (i == 0) ticked.clear() else if (!ticked.remove(names[i - 1])) ticked += names[i - 1]
+            rows.forEachIndexed { r, row -> row.mark(picked(r)) }
+            changed()
+        }
+    }
+
+    /** A friend's initial in Home's grey circle ([like]'s look), before their name in the Friends list. */
+    private fun initialMark(letter: String, like: TextView) = object : Drawable() {
+        private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = like.typeface
+            textSize = like.textSize
+            textAlign = android.graphics.Paint.Align.CENTER
+        }
+        override fun draw(canvas: android.graphics.Canvas) {
+            val x = bounds.exactCenterX()
+            val y = bounds.exactCenterY()
+            paint.color = HomeStyle.AVATAR
+            canvas.drawCircle(x, y, bounds.width() / 2f, paint)
+            paint.color = HomeStyle.WHITE
+            canvas.drawText(letter, x, y - (paint.descent() + paint.ascent()) / 2, paint)
+        }
+        override fun setAlpha(alpha: Int) {}
+        override fun setColorFilter(filter: android.graphics.ColorFilter?) {}
+        @Deprecated("Deprecated in Java")
+        override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
+    }.apply { setBounds(0, 0, dp(20), dp(20)) }
+
+    /**
      * What's New as a deck (owner's pick B, "Tour", 2026-12-19): one card per story and one per part of a story, a strip
      * that shows where the remote is, and Got It / Earlier Versions. Notes come from CHANGELOG.md (or this language's
      * release notes). Pictures load only while the page is open, off the main thread, at the slot's size: the card shown

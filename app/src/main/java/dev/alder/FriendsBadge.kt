@@ -18,7 +18,7 @@ internal object FriendsBadge {
     fun key(film: Meta): String? = if (film.activity?.name == null || film.description == null) null
         else film.id + "\t" + film.description.substringBefore('\n').trim()
 
-    private fun keys(feed: List<Meta>): Set<String> =
+    fun keys(feed: List<Meta>): Set<String> =
         if (feed.any { Stremboxd.expired(it.id) || isAddonMessage(it.name) }) emptySet()
         else feed.mapNotNullTo(linkedSetOf(), ::key)
 

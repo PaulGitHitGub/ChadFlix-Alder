@@ -21,7 +21,7 @@ import org.json.JSONObject
  * The Notification Center's history (imp design): each arrival as the card the banner showed, newest first, at most [MAX] per
  * profile, written where the check saves the arrival. Read and cleared are the center's own ([NotifyFilm.unread] here is the
  * center's dot), so nothing done in it touches Notify Me or Home's Ready row. Kept: the film or episode, its poster path,
- * tier and episode name. Never a URL, key, add-on or search.
+ * tier and episode name. Friend rows can also keep a review excerpt and a validated Letterboxd picture URL, never an add-on URL.
  */
 internal object NotifyLog {
     const val MAX = 50
@@ -31,14 +31,17 @@ internal object NotifyLog {
     fun read(store: NotifyStore): List<NotifyFilm> {
         runCatching { store.prefs.getString(key(store), null) }.getOrNull()?.let(::decode)?.let { return it }
         val list = store.list ?: return emptyList()
-        return merged(emptyList(), list.films.filter { it.news } + list.episodes.filter { it.unread && !it.removed }.map { it.card() })
-            .also { write(store, it) }
+        return merged(emptyList(), (list.films.filter { it.news } + list.episodes.filter { it.unread && !it.removed }.map { it.card() })
+            .filter { NotifyKinds.logs(store, it) }).also { write(store, it) }
     }
 
-    /** The center's rows: a film whose source a later check lost (Notify Me no longer has it ready) claims nothing. */
+    /**
+     * The center's rows: a film whose source a later check lost (Notify Me no longer has it ready) claims nothing, and a kind
+     * switched off in Settings › Notifications shows none (kept: on again, they're back).
+     */
     fun rows(store: NotifyStore): List<List<NotifyFilm>> {
         val list = store.list
-        return notifyRows(read(store).filter { it.episode != null || list?.find(it.id)?.ready != false })
+        return notifyRows(read(store).filter { (it.episode != null || list?.find(it.id)?.ready != false) && NotifyKinds.logs(store, it) })
     }
 
     /** The bell's count: rows with anything unread (a season drop is one). */
@@ -47,9 +50,10 @@ internal object NotifyLog {
     fun write(store: NotifyStore, cards: List<NotifyFilm>) =
         runCatching { store.prefs.edit().putString(key(store), encode(cards)).apply() }.isSuccess
 
-    /** New arrivals, unread; one already here comes back to the top. */
+    /** New arrivals, unread; one already here comes back to the top. A kind switched off in Settings › Notifications isn't kept. */
     fun add(store: NotifyStore, arrivals: List<NotifyFilm>) {
-        if (arrivals.isNotEmpty()) write(store, merged(read(store), arrivals.map { it.copy(unread = true) }))
+        val kept = arrivals.filter { NotifyKinds.logs(store, it) }
+        if (kept.isNotEmpty()) write(store, merged(read(store), kept.map { it.copy(unread = true) }))
     }
 
     /** [ids] read in the center, or everything when null (Mark All Read). */
@@ -59,14 +63,14 @@ internal object NotifyLog {
     /** [ids] cleared: gone from the center for good (a check never alerts the same film or episode twice). */
     fun clear(store: NotifyStore, ids: Set<String>) = write(store, read(store).filterNot { it.id in ids })
 
-    /** One entry per film or episode (a newer arrival replaces it), newest first. */
+    /** One entry per card id (a newer arrival replaces it), newest first. */
     fun merged(old: List<NotifyFilm>, fresh: List<NotifyFilm>) =
         (fresh + old).distinctBy { it.id }.sortedByDescending { it.match }.take(MAX)
 
     fun encode(cards: List<NotifyFilm>): String = JSONArray(cards.map { c ->
         c.episode?.let { EpisodeNotice(it, c.match, unread = c.unread).json() }
             ?: JSONObject().put("id", c.id).put("name", c.name).putOpt("path", c.path).putOpt("tier", c.tier).put("at", c.match)
-                .put("unread", c.unread)
+                .put("unread", c.unread).putOpt("friend", c.friend?.json())
     }).toString()
 
     fun decode(raw: String): List<NotifyFilm>? = runCatching {
@@ -78,11 +82,82 @@ internal object NotifyLog {
         val at = j.getLong("at")
         val path = j.text("path")
         return NotifyFilm(j.getString("id"), j.getString("name"), at, path = path, attempt = at, checked = at, match = at,
-            alerted = true, unread = j.optBoolean("unread"), tier = j.text("tier")?.takeIf { it.length <= 40 && "://" !in it }).also {
-            require(NotifyFilm.validId(it.id) && it.name.isNotBlank() && "://" !in it.name)
+            alerted = true, unread = j.optBoolean("unread"), tier = j.text("tier")?.takeIf { it.length <= 40 && "://" !in it },
+            friend = j.optJSONObject("friend")?.let(FriendNote::read)).also {
+            require((NotifyFilm.validId(it.id) || it.update?.let(NotifyKinds::validVersion) == true || it.id == FriendAlerts.SIGNIN ||
+                it.friend != null && it.id.startsWith(FriendAlerts.FRIEND)) && it.name.isNotBlank() && "://" !in it.name)
             require(path == null || notifyPoster("https://image.tmdb.org/t/p/w342$path") != null)
         }
     }
+}
+
+/**
+ * Settings › Notifications (notifideas-20261219): which kinds reach the bell, and which of those also pop up as the banner. Off,
+ * a kind is neither kept in the center nor a banner; Notify Me's list and Home's Ready row never change. Notify Me and New
+ * Episodes ([EPISODE_ALERTS], also what the episode check reads) are per profile; App Updates and Pop-up Banner are the TV's.
+ */
+internal object NotifyKinds {
+    const val NOTIFY = "notifyAlerts"
+    const val UPDATES = "updateAlerts"
+    const val BANNER = "popupBanner"
+    const val BANNER_DEFAULT = "default"
+    /** Pop-up Banner's levels, in its list's order: All Alerts, Notify Me and Episodes (the default), Bell Only. */
+    val BANNERS = listOf("all", BANNER_DEFAULT, "bell")
+    /** An App Updates row's id is this and its version; [LOGGED_UPDATE] (per profile) is the version that has its row. */
+    const val UPDATE = "update:"
+    const val LOGGED_UPDATE = "notifyUpdate"
+    private val version = Regex("[0-9][0-9A-Za-z.+-]{0,39}")
+
+    fun validVersion(v: String) = version.matches(v)
+    fun banner(prefs: android.content.SharedPreferences) = prefs.getString(BANNER, BANNER_DEFAULT).orEmpty()
+    fun updates(c: android.content.Context) = c.getSharedPreferences("settings", 0).getBoolean(UPDATES, true)
+
+    /** Whether [card] goes in the center of the profile [store] belongs to. A followed show's episodes always do (as before). */
+    fun logs(store: NotifyStore, card: NotifyFilm): Boolean {
+        val profile = store.key.substringAfterLast('@')
+        if (card.id == FriendAlerts.SIGNIN) return true // sign-in problems always show (decision 8)
+        return store.prefs.getBoolean(when {
+            card.friend != null -> "${FriendAlerts.ON}@$profile"
+            card.update != null -> UPDATES
+            card.episode != null -> "$EPISODE_ALERTS@$profile"
+            else -> "$NOTIFY@$profile"
+        }, true) || card.episode?.let { e -> store.list?.showAlert(e.show, "tmdb:${e.tmdb}")?.muted == false } == true
+    }
+
+    /**
+     * Whether [card] also shows as the banner: kept, and the level allows it. An update's pop-up is its ready dialog; a
+     * friend's row and a sign-in problem pop up only at All Alerts.
+     */
+    fun pops(store: NotifyStore, card: NotifyFilm) = card.update == null && logs(store, card) && when (banner(store.prefs)) {
+        "bell" -> false
+        "all" -> true
+        else -> card.friend == null && card.id != FriendAlerts.SIGNIN
+    }
+
+    fun updateCard(app: String, version: String, at: Long) = NotifyFilm(UPDATE + version, "$app $version", at,
+        attempt = at, checked = at, match = at, alerted = true, unread = true)
+}
+
+/** An App Updates row's version, or null for a film or an episode. */
+internal val NotifyFilm.update get() = if (id.startsWith(NotifyKinds.UPDATE)) id.substring(NotifyKinds.UPDATE.length) else null
+
+/**
+ * App Updates: a newer ChadFlix waiting ([Updates.available]) is one row in the bell, once per version and profile; installed, or
+ * passed by a newer one, its row goes. Two settings reads when nothing changed. True when the center's rows changed.
+ */
+internal fun Screen.logUpdate(): Boolean {
+    if (Profiles.active(this) == null) return false
+    val prefs = getSharedPreferences("settings", 0)
+    val key = Settings.profileKey(this, NotifyKinds.LOGGED_UPDATE)
+    val logged = prefs.getString(key, null)
+    // App Updates off: no row and nothing remembered, so switching it on logs the waiting version.
+    val ready = Updates.available(this)?.version?.takeIf { NotifyKinds.validVersion(it) && NotifyKinds.updates(this) }
+    if (logged == ready) return false
+    val store = NotifyMe.store(this)
+    if (logged != null) NotifyLog.clear(store, setOf(NotifyKinds.UPDATE + logged))
+    prefs.edit().apply { if (ready == null) remove(key) else putString(key, ready) }.apply()
+    if (ready != null) NotifyLog.add(store, listOf(NotifyKinds.updateCard(getString(R.string.app_name), ready, System.currentTimeMillis())))
+    return true
 }
 
 /**
@@ -169,7 +244,7 @@ internal object NotifyDemo {
      */
     fun banner(s: Screen, store: NotifyStore, wait: Long = 4_000) {
         if (bannered || waiting?.get() === s) return
-        if (NotifyLog.read(store).none { it.unread && it.episode == null }) { bannered = true; return } // nothing to show this start
+        if (NotifyLog.read(store).none(::pretend)) { bannered = true; return } // nothing to show this start
         waiting = java.lang.ref.WeakReference(s)
         val host = s.findViewById<View>(android.R.id.content)
         val show = object : Runnable {
@@ -178,13 +253,16 @@ internal object NotifyDemo {
                 if (s.isFinishing || s.isDestroyed) { waiting = null; return }
                 if (!s.resumedNow || !s.hasWindowFocus() || s.center?.open == true) { host.postDelayed(this, 1_000); return }
                 waiting = null
-                val f = NotifyLog.read(NotifyMe.store(s)).firstOrNull { it.unread && it.episode == null } ?: return
+                val f = NotifyLog.read(NotifyMe.store(s)).firstOrNull(::pretend) ?: return
                 bannered = true
                 s.nowWatchable(listOf(f))
             }
         }
         host.postDelayed(show, wait)
     }
+
+    /** An unread pretend film: never an episode, an update, a friend's row or a sign-in problem. */
+    private fun pretend(c: NotifyFilm) = c.unread && c.episode == null && NotifyFilm.validId(c.id)
 
     fun reset() { seeded = false; bannered = false; waiting = null }
 }
@@ -227,9 +305,41 @@ internal fun Screen.notifyAgo(at: Long, now: Long = System.currentTimeMillis()):
 /** A row's type label and detail: "Now Available" · "4K · Web"; "New Episode" · "S2 E7 · Convergence"; "New Episodes" · "S5 E1 – E3". */
 internal fun Screen.notifyWords(row: List<NotifyFilm>): Pair<String, String> {
     val first = row.first()
+    if (first.update != null) return getString(R.string.notif_update_available) to getString(R.string.notif_install_settings)
+    if (first.id == FriendAlerts.SIGNIN) return getString(R.string.notif_signed_out) to getString(R.string.notif_sign_in_keep)
+    first.friend?.let { return friendWords(it) }
     val e = first.episode ?: return getString(R.string.notify_now) to (first.tier ?: getString(R.string.notify_non_cam))
     if (row.size == 1) return getString(R.string.new_episode) to listOfNotNull(episodeCode(e.season, e.number), e.title).joinToString(" · ")
     return getString(R.string.new_episodes) to getString(R.string.notif_episode_range, e.season, e.number, row.last().episode!!.number)
+}
+
+/**
+ * A friend's row: "Maya Rated" · "4½ Stars"; "Theo Reviewed" · "“Gorgeous and bleak.”"; "On Your Watchlist" · "Priya
+ * Watched It"; a burst, "Rated 4 Films" · "Past Lives and 3 More". The detail can be empty ("Sam Watched").
+ */
+private fun Screen.friendWords(f: FriendNote): Pair<String, String> {
+    if (f.count > 1) return (f.act?.let { getString(R.string.notif_friend_films, getString(verb(it)), f.count) }
+        ?: getString(R.string.notif_new_films, f.count)) to getString(R.string.notif_and_more, f.first.orEmpty(), f.count - 1)
+    val act = f.act ?: "watched"
+    if (f.list) return getString(R.string.notif_on_watchlist) to getString(when (act) {
+        "rated" -> R.string.notif_rated_it; "reviewed" -> R.string.notif_reviewed_it; "liked" -> R.string.notif_liked_it
+        "added" -> R.string.notif_added_it; else -> R.string.notif_watched_it
+    }, f.who)
+    val type = getString(when (act) {
+        "rated" -> R.string.notif_friend_rated; "reviewed" -> R.string.notif_friend_reviewed; "liked" -> R.string.notif_friend_liked
+        "added" -> R.string.notif_friend_added; else -> R.string.notif_friend_watched
+    }, f.who)
+    val detail = when {
+        f.stars != null -> FriendAlerts.stars(f.stars).let { getString(if (it == "1" || it == "½") R.string.notif_star else R.string.notif_stars, it) }
+        f.quote != null -> "“${f.quote}”"
+        else -> ""
+    }
+    return type to detail
+}
+
+private fun verb(act: String) = when (act) {
+    "rated" -> R.string.lbx_rated; "reviewed" -> R.string.lbx_reviewed; "liked" -> R.string.lbx_liked
+    "added" -> R.string.notif_added; else -> R.string.card_watched
 }
 
 /**
@@ -317,6 +427,13 @@ internal class NotifyCenter(private val s: Screen) {
     private val count = s.text("", 13f, bold = true, color = Screen.TEXT_3)
     private val readAll = pill(R.string.notif_mark_read)
     private val clearAll = pill(R.string.notif_clear_all)
+    /** Settings › Notifications: a round pill after Clear All, the only header control once the center is empty. */
+    private val gear = ImageView(s).apply {
+        setImageResource(R.drawable.ic_settings)
+        setPadding(s.dp(7), s.dp(7), s.dp(7), s.dp(7))
+        contentDescription = s.getString(R.string.notif_settings)
+        lights { has -> setColorFilter(if (has) HomeStyle.BLACK else Screen.TEXT) }
+    }
     private val title = s.text(R.string.notif_title, 16.5f, bold = true).apply { setSingleLine(); setPadding(s.dp(6), 0, 0, 0) }
     private val pills = LinearLayout(s).apply { gravity = Gravity.CENTER_VERTICAL }
     private val titleLine = LinearLayout(s).apply { gravity = Gravity.CENTER_VERTICAL }
@@ -358,6 +475,7 @@ internal class NotifyCenter(private val s: Screen) {
     init {
         pills.addView(readAll, LinearLayout.LayoutParams(-2, s.dp(30)).apply { marginEnd = s.dp(7) })
         pills.addView(clearAll, LinearLayout.LayoutParams(-2, s.dp(30)))
+        pills.addView(gear, LinearLayout.LayoutParams(s.dp(30), s.dp(30)).apply { marginStart = s.dp(7) })
         titleLine.addView(title)
         titleLine.addView(count, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = s.dp(3) })
         titleLine.addView(pills)
@@ -378,6 +496,13 @@ internal class NotifyCenter(private val s: Screen) {
         panel.addView(empty, LinearLayout.LayoutParams(-1, -2))
         readAll.setOnClickListener { markAllRead() }
         clearAll.setOnClickListener { clear(rows.toList(), all = true) }
+        // No close animation. Closing gives the remote back to where the center was opened from (the banner's screen, say);
+        // the bell takes it here so Back from Settings lands on the bell either way.
+        gear.setOnClickListener {
+            close(animate = false)
+            s.bell?.view?.takeIf { it.isAttachedToWindow }?.requestFocus()
+            s.startActivity(android.content.Intent(s, SettingsActivity::class.java).putExtra("group", "NOTIFICATIONS"))
+        }
         openNotifyMe.setOnClickListener {
             close(animate = false)
             s.startActivity(android.content.Intent(s, MainActivity::class.java)
@@ -396,11 +521,16 @@ internal class NotifyCenter(private val s: Screen) {
         includeFontPadding = false
         setSingleLine()
         setPadding(s.dp(if (big) 16 else 14), 0, s.dp(if (big) 16 else 14), 0)
+        lights { has -> setTextColor(if (has) HomeStyle.BLACK else HomeStyle.WHITE) }
+    }
+
+    /** A pill's look (round on a square view: the gear): focusable, outlined at rest, white under the remote; [tint] its words. */
+    private fun View.lights(tint: (Boolean) -> Unit) {
         isFocusable = true
         if (android.os.Build.VERSION.SDK_INT >= 26) defaultFocusHighlightEnabled = false
         val rest = HomeStyle.pill(Screen.SEGMENT).apply { setStroke(s.dp(1), Screen.GLASS_EDGE) }
         val lit = HomeStyle.pill(HomeStyle.WHITE)
-        fun look(has: Boolean) { background = if (has) lit else rest; setTextColor(if (has) HomeStyle.BLACK else HomeStyle.WHITE) }
+        fun look(has: Boolean) { background = if (has) lit else rest; tint(has) }
         look(false)
         setOnFocusChangeListener { _, has -> look(has) }
     }
@@ -458,7 +588,7 @@ internal class NotifyCenter(private val s: Screen) {
     fun refresh() {
         val focus = rows.firstOrNull { it.view.hasFocus() }
         val onClear = focus?.clear?.isFocused == true
-        val pillFocus = listOf(readAll, clearAll, openNotifyMe).firstOrNull { it.isFocused }
+        val pillFocus = listOf(readAll, clearAll, gear, openNotifyMe).firstOrNull { it.isFocused }
         fill()
         fun same(f: Row) = rows.firstOrNull { it.cards.first().id == f.cards.first().id }
         val again = focus?.let { f -> same(f) ?: run { flush(); same(f) } } // the remote was further down than a first screenful
@@ -520,19 +650,35 @@ internal class NotifyCenter(private val s: Screen) {
         val dot = View(s).apply { background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(HomeStyle.LIST_RED) } }
         view.addView(FrameLayout(s).apply { addView(dot, FrameLayout.LayoutParams(s.dp(7), s.dp(7), Gravity.CENTER)) },
             LinearLayout.LayoutParams(s.dp(20), -1))
-        // The white poster focus border, 3 px outside the poster: the frame is that much larger than it.
+        // The white poster focus border, 3 px outside the poster: the frame is that much larger than it. An update has the
+        // download tile in the poster's place (36 dp square, the friend avatars' grey, a tungsten glyph); a sign-in problem the
+        // person glyph, a friend's burst their initial.
+        val glyph = when { first.update != null -> R.drawable.ic_download; first.id == FriendAlerts.SIGNIN -> R.drawable.ic_person; else -> 0 }
+        val initial = first.friend?.takeIf { it.count > 1 }?.who
+        val tile = glyph != 0 || initial != null
         val poster = FrameLayout(s).apply {
-            foreground = GradientDrawable().apply { cornerRadius = s.dp(5) + ring / 2f; setStroke(ring, HomeStyle.RING_COLOR) }
+            foreground = GradientDrawable().apply { cornerRadius = s.dp(if (tile) 8 else 5) + ring / 2f; setStroke(ring, HomeStyle.RING_COLOR) }
             foreground.alpha = 0
             setPadding(ring, ring, ring, ring)
-            addView(ImageView(s).apply {
+            if (initial != null) addView(s.text(initial.substring(0, initial.offsetByCodePoints(0, 1)).uppercase(), 18f, bold = true,
+                color = Screen.TUNGSTEN).apply {
+                gravity = Gravity.CENTER; includeFontPadding = false; background = s.rounded(HomeStyle.AVATAR, 8)
+            }, FrameLayout.LayoutParams(-1, -1))
+            else addView(ImageView(s).apply {
+                if (tile) {
+                    setImageResource(glyph)
+                    setColorFilter(Screen.TUNGSTEN)
+                    setPadding(s.dp(8), s.dp(8), s.dp(8), s.dp(8))
+                    background = s.rounded(HomeStyle.AVATAR, 8)
+                    return@apply
+                }
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 background = s.rounded(HomeStyle.PLACEHOLDER, 5)
                 clipToOutline = true
-                Images.load(first.cardPoster, this, s.dp(36))
+                Images.load(first.friend?.pic ?: first.cardPoster, this, s.dp(36))
             }, FrameLayout.LayoutParams(-1, -1))
         }
-        view.addView(poster, LinearLayout.LayoutParams(s.dp(36) + 2 * ring, s.dp(54) + 2 * ring).apply {
+        view.addView(poster, LinearLayout.LayoutParams(s.dp(36) + 2 * ring, s.dp(if (tile) 36 else 54) + 2 * ring).apply {
             marginStart = -ring; marginEnd = s.dp(11) - ring
         })
         val title = s.text("", 14.5f, bold = true).apply {
@@ -585,7 +731,7 @@ internal class NotifyCenter(private val s: Screen) {
         r.line.text = SpannableStringBuilder(type).apply {
             setSpan(ForegroundColorSpan(if (r.unread) Screen.TUNGSTEN else read), 0, length, 0)
             if (android.os.Build.VERSION.SDK_INT >= 28) setSpan(TypefaceSpan(s.semiBoldFace), 0, length, 0)
-            append(" · ").append(detail)
+            if (detail.isNotEmpty()) append(" · ").append(detail)
         }
         r.title.setTextColor(if (r.unread) Screen.TEXT else Screen.TEXT_2)
         r.title.typeface = if (r.unread) s.semiBoldFace else s.mediumFace
@@ -627,14 +773,22 @@ internal class NotifyCenter(private val s: Screen) {
         held?.requestFocus()
     }
 
-    /** OK on a row: read here, then its title page (a group's show page on its oldest unread episode), with nothing animated. */
+    /**
+     * OK on a row: read here, then its title page (a group's show page on its oldest unread episode; a friend's film), with
+     * nothing animated. An update opens Settings › About, where the update dot leads and Install is.
+     */
     private fun go(r: Row) {
         val target = r.cards.firstOrNull { it.unread } ?: r.cards.first()
         NotifyLog.seen(NotifyMe.store(s), r.cards.mapTo(HashSet()) { it.id })
         close(animate = false)
         s.bell?.show(NotifyLog.unread(NotifyMe.store(s)))
+        if (target.update != null) return s.startActivity(android.content.Intent(s, SettingsActivity::class.java).putExtra("group", "ABOUT"))
+        // Letterboxd signed out: Profile & Add-ons, where Reload Add-ons from Stremio picks up the add-on signed in again.
+        if (target.id == FriendAlerts.SIGNIN) return s.startActivity(android.content.Intent(s, SettingsActivity::class.java).putExtra("group", "PROFILE"))
         val e = target.episode
-        val intent = if (e == null) s.homeDetailsIntent("movie", target.id, target.name, target.cardPoster, null, null, null)
+        val f = target.friend // a friend's film; a burst's newest
+        val intent = if (f != null) s.homeDetailsIntent("movie", f.film, f.first ?: target.name, f.pic ?: target.cardPoster, null, null, null)
+        else if (e == null) s.homeDetailsIntent("movie", target.id, target.name, target.cardPoster, null, null, null)
         else s.homeDetailsIntent("series", e.show, e.name, target.cardPoster, null, null, null)
             .putExtra("savedSeason", e.season).putExtra("savedEpisode", e.number)
         s.startActivity(intent)
@@ -712,17 +866,22 @@ internal class NotifyCenter(private val s: Screen) {
             KeyEvent.KEYCODE_DPAD_UP -> when {
                 at > 0 -> if (onClear) rows[at - 1].clear else rows[at - 1].view
                 at == 0 -> header()
+                focus === openNotifyMe -> gear // empty: the gear is the header
                 else -> null
             }
             KeyEvent.KEYCODE_DPAD_DOWN -> when {
                 at >= 0 -> rows.getOrNull(at + 1)?.let { if (onClear) it.clear else it.view }
-                focus === readAll || focus === clearAll -> rows.firstOrNull()?.view
+                focus === readAll || focus === clearAll || focus === gear -> rows.firstOrNull()?.view ?: openNotifyMe
                 else -> null
             }
             KeyEvent.KEYCODE_DPAD_RIGHT -> if (at >= 0 && !onClear) rows[at].clear
-                else if (focus === readAll) clearAll else null
-            KeyEvent.KEYCODE_DPAD_LEFT -> if (onClear) rows[at].view
-                else if (focus === clearAll && readAll.visibility == View.VISIBLE) readAll else null
+                else if (focus === readAll) clearAll else if (focus === clearAll) gear else null
+            KeyEvent.KEYCODE_DPAD_LEFT -> when {
+                onClear -> rows[at].view
+                focus === gear && clearAll.visibility == View.VISIBLE -> clearAll
+                focus === clearAll && readAll.visibility == View.VISIBLE -> readAll
+                else -> null
+            }
             else -> null
         }
         if (next != null) {

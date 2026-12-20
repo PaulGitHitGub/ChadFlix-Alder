@@ -23,6 +23,7 @@ internal data class NotifyFilm @JvmOverloads constructor(
     val episode: TvEpisode? = null, // Only on display cards, never part of a movie subscription.
     val show: ShowAlert? = null,
     val posterAsked: Long = 0, // ChadFlix: when TMDB last answered with no poster for it ([POSTER_RETRY])
+    val friend: FriendNote? = null, // Only on a Letterboxd friend's row in the center ([FriendAlerts]).
 ) {
     val ready get() = match > 0
     val incomplete get() = attempt > checked

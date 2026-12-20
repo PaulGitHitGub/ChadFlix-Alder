@@ -433,56 +433,10 @@ class MainActivity : Screen() {
         lastChoose?.setOnDismissListener { if (refilterDue) { main.removeCallbacks(refilter); refilter.run() } }
     }
 
-    /** The Showing menu's Friends list: All (Default), then the feed's friends with their initials, ticked in place. */
-    private fun activityFriendsMenu() {
-        val names = feedFriends
-        val items = listOf("${getString(R.string.filter_all)} ${getString(R.string.showing_default)}") + names
-        fun picked(r: Int) = if (r == 0) pickedFriends.isEmpty() else names[r - 1] in pickedFriends
-        var rows = emptyList<TextView>()
-        choose("${getString(R.string.lbx_friends_activity)} · ${getString(R.string.lbx_friends)}", items, stay = true,
-            checkedRows = items.indices.filter(::picked).toSet(), focus = items.indices.firstOrNull { it > 0 && picked(it) } ?: 0,
-            left = { activityMenu(0) }, back = { activityMenu(0) }, boxed = items.indices,
-            shown = { r ->
-                rows = r
-                val like = text("", 10f, bold = true)
-                // The tick box, then the friend's initial 10 dp on: one drawable at the row's start.
-                val wide = dp(45)
-                val top = (dp(20) - dp(15)) / 2
-                r.drop(1).forEachIndexed { i, row ->
-                    row.setCompoundDrawablesRelative(android.graphics.drawable.LayerDrawable(arrayOf(tickBox(), initialMark(names[i], like))).apply {
-                        setLayerInset(0, 0, top, wide - dp(15), dp(20) - dp(15) - top)
-                        setLayerInset(1, wide - dp(20), 0, 0, 0)
-                        setBounds(0, 0, wide, dp(20))
-                    }, null, null, null)
-                }
-            }) { i ->
-            if (i == 0) pickedFriends.clear() else if (!pickedFriends.remove(names[i - 1])) pickedFriends += names[i - 1]
-            rows.forEachIndexed { r, row -> row.mark(picked(r)) }
-            filtersChanged()
-        }
-    }
-
-    /** A friend's initial in Home's grey circle ([like]'s look), before their name in the Friends list. */
-    private fun initialMark(name: String, like: TextView) = object : android.graphics.drawable.Drawable() {
-        private val letter = letterboxdText.initial(name)
-        private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = like.typeface
-            textSize = like.textSize
-            textAlign = android.graphics.Paint.Align.CENTER
-        }
-        override fun draw(canvas: android.graphics.Canvas) {
-            val x = bounds.exactCenterX()
-            val y = bounds.exactCenterY()
-            paint.color = HomeStyle.AVATAR
-            canvas.drawCircle(x, y, bounds.width() / 2f, paint)
-            paint.color = HomeStyle.WHITE
-            canvas.drawText(letter, x, y - (paint.descent() + paint.ascent()) / 2, paint)
-        }
-        override fun setAlpha(alpha: Int) {}
-        override fun setColorFilter(filter: android.graphics.ColorFilter?) {}
-        @Deprecated("Deprecated in Java")
-        override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
-    }.apply { setBounds(0, 0, dp(20), dp(20)) }
+    /** The Showing menu's Friends list ([friendsMenu]): Left or Back comes back to the Showing menu, on its Friends line. */
+    private fun activityFriendsMenu() = friendsMenu("${getString(R.string.lbx_friends_activity)} · ${getString(R.string.lbx_friends)}",
+        "${getString(R.string.filter_all)} ${getString(R.string.showing_default)}", feedFriends, pickedFriends,
+        left = { activityMenu(0) }, back = { activityMenu(0) }, changed = ::filtersChanged)
 
     /** A cover's list in its own screen (design 5A); Back comes back to this cover, where the remote was. */
     private fun openList(catalog: Addon.Catalog, name: String) = startActivity(Intent(this, LetterboxdListActivity::class.java)
@@ -554,18 +508,37 @@ class MainActivity : Screen() {
     }
 
     // Serialize the initial seed and real row visits with other small cache reads. Never wait on network here.
+    // A fetched feed (not a row entry) is also the bell's friend rows and the Letterboxd sign-out row ([FriendAlerts]).
     private fun friendCount(feed: List<Meta>?, entered: Boolean = false) {
         val revision = ++badgeRevision
         if (entered || feed == null) showFriendCount(0)
         if (feed == null) return
-        val key = "letterboxdSeen:${profile.id}"
+        val id = profile.id
+        val key = "letterboxdSeen:$id"
+        val store = if (entered || Profiles.active(this)?.id != id) null else NotifyMe.store(this)
+        val lists = store?.let { Settings.watchlists(this) } // capture the same profile before the cache read
+        val addon = lastAddons.firstOrNull { Stremboxd.installed(it.id) }
         background({
             val update = FriendsBadge.update(feed, visitPrefs.getString(key, null), entered)
             update.save?.let { visitPrefs.edit().putString(key, it).apply() }
-            update.count
+            val scan = if (store == null || lists == null) null else runCatching {
+                FriendAlerts.check(store.prefs, id, feed, { ownTitles(lists, addon) }, System.currentTimeMillis())
+            }.getOrNull()
+            update.count to scan // the bell's rows never cost the badge its count
         }, cacheReads) { result ->
-            if (!entered) showFriendCount(result.getOrDefault(0), revision)
+            val (count, scan) = result.getOrDefault(0 to null)
+            if (!entered) showFriendCount(count, revision)
+            if (scan == null || store == null) return@background
+            val added = FriendAlerts.apply(store, scan, getString(R.string.tab_letterboxd)) ?: return@background
+            notifyChecked()
+            if (resumedNow) nowWatchable(added) // a banner only at All Alerts, the sign-out row's too
         }
+    }
+
+    /** The viewer's own titles for On Your Watchlist: this profile's lists, and their Letterboxd watchlist as last kept. */
+    private fun ownTitles(lists: Watchlists, addon: Addon?): Set<String> = lists.all().flatMapTo(HashSet()) { l -> l.items.map { it.id } }.apply {
+        addon?.catalogs?.filter { it.id.substringBefore("--") == "letterboxd-watchlist" }
+            ?.forEach { c -> addon.savedCatalog(c)?.mapTo(this) { it.id } }
     }
 
     private fun scheduleBadge() {
@@ -1557,6 +1530,7 @@ class MainActivity : Screen() {
         Watched.start(key, profile.id) // ChadFlix: the Letterboxd diary again once its last read is an hour old (never before Home has drawn)
         // ponytail: idle dim and the cinema screensaver are off (2026-10-26, not wanted yet); post `idle` here to bring the cinema back.
         updateDot?.visibility = if (Updates.hasUpdate(this)) View.VISIBLE else View.GONE
+        if (logUpdate()) notifyChanged() // App Updates: a newer ChadFlix found meanwhile (Settings › About checks too)
         // Back from Settings: the hero shows the ratings picked there (Letterboxd needs a redraw to ask for its score).
         if (mode == Mode.BROWSE) heroItem?.let(::showHero)
         // Back from Settings: badges follow the rule picked there. ChadFlix: a widened card's "Ends at" is stamped anew.
@@ -1569,7 +1543,8 @@ class MainActivity : Screen() {
         if (Updates.due(this)) background({ Updates.latest(applicationContext) }) { r ->
             val release = r.getOrNull()?.takeIf { newerVersion(it.version, Updates.mine(this)) } ?: return@background
             updateDot?.visibility = View.VISIBLE
-            if (Updates.offerOnce(this, release.version)) choose(getString(R.string.updates_ready, release.version),
+            if (logUpdate()) notifyChanged()
+            if (NotifyKinds.updates(this) && Updates.offerOnce(this, release.version)) choose(getString(R.string.updates_ready, release.version),
                 listOf(getString(R.string.action_later), getString(R.string.action_install)),
                 getString(R.string.updates_ready_desc)) { if (it == 1) installUpdate(release) }
         }
@@ -4322,7 +4297,7 @@ class MainActivity : Screen() {
         notifyCount = notifyList?.unread ?: 0 // Home's Ready row
         val demo = NotifyDemo.isDemo(this) // pretend notifications: log rows only, never Notify Me or the Ready row
         if (demo) NotifyDemo.start(this, NotifyMe.store(this, key))
-        bell?.show(if (notifyList == null && !demo) 0 else NotifyLog.unread(NotifyMe.store(this, key)))
+        bell?.show(NotifyLog.unread(NotifyMe.store(this, key))) // also an update's or a friend's row with no Notify Me list
         return notifyList
     }
 
@@ -6247,7 +6222,7 @@ class MainActivity : Screen() {
         prefs.edit().putString("seenVersion", version).apply()
         val info = packageManager.getPackageInfo(packageName, 0)
         if (seen == null && info.firstInstallTime == info.lastUpdateTime) return // installed, not updated
-        whatsNew(version, quiet = true)
+        if (NotifyKinds.updates(this)) whatsNew(version, quiet = true) // App Updates covers what changed, too
     }
 
     // ChadFlix: the Hold OK tip ([HoldOkTip]), once per profile: shown, or the gesture used, and it is over for good.

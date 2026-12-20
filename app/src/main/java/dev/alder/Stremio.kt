@@ -57,7 +57,9 @@ object Stremio {
     internal fun cachedAiSearch(authKey: String) = addonsCache[authKey]?.any { it.hasAiSearch }
 
     // My Add-ons updates memory before the next disk refresh. Never send a prompt to a just-removed provider.
-    internal fun searchAddons(authKey: String) = addonsCache[authKey] ?: savedAddons(authKey) ?: addons(authKey)
+    internal fun searchAddons(authKey: String) = keptAddons(authKey) ?: addons(authKey)
+    /** The add-ons loaded, else the last list kept on disk (read once); never a call. */
+    internal fun keptAddons(authKey: String) = addonsCache[authKey] ?: savedAddons(authKey)
 
     // A saved inventory may be stale. Only use a fresh session answer for automatic checks.
     private class KeptAddons : ArrayList<Addon>()
