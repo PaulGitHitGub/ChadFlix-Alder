@@ -80,9 +80,13 @@ public class WhatsNewDeckTest {
         return ((android.graphics.drawable.GradientDrawable) root.getBackground()).getColors()[0];
     }
 
-    void press(int code) {
+    void dispatch(int code) {
         dialog.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, code));
         dialog.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, code));
+    }
+
+    void press(int code) {
+        dispatch(code);
         shadowOf(Looper.getMainLooper()).idle();
     }
 
@@ -275,7 +279,7 @@ public class WhatsNewDeckTest {
     ImageView pictureView() {
         List<ImageView> found = new ArrayList<>();
         images(dialog.getWindow().getDecorView(), found);
-        for (ImageView i : found) if (i.getWidth() == 1040) return i;
+        for (ImageView i : found) if (i.getWidth() == 1040) return (ImageView) ((ViewGroup) i.getParent()).getChildAt(1);
         fail("no picture slot in " + found.size());
         return null;
     }
@@ -283,6 +287,69 @@ public class WhatsNewDeckTest {
     static void images(View v, List<ImageView> out) {
         if (v instanceof ImageView) out.add((ImageView) v);
         if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) images(((ViewGroup) v).getChildAt(i), out);
+    }
+
+    static Bitmap art(ImageView view) {
+        return ((android.graphics.drawable.BitmapDrawable) view.getDrawable()).getBitmap();
+    }
+
+    @Test public void crossfadeBothWays() throws Exception {
+        java.lang.reflect.Method scale = android.animation.ValueAnimator.class.getDeclaredMethod("setDurationScale", float.class);
+        scale.setAccessible(true);
+        open("1.4-chadflix.28");
+        scale.invoke(null, 1f);
+        assertTrue(android.animation.ValueAnimator.areAnimatorsEnabled());
+        ImageView top = pictureView(), under = (ImageView) ((ViewGroup) top.getParent()).getChildAt(0);
+        for (int key : new int[]{KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_LEFT}) {
+            Bitmap old = art(top);
+            dispatch(key);
+            assertSame(old, art(under));
+            assertNotSame(old, art(top));
+            assertEquals(1f, under.getAlpha(), 0f);
+            assertTrue(top.getAlpha() < 1f);
+            idle();
+            assertNull(under.getDrawable());
+            assertEquals(1f, top.getAlpha(), 0f);
+        }
+        Bitmap lobby = art(top);
+        dispatch(KeyEvent.KEYCODE_DPAD_RIGHT);
+        dispatch(KeyEvent.KEYCODE_DPAD_LEFT);
+        assertSame(lobby, art(under));
+        dispatch(KeyEvent.KEYCODE_DPAD_RIGHT);
+        Bitmap host = art(top);
+        top.setAlpha(0.6f);
+        dispatch(KeyEvent.KEYCODE_DPAD_LEFT);
+        assertSame(host, art(under));
+        idle();
+        scale.invoke(null, 0f);
+        try {
+            dispatch(KeyEvent.KEYCODE_DPAD_RIGHT);
+            assertNotSame(lobby, art(top));
+            assertNull(under.getDrawable());
+            assertEquals(1f, top.getAlpha(), 0f);
+        } finally { scale.invoke(null, 1f); }
+    }
+
+    @org.robolectric.annotation.Implements(android.graphics.BitmapFactory.class)
+    public static class Decoder {
+        static volatile boolean fail;
+        @org.robolectric.annotation.Implementation
+        protected static Bitmap decodeStream(java.io.InputStream in, android.graphics.Rect pad, android.graphics.BitmapFactory.Options opts) {
+            if (fail) return null;
+            return Bitmap.createBitmap(96, 54, Bitmap.Config.ARGB_8888);
+        }
+    }
+
+    @Test @Config(shadows=Decoder.class) public void failedJumpClearsBothLayers() {
+        open("1.4-chadflix.28");
+        ImageView top = pictureView();
+        assertNotNull(top.getDrawable());
+        Decoder.fail = true;
+        press(KeyEvent.KEYCODE_DPAD_DOWN);
+        idle();
+        assertEquals("7 of 9", count());
+        assertNull(top.getDrawable());
+        assertNull(((ImageView) ((ViewGroup) top.getParent()).getChildAt(0)).getDrawable());
     }
 
     @Test public void gotItCloses() {

@@ -1785,14 +1785,17 @@ abstract class Screen : Activity() {
                 marginStart = fixed(x); topMargin = fixed(y)
             })
 
-        val picture = ImageView(this).apply {
+        fun layer() = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP // every picture is a 16:9 crop; an older one is cut, not squeezed
             background = rounded(0xFF120E0B.toInt(), 7)
             clipToOutline = true
         }
+        val under = layer()
+        val picture = layer()
         val frame = FrameLayout(this).apply {
             background = panel(10, 0xFF31271F.toInt(), 0xFF241C16.toInt(), 0x7AD9B889)
             setPadding(fixed(3), fixed(3), fixed(3), fixed(3))
+            addView(under, FrameLayout.LayoutParams(fixed(520), fixed(293)))
             addView(picture, FrameLayout.LayoutParams(fixed(520), fixed(293)))
         }
         place(frame, 0, 0)
@@ -1901,7 +1904,8 @@ abstract class Screen : Activity() {
         val glows = HashMap<String, Int>()
         val loading = HashSet<String>()
         var open = true
-        var shown: Bitmap? = null // what the slot draws (an ImageView given no bitmap still holds an empty drawable)
+        var shown: String? = null
+        var behind: String? = null
         var reading = 0 // which read() a decode belongs to: one from a version no longer shown is dropped
         val neutral = 0xFF34271F.toInt()
         var ambient = neutral
@@ -1920,31 +1924,40 @@ abstract class Screen : Activity() {
             Color.rgb((Color.red(color) + 112) / 4, (Color.green(color) + 82) / 4, (Color.blue(color) + 66) / 4)
         } ?: neutral
 
-        var fadeFrom = 0f
         val fade = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 160L
             interpolator = EASE_OUT
-            addUpdateListener { picture.alpha = fadeFrom + (1f - fadeFrom) * it.animatedFraction }
+            addUpdateListener { picture.alpha = it.animatedFraction }
         }
         fun paint(path: String?) {
             val bitmap = path?.let { pictures[it] }
-            if (path != null && bitmap == null) return // still decoding: the slot keeps its picture until keep() paints
+            if (path != null && bitmap == null) return // still decoding: the slot keeps its picture until load() paints
             val color = path?.let { glows[it] } ?: neutral
             if (color != ambient) {
                 ambient = color
                 root.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(color, 0xFF140F0D.toInt()))
             }
-            if (bitmap === shown) return
-            shown = bitmap
-            if (bitmap == null) picture.setImageDrawable(null) else picture.setImageBitmap(bitmap)
-            fadeFrom = if (fade.isRunning) picture.alpha else 0f
+            if (path == shown) return
+            val animate = bitmap != null && (android.os.Build.VERSION.SDK_INT < 26 || android.animation.ValueAnimator.areAnimatorsEnabled())
+            val previous = if (picture.alpha >= 0.5f || behind == null) shown else behind
             fade.cancel()
-            if (bitmap == null || android.os.Build.VERSION.SDK_INT >= 26 && !android.animation.ValueAnimator.areAnimatorsEnabled()) picture.alpha = 1f
-            else { picture.alpha = fadeFrom; fade.start() }
+            behind = if (animate) previous else null
+            under.setImageDrawable(behind?.let { BitmapDrawable(resources, pictures.getValue(it)) })
+            shown = path
+            picture.setImageDrawable(bitmap?.let { BitmapDrawable(resources, it) })
+            picture.alpha = if (animate) 0f else 1f
+            if (animate) fade.start()
         }
-        fun near() = setOfNotNull(cards.getOrNull(current - 1)?.still(), cards.getOrNull(current)?.still(), cards.getOrNull(current + 1)?.still())
-        fun load(path: String?) {
-            if (path == null || path in pictures || !loading.add(path)) return
+        // A jump or interrupted fade can still be showing art outside the new neighbourhood.
+        fun trimPictures(): List<String> {
+            val paths = setOfNotNull(cards[current].still(), shown, behind, cards.getOrNull(current + 1)?.still(),
+                cards.getOrNull(current - 1)?.still()).take(3)
+            pictures.keys.retainAll(paths)
+            glows.keys.retainAll(paths)
+            return paths
+        }
+        fun load(path: String) {
+            if (path in pictures || !loading.add(path)) return
             val of = reading
             pool.execute {
                 val bitmap = decode(path)
@@ -1953,13 +1966,25 @@ abstract class Screen : Activity() {
                 main.post {
                     if (!open || of != reading) return@post
                     loading.remove(path)
-                    if (gpu == null || path !in near()) return@post
+                    if (path !in trimPictures()) return@post
+                    if (gpu == null) {
+                        if (path == cards[current].still()) paint(null)
+                        return@post
+                    }
                     pictures[path] = gpu
                     glows[path] = color
                     if (path == cards[current].still()) paint(path)
                 }
             }
         }
+
+        fade.addListener(object : android.animation.AnimatorListenerAdapter() {
+            override fun onAnimationEnd(animation: android.animation.Animator) {
+                under.setImageDrawable(null)
+                behind = null
+                if (open && picture.alpha == 1f) trimPictures().forEach(::load)
+            }
+        })
 
         val contentRows = ArrayList<LinearLayout>()
         fun bold(line: String): CharSequence = changeLine(line).apply {
@@ -2028,13 +2053,8 @@ abstract class Screen : Activity() {
             nextTitle.text = following?.entry?.let { it.title.ifEmpty { it.text } }.orEmpty()
             strip.current = index
             count.text = getString(R.string.whats_new_count, index + 1, cards.size)
-            // This card's picture and its neighbours' stay decoded, so Left and Right never wait for one.
-            pictures.keys.retainAll(near())
-            glows.keys.retainAll(near())
             paint(art)
-            load(art)
-            load(following?.still())
-            load(cards.getOrNull(index - 1)?.still())
+            trimPictures().forEach(::load)
         }
 
         fun read(list: List<Change>, of: String) {
@@ -2047,8 +2067,7 @@ abstract class Screen : Activity() {
             pictures.clear()
             glows.clear()
             loading.clear()
-            shown = null // the frame shows empty until this version's first picture fades in
-            picture.setImageDrawable(null)
+            paint(null)
             current = 0
             show(0)
         }
