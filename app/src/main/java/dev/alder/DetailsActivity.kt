@@ -379,7 +379,8 @@ class DetailsActivity : Screen() {
     }
 
     private var shownVerdict: Any? = null // what the buttons and lines were last worked out from ([movieLayout])
-    private fun verdictKey(slate: CinemaOnly.Slate?, today: Long) = listOf(slate != null, slate?.next, slate?.opens, today, CinemaOnly.early(metaId))
+    private fun verdictKey(slate: CinemaOnly.Slate?, today: Long) =
+        listOf(slate != null, slate?.next, slate?.opens, today, CinemaOnly.early(metaId), CinemaOnly.hides(metaId))
     /** The film's release still to come, so Notify Me leads ([movieLayout]); null once out or in theaters with a good copy. */
     private fun awaited(today: Long) = CinemaOnly.slate(metaId)?.takeIf { it.on(today) && !CinemaOnly.early(metaId) }
 
@@ -406,7 +407,9 @@ class DetailsActivity : Screen() {
         val words = when {
             upcoming -> getString(R.string.notify_off_upcoming)
             months != null -> resources.getQuantityString(R.plurals.notify_off_far, months, months)
-            day == null && slate?.opens?.let { it <= today } == true -> if (askingCinema) "" else getString(R.string.notify_off_theaters)
+            // "No source from your add-ons" only when they said so (hidden, as the film's card says): never while they're asked.
+            day == null && slate?.opens?.let { it <= today } == true ->
+                if (askingCinema || !CinemaOnly.hides(metaId)) "" else getString(R.string.notify_off_theaters)
             else -> getString(R.string.notify_off_dated)
         }
         return words to TEXT_2
@@ -1217,7 +1220,7 @@ class DetailsActivity : Screen() {
         // doesn't say "Watched" (owner, .18): the poster corners and More Episodes still do.
         val status = when {
             upcoming -> getString(R.string.notify_upcoming)
-            awaiting -> CinemaOnly.slate(m.id)?.opens?.takeIf { it <= localEpochDay() }?.let { getString(R.string.in_cinemas) }
+            awaiting -> CinemaOnly.slate(m.id)?.opens?.takeIf { it <= localEpochDay() && CinemaOnly.hides(m.id) }?.let { getString(R.string.in_cinemas) }
             notifyFilm?.verified == true -> null
             else -> CinemaOnly.line(this, m.id)
         }

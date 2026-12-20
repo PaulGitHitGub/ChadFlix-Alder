@@ -378,7 +378,7 @@ class CinemaOnlyTest {
         assertTrue(due(hidden, now + CinemaOnly.RECHECK_MS))
         // The digital date is two days away: the four-hourly checks come first (its own midnight: aFilmStaysInTheaters… above).
         assertEquals(CinemaOnly.RECHECK_MS, nextIn(CinemaOnly.Check(CinemaOnly.HIDDEN, today + 2, now), now))
-        assertFalse(due(CinemaOnly.Check(CinemaOnly.OUT, null, 0), now))
+        assertFalse(due(CinemaOnly.Check(CinemaOnly.OUT, null, 0, slate = CinemaOnly.Slate(false, null, null)), now))
     }
 
     @Test fun aHiddenVerdictNotCheckedFor48HoursShowsTheFilm() {
@@ -738,7 +738,7 @@ class CinemaOnlyTest {
         val ahead = CinemaOnly.Check(CinemaOnly.HIDDEN, null, now + 7 * CinemaOnly.DAY_MS)
         assertFalse(hidden(ahead, now))
         assertTrue(due(ahead, now))
-        assertFalse(due(CinemaOnly.Check(CinemaOnly.OUT, null, now + CinemaOnly.DAY_MS), now))
+        assertFalse(due(CinemaOnly.Check(CinemaOnly.OUT, null, now + CinemaOnly.DAY_MS, slate = CinemaOnly.Slate(false, null, null)), now))
     }
 
     @Test fun onlyAFreshHiddenVerdictHidesAndMarks() {
@@ -810,7 +810,40 @@ class CinemaOnlyTest {
         val check = CinemaOnly.Check(CinemaOnly.OUT, null, today * CinemaOnly.DAY_MS, slate = CinemaOnly.Slate(true, today + 3, null))
         // Out with a copy ahead of its date: still asked again until the date, as the title page goes by it.
         assertTrue(due(check, today * CinemaOnly.DAY_MS + CinemaOnly.RECHECK_MS))
-        assertFalse(due(CinemaOnly.Check(CinemaOnly.OUT, null, today * CinemaOnly.DAY_MS), today * CinemaOnly.DAY_MS + CinemaOnly.RECHECK_MS))
+        val later = today * CinemaOnly.DAY_MS + CinemaOnly.RECHECK_MS
+        assertFalse(due(CinemaOnly.Check(CinemaOnly.OUT, null, today * CinemaOnly.DAY_MS, slate = CinemaOnly.Slate(false, null, null)), later))
+        // Out with no slate: saved before slates (by .26's "a home date in any country" rule), so asked once more (gallerist.md).
+        assertTrue(due(CinemaOnly.Check(CinemaOnly.OUT, null, today * CinemaOnly.DAY_MS), later))
+        assertFalse(due(CinemaOnly.Check(CinemaOnly.OUT, null, today * CinemaOnly.DAY_MS), today * CinemaOnly.DAY_MS + 60_000L)) // not at once
+    }
+
+    // gallerist.md: an old out verdict with no slate is asked when a screen shows it, then writes a slate and stays put.
+    @Test fun anOldOutVerdictWithNoSlateIsAskedOnceWhenShownAndThenKeepsItsSlate() = withSaved {
+        val now = System.currentTimeMillis()
+        val day = localEpochDay(now)
+        val y = java.time.LocalDate.ofEpochDay(day).year
+        val a = profile()
+        val old = JSONObject().put("s", CinemaOnly.OUT).put("at", now - 2 * CinemaOnly.DAY_MS).put("y", y)
+        Http.keep(CinemaOnly.file(CinemaOnly.owner(a, "key")), null, JSONObject().put("tt9401", old).put("tt9402", JSONObject(old.toString())).toString())
+        CinemaOnly.load(a, "key")
+        assertTrue(due(verdicts().getValue("tt9401"), now))
+        assertFalse(CinemaOnly.hides("tt9401"))
+        // The Gallerist's kind: in US theaters, Netflix abroad already: one good copy makes it playable.
+        val abroad = dates(Triple("US", 3, onDay(day - 15)), Triple("GB", 4, onDay(day - 15)))
+        var asked = 0
+        withTmdb({ JSONObject(abroad.toString()) }) {
+            withSources({ asked++; 1 }) { runCheck("tt9401", y) }
+        }
+        assertEquals(1, asked)
+        assertTrue(CinemaOnly.early("tt9401"))
+        assertNotNull(verdicts().getValue("tt9401").slate)
+        // One really out (a US home date reached): a slate not slated, never due again.
+        val out = dates(Triple("US", 3, onDay(day - 40)), Triple("US", 4, onDay(day - 5)))
+        withTmdb({ JSONObject(out.toString()) }) { withSources({ error("add-ons asked") }) { runCheck("tt9402", y) } }
+        val kept = verdicts().getValue("tt9402")
+        assertEquals(CinemaOnly.OUT, kept.state)
+        assertEquals(false, kept.slate?.slated)
+        assertFalse(due(kept, System.currentTimeMillis() + 30 * CinemaOnly.DAY_MS))
     }
 
     /**

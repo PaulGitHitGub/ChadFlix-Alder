@@ -110,6 +110,8 @@ public class NotifyProbeTest {
     @Test public void cinemaDayAndUpcomingDoNotContradictTheFacts() throws Exception {
         var movie = new Meta(new JSONObject().put("type","movie").put("id","tt1").put("name","Movie One"),null);
         long today = java.time.LocalDate.now().toEpochDay();
+        Map<String,CinemaOnly.Check> checks = getField(CinemaOnly.INSTANCE,"checks");
+        checks.put("tt1",new CinemaOnly.Check(CinemaOnly.HIDDEN,null,System.currentTimeMillis(),0,0,today-1,null,true,null,0));
         for (int state=0;state<3;state++) {
             var a = Robolectric.buildActivity(DetailsActivity.class,new Intent().putExtra("id","tt1")).get();
             slates().put("tt1",new CinemaOnly.Slate(true,state==0?today+5:null,state==2?null:today-1));
@@ -126,6 +128,13 @@ public class NotifyProbeTest {
                 ClassParameter.from(LinearLayout.class,null),ClassParameter.from(List.class,null));
             assertTrue(words(facts),words(facts).contains(state==2?"Upcoming":"In Theaters Only"));
         }
+        // "In Theaters Only" is the verdict's (hidden, as the film's card says), not the dates' alone: with none, the page says nothing.
+        checks.remove("tt1");
+        var a = Robolectric.buildActivity(DetailsActivity.class,new Intent().putExtra("id","tt1")).get();
+        callInstanceMethod(a,"movieLayout");
+        LinearLayout facts = callInstanceMethod(a,"buildMetadataRow",ClassParameter.from(Meta.class,movie),
+            ClassParameter.from(LinearLayout.class,null),ClassParameter.from(List.class,null));
+        assertFalse(words(facts),words(facts).contains("In Theaters Only"));
         slates().remove("tt1");
     }
 

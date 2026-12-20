@@ -432,11 +432,15 @@ object CinemaOnly {
         val check = checks[id]
         // One already queued (a row's, or a cache upgrade's recheck) may wait behind many: the page asks now, and the queued
         // one finds a fresh verdict ([queue]) and stops. One already running is waited for, not asked again.
-        if (check == null || pageAsks(check, System.currentTimeMillis(), today()) || id in asked) {
+        val asks = check == null || pageAsks(check, System.currentTimeMillis(), today()) || id in asked
+        if (asks) {
             val mine = asked.add(id)
             try { owning(id) { if (checks[id] === check) check(id, y, Addon.STREAM_WAIT) } } finally { if (mine) asked.remove(id) }
             onWorker {} // saved with the others once the queue drains
         }
+        // The verdict's state only: never the film, the add-ons or a key.
+        warn("cinema page: ${check?.state ?: "none"}${if (check != null && check.slate == null) " (no slate)" else ""}, " +
+            "${if (asks) "asked" else "not asked"}: ${checks[id]?.state ?: "none"}")
         return line(context, id)
     }
 
@@ -840,9 +844,12 @@ internal fun pageAsks(check: CinemaOnly.Check, now: Long, today: Long) = due(che
  */
 internal fun rearms(left: Long?, delayMs: Long) = left == null || delayMs < left
 
-/** Whether a verdict is checked again at [now]; one dated after [now] (the clock was ahead) is. */
+/**
+ * Whether a verdict is checked again at [now]; one dated after [now] (the clock was ahead) is. An out one only while slated,
+ * or with no slate (saved before slates, by an older rule): its next check writes one.
+ */
 internal fun due(check: CinemaOnly.Check, now: Long) =
-    (check.state != CinemaOnly.OUT || check.slate?.slated == true) && (check.at > now || now >= check.at + nextIn(check, check.at))
+    (check.state != CinemaOnly.OUT || check.slate?.slated != false) && (check.at > now || now >= check.at + nextIn(check, check.at))
 
 /**
  * TMDB's `release_dates` [answer] as a [CinemaOnly.Slate] on [today]: the US dates when the US lists any, else every
