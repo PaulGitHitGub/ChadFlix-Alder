@@ -1,15 +1,16 @@
 package dev.alder
 
+import android.text.Layout
 import android.text.SpannableString
 import android.text.Spanned
 import androidx.media3.common.text.Cue
 
-/**
- * The shown player's measure for [reflowed]: the width of a range of a cue's text as a share of the line Media3 wraps the subtitles
- * to now (1 is a full line). PlayerActivity sets it once it has placed its captions and clears it when it goes; null before that,
- * so a cue that comes first keeps the file's breaks. Main thread, as the players' text output.
- */
-internal var captionLineShare: ((CharSequence, Int, Int) -> Float)? = null
+/** A range's width as a fraction of the line Media3 wraps to. */
+internal typealias LineShare = (CharSequence, Int, Int) -> Float
+
+/** Before cuesCame, chat can narrow a new group or keep a continuing cue in the previous zone. */
+internal fun captionLineShare(share: LineShare, aside: Int, beside: Int, chatUp: Boolean): LineShare? =
+    if (beside != 0 || aside != 0 && chatUp) null else share
 
 /**
  * Subtitle re-flow (owner 2026-12-19): a text cue the file breaks into 3 or more lines (TV-caption style files) shows in 2 balanced
@@ -17,7 +18,7 @@ internal var captionLineShare: ((CharSequence, Int, Int) -> Float)? = null
  * vertical); the cue keeps its box and spans keep their characters. Runs once per cue on output, after [withViewerStyle]; a cue with
  * fewer lines allocates nothing.
  */
-internal fun Cue.reflowed(share: ((CharSequence, Int, Int) -> Float)?): Cue {
+internal fun Cue.reflowed(share: LineShare?): Cue {
     val source = text ?: return this // image subtitles keep their pixels
     if (share == null || verticalType != Cue.TYPE_UNSET || line != Cue.DIMEN_UNSET || !hasDefaultBox()) return this
     val flowed = reflowedText(source, share) ?: return this
@@ -32,25 +33,21 @@ internal fun Cue.reflowed(share: ((CharSequence, Int, Int) -> Float)?): Cue {
 /**
  * [text] (3 or more lines) in 2: joined with spaces, then broken at the space that balances the two lines' widths best, the bottom one
  * the longer on a tie (broadcast style). A first line that is a speaker label (`RING ANNOUNCER:`) stays line 1 and the rest becomes line 2.
- * Null to keep the file's breaks: fewer than 3 lines, a blank line, no spaces, any line opening with a dialogue dash, a later line with a lyric mark,
- * or no 2 lines that fit [LINE_FILL] of [share]'s line. A break never goes at a space beside another, so no line starts or ends with one.
+ * Null to keep the file's breaks for fewer than 3 lines, any blank or whitespace-only line, no spaces, a dialogue dash or lyric mark
+ * after indentation on any line, a label without a colon, or no pair of lines (including the label) fitting [LINE_FILL] of [share]'s line.
  */
-internal fun reflowedText(text: CharSequence, share: (CharSequence, Int, Int) -> Float): String? {
+internal fun reflowedText(text: CharSequence, share: LineShare): String? {
     val firstBreak = indexOfBreak(text, 0)
     if (firstBreak < 0 || indexOfBreak(text, firstBreak + 1) < 0) return null
     if (' ' !in text) return null // no spaces between words (Chinese, Japanese): joining would add some
-    if (firstBreak == 0 || text[text.length - 1] == '\n') return null // a blank line first or last: the file's gap stays
-    var first = 0
-    while (text[first] == ' ') first++
-    if (text[first] in DIALOGUE_DASHES) return null
-    var at = firstBreak
-    while (at >= 0) {
-        var c = at + 1
-        while (c < text.length && text[c] == ' ') c++
-        if (c == text.length || text[c] == '\n' || text[c] in (DIALOGUE_DASHES + "♪#")) return null // a blank line, a second speaker or a song
-        at = indexOfBreak(text, at + 1)
-    }
+    var start = 0
+    do {
+        while (start < text.length && text[start] != '\n' && text[start].isWhitespace()) start++
+        if (start == text.length || text[start] in "\n-–—―‒‐‑♪#") return null
+        start = indexOfBreak(text, start) + 1
+    } while (start != 0)
     val label = isSpeakerLabel(text, firstBreak)
+    if (label && (text.indexOf(':') !in 0 until firstBreak || share(text, 0, firstBreak) > LINE_FILL)) return null
     val chars = CharArray(text.length) { i -> if (text[i] == '\n' && !(label && i == firstBreak)) ' ' else text[i] }
     val joined = String(chars)
     if (label) return if (share(joined, firstBreak + 1, joined.length) <= LINE_FILL) joined else null
@@ -77,7 +74,6 @@ internal fun reflowedText(text: CharSequence, share: (CharSequence, Int, Int) ->
  * re-flowed cue still counts 2 lines there and stays in the bar; it also leaves room for bold, which [share] measures as regular.
  */
 private const val LINE_FILL = 0.9f
-private const val DIALOGUE_DASHES = "-–—―‒‐‑"
 
 /**
  * Across, the file left it where the parser puts an unplaced cue: no position or size (SubRip), or centred on the middle at full width,
@@ -85,7 +81,8 @@ private const val DIALOGUE_DASHES = "-–—―‒‐‑"
  * (0.5, middle, no size). An explicit `position:50%`, or `\pos` on the default spot itself, reads the same and keeps its box either way;
  * a `\pos` anywhere else keeps its line ([hasDefaultLine]), so it stays as the file has it.
  */
-private fun Cue.hasDefaultBox() = (position == Cue.DIMEN_UNSET || position == 0.5f && positionAnchor == Cue.ANCHOR_TYPE_MIDDLE) &&
+private fun Cue.hasDefaultBox() = (textAlignment == null || textAlignment == Layout.Alignment.ALIGN_CENTER) &&
+    (position == Cue.DIMEN_UNSET || position == 0.5f && positionAnchor == Cue.ANCHOR_TYPE_MIDDLE) &&
     (size == Cue.DIMEN_UNSET || size == 1f)
 
 private fun indexOfBreak(text: CharSequence, from: Int): Int {
@@ -95,7 +92,7 @@ private fun indexOfBreak(text: CharSequence, from: Int): Int {
 
 /**
  * Text up to [end] is a speaker label (`BILL`, `RING ANNOUNCER:`, `PAM (ON PHONE):`, `CROWD: (CHANTING)`): capitals (at least two), digits,
- * spaces and `.'#&-:()[]`; one word, or more with a colon or bracket, so a line of all-capitals dialogue isn't one.
+ * spaces and `.'#&-:()[]`. A plain multiword first line in entirely uppercase dialogue still balances.
  */
 private fun isSpeakerLabel(text: CharSequence, end: Int): Boolean {
     var capitals = 0
@@ -111,5 +108,5 @@ private fun isSpeakerLabel(text: CharSequence, end: Int): Boolean {
             else -> return false
         }
     }
-    return capitals >= 2 && (spaces == 0 || marks > 0)
+    return capitals >= 2 && (spaces == 0 || marks > 0 || (end + 1 until text.length).any { text[it].isLowerCase() })
 }

@@ -1,6 +1,7 @@
 package dev.alder
 
 import androidx.media3.common.text.Cue
+import androidx.media3.common.text.CueGroup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -25,6 +26,7 @@ class CueReflowTest {
     @Test fun dialogueDashesKeepTheFilesBreaks() {
         assertNull(reflowedText("-Hey.\n-What?\n-Nothing.", tv))
         assertNull(reflowedText("Get him out of here,\n- What?\nNow.", tv))
+        assertNull(reflowedText("Get him out of here,\n\t– Fine.\nNow.", tv))
         assertNull(reflowedText("Get him out of here,\nnow, I said\n– Fine.", tv))
         assertNull(reflowedText("Get him out of here,\nnow, I said\n—Fine.", tv))
         for (dash in "―‒‐‑") assertNull(reflowedText("Get him out of here,\nnow, I said\n${dash}Fine.", tv))
@@ -37,11 +39,16 @@ class CueReflowTest {
     }
 
     @Test fun songLyricsKeepTheFilesBreaks() {
+        assertNull(reflowedText("♪ Oh, the ring is calling\nand the boys\ncome home", tv))
+        assertNull(reflowedText("# Oh, the ring is calling\nand the boys\ncome home", tv))
+        assertNull(reflowedText("Oh, the ring is calling\nand the boys\n\u2003♪ come home", tv))
         assertNull(reflowedText("♪ Oh, the ring is calling\n♪ and the boys\n♪ come home ♪", tv))
         assertNull(reflowedText("# Oh, the ring is calling\n# and the boys\n# come home #", tv))
     }
 
     @Test fun aBlankLineKeepsTheFilesBreaks() {
+        assertNull(reflowedText("   \nHe wins it\nfor his brother.", tv))
+        assertNull(reflowedText("He wins it\nfor his brother.\n\t\u00a0", tv))
         assertNull(reflowedText("He wins it\n\nfor his father Fritz.", tv))
         assertNull(reflowedText("He wins it\nfor his brother David,\n", tv))
         assertNull(reflowedText("\nHe wins it\nfor his father Fritz.", tv))
@@ -59,15 +66,26 @@ class CueReflowTest {
     @Test fun aLineMayFillOnlyNineTenthsOfThePaintersLine() {
         assertNull(reflowedText(threeLines, line(28))) // the best halves, 26 and 28 characters, fill 0.93 and 1.0
         assertEquals(twoLines, reflowedText(threeLines, line(32))) // 0.81 and 0.88
-        assertNull(reflowedText("BILL\nYou go on out there\nand win it.", line(32))) // 31 characters: 0.97 of the line
-        assertEquals("BILL\nYou go on out there and win it.", reflowedText("BILL\nYou go on out there\nand win it.", line(35)))
+        assertNull(reflowedText("BILL:\nYou go on out there\nand win it.", line(32))) // 31 characters: 0.97 of the line
+        assertEquals("BILL:\nYou go on out there and win it.", reflowedText("BILL:\nYou go on out there\nand win it.", line(35)))
+    }
+
+    @Test fun aLabelWithoutAColonKeepsTheFilesBreaks() {
+        assertNull(reflowedText("RING ANNOUNCER\nWelcome to the stadium\nladies and gentlemen.", tv))
+        assertNull(reflowedText("BILL\nYou go on out there\nand win it.", tv))
+    }
+
+    @Test fun theLabelItselfMustFit() {
+        val cue = "RING ANNOUNCER:\nGo\nnow."
+        assertNull(reflowedText(cue, line(12)))
+        assertNull(reflowedText(cue, line(16)))
+        assertEquals("RING ANNOUNCER:\nGo now.", reflowedText(cue, line(17)))
     }
 
     @Test fun aSpeakerLabelStaysLineOneAndTheRestJoins() {
         val cue = "RING ANNOUNCER:\nThe Winner and new\nWorld Heavyweight Champion,"
         assertEquals("RING ANNOUNCER:\nThe Winner and new World Heavyweight Champion,", reflowedText(cue, tv))
         assertNull(reflowedText(cue, line(42))) // 46 characters don't fit one line: the file's breaks stay
-        assertEquals("BILL\nYou go on out there and win it.", reflowedText("BILL\nYou go on out there\nand win it.", tv))
         assertEquals("PAM (ON PHONE):\nOkay, baby, stay with me. Okay?", reflowedText("PAM (ON PHONE):\nOkay, baby, stay with me.\nOkay?", tv))
         assertEquals("TANIA: (GASPS)\nAre these the boys? They're so cute.", reflowedText("TANIA: (GASPS)\nAre these the boys?\nThey're so cute.", tv))
         // All-capitals dialogue is no label: the lines balance.
@@ -122,6 +140,31 @@ class CueReflowTest {
 
     private val threeLines = "He wins it\nfor his brother David,\nfor his father Fritz."
     private val twoLines = "He wins it for his brother\nDavid, for his father Fritz."
+
+    @Test fun chatKeepsFileBreaksForNewAndContinuingCues() {
+        val cue = Cue.Builder().setText("We reached town,\nmet her brother,\nthen went home.").build()
+        val wide = line(36)
+        val flowed = "We reached town, met her\nbrother, then went home."
+        assertEquals(flowed, cue.reflowed(captionLineShare(wide, 0, 0, true)).text.toString())
+        assertSame(cue, cue.reflowed(captionLineShare(wide, -1, 0, true))) // 23-character zone
+        assertSame(cue, cue.reflowed(captionLineShare(wide, 1, 1, false))) // still beside a previous cue
+        assertEquals(flowed, cue.reflowed(captionLineShare(wide, 1, 0, false)).text.toString())
+    }
+
+    @Test fun prewarmingAnotherPlayerDoesNotShareOrClearTheFirstMeasure() {
+        val group = CueGroup(listOf(Cue.Builder().setText(threeLines).build()), 0)
+        val shown = mutableListOf<String>()
+        val first = ViewerTextOutput { shown += it.cues.single().text.toString() }
+        val next = ViewerTextOutput { shown += it.cues.single().text.toString() }
+        first.measure = { tv }
+        first.onCues(group)
+        next.onCues(group)
+        next.measure = { line(28) }
+        next.onCues(group)
+        next.measure = null
+        first.onCues(group)
+        assertEquals(listOf(twoLines, threeLines, threeLines, twoLines), shown)
+    }
 
     /**
      * As Media3 1.9's WebVTT parser builds a cue ([position], its anchor and the size it derives, line number −1 when the file sets none),

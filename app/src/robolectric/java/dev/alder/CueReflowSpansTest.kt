@@ -3,9 +3,11 @@ package dev.alder
 import android.graphics.Bitmap
 import android.graphics.Typeface
 import android.text.Html
+import android.text.Layout
 import android.text.Spanned
 import android.text.style.StyleSpan
 import androidx.media3.common.text.Cue
+import androidx.media3.extractor.text.webvtt.WebvttParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Test
@@ -33,6 +35,20 @@ class CueReflowSpansTest {
         val flowed = subrip("RING ANNOUNCER:", "<i>The Winner and new</i>", "<i>World Heavyweight Champion,</i>").reflowed(tv).text!!
         assertEquals("RING ANNOUNCER:\nThe Winner and new World Heavyweight Champion,", flowed.toString())
         assertEquals(listOf("The Winner and new", "World Heavyweight Champion,"), italics(flowed).sorted())
+    }
+
+    @Test fun aFullWidthWebvttBoxKeepsNonCentredTextAsPlaced() {
+        val data = ("WEBVTT\n\n00:00:01.000 --> 00:00:04.000 align:start position:50%,center size:100%\n" +
+            "He wins it\nfor his brother David,\nfor his father Fritz.\n\n").toByteArray()
+        val cue = WebvttParser().parseToLegacySubtitle(data, 0, data.size).getCues(1_000_000).single().withViewerStyle()
+        assertEquals(Layout.Alignment.ALIGN_NORMAL, cue.textAlignment)
+        assertEquals(Cue.DIMEN_UNSET, cue.line)
+        assertEquals(0.5f, cue.position)
+        assertEquals(Cue.ANCHOR_TYPE_MIDDLE, cue.positionAnchor)
+        assertEquals(1f, cue.size)
+        assertSame(cue, cue.reflowed(tv))
+        assertEquals("He wins it for his brother\nDavid, for his father Fritz.",
+            cue.buildUpon().setTextAlignment(Layout.Alignment.ALIGN_CENTER).build().reflowed(tv).text.toString())
     }
 
     @Test fun anImageCueIsLeftAlone() {

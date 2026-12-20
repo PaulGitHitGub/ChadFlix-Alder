@@ -441,8 +441,24 @@ internal fun Cue.withViewerStyle(stacked: Boolean = false): Cue {
 }
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+internal class ViewerTextOutput(private val output: TextOutput) : TextOutput {
+    // Each player gets its own measure after layout, including when a room prewarms the next player.
+    var measure: (() -> LineShare?)? = null
+
+    override fun onCues(group: CueGroup) {
+        val stacked = stackedWebvtt(group.cues)
+        val share = measure?.invoke()
+        val styled = CueGroup(group.cues.map { it.withViewerStyle(stacked).reflowed(share) }, group.presentationTimeUs)
+        @Suppress("DEPRECATION")
+        output.onCues(styled.cues)
+        output.onCues(styled)
+    }
+}
+
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal class OffsettableTextRenderer(
-    private val delegate: TextRenderer
+    private val delegate: TextRenderer,
+    val captions: ViewerTextOutput
 ) : Renderer by delegate, RendererCapabilities by delegate {
     @Volatile
     var offsetUs: Long = 0L
@@ -498,17 +514,11 @@ internal inline fun moviePlayer(context: Context, dialogueProcessor: DialogueAud
             out: java.util.ArrayList<Renderer>
         ) {
             val list = java.util.ArrayList<Renderer>()
-            val styledOutput = TextOutput { group ->
-                val stacked = stackedWebvtt(group.cues)
-                val styled = CueGroup(group.cues.map { it.withViewerStyle(stacked).reflowed(captionLineShare) }, group.presentationTimeUs)
-                @Suppress("DEPRECATION")
-                output.onCues(styled.cues)
-                output.onCues(styled)
-            }
+            val styledOutput = ViewerTextOutput(output)
             super.buildTextRenderers(context, styledOutput, outputLooper, extensionRendererMode, list)
             val wrapped = list.map { r ->
                 if (r is TextRenderer) {
-                    OffsettableTextRenderer(r).also { onText(it) }
+                    OffsettableTextRenderer(r, styledOutput).also { onText(it) }
                 } else r
             }
             out.addAll(wrapped)
@@ -4895,17 +4905,19 @@ class PlayerActivity : Screen() {
         val line = if (subs == null) 0 else subs.width - subs.paddingLeft - subs.paddingRight - 2 * (captionPaint.textSize * 0.125f + 0.5f).toInt()
         if (line > 0) captionPaint.measureText(text, start, end) / line else Float.MAX_VALUE // placeFor sized it
     }
+    private val captionMeasure = { captionLineShare(captionShare, subsAside, subsBeside, room?.chatUp == true) }
 
     /** Puts the subtitles where Subtitle Position, the picture's bars and the controls say ([captionPlace]). Runs when one of those changes, not per cue. */
     /** A menu or Info has faded out: the subtitles back, unless the controls are still fading too (their own end places them). */
     private fun panelGone() { if (shown || controls.visibility != View.VISIBLE) placeCaptions() }
 
     private fun placeCaptions() {
+        textRenderer?.captions?.measure = null
         val subs = view.subtitleView ?: return
         val frame = view.findViewById<View>(androidx.media3.ui.R.id.exo_content_frame) ?: return
         val margin = dp(CAPTION_BAR_MARGIN)
         val place = placeFor(Settings.subtitlePosition(this), shown) ?: return
-        captionLineShare = captionShare // the paint is sized: cues from now on re-flow ([reflowed])
+        textRenderer?.captions?.measure = captionMeasure // the paint is sized: cues from now on re-flow ([reflowed])
         val wasInBar = captionsInBar
         captionsInBar = place.inBar
         if (place.inBar) {
@@ -5279,7 +5291,7 @@ class PlayerActivity : Screen() {
     }
 
     override fun onDestroy() {
-        if (captionLineShare === captionShare) captionLineShare = null
+        textRenderer?.captions?.measure = null
         roomExit?.exit()
         (RoomPlayUi.actions as? RoomPlayerBridge)?.takeIf { it.screen === this }?.detach()
         removeExitPanel()
