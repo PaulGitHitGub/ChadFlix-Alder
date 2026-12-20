@@ -9,7 +9,6 @@
     <string name="action_try_again">Riprova</string>
     <string name="action_got_it">Ho capito</string>
     <string name="finding_sources">Ricerca delle fonti…</string>
-    <string name="key_browse">Sfoglia</string>
     <string name="key_back">Indietro</string>
     <string name="key_exit">Esci</string>
 
@@ -25,9 +24,12 @@
     <string name="whats_new_no_notes">Non ci sono note per la versione %1$s.</string>
     <string name="whats_new_version">Versione %1$s</string>
     <string name="whats_new_preview">Anteprima della versione</string>
-    <string name="whats_new_example_player">Esempio di lettore esterno</string>
     <string name="whats_new_group">Novità</string>
-    <string name="whats_new_highlights_short">In evidenza</string>
+    <string name="whats_new_earlier">Versioni Precedenti</string>
+    <string name="whats_new_part">Parte %1$d di %2$d</string>
+    <string name="whats_new_parts">%1$d Parti</string>
+    <string name="whats_new_next">Successivo</string>
+    <string name="whats_new_count">%1$d di %2$d</string>
 
     <!-- Home -->
     <string name="tab_home">Home</string>

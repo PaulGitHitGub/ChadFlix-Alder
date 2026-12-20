@@ -1,12 +1,20 @@
 ## 1.4-chadflix.28
 
 ### Nouveautés
-<!-- Spotlight -->
-- **Soirée Ciné.** Regardez un film en même temps que vos amis, chacun sur sa télé. Ouvrez une salle avec **Soirée Ciné** sur la page d’un film, après **Bande-annonce**. **Rejoindre avec un code.** Vos amis saisissent le **Code de la Salle** dans **Rejoindre la Salle**, en tête des **Réglages rapides**. Chacun appuie sur **Prêt**, puis l’hôte appuie sur **Lancer pour Tous**. **L’hôte déplace le film.** Tout le monde peut mettre en pause ou relancer. Seul l’hôte peut sauter ou avancer et reculer dans le film. **Chat et réactions.** Appuyez sur **Réagir** pour envoyer une réaction. Pour le **Chat**, appuyez sur **Associer un téléphone** et scannez son code avec votre téléphone. Les visages dans le coin montrent qui regarde. **Paramètres → Profil et extensions → Rejoindre la Salle**
-- **Bon à savoir.** Une salle accueille jusqu’à six personnes. Tout le monde a besoin de cette version de ChadFlix ou d’une plus récente. Les personnes de la salle voient le nom de votre profil et le film que vous regardez.
+<!-- Spotlight: whats-new/28-lobby.webp -->
+- **Soirée Ciné.** Regardez un film en même temps que vos amis, chacun sur sa télé.
+  <!-- Detail: whats-new/28-host.webp -->
+  - **Organiser une Soirée Ciné.** Sélectionnez **Soirée Ciné** sur la page d’un film, après **Bande-annonce**. Vous êtes l’hôte.
+  <!-- Detail: whats-new/28-join.webp -->
+  - **Rejoindre avec un code.** Vos amis saisissent le **Code de la Salle** dans **Rejoindre la Salle**, en tête des **Réglages rapides**. Chacun appuie sur **Prêt**, puis l’hôte appuie sur **Lancer pour Tous**. **Paramètres → Profil et extensions → Rejoindre la Salle**
+  <!-- Detail: whats-new/28-controls.webp -->
+  - **L’hôte déplace le film.** Tout le monde peut mettre en pause ou relancer. Seul l’hôte peut sauter ou avancer et reculer dans le film, et les invités voient **Seul l’hôte peut déplacer le film.**
+  <!-- Detail: whats-new/28-chat.webp -->
+  - **Chat et réactions.** Appuyez sur **Réagir** pour envoyer une réaction. Pour le **Chat**, appuyez sur **Associer un téléphone** et scannez son code avec votre téléphone. Les visages dans le coin montrent qui regarde.
+  - **Bon à savoir.** Une salle accueille jusqu’à six personnes. Tout le monde a besoin de cette version de ChadFlix ou d’une plus récente. Les personnes de la salle voient le nom de votre profil et le film que vous regardez.
 
 ### Plus simple à utiliser
-<!-- Spotlight -->
+<!-- Spotlight: whats-new/28-player.webp -->
 - **Boutons du lecteur plus bas.** Dans le lecteur, la ligne de temps et les boutons sont maintenant plus près du bas de l’écran, pour chaque film et série.
 - **Nouvelles couleurs de profil.** Les profils sont maintenant orange, vert, bleu, violet et rose, avec des initiales blanches.
 - **« Se termine à » en or.** **Se termine à** sur la page d’un titre est maintenant doré.
@@ -14,18 +22,19 @@
 ## 1.4-chadflix.27
 
 ### Nouveautés
-<!-- Spotlight -->
+<!-- Spotlight: whats-new/27-bell.webp -->
 - **Une cloche pour les notifications.** La cloche à côté de **Paramètres** sur **Accueil**, **Rechercher** et **Calendrier** liste les films **Disponible maintenant** et les **Nouveaux épisodes** de **Me prévenir**.
-<!-- Spotlight -->
+<!-- Spotlight: whats-new/27-calendar.webp -->
 - **Films ou séries dans le calendrier.** Passez de **Films** à **Séries** à côté de **Filtres**. Les boutons tiennent maintenant sur deux courtes lignes, et chaque profil garde son choix.
 
 ### Plus simple à utiliser
-<!-- Spotlight -->
+<!-- Spotlight: whats-new/27-theaters.webp -->
 - **Les films en salles quittent Nouveautés.** Les films qui ne sont qu’au cinéma quittent désormais les rangées comme **Nouveautés**, et **Rechercher** les marque **Uniquement au cinéma**. Un film avec une bonne copie à regarder en streaming indique **En salles · Stream disponible**.
-<!-- Spotlight -->
+<!-- Spotlight: whats-new/27-player.webp -->
 - **Boutons du lecteur plus clairs.** Seul le bouton sur lequel vous êtes devient blanc. **Pause** garde un fin anneau quand vous êtes sur un autre bouton.
 
 ### Corrections
+<!-- Detail: whats-new/27-continue.webp -->
 - **Reprendre plus net.** Les affiches de **Reprendre** sont plus nettes, et le temps restant ne s’affiche que sur l’affiche sur laquelle vous êtes.
 - **Compteur d’amis sur Letterboxd.** Le nombre de nouvelles activités de vos **Amis** se place maintenant au coin du logo **Letterboxd**, comme celui de la cloche.
 

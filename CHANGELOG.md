@@ -3,15 +3,24 @@
 Write each entry the way you would advertise it to a viewer on the sofa:
 
 - Lead with what the viewer gets, in their words. Say "Torrentio without Real-Debrid", not "P2P sources".
-- Start each entry with a short **bold** headline, then one or two short sentences. Keep spotlight descriptions under 25 words before any settings path.
+- Start each entry with a short **bold** headline, then one or two short sentences. Keep each entry and sub-bullet under 25 words before any settings path.
 - Use the names that Alder shows on the screen, in **bold**. Say where to find a setting.
 - Put each entry under one heading: `### New`, `### Easier to use` or `### Fixes`, in that order, most important first.
 - Group small fixes by where the viewer sees them: "Small fixes for Google TV: …".
-- Mark at most five entries to show them first in **What's new**. Use `<!-- Spotlight -->` for a text highlight or
-  `<!-- Spotlight: whats-new/name.webp -->` for a full 1920×1080 TV screenshot saved as WebP in
-  `app/src/main/assets/whats-new/`. Add `<!-- Detail: whats-new/name.webp -->` for a smaller illustration or crop.
-  Use `<!-- Player: VLC whats-new/icon.webp -->` to show an example app for external playback.
-  Put a bold settings path at the end of the entry to show it on its own line. Remove old pictures after a release.
+- Put one feature in one entry. When three or more lines of a release are about the same feature or screen, write one
+  bold headline with one short sentence, then its parts as sub-bullets indented by exactly two spaces (3 to 5), in the
+  order a viewer meets them: set up, first use, while using it, good to know. No sub-bullets under sub-bullets.
+- Each sub-bullet: a bold title of up to 4 words, then up to 25 words before any settings path. End a group with
+  **Good to Know.**: up to three short facts, 30 words in all.
+- Mark at most five entries (a group counts as one) to show them first in **What's new**, with `<!-- Spotlight -->`; the
+  first is the release's headline. Add a picture with `<!-- Spotlight: whats-new/name.webp -->`, and put
+  `<!-- Detail: whats-new/name.webp -->` above a sub-bullet or a plain entry. A group's sub-bullets never take Spotlight.
+- Pictures are 960×540 WebP crops in `app/src/main/assets/whats-new/`, cut to what the entry is about, always 16:9. A
+  picture must not be needed to understand the text. Ship pictures for this release and the one before; remove older ones.
+- Put a bold settings path at the end of the entry to show it on its own line.
+- Long detail, privacy beyond one sentence and links go in a `>` blockquote under the entry. The app does not read it and it
+  is not translated.
+- In each translation, copy every `<!-- … -->` line and every indent exactly, and translate only the text.
 
 Put changes that are not released under `## Unreleased`. Before each release, read all of `## Unreleased` again and rewrite
 each entry that does not follow these rules. Then rename that heading to the version number.
@@ -20,33 +29,42 @@ each entry that does not follow these rules. Then rename that heading to the ver
 ## 1.4-chadflix.28
 
 ### New
-<!-- Spotlight -->
-- **Watch Party.** Watch a movie in sync with friends on their own TVs. Start a room with **Watch Party** on a movie's page, after **Trailer**. **Join with a Code.** Friends enter the **Room Code** in **Join Room**, first in **Quick Settings**. Everyone presses **Ready**, then the host presses **Start for Everyone**. **The Host Moves the Movie.** Anyone can pause or play. Only the host can skip or move through the movie. **Chat and Reactions.** Press **React** to send a reaction. For **Chat**, press **Pair Phone** and scan its code with your phone. Faces in the corner show who's watching. **Settings → Profile & Add-ons → Join Room**
-- **Good to Know.** Up to six people can share a room. Everyone needs this version of ChadFlix or newer. People in a room see your profile name and the movie you're watching.
+<!-- Spotlight: whats-new/28-lobby.webp -->
+- **Watch Party.** Watch a movie in sync with friends on their own TVs.
+  <!-- Detail: whats-new/28-host.webp -->
+  - **Host a Watch Party.** Select **Watch Party** on a movie's page, after **Trailer**. You're the host.
+  <!-- Detail: whats-new/28-join.webp -->
+  - **Join with a Code.** Friends enter the **Room Code** in **Join Room**, first in **Quick Settings**. Everyone presses **Ready**, then the host presses **Start for Everyone**. **Settings → Profile & Add-ons → Join Room**
+  <!-- Detail: whats-new/28-controls.webp -->
+  - **The Host Moves the Movie.** Anyone can pause or play. Only the host can skip or move through the movie, and guests see **Only the host can move the movie.**
+  <!-- Detail: whats-new/28-chat.webp -->
+  - **Chat and Reactions.** Press **React** to send a reaction. For **Chat**, press **Pair Phone** and scan its code with your phone. Faces in the corner show who's watching.
+  - **Good to Know.** Up to six people can share a room. Everyone needs this version of ChadFlix or newer. People in a room see your profile name and the movie you're watching.
 
-> **Back in the Room.** If a TV drops, it shows **Reconnecting…** and rejoins by itself. Press **Leave Room** to go, and the others can keep watching. A room that cannot be joined says why: **Room Unavailable**, **Invite Expired**, **Room Full**, **You Were Removed** or **Too Many Tries**.
+  > **Back in the Room.** If a TV drops, it shows **Reconnecting…** and rejoins by itself. Press **Leave Room** to go, and the others can keep watching. A room that cannot be joined says why: **Room Unavailable**, **Invite Expired**, **Room Full**, **You Were Removed** or **Too Many Tries**.
 
 ### Easier to use
-<!-- Spotlight -->
+<!-- Spotlight: whats-new/28-player.webp -->
 - **Player Buttons Sit Lower.** In the player, the timeline and buttons now sit closer to the bottom of the screen, for every movie and show.
 - **New Profile Colors.** Profiles now come in orange, green, blue, violet and rose, with white initials.
-- **Gold Ends At.** **Ends at** on a title's page is now gold.
+- **Gold Ends at.** **Ends at** on a title's page is now gold.
 
 ## 1.4-chadflix.27
 
 ### New
-<!-- Spotlight -->
+<!-- Spotlight: whats-new/27-bell.webp -->
 - **A Bell for Notifications.** The bell beside **Settings** on **Home**, **Search** and **Calendar** lists films that are **Now Available** and **New Episodes** from **Notify Me**.
-<!-- Spotlight -->
+<!-- Spotlight: whats-new/27-calendar.webp -->
 - **Movies or TV in the Calendar.** Switch between **Movies** and **TV** beside **Filters**. The buttons now sit in two short rows, and each profile keeps its choice.
 
 ### Easier to use
-<!-- Spotlight -->
+<!-- Spotlight: whats-new/27-theaters.webp -->
 - **Films in Theaters Leave New Releases.** Films still only in theaters now leave rows like **New Releases**, and **Search** marks them **In Theaters Only**. A film with a good copy to stream says **In Theaters · Stream Available**.
-<!-- Spotlight -->
+<!-- Spotlight: whats-new/27-player.webp -->
 - **Clearer Player Buttons.** Only the button you're on turns white. **Pause** keeps a thin ring while you're on another button.
 
 ### Fixes
+<!-- Detail: whats-new/27-continue.webp -->
 - **Sharper Continue Watching.** **Continue Watching** posters are sharper, and the time left now shows only on the poster you're on.
 - **Letterboxd Friend Count.** The number of new **Friends** activities now sits on the corner of the **Letterboxd** mark, like the bell's.
 
@@ -160,7 +178,6 @@ each entry that does not follow these rules. Then rename that heading to the ver
 ## 1.4-chadflix.20
 
 ### New
-<!-- Spotlight: whats-new/trailer-words.webp -->
 - **Trailers Keep Their Words.** Trailer previews no longer cut off words at their edges, like a title or a date. Very wide films keep thin bars.
 
 ### Easier to use
@@ -563,24 +580,17 @@ each entry that does not follow these rules. Then rename that heading to the ver
 ### New
 
 - **Movies in your language.** Titles, stories, posters and episode names follow Alder's language, not only English. Select **Settings → Language → App language**.
-<!-- Spotlight: whats-new/p2p.webp -->
 - **Torrentio without Real-Debrid.** Choose a **P2P** source from Torrentio and play it right in Alder, without a debrid account.
-<!-- Spotlight: whats-new/discover.webp -->
 - **Meet the new Discover tab.** Browse movies, shows and anime in **Discover**. Filter by genre, decade or streaming service in your country.
-<!-- Spotlight: whats-new/anime.webp -->
 - **Anime has its own tab.** Open **Anime** when your add-ons offer an anime catalog. Pick a series to browse its seasons and episodes.
-<!-- Spotlight: whats-new/speed.webp -->
 - **Watch at your speed.** Choose 0.75× to 2× in **Playback speed**. Alder remembers your choice for the next episode.
 <!-- Spotlight -->
-<!-- Player: VLC whats-new/external-icon.webp -->
 - **Use an external player.** Choose a video app installed on this TV. Alder passes it the stream, playback position and selected subtitle. **Settings → Streams → Video player**.
-<!-- Detail: whats-new/sources.webp -->
 - **Find more sources.** Alder checks more add-ons for each title. Slower debrid add-ons have up to 45 seconds to answer.
 - **Fill more of your TV screen.** Choose **Zoom** or **Stretch** to make black bars smaller. **Audio & subtitles → Sync & Style → Picture**.
 - **Read comfortably from the sofa.** Make text, posters and buttons larger across Alder. **Settings → Picture & Sound → Text and poster size → Large**.
 - **Hear lossless surround sound.** Alder can send Dolby TrueHD and DTS-HD to compatible audio equipment. When direct output fails, Alder decodes the same track on the TV.
 - **See Letterboxd scores in Alder.** Show a film’s Letterboxd rating beside IMDb or on its own. Add a free **MDBList key** to use Letterboxd. **Settings → Profile → Ratings**.
-<!-- Detail: whats-new/episodes.webp -->
 - **New episodes at a glance.** A **+1** on a series poster means one episode came out since you last watched. Count aired episodes left in the season or turn badges off. **Settings → Profile → New episode badges**.
 - **Use Alder in Arabic.** Read menus, buttons and settings in Arabic. **Settings → Language → App language → العربية**.
 - **Send a crash report from your TV.** If Alder crashes, you can send a report the next time you open it. The report leaves out your account details.

@@ -1,12 +1,20 @@
 ## 1.4-chadflix.28
 
 ### Neu
-<!-- Spotlight -->
-- **Watchparty.** Schau einen Film synchron mit Freunden, jeder an seinem eigenen Fernseher. Starte einen Raum mit **Watchparty** auf der Seite eines Films, nach **Trailer**. **Mit Code beitreten.** Freunde geben den **Raumcode** unter **Raum Beitreten** ein, ganz oben in den **Schnelleinstellungen**. Alle drücken **Bereit**, dann drückt der Gastgeber **Für Alle Starten**. **Der Gastgeber bewegt den Film.** Jeder kann pausieren oder abspielen. Nur der Gastgeber kann springen oder im Film vor- und zurückgehen. **Chat und Reaktionen.** Drücke **Reagieren**, um eine Reaktion zu senden. Für den **Chat** drückst du **Handy koppeln** und scannst den Code mit deinem Handy. Gesichter in der Ecke zeigen, wer zuschaut. **Einstellungen → Profil und Add-ons → Raum Beitreten**
-- **Gut zu wissen.** Bis zu sechs Personen passen in einen Raum. Alle brauchen diese Version von ChadFlix oder neuer. Wer im Raum ist, sieht deinen Profilnamen und den Film, den du schaust.
+<!-- Spotlight: whats-new/28-lobby.webp -->
+- **Watchparty.** Schau einen Film synchron mit Freunden, jeder an seinem eigenen Fernseher.
+  <!-- Detail: whats-new/28-host.webp -->
+  - **Watchparty starten.** Wähle **Watchparty** auf der Seite eines Films, nach **Trailer**. Du bist der Gastgeber.
+  <!-- Detail: whats-new/28-join.webp -->
+  - **Mit Code beitreten.** Freunde geben den **Raumcode** unter **Raum Beitreten** ein, ganz oben in den **Schnelleinstellungen**. Alle drücken **Bereit**, dann drückt der Gastgeber **Für Alle Starten**. **Einstellungen → Profil und Add-ons → Raum Beitreten**
+  <!-- Detail: whats-new/28-controls.webp -->
+  - **Der Gastgeber bewegt den Film.** Jeder kann pausieren oder abspielen. Nur der Gastgeber kann springen oder im Film vor- und zurückgehen, und Gäste sehen **Nur der Gastgeber kann den Film verschieben.**
+  <!-- Detail: whats-new/28-chat.webp -->
+  - **Chat und Reaktionen.** Drücke **Reagieren**, um eine Reaktion zu senden. Für den **Chat** drückst du **Handy koppeln** und scannst den Code mit deinem Handy. Gesichter in der Ecke zeigen, wer zuschaut.
+  - **Gut zu wissen.** Bis zu sechs Personen passen in einen Raum. Alle brauchen diese Version von ChadFlix oder neuer. Wer im Raum ist, sieht deinen Profilnamen und den Film, den du schaust.
 
 ### Einfachere Bedienung
-<!-- Spotlight -->
+<!-- Spotlight: whats-new/28-player.webp -->
 - **Player-Tasten sitzen tiefer.** Im Player sitzen die Zeitleiste und die Tasten jetzt näher am unteren Bildschirmrand, bei jedem Film und jeder Serie.
 - **Neue Profilfarben.** Profile gibt es jetzt in Orange, Grün, Blau, Violett und Rosé, mit weißen Initialen.
 - **„Endet um“ in Gold.** **Endet um** auf der Seite eines Titels ist jetzt golden.
@@ -14,18 +22,19 @@
 ## 1.4-chadflix.27
 
 ### Neu
-<!-- Spotlight -->
+<!-- Spotlight: whats-new/27-bell.webp -->
 - **Eine Glocke für Benachrichtigungen.** Die Glocke neben **Einstellungen** auf **Start**, **Suche** und **Kalender** zeigt Filme, die **Jetzt verfügbar** sind, und **Neue Folgen** aus **Benachrichtigen**.
-<!-- Spotlight -->
+<!-- Spotlight: whats-new/27-calendar.webp -->
 - **Filme oder TV im Kalender.** Wechsle neben **Filter** zwischen **Filme** und **TV**. Die Schaltflächen stehen jetzt in zwei kurzen Reihen, und jedes Profil behält seine Wahl.
 
 ### Einfachere Bedienung
-<!-- Spotlight -->
+<!-- Spotlight: whats-new/27-theaters.webp -->
 - **Kinofilme verlassen Neuerscheinungen.** Filme, die nur im Kino laufen, verschwinden jetzt aus Zeilen wie **Neuerscheinungen**, und die **Suche** markiert sie mit **Nur im Kino**. Gibt es schon eine gute Kopie zum Streamen, steht dort **Im Kino · Stream verfügbar**.
-<!-- Spotlight -->
+<!-- Spotlight: whats-new/27-player.webp -->
 - **Klarere Player-Tasten.** Nur die Taste, auf der du bist, wird weiß. **Pause** behält einen dünnen Ring, während du auf einer anderen Taste bist.
 
 ### Fehlerbehebungen
+<!-- Detail: whats-new/27-continue.webp -->
 - **Schärferes Weiterschauen.** Die Poster unter **Weiterschauen** sind schärfer, und die Restzeit steht nur noch auf dem Poster, auf dem du bist.
 - **Freunde-Zähler bei Letterboxd.** Die Zahl neuer Aktivitäten deiner **Freunde** sitzt jetzt an der Ecke des **Letterboxd**-Logos, wie bei der Glocke.
 

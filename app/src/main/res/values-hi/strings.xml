@@ -9,7 +9,6 @@
     <string name="action_try_again">फिर से कोशिश करें</string>
     <string name="action_got_it">समझ गए</string>
     <string name="finding_sources">स्रोत खोजे जा रहे हैं…</string>
-    <string name="key_browse">ब्राउज़ करें</string>
     <string name="key_back">वापस</string>
     <string name="key_exit">बाहर निकलें</string>
 
@@ -25,9 +24,12 @@
     <string name="whats_new_no_notes">वर्शन %1$s के लिए कोई नोट नहीं है।</string>
     <string name="whats_new_version">वर्शन %1$s</string>
     <string name="whats_new_preview">रिलीज़ का पूर्वावलोकन</string>
-    <string name="whats_new_example_player">बाहरी प्लेयर का उदाहरण</string>
     <string name="whats_new_group">नया</string>
-    <string name="whats_new_highlights_short">खास बातें</string>
+    <string name="whats_new_earlier">पिछले वर्शन</string>
+    <string name="whats_new_part">%2$d में से भाग %1$d</string>
+    <string name="whats_new_parts">%1$d भाग</string>
+    <string name="whats_new_next">अगला</string>
+    <string name="whats_new_count">%2$d में से %1$d</string>
 
     <!-- Home -->
     <string name="tab_home">होम</string>
