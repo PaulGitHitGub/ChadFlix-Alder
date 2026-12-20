@@ -2401,8 +2401,8 @@ class PlayerActivity : Screen() {
         val yes = choice(R.string.player_yes)
         val no = choice(R.string.report_no)
         val row = LinearLayout(this).apply {
-            addView(yes, wrap())
-            addView(no, wrap().apply { leftMargin = dp(10) })
+            addView(no, wrap()) // No first and focused: an accidental Enter keeps watching
+            addView(yes, wrap().apply { leftMargin = dp(10) })
         }
         val hint = getString(R.string.player_exit_hint).split("%1\$s", limit = 2).let {
             if (TextUtils.getLayoutDirectionFromLocale(Locale.getDefault()) == View.LAYOUT_DIRECTION_RTL) it.reversed() else it
@@ -2411,7 +2411,7 @@ class PlayerActivity : Screen() {
             row.marginTop(18), keyHint(getString(R.string.key_back), hint.last().trim(), hint.first().trim()).marginTop(12))
         panel.addView(content, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         screen.addView(panel)
-        yes.requestFocus()
+        no.requestFocus()
 
         // Keep Back responsive during capture. A busy decoder or worker must not leave the choices invisible.
         var revealed = false
@@ -2745,7 +2745,7 @@ class PlayerActivity : Screen() {
             if (panel != null) {
                 when (event.keyCode) {
                     KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> if (down && panel.isEnabled) {
-                        val label = if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) R.string.player_yes else R.string.report_no
+                        val label = if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) R.string.report_no else R.string.player_yes
                         panel.findViewWithTag<View>(label).requestFocus()
                     }
                     KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_TAB,
