@@ -32,7 +32,7 @@ class StremboxdTest {
     @Test fun conditionalTabOrderAndJsonNullCatalogName() {
         val addon = Addon(JSONObject("""{"manifest":{"id":"community.stremboxd","catalogs":[{"type":"movie","id":"letterboxd-diary","name":null}]}}"""))
         assertEquals("letterboxd-diary", addon.catalogs.single().name)
-        assertEquals(listOf("movies", "shows", "calendar", "services", "library", "letterboxd", "discover"), listOf(addon).availableTabs())
+        assertEquals(listOf("home", "movies", "shows", "calendar", "services", "library", "letterboxd", "discover"), listOf(addon).availableTabs())
         assertFalse(emptyList<Addon>().availableTabs().contains("letterboxd"))
     }
 

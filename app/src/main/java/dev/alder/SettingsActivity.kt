@@ -2173,7 +2173,7 @@ class SettingsActivity : Screen() {
             }, LinearLayout.LayoutParams(dp(34), dp(34)))
 
             // Locked Home tab whenever Home is the effective start tab (explicitly Home, or chosen Default Tab is hidden)
-            if (effectiveStartTab(Settings.startTab(this), state.shown) == "home") {
+            if ("home" !in state.shown && effectiveStartTab(Settings.startTab(this), state.shown) == "home") {
                 navStrip.addView(text(R.string.tab_home, HomeStyle.TAB_SP, color = HomeStyle.WHITE).apply {
                     typeface = semiBoldFace; gravity = Gravity.CENTER; setPadding(dp(11), 0, dp(11), 0); alpha = 0.42f
                 }, LinearLayout.LayoutParams(-2, dp(34)).apply { marginStart = dp(3) })

@@ -75,11 +75,11 @@ private fun savedTabs(c: Context, save: List<String>?): List<String> {
 
 /**
  * The top bar's page names after the magnifier, as Home shows them: (Settings › Tabs id, the words), in the profile's order,
- * hidden ones gone, Home only when it's the start page. For the bars drawn off Home (Search, the Calendar tab).
+ * hidden ones gone (a hidden Home still shows while it's the start page). For the bars drawn off Home (Search, the Calendar tab).
  */
 internal fun Screen.barTabs(available: List<String>): List<Pair<String, String>> {
     val visible = orderTabs(Settings.tabOrder(this), available).filter { Settings.tabShown(this, it) }
-    return (listOfNotNull("home".takeIf { Settings.startTab(this) == "home" }) + visible).map { id ->
+    return (listOfNotNull("home".takeIf { Settings.startTab(this) == "home" && it !in visible }) + visible).map { id ->
         id to when (id) {
             "home" -> getString(R.string.tab_home)
             "discover" -> getString(R.string.tab_discover)

@@ -1984,7 +1984,7 @@ class MainActivity : Screen() {
         // A tab added once the add-ons answer gets the others' colour and empty dot too; without the dot it sat lower.
         if (added.isNotEmpty()) styleNav()
         val order = orderTabs(Settings.tabOrder(this), available)
-        var at = navBar.indexOfChild(navItems[Page.HOME]) + 1
+        var at = navBar.indexOfChild(search) + 1
         order.mapNotNull { id -> navItems.entries.firstOrNull { it.key.tabId == id }?.value }.forEach { item ->
             if (navBar.indexOfChild(item) != at) {
                 val focused = item.isFocused
@@ -1995,10 +1995,10 @@ class MainActivity : Screen() {
             at++
         }
         navItems.forEach { (p, item) ->
-            if (p != Page.HOME) item.visibility = if ((p.tabId in order && Settings.tabShown(this, p.tabId)) || p == page) View.VISIBLE else View.GONE
+            // ChadFlix: Home is a tab like the others (first, shown unless hidden); as the start page it always shows.
+            item.visibility = if ((p.tabId in order && Settings.tabShown(this, p.tabId)) || p == page ||
+                (p == Page.HOME && Settings.startTab(this) == "home")) View.VISIBLE else View.GONE
         }
-        // ChadFlix: Home shows only when it's the start page (Settings › Default tab) or open.
-        navItems[Page.HOME]?.visibility = if (page == Page.HOME || Settings.startTab(this) == "home") View.VISIBLE else View.GONE
         // Keep horizontal navigation in the header after tabs are hidden, revealed or reordered.
         var right: View = bell!!.view // Right from the last name: the bell, then the gear
         for (i in navBar.childCount - 1 downTo 0) {
@@ -2937,9 +2937,10 @@ class MainActivity : Screen() {
     }
     private var calendarOut = false
 
-    /** The calendar's way in on My Lists when neither the Calendar tab nor Movies' Coming This Week row is there (owner note 4). */
+    /** The calendar's way in on My Lists when neither the Calendar tab nor Movies' or Home's Coming This Week row is there (owner note 4). */
     private fun calendarShortcut() = !Settings.tabShown(this, "calendar") &&
-        (!Settings.tabShown(this, "movies") || !HomeStyle.isOn(HomeStyle.rowsOn(this, "Movies"), HomeStyle.CALENDAR, true))
+        (!Settings.tabShown(this, "movies") || !HomeStyle.isOn(HomeStyle.rowsOn(this, "Movies"), HomeStyle.CALENDAR, true)) &&
+        (!Settings.tabShown(this, "home") || HomeStyle.CALENDAR in Settings.hiddenRows(this))
     private var shownShortcut = false // what My Lists was drawn with: a change in Settings redraws it on coming back
 
     private fun showPage(p: Page) {
@@ -3372,7 +3373,9 @@ class MainActivity : Screen() {
                 shelf(c)?.takeIf { it.page == p || (featuredHome && (it.page == Page.MOVIES || it.page == Page.SHOWS) && it.rank <= 2) }?.let { c to it }
             }.sortedBy { it.second.rank }
             val catalogs = shelves.map { it.first }
-            if (catalogs.isEmpty() && !p.hasGenreShortcuts && p != Page.SERVICES) { // ChadFlix: Movies and Shows have their genre rows
+            // ChadFlix: Home has Movies' Coming This Week row too (after Continue Watching and Notify Me), hidden like its other rows.
+            val homeCalendar = p == Page.HOME && activityCatalog == null && HomeStyle.CALENDAR !in Settings.hiddenRows(this@MainActivity)
+            if (catalogs.isEmpty() && !p.hasGenreShortcuts && p != Page.SERVICES && !homeCalendar) { // ChadFlix: Movies and Shows have their genre rows
                 val none = when (p) {
                     Page.HOME -> R.string.home_no_picks
                     Page.MOVIES -> R.string.page_no_movie_catalogs
@@ -3396,7 +3399,8 @@ class MainActivity : Screen() {
             val allGenres = listOf(HomeStyle.ALL_GENRES, HomeStyle.rowName(this@MainActivity, HomeStyle.ALL_GENRES)) // an add-on row of that name gives way
             val candidates = if (services) HomeStyle.platforms.mapIndexed { i, platform ->
                     Triple(platform.name, emptyList<Pair<Addon.Catalog, Shelf>>(), HomeStyle.platformSource(this@MainActivity, p.label, i, false) as String?)
-                } else if (!p.hasGenreShortcuts) sections(p, shelves, featuredHome) else
+                } else if (!p.hasGenreShortcuts) (if (homeCalendar) listOf(Triple(HomeStyle.CALENDAR, emptyList<Pair<Addon.Catalog, Shelf>>(), null as String?))
+                    else emptyList()) + sections(p, shelves, featuredHome).filterNot { homeCalendar && it.first == HomeStyle.CALENDAR } else
                 // ChadFlix: All Genres first (after Continue Watching), then the genres, Anime and the add-on rows
                 listOf(Triple(HomeStyle.ALL_GENRES, emptyList<Pair<Addon.Catalog, Shelf>>(), HomeStyle.allGenresSource(this@MainActivity, p.label) as String?)) +
                 (if (movie) listOf(Triple(HomeStyle.CALENDAR, emptyList<Pair<Addon.Catalog, Shelf>>(), null)) else emptyList()) +
@@ -3471,7 +3475,7 @@ class MainActivity : Screen() {
                 val slotKey = if (picked?.startsWith(HomeStyle.TMDB) == true) catalogAnswerKey(p.label, title, HomeStyle.slotSource(picked), emptyList()) else key
                 val reused = oldSlots.remove(slotKey)
                 val slot = (reused ?: slot()).also { catalogSlots[slotKey] = it }
-                if (movie && title == HomeStyle.CALENDAR) {
+                if ((movie || homeCalendar) && title == HomeStyle.CALENDAR) {
                     if (slot.childCount == 0) {
                         val add = {
                             if (g == generation && build == catalogBuild) {
@@ -4339,7 +4343,7 @@ class MainActivity : Screen() {
     }
 
     private fun refreshNotify() {
-        if (page == Page.MOVIES) {
+        if (page == Page.MOVIES || page == Page.HOME) {
             for (row in rows) if (row.title == HomeStyle.CALENDAR) for (card in row.cards) {
                 val movie = (card.payload as? Item)?.release ?: continue
                 card.showBellBadge(notifyList?.find(movie.imdb ?: movie.meta.id) != null)
@@ -5134,7 +5138,7 @@ class MainActivity : Screen() {
         releaseLowerRows()
         catalogsPending = false
         // Start the release posters with the other Movies rows, before the first Down.
-        if (page == Page.MOVIES) rows.firstOrNull { it.title == HomeStyle.CALENDAR }?.calendarPreview()
+        if (page == Page.MOVIES || page == Page.HOME) rows.firstOrNull { it.title == HomeStyle.CALENDAR }?.calendarPreview()
         if (continueToo) continuePending = false
         pageNews()
     }
@@ -6398,11 +6402,11 @@ internal fun typeTabName(c: Context, type: String) =
     if (type == "anime") c.getString(R.string.tab_anime) else type.replaceFirstChar { it.uppercase() }
 
 /**
- * The tabs after Home, in Alder's own order, for add-ons that list catalogs of these [types]: Discover, Shows and Movies always,
+ * The top bar's tabs, in Alder's own order, for add-ons that list catalogs of these [types]: Discover, Shows and Movies always,
  * Live for channels, sport or events, one "type:<type>" per other type ([extraPageTypes]), then My List ("library").
  */
-internal fun tabsFor(types: List<String>, stremboxd: Boolean = false): List<String> = // ChadFlix: Movies, Shows, Calendar, Services, My Lists first; the rest start hidden
-    listOf("movies", "shows", "calendar", "services", "library") + listOfNotNull("letterboxd".takeIf { stremboxd }) + "discover" + listOfNotNull("live".takeIf { types.any(::isLiveType) }) +
+internal fun tabsFor(types: List<String>, stremboxd: Boolean = false): List<String> = // ChadFlix: Home, Movies, Shows, Calendar, Services, My Lists first; the rest start hidden
+    listOf("home", "movies", "shows", "calendar", "services", "library") + listOfNotNull("letterboxd".takeIf { stremboxd }) + "discover" + listOfNotNull("live".takeIf { types.any(::isLiveType) }) +
         extraPageTypes(types).map { "type:$it" }
 
 internal fun List<Addon>.availableTabs() = tabsFor(flatMap { a -> a.catalogs.map { it.type } }, any { Stremboxd.installed(it.id) })
