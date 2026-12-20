@@ -61,6 +61,8 @@ public class NotifyCenterScenesTest {
         app.getSharedPreferences("account", 0).edit().putString("profiles", profiles.toString()).putString("active", "p1")
             .putString("authKey", "nc-fixture").commit();
         app.getSharedPreferences("settings", 0).edit().putString("appLanguage", "en-US").commit();
+        // Home must use the fixture's update state, even on an older demo version with a newer live release.
+        app.getSharedPreferences("updates", 0).edit().putLong("checked", System.currentTimeMillis()).commit();
         Http.INSTANCE.setSaved(new File(app.getCacheDir(), "nc_http"));
         api = Stremio.INSTANCE.getAPI$app();
         Stremio.INSTANCE.setAPI$app("http://127.0.0.1:9/api/"); // nothing answers: Home never reads a signed-out session
@@ -977,9 +979,6 @@ public class NotifyCenterScenesTest {
         }
     }
 
-    // ---------- helpers for Kotlin data ----------
-
-    /** Screen.notifyChanged (internal: its JVM name carries the module's). */
     // ---------- Settings › Notifications (notifideas-20261219) ----------
 
     private View gear() { return getField(center(), "gear"); }
@@ -1051,50 +1050,53 @@ public class NotifyCenterScenesTest {
     }
 
     @Test public void aNewVersionIsOneRowOncePerVersionAndOpensAbout() throws Exception {
+        version("1.4-chadflix.29");
         MainActivity home = home("home-plain.png", true);
         NotifyStore store = NotifyMe.INSTANCE.store(home, KEY);
         int before = NotifyLog.INSTANCE.read(store).size();
         available(READY);
+        assertFalse(NotifyCenterKt.logUpdate(home)); // the design's .27 is older than the installed .29
+        available("1.4-chadflix.30");
         assertTrue(NotifyCenterKt.logUpdate(home));
         assertFalse(NotifyCenterKt.logUpdate(home)); // once per version
         assertEquals(before + 1, NotifyLog.INSTANCE.read(store).size());
-        NotifyFilm row = logged(store, "update:" + READY);
-        assertEquals("ChadFlix " + READY, row.getName());
+        NotifyFilm row = logged(store, "update:1.4-chadflix.30");
+        assertEquals("ChadFlix 1.4-chadflix.30", row.getName());
         assertTrue(row.getUnread());
         // Cleared, it never comes back for that version.
         NotifyLog.INSTANCE.clear(store, java.util.Set.of(row.getId()));
         assertFalse(NotifyCenterKt.logUpdate(home));
         assertEquals(before, NotifyLog.INSTANCE.read(store).size());
         // A newer one: its own row. Installed (nothing newer waits): the row goes.
-        available("1.4-chadflix.28");
+        available("1.4-chadflix.31");
         assertTrue(NotifyCenterKt.logUpdate(home));
-        logged(store, "update:1.4-chadflix.28");
+        logged(store, "update:1.4-chadflix.31");
         available(null);
         assertTrue(NotifyCenterKt.logUpdate(home));
         for (NotifyFilm c : NotifyLog.INSTANCE.read(store)) assertNull(c.getId(), NotifyCenterKt.getUpdate(c));
         // App Updates off: nothing logged for a new version.
         app.getSharedPreferences("settings", 0).edit().putBoolean("updateAlerts", false).commit();
-        available("1.4-chadflix.29");
+        available("1.4-chadflix.32");
         NotifyCenterKt.logUpdate(home);
         for (NotifyFilm c : NotifyLog.INSTANCE.read(store)) assertNull(c.getId(), NotifyCenterKt.getUpdate(c));
         // Switched on again with that version still waiting: its row now (review S2).
         app.getSharedPreferences("settings", 0).edit().putBoolean("updateAlerts", true).commit();
         assertTrue(NotifyCenterKt.logUpdate(home));
-        logged(store, "update:1.4-chadflix.29");
+        logged(store, "update:1.4-chadflix.32");
         // On: the row reads as the design's and OK opens Settings › About (where the update dot leads).
         app.getSharedPreferences("settings", 0).edit().putBoolean("updateAlerts", true).commit();
-        available("1.4-chadflix.30");
+        available("1.4-chadflix.33");
         assertTrue(NotifyCenterKt.logUpdate(home));
         changed(home);
         bell().getView().requestFocus();
         key(KeyEvent.KEYCODE_DPAD_CENTER);
-        assertEquals("ChadFlix 1.4-chadflix.30", rowTitle(0));
+        assertEquals("ChadFlix 1.4-chadflix.33", rowTitle(0));
         assertNotNull(text(root(), "Update Available · Install from Settings"));
         key(KeyEvent.KEYCODE_DPAD_CENTER);
         Intent next = shadowOf(home).getNextStartedActivity();
         assertEquals(SettingsActivity.class.getName(), next.getComponent().getClassName());
         assertEquals("ABOUT", next.getStringExtra("group"));
-        assertFalse(logged(store, "update:1.4-chadflix.30").getUnread());
+        assertFalse(logged(store, "update:1.4-chadflix.33").getUnread());
     }
 
     @Test public void theCenterWithTodaysKindsAndAnUpdate() throws Exception {
@@ -1262,6 +1264,9 @@ public class NotifyCenterScenesTest {
         NotifyMe.INSTANCE.hide();
     }
 
+    // ---------- helpers for Kotlin data ----------
+
+    /** Screen.notifyChanged (internal: its JVM name carries the module's). */
     private static void changed(Screen s) throws Exception {
         for (java.lang.reflect.Method m : s.getClass().getMethods())
             if (m.getName().startsWith("notifyChanged") && m.getParameterCount() == 0) { m.invoke(s); break; }
