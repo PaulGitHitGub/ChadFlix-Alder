@@ -52,16 +52,16 @@ public class RoomPlayScenesTest {
     private static long DURATION = 169 * 60_000L, AT = (71 * 60 + 3) * 1000L; // 1:11:03 of 2:49:00 (14-long-film moves them)
     private static long BUFFERED = -1; // where the buffer reaches (-1: where it plays)
     private static boolean TRAILER = false, LIVE = false; // the next player opened is a trailer's; its stream is live
-    private static CueGroup CUES = CueGroup.EMPTY_TIME_ZERO; // the cues the player has up
     private static boolean TEXT = false; // a subtitle track is on: the player measures where its cues reach
     private final List<String> calls = new ArrayList<>();
     private final boolean[] playing = {true};
+    private FakeDecoder decoder;
     private PlayerActivity player;
     private Host host;
     private View root;
 
     @Before public void setup() {
-        DURATION = 169 * 60_000L; AT = (71 * 60 + 3) * 1000L; BUFFERED = -1; TRAILER = false; LIVE = false; CUES = CueGroup.EMPTY_TIME_ZERO; TEXT = false;
+        DURATION = 169 * 60_000L; AT = (71 * 60 + 3) * 1000L; BUFFERED = -1; TRAILER = false; LIVE = false; TEXT = false;
         java.util.Locale.setDefault(java.util.Locale.US);
         new android.app.Instrumentation().setInTouchMode(false);
         RuntimeEnvironment.getApplication().getSharedPreferences("settings", 0).edit().putString("appLanguage", "en-US").commit();
@@ -131,7 +131,12 @@ public class RoomPlayScenesTest {
 
     // ---------------------------------------------------------------- the rig: the real player's controls over the picture
 
-    private ExoPlayer fakePlayer() {
+    private static final class FakeDecoder {
+        CueGroup currentCues = CueGroup.EMPTY_TIME_ZERO;
+    }
+
+    // Capture this decoder so a later open() cannot change an earlier player's cues.
+    private ExoPlayer fakePlayer(FakeDecoder source) {
         return (ExoPlayer) Proxy.newProxyInstance(getClass().getClassLoader(), new Class[]{ExoPlayer.class}, (proxy, m, args) -> {
             switch (m.getName()) {
                 case "getDuration": return DURATION;
@@ -145,7 +150,7 @@ public class RoomPlayScenesTest {
                 case "getCurrentTracks": return !TEXT ? Tracks.EMPTY : new Tracks(List.of(new Tracks.Group(new androidx.media3.common.TrackGroup(
                     new androidx.media3.common.Format.Builder().setSampleMimeType(androidx.media3.common.MimeTypes.APPLICATION_SUBRIP).build()),
                     false, new int[]{androidx.media3.common.C.FORMAT_HANDLED}, new boolean[]{true})));
-                case "getCurrentCues": return CUES;
+                case "getCurrentCues": return source.currentCues;
                 case "getPlaybackParameters": return PlaybackParameters.DEFAULT;
                 case "getTrackSelectionParameters": return androidx.media3.common.TrackSelectionParameters.DEFAULT_WITHOUT_CONTEXT;
                 case "pause": playing[0] = false; calls.add("pause"); return null;
@@ -178,7 +183,8 @@ public class RoomPlayScenesTest {
         player = Robolectric.buildActivity(PlayerActivity.class, new Intent().putExtra("type", "movie").putExtra("id", "tt0816692")
             .putExtra("videoId", "tt0816692").putExtra("name", "Interstellar").putExtra("isTrailer", TRAILER)).get();
         if (demoLaunch != null) { RoomPlayDemo.INSTANCE.start(player, demoLaunch, null); demoLaunch = null; } // as its onCreate asks
-        setField(player, "player", fakePlayer());
+        decoder = new FakeDecoder();
+        setField(player, "player", fakePlayer(decoder));
         setField(player, "view", new PlayerView(player));
         setField(player, "started", true);
         for (String panel : new String[]{"loading", "skip", "upNextPanel", "stillPanel", "stallPanel"}) {
@@ -3110,9 +3116,10 @@ public class RoomPlayScenesTest {
         List<Cue> cues = new ArrayList<>();
         if (cue != null) cues.add(cue);
         cues.addAll(Arrays.asList(more));
-        CUES = new CueGroup(cues, 0);
-        sv.setCues(cues);
-        callInstanceMethod(player, "cuesCame", ClassParameter.from(List.class, cues));
+        CueGroup group = new CueGroup(cues, 0);
+        decoder.currentCues = group;
+        sv.setCues(group.cues);
+        callInstanceMethod(player, "cuesCame", ClassParameter.from(List.class, group.cues));
         idle(20);
         return sv;
     }
