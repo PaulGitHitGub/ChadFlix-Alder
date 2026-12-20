@@ -422,10 +422,12 @@ public class ReleasesTest {
         assertSame(getField(activity,"calendarName"),root.findFocus()); // back on Calendar, as Back from Search leaves it
     }
 
-    @Test public void moviesLeftLandsOnSearchInCalendar() throws Exception {
+    @Test public void moviesLeftLandsOnHomeThenSearchInCalendar() throws Exception {
         calendarTab(new android.content.Intent());
         View movies = text(getField(activity,"bar"),"Movies");
-        assertSame(getField(activity,"magnifier"), movies.focusSearch(View.FOCUS_LEFT));
+        View home = text(getField(activity,"bar"),"Home");
+        assertSame(home, movies.focusSearch(View.FOCUS_LEFT));
+        assertSame(getField(activity,"magnifier"), home.focusSearch(View.FOCUS_LEFT));
     }
 
     /** Recheck6 visual follow-up: names built again while the remote is in the grid: the pill rests on the new Calendar. */

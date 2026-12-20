@@ -419,7 +419,8 @@ public class CwPosterTest {
     private static String key(MediaCardView card, String url) {
         Object look = callInstanceMethod(card, "getPictureLook");
         return callInstanceMethod(Images.INSTANCE, "key", ClassParameter.from(String.class, url),
-            ClassParameter.from(int.class, card.getWidthPx()), ClassParameter.from(Images.Look.class, look));
+            ClassParameter.from(int.class, ART7.equals(url) ? Math.min(1000, (card.getHeightPx() * 16 + 8) / 9) : card.getWidthPx()),
+            ClassParameter.from(Images.Look.class, look), ClassParameter.from(boolean.class, false));
     }
 
     /** Puts [pictures] in the image memory as if already downloaded, then lays out and loads each card. */

@@ -53,7 +53,7 @@ public class TabsEditorScenesTest {
         app.getSharedPreferences("settings", 0).edit().putString("appLanguage", "en-US").commit();
         Http.INSTANCE.setSaved(new File(app.getCacheDir(), "tabs_http"));
 
-        // Seed Stremboxd + Live channel addons so all 8 tabs exist
+        // Seed Stremboxd + Live channel addons so all 9 tabs exist
         JSONObject stremboxd = new JSONObject()
             .put("transportUrl", "http://127.0.0.1/stremboxd/manifest.json")
             .put("manifest", new JSONObject()
@@ -146,7 +146,7 @@ public class TabsEditorScenesTest {
         assertEquals("Tabs", ((TextView) focus()).getText().toString());
         key(KeyEvent.KEYCODE_DPAD_DOWN); // Top Bar
         await(() -> focus() != null && focus().getContentDescription() != null &&
-            focus().getContentDescription().toString().startsWith("Movies,"));
+            focus().getContentDescription().toString().startsWith("Home,"));
     }
 
     @Test public void scenesAndFullInteractions() throws Exception {
@@ -156,39 +156,40 @@ public class TabsEditorScenesTest {
         // The unread count moved to the bell (notifcenter-20261217): Settings › Tabs' Calendar shows no circle.
         assertNull(findText(root, "2"));
 
-        // Scene 1: focus on Calendar (index 2 -> Position 3 of 6)
+        // Scene 1: focus on Calendar (index 3 -> Position 4 of 7)
+        key(KeyEvent.KEYCODE_DPAD_RIGHT); // Movies
         key(KeyEvent.KEYCODE_DPAD_RIGHT); // Shows
         key(KeyEvent.KEYCODE_DPAD_RIGHT); // Calendar
-        assertEquals("Calendar, Position 3 of 6", focus().getContentDescription().toString());
-        assertNotNull(findText(root, "6 of 8 Shown"));
+        assertEquals("Calendar, Position 4 of 7", focus().getContentDescription().toString());
+        assertNotNull(findText(root, "7 of 9 Shown"));
         TextView hideBtn = findText(root, "Hide");
         assertNotNull(hideBtn);
         assertEquals("Hide Calendar", hideBtn.getContentDescription().toString());
         shot("scene-1");
 
-        // Scene 2: OK picks up Calendar, Left moves it in place to Position 2 of 6
+        // Scene 2: OK picks up Calendar, Left moves it in place to Position 3 of 7
         View pickedView = focus();
         key(KeyEvent.KEYCODE_DPAD_CENTER);
         assertSame(pickedView, focus()); // no rebuild / no focus bounce
-        assertEquals("Moving Calendar, Position 3 of 6", focus().getContentDescription().toString());
+        assertEquals("Moving Calendar, Position 4 of 7", focus().getContentDescription().toString());
         key(KeyEvent.KEYCODE_DPAD_LEFT);
         assertSame(pickedView, focus()); // stays on same view during move
-        assertEquals("Moving Calendar, Position 2 of 6", focus().getContentDescription().toString());
+        assertEquals("Moving Calendar, Position 3 of 7", focus().getContentDescription().toString());
         shot("scene-2");
 
-        // Back cancels the move in place and restores Calendar to Position 3 of 6
+        // Back cancels the move in place and restores Calendar to Position 4 of 7
         key(KeyEvent.KEYCODE_BACK);
         assertSame(pickedView, focus());
-        assertEquals("Calendar, Position 3 of 6", focus().getContentDescription().toString());
+        assertEquals("Calendar, Position 4 of 7", focus().getContentDescription().toString());
 
         // Move Right to Services, Down to Hide, OK hides Services
         key(KeyEvent.KEYCODE_DPAD_RIGHT); // Services
-        assertEquals("Services, Position 4 of 6", focus().getContentDescription().toString());
+        assertEquals("Services, Position 5 of 7", focus().getContentDescription().toString());
         key(KeyEvent.KEYCODE_DPAD_DOWN); // Hide button
         assertEquals("Hide Services", focus().getContentDescription().toString());
         key(KeyEvent.KEYCODE_DPAD_CENTER); // Hide Services
         assertFalse(Settings.INSTANCE.tabShown(app, "services"));
-        assertNotNull(findText(root, "5 of 8 Shown"));
+        assertNotNull(findText(root, "6 of 9 Shown"));
 
         // Scene 3: Down to Hide, Down to Hidden Tabs (+ Services)
         key(KeyEvent.KEYCODE_DPAD_DOWN); // Hide
@@ -210,17 +211,17 @@ public class TabsEditorScenesTest {
         key(KeyEvent.KEYCODE_DPAD_LEFT); // Letterboxd
         key(KeyEvent.KEYCODE_DPAD_LEFT); // My Lists
         key(KeyEvent.KEYCODE_DPAD_LEFT); // Calendar
-        assertEquals("Calendar, Position 3 of 6", focus().getContentDescription().toString());
+        assertEquals("Calendar, Position 4 of 7", focus().getContentDescription().toString());
         key(KeyEvent.KEYCODE_DPAD_CENTER); // pick up
-        key(KeyEvent.KEYCODE_DPAD_LEFT); // move to Position 2
+        key(KeyEvent.KEYCODE_DPAD_LEFT); // move to Position 3
         key(KeyEvent.KEYCODE_DPAD_CENTER); // drop
-        assertEquals("Calendar, Position 2 of 6", focus().getContentDescription().toString());
+        assertEquals("Calendar, Position 3 of 7", focus().getContentDescription().toString());
 
         // Verify saved prefs produce the exact bar Home would show
-        List<String> available = List.of("movies", "shows", "calendar", "services", "library", "letterboxd", "discover", "live");
+        List<String> available = List.of("home", "movies", "shows", "calendar", "services", "library", "letterboxd", "discover", "live");
         List<String> homeVisible = MainActivityKt.orderTabs(Settings.INSTANCE.tabOrder(app), available)
             .stream().filter(id -> Settings.INSTANCE.tabShown(app, id)).toList();
-        assertEquals(List.of("movies", "calendar", "shows", "library", "letterboxd", "discover"), homeVisible);
+        assertEquals(List.of("home", "movies", "calendar", "shows", "library", "letterboxd", "discover"), homeVisible);
 
         key(KeyEvent.KEYCODE_DPAD_DOWN); // Hide
         key(KeyEvent.KEYCODE_DPAD_DOWN); // Hidden Tabs
@@ -255,9 +256,12 @@ public class TabsEditorScenesTest {
         assertNotNull(findText(focus(), "Reset to Default"));
         // Blocker #1: Up from Reset when no hidden tabs lands back on Top Bar
         key(KeyEvent.KEYCODE_DPAD_UP);
-        assertTrue(focus().getContentDescription().toString().startsWith("Movies,"));
+        assertTrue(focus().getContentDescription().toString().startsWith("Home,"));
 
-        // Hide Default Tab (Movies) -> locked Home appears in preview & inspector says Opens on Home
+        // Hide Home, then the default tab (Movies). The locked Home fallback must still appear.
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        key(KeyEvent.KEYCODE_DPAD_CENTER);
+        assertFalse(Settings.INSTANCE.tabShown(app, "home"));
         key(KeyEvent.KEYCODE_DPAD_DOWN); // Hide Movies
         key(KeyEvent.KEYCODE_DPAD_CENTER);
         assertFalse(Settings.INSTANCE.tabShown(app, "movies"));
@@ -278,6 +282,9 @@ public class TabsEditorScenesTest {
         }
         openTabsEditor();
         View root = activity.getWindow().getDecorView();
+        key(KeyEvent.KEYCODE_DPAD_DOWN); // Hide Home
+        key(KeyEvent.KEYCODE_DPAD_CENTER);
+        assertFalse(Settings.INSTANCE.tabShown(app, "home"));
         key(KeyEvent.KEYCODE_DPAD_DOWN); // Hide Movies
         key(KeyEvent.KEYCODE_DPAD_CENTER);
         assertFalse(Settings.INSTANCE.tabShown(app, "movies"));
@@ -329,10 +336,10 @@ public class TabsEditorScenesTest {
 
     @Test public void cancelAndDropOrderAcrossAllPositionsAndNoFlash() throws Exception {
         openTabsEditor();
-        List<String> initial = List.of("Movies", "Shows", "Calendar", "Services", "My Lists", "Letterboxd");
+        List<String> initial = List.of("Home", "Movies", "Shows", "Calendar", "Services", "My Lists", "Letterboxd");
         assertEquals(initial, navStripTabNames());
 
-        // Test Back-cancel from every position (0..5) moving 1..3 steps Left and Right
+        // Test Back-cancel from every position (0..6) moving 1..3 steps Left and Right
         for (int pos = 0; pos < initial.size(); pos++) {
             for (int dir : new int[]{-1, 1}) {
                 for (int steps = 1; steps <= 3; steps++) {
@@ -358,27 +365,27 @@ public class TabsEditorScenesTest {
             }
         }
 
-        // Test OK-drop: move Shows (index 1) right 2 times -> index 3, verify exact DOM order and no flash
+        // Test OK-drop: move Shows (index 2) right 2 times -> index 4, verify exact DOM order and no flash
         while (!focus().getContentDescription().toString().startsWith("Shows,")) {
             String cur = focus().getContentDescription().toString();
             int curIdx = Integer.parseInt(cur.replaceAll(".*Position (\\d+) of.*", "$1")) - 1;
-            key(curIdx < 1 ? KeyEvent.KEYCODE_DPAD_RIGHT : KeyEvent.KEYCODE_DPAD_LEFT);
+            key(curIdx < 2 ? KeyEvent.KEYCODE_DPAD_RIGHT : KeyEvent.KEYCODE_DPAD_LEFT);
         }
         key(KeyEvent.KEYCODE_DPAD_CENTER);
         key(KeyEvent.KEYCODE_DPAD_RIGHT);
         key(KeyEvent.KEYCODE_DPAD_RIGHT);
         key(KeyEvent.KEYCODE_DPAD_CENTER); // drop
         assertEquals(1.0f, ((View) focus().getParent()).getAlpha(), 0.001f);
-        assertEquals(List.of("Movies", "Calendar", "Services", "Shows", "My Lists", "Letterboxd"), navStripTabNames());
+        assertEquals(List.of("Home", "Movies", "Calendar", "Services", "Shows", "My Lists", "Letterboxd"), navStripTabNames());
     }
 
-    @Test public void allEightTabsFitInsideCardWithoutOverlap() throws Exception {
-        // Turn on all 8 tabs (Movies, Shows, Calendar, Services, My Lists, Letterboxd, Discover, Live)
+    @Test public void allNineTabsFitInsideCardWithoutOverlap() throws Exception {
+        // Turn on all 9 tabs (Home, Movies, Shows, Calendar, Services, My Lists, Letterboxd, Discover, Live)
         Settings.INSTANCE.setTabShown(app, "discover", true);
         Settings.INSTANCE.setTabShown(app, "live", true);
         openTabsEditor();
         shadowOf(Looper.getMainLooper()).idle();
-        shot("scene-5-8tabs");
+        shot("scene-5-9tabs");
 
         // Walk up from focused tab pill -> wrap -> navStrip -> topBar -> topBarFrame (card's clipped preview container)
         ViewGroup wrap = (ViewGroup) focus().getParent();
@@ -392,12 +399,12 @@ public class TabsEditorScenesTest {
         assertEquals("Uniform scaling required", s, topBar.getScaleY(), 0.0001f);
         assertTrue("Scale must be <= 1f", s > 0f && s <= 1f);
 
-        // Compute visual [left, right] in topBarFrame coordinates for Avatar, Search, all 8 tabs, and Gear
+        // Compute visual [left, right] in topBarFrame coordinates for Avatar, Search, all 9 tabs, and Gear
         java.util.ArrayList<View> items = new java.util.ArrayList<>();
         items.add(topBar.getChildAt(0)); // Avatar
-        for (int i = 0; i < navStrip.getChildCount(); i++) items.add(navStrip.getChildAt(i)); // Search + 8 tabs
+        for (int i = 0; i < navStrip.getChildCount(); i++) items.add(navStrip.getChildAt(i)); // Search + 9 tabs
         items.add(topBar.getChildAt(2)); // Gear
-        assertEquals(11, items.size()); // Avatar + Search + 8 tabs + Gear
+        assertEquals(12, items.size()); // Avatar + Search + 9 tabs + Gear
 
         float prevRight = -1f;
         for (View v : items) {

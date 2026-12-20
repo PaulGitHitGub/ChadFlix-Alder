@@ -1305,15 +1305,18 @@ public class VoiceTest {
         }
     }
 
-    @Test public void moviesLinksLeftToSearchWithBingeCat() throws Exception {
+    @Test public void moviesLinksLeftThroughHomeToSearchWithBingeCat() throws Exception {
         enableSpeech();
         var home = homeBar(false);
         LinearLayout bar = getField(home, "navBar");
         View search = getField(home, "search");
         assertSame(search, bar.getChildAt(0));
-        TextView movies = bar.findViewById(search.getNextFocusRightId());
+        TextView first = bar.findViewById(search.getNextFocusRightId());
+        assertEquals("Home", first.getText().toString());
+        assertEquals(search.getId(), first.getNextFocusLeftId());
+        TextView movies = bar.findViewById(first.getNextFocusRightId());
         assertEquals("Movies", movies.getText().toString());
-        assertEquals(search.getId(), movies.getNextFocusLeftId());
+        assertEquals(first.getId(), movies.getNextFocusLeftId());
     }
 
     @Test public void cancelAndPage() throws Exception {
