@@ -28,7 +28,7 @@
     <string name="whats_new_earlier">الإصدارات السابقة</string>
     <string name="whats_new_part">الجزء %1$d من %2$d</string>
     <plurals name="whats_new_parts">
-        <item quantity="zero">%1$d جزء</item>
+        <item quantity="zero">لا أجزاء</item>
         <item quantity="one">جزء واحد</item>
         <item quantity="two">جزآن</item>
         <item quantity="few">%1$d أجزاء</item>
