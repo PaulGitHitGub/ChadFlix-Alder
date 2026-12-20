@@ -2221,7 +2221,7 @@ abstract class Screen : Activity() {
         const val ICON_BUTTON_H = 33 // the title page's icons
         /** The title page's like, watchlist and More Like This buttons, named by state: an icon button whose text is one of these draws it. */
         val TITLE_ICONS = mapOf("like" to R.drawable.ic_like, "liked" to R.drawable.ic_liked, "save" to R.drawable.ic_save, "saved" to R.drawable.ic_saved,
-            "layers" to R.drawable.ic_layers)
+            "party" to R.drawable.ic_watch_party, "layers" to R.drawable.ic_layers)
         const val PILL_MIN_W = 64 // Material's shortest text button
         const val CHIP_H = 24 // the mocks' 46–48 px chips
         const val CARD_GROW = 1.06f

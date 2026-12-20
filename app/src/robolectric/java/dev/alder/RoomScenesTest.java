@@ -1293,11 +1293,12 @@ public class RoomScenesTest {
     }
 
     private DetailsActivity details() throws Exception {
+        image("cards", "https://art.test/title#1000#trimmed", art("logo.png"));
         image("screens", "https://art.test/back#1920", art("back.jpg"));
         Intent intent = new Intent().putExtra("id", "tt0816692").putExtra("type", "movie").putExtra("name", "Interstellar");
         DetailsActivity a = Robolectric.buildActivity(DetailsActivity.class, intent).setup().get();
         controller = null;
-        Meta movie = new Meta(new JSONObject().put("type", "movie").put("id", "tt0816692").put("name", "Interstellar").put("releaseInfo", "2014")
+        Meta movie = new Meta(new JSONObject().put("logo", "https://art.test/title").put("type", "movie").put("id", "tt0816692").put("name", "Interstellar").put("releaseInfo", "2014")
             .put("runtime", "169 min").put("genres", new JSONArray().put("Adventure"))
             .put("trailers", new JSONArray().put(new JSONObject().put("source", "yt1").put("type", "Trailer")))
             .put("description", "The adventures of a group of explorers who make use of a newly discovered wormhole to surpass the limitations on human space travel and conquer the vast distances involved in an interstellar voyage."), null);
@@ -1313,7 +1314,7 @@ public class RoomScenesTest {
         return a;
     }
 
-    @Test public void titlePageOffersWatchPartyAfterTrailerAndOpensHostMovie() throws Exception {
+    @Test public void titlePageOffersWatchPartyIconAndOpensHostMovie() throws Exception {
         profile("Maya", MAYA);
         DetailsActivity a = details();
         View root = a.getWindow().getDecorView();
@@ -1321,22 +1322,43 @@ public class RoomScenesTest {
         TextView together = getField(a, "togetherButton");
         assertNotNull(together);
         TextView play = getField(a, "playButton");
-        assertEquals("Watch Party", together.getText().toString());
-        TextView trailer = getField(a,"trailerButton");
-        assertNull(getField(a,"guideButton"));
-        assertTrue(play.getLeft() < trailer.getLeft() && trailer.getLeft() < together.getLeft());
-        for (View pill : List.of(play,trailer,together)) assertFalse(pill.getDefaultFocusHighlightEnabled());
-        assertSame(trailer,play.focusSearch(View.FOCUS_RIGHT));
-        assertSame(together,trailer.focusSearch(View.FOCUS_RIGHT));
-        assertSame(trailer,together.focusSearch(View.FOCUS_LEFT));
-        assertSame(play,trailer.focusSearch(View.FOCUS_LEFT));
-        assertEquals(together.getId(),together.getNextFocusRightId());
+        TextView trailer = getField(a, "trailerButton");
+        TextView similar = getField(a, "similarButton");
+        ViewGroup row = getField(a, "buttonRow");
+        assertSame(getField(a, "listButton"), row.getChildAt(0));
+        assertSame(getField(a, "watchlistButton"), row.getChildAt(1));
+        assertSame(together, row.getChildAt(2));
+        assertSame(similar, row.getChildAt(3));
+        assertEquals(View.INVISIBLE, similar.getVisibility());
+        assertEquals(together.getId(), together.getNextFocusRightId());
+        assertEquals("Watch Party", together.getContentDescription());
+        assertNull(getField(a, "guideButton"));
+        for (View button : List.of(play, trailer, together)) assertFalse(button.getDefaultFocusHighlightEnabled());
+        assertSame(trailer, play.focusSearch(View.FOCUS_RIGHT));
+        assertSame(play, trailer.focusSearch(View.FOCUS_LEFT));
+        assertSame(row.getChildAt(1), together.focusSearch(View.FOCUS_LEFT));
+        // ShadowActivity stores currentFocus separately from the actual window focus.
+        root.getViewTreeObserver().addOnGlobalFocusChangeListener((old, now) -> shadowOf(a).setCurrentFocus(now));
         together.setFocusableInTouchMode(true);
         play.setFocusableInTouchMode(true);
-        together.requestFocus();
         // Ends at, top left, in the Home facts line's gold: the words at 80%, the time full TUNGSTEN.
         setField(a, "endsLeftMs", 169 * 60_000L);
         callInstanceMethod(a, "showEnds");
+        assertTrue(play.requestFocus());
+        shot("rest", root, null);
+        assertTrue(together.requestFocus());
+        HeroFocusState saved = callInstanceMethod(a, "captureHeroFocus");
+        assertEquals(HeroControlFocus.TOGETHER, saved.getControl());
+        assertTrue(play.requestFocus());
+        View target = callInstanceMethod(a, "heroFocusView", ClassParameter.from(HeroFocusState.class, saved));
+        callInstanceMethod(a, "restoreHeroFocus", ClassParameter.from(View.class, target));
+        shot("focused", root, null);
+        assertTrue(together.hasFocus());
+        assertEquals("Watch Party", ((TextView) getField(a, "rowWords")).getText().toString());
+        callInstanceMethod(a, "revealSimilar", ClassParameter.from(TextView.class, similar));
+        idle(300);
+        assertSame(similar, together.focusSearch(View.FOCUS_RIGHT));
+        assertTrue(together.hasFocus());
         TextView ends = (TextView) ((kotlin.Lazy<?>) getField(a, "endsAt$delegate")).getValue();
         assertEquals(View.VISIBLE, ends.getVisibility());
         assertEquals(Screen.TUNGSTEN & 0xCCFFFFFF, ends.getCurrentTextColor());
@@ -1349,7 +1371,7 @@ public class RoomScenesTest {
         assertEquals("Ends at ".length(), line.getSpanStart(gold[0]));
         assertEquals(line.length(), line.getSpanEnd(gold[0]));
         shot("H1-details", root, null);
-        together.performClick();
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
         idle(50);
         Dialog card = ShadowDialog.getLatestDialog();
         assertTrue(card.isShowing());
@@ -1372,6 +1394,8 @@ public class RoomScenesTest {
         RoomUi.INSTANCE.setAvailable(false);
         DetailsActivity a = details();
         assertNull(getField(a, "togetherButton"));
+        assertSame(getField(a, "playButton"), callInstanceMethod(a, "heroFocusView",
+            ClassParameter.from(HeroFocusState.class, new HeroFocusState(HeroControlFocus.TOGETHER, 0))));
         assertNull(getField(a, "guideButton"));
     }
 

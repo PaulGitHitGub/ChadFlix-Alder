@@ -135,7 +135,7 @@ internal enum class HeroControlFocus {
     GUIDE,
     SIMILAR,
     TRAILER,
-    TOGETHER, // Watch Party, after Trailer
+    TOGETHER, // Watch Party, after Watchlist
     START_OVER,
     LIST,
     WATCHLIST,
@@ -198,11 +198,11 @@ internal fun resolveHeroFocusTarget(
 }
 
 /**
- * The title page's word buttons, left to right: Play (or Resume), Trailer, Watch Party, then Sources or More Episodes. A
+ * The title page's word buttons, left to right: Play (or Resume), Trailer, then Sources or More Episodes. A
  * caught-up show leads with More Episodes in Play's place ([play] is then [guide]), so it stays first.
  */
-internal fun <T : Any> titlePills(play: T, trailer: T?, guide: T?, together: T? = null): List<T> =
-    listOfNotNull(play, trailer, together, guide).distinct()
+internal fun <T : Any> titlePills(play: T, trailer: T?, guide: T?): List<T> =
+    listOfNotNull(play, trailer, guide).distinct()
 
 /** Only the Trailer button reorders IMDb streams. Previews share the original list from [orderTrailerStreams]. */
 internal fun titleTrailerStreams(streams: List<Stream>, quality: Int): List<Stream> =
@@ -466,7 +466,7 @@ class DetailsActivity : Screen() {
     private var similarButton: TextView? = null
     private lateinit var playButton: TextView
     private var trailerButton: TextView? = null
-    private var togetherButton: TextView? = null // Watch Party, after Trailer
+    private var togetherButton: TextView? = null // Watch Party, after Watchlist
     private var startOverButton: TextView? = null
     private lateinit var infoOverlay: FrameLayout
     private var guideOpen = false
@@ -1112,11 +1112,13 @@ class DetailsActivity : Screen() {
         }
         // Watch Party: a released film with a public id, while the room service is wired in; Host Movie opens first.
         val together = if (!awaiting && canHost(type, metaId)) Profiles.active(this)?.let { me ->
-            titleAction(getString(R.string.room_watch_together), rest = rest).apply { setOnClickListener { hostMovieCard(me) { RoomUi.movie = togetherMovie(); openSources(metaId, startOver = false, pick = true, together = true) } } }
+            iconButton("party", getString(R.string.room_watch_together), onFocus = ::showRowWords) {
+                hostMovieCard(me) { RoomUi.movie = togetherMovie(); openSources(metaId, startOver = false, pick = true, together = true) }
+            }.apply { if (android.os.Build.VERSION.SDK_INT >= 26) defaultFocusHighlightEnabled = false }
         } else null
         togetherButton = together
-        val actions = titlePills(playButton, trailerButton, guideButton, together)
-        val icons = listOfNotNull(startOver, listButton, watchlistButton, similarButton)
+        val actions = titlePills(playButton, trailerButton, guideButton)
+        val icons = listOfNotNull(startOver, listButton, watchlistButton, together, similarButton)
         icons.forEach { it.id = View.generateViewId() }
         rowWords = text("", SMALL, color = TEXT_2).onArt().apply {
             maxLines = 1
@@ -1169,7 +1171,7 @@ class DetailsActivity : Screen() {
             button.setOnFocusChangeListener { v, has ->
                 style.onFocusChange(v, has)
                 if (has) {
-                    upFrom = when (v) { trailerButton -> HeroControlFocus.TRAILER; guideButton -> HeroControlFocus.GUIDE; togetherButton -> HeroControlFocus.TOGETHER; else -> HeroControlFocus.PLAY }
+                    upFrom = when (v) { trailerButton -> HeroControlFocus.TRAILER; guideButton -> HeroControlFocus.GUIDE; else -> HeroControlFocus.PLAY }
                     icons.forEach { it.nextFocusDownId = v.id }
                     castChips.forEach { it.nextFocusUpId = v.id }
                     // Only the ways back are remembered: from a face to this button, from this button to its icon.
@@ -2193,7 +2195,7 @@ class DetailsActivity : Screen() {
      */
     private fun linkCast() {
         if (!::playButton.isInitialized || castChips.isEmpty()) return
-        val pills = titlePills(playButton, trailerButton, guideButton, togetherButton)
+        val pills = titlePills(playButton, trailerButton, guideButton)
         val up = rememberedPill(pills, heroFocusView(HeroFocusState(upFrom)))
         castChips.forEach { it.nextFocusUpId = up.id }
         pills.forEach { it.nextFocusDownId = View.NO_ID }
