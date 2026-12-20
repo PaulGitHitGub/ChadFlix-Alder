@@ -190,6 +190,34 @@ class NotifyTest {
         assertTrue(other.withDetails(details.put("imdb_id", JSONObject.NULL)).needsId)
     }
 
+    @Test fun aCardWithoutTmdbsPosterShowsMetaHubsNotTheArt() {
+        // A title page whose poster was MetaHub's or a rated one: no TMDB path is saved.
+        for (poster in listOf("https://images.metahub.space/poster/small/tt42/img", "https://api.ratingposterdb.com/k/imdb/poster-default/tt42.jpg", null)) {
+            val saved = NotifyFilm.from(WatchTitle("tt42", "movie", "Body Cam", poster, null), now)!!
+            assertNull(saved.path)
+            assertEquals("https://images.metahub.space/poster/small/tt42/img", saved.cardPoster)
+        }
+        val tmdb = NotifyFilm.from(WatchTitle("tt42", "movie", "Body Cam", "https://image.tmdb.org/t/p/w500/abc.jpg", null), now)!!
+        assertEquals("https://image.tmdb.org/t/p/w342/abc.jpg", tmdb.cardPoster)
+        assertNull(film.copy(id = "tmdb:2").cardPoster) // no IMDb id: the title's art, decoded to cover the card
+        assertEquals("https://images.metahub.space/poster/small/tt7/img",
+            ShowAlert("tt7", null, "Daredevil", null, false, 0).card().cardPoster)
+        assertEquals("https://image.tmdb.org/t/p/w342/d.jpg", ShowAlert("tt7", null, "Daredevil", "/d.jpg", false, 0).card().cardPoster)
+        // A film already checked keeps asking TMDB until it has the poster; the details fill it in, and it is saved.
+        val checked = film.checked(now, false)
+        val filled = checked.withDetails(JSONObject("""{"id":2,"imdb_id":"tt42","poster_path":"/p.jpg"}"""))
+        assertEquals("/p.jpg", filled.path)
+        assertEquals("/p.jpg", NotifyList.decode(NotifyList(listOf(filled)).encode())!!.films.single().path)
+        assertEquals("/p.jpg", filled.withDetails(JSONObject("""{"id":2,"imdb_id":"tt42","poster_path":"/q.jpg"}""")).path)
+        // When TMDB had none, the time it said so is kept (so it is asked at most weekly), and old saves without it still read.
+        val asked = checked.copy(posterAsked = now)
+        assertEquals(now, NotifyList.decode(NotifyList(listOf(asked)).encode())!!.films.single().posterAsked)
+        assertFalse(checked.json().has("asked"))
+        assertEquals(0L, NotifyFilm.read(checked.json()).posterAsked)
+        val known = checked.copy(tmdb = "tmdb:2")
+        assertEquals(known, known.withDetails(JSONObject("""{"id":2,"imdb_id":"tt42"}"""))) // no news: nothing to save
+    }
+
     @Test fun budgetsFairnessAndBackoffAcrossRestart() {
         val today = localEpochDay(now)
         val all = List(20) { film.copy(id = "tt$it", added = now + it, day = if (it in 1..9) today + it else null) }

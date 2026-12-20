@@ -266,7 +266,7 @@ internal fun Screen.notifyMenu(title: WatchTitle, play: () -> Unit) {
         actions += getString(R.string.remove_from_list, getString(R.string.notify_me)) to ::remove
     } else {
         if (!old.needsId) actions += getString(R.string.notify_open) to {
-            startActivity(homeDetailsIntent("movie", old.id, old.name, old.poster, null, null, null))
+            startActivity(homeDetailsIntent("movie", old.id, old.name, old.cardPoster, null, null, null))
         }
         actions += getString(R.string.notify_stop) to ::remove
     }
@@ -297,11 +297,12 @@ internal fun Screen.nowWatchable(arrivals: List<NotifyFilm>) {
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
         accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         isFocusable = false
-        if (f.poster != null) addView(ImageView(context).apply {
+        val poster = f.cardPoster
+        if (poster != null) addView(ImageView(context).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
             background = rounded(HomeStyle.PLACEHOLDER, 4)
             clipToOutline = true
-            Images.load(f.poster, this, dp(33))
+            Images.load(poster, this, dp(33))
         }, LinearLayout.LayoutParams(dp(33), dp(50)).apply { marginEnd = dp(10) })
     }
     val words = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }

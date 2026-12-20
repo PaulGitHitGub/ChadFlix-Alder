@@ -22,6 +22,7 @@ internal data class NotifyFilm @JvmOverloads constructor(
     val tier: String? = null, // "4K · Web": kept, unlike [source], which names the add-on
     val episode: TvEpisode? = null, // Only on display cards, never part of a movie subscription.
     val show: ShowAlert? = null,
+    val posterAsked: Long = 0, // ChadFlix: when TMDB last answered with no poster for it ([POSTER_RETRY])
 ) {
     val ready get() = match > 0
     val incomplete get() = attempt > checked
@@ -31,6 +32,8 @@ internal data class NotifyFilm @JvmOverloads constructor(
     /** New and confirmed: Ready from Notify Me, the red dot and the count. A hit not reconfirmed claims nothing. */
     val news get() = unread && verified
     val poster get() = path?.let { "https://image.tmdb.org/t/p/w342$it" }
+    /** ChadFlix: the Notify Me card's poster: TMDB's saved one, else MetaHub's for an IMDb title (a title page whose poster was MetaHub's or a rated one saves no path). */
+    val cardPoster get() = poster ?: metahubPoster(show?.id ?: episode?.show ?: id)
     val needsId get() = id.startsWith("tmdb:")
     fun matches(key: String) = key == id || key == tmdb
     fun checked(now: Long, found: Boolean?, label: String? = null, quality: String? = null) = when (found) {
@@ -42,8 +45,10 @@ internal data class NotifyFilm @JvmOverloads constructor(
     fun json() = JSONObject().put("id", id).put("name", name).put("added", added).putOpt("year", year)
         .putOpt("path", path).putOpt("tmdb", tmdb).putOpt("day", day).put("attempt", attempt)
         .put("checked", checked).put("match", match).put("alerted", alerted).put("unread", unread).putOpt("tier", tier)
+        .apply { if (posterAsked > 0) put("asked", posterAsked) }
 
     companion object {
+        const val POSTER_RETRY = 7 * 24 * 3600_000L
         fun validId(id: String) = imdbMovie.matches(id) || tmdbMovie.matches(id)
         fun from(title: WatchTitle, now: Long): NotifyFilm? {
             if (title.type != "movie" || !validId(title.id)) return null
@@ -54,7 +59,7 @@ internal data class NotifyFilm @JvmOverloads constructor(
         fun read(j: JSONObject) = NotifyFilm(j.getString("id"), j.getString("name"), j.getLong("added"),
             j.text("year"), j.text("path"), j.text("tmdb"), if (j.has("day")) j.getLong("day") else null,
             j.getLong("attempt"), j.getLong("checked"), j.getLong("match"), j.getBoolean("alerted"), j.getBoolean("unread"),
-            tier = j.text("tier")?.takeIf { it.length <= 40 && "://" !in it }).also {
+            tier = j.text("tier")?.takeIf { it.length <= 40 && "://" !in it }, posterAsked = j.optLong("asked")).also {
             require(validId(it.id) && (it.tmdb == null || tmdbMovie.matches(it.tmdb)) && it.name.isNotBlank())
             require(it.path == null || posterPath.matches(it.path))
             require(it.day == null || it.day in -100000L..300000L)

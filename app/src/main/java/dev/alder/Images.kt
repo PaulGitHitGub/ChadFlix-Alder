@@ -159,30 +159,43 @@ object Images {
         url: String?, into: ImageView, widthPx: Int, orElse: String? = null, urgent: Boolean = false, look: Look? = null,
         failed: (() -> Unit)? = null, wide: Boolean = false, tagByVariant: Boolean = false, keep: Boolean = false,
         thenElse: String? = null, // ChadFlix: tried when [orElse] fails too (a card's poster, then MetaHub's, then its art)
+        original: Boolean = false, // ChadFlix: the title page's art, TMDB's full-size copy ([sizedImageUrl]); dropped for [orElse]
+        // ChadFlix: a poster card's 16:9 art, the last of its chain, is decoded [artWidth] wide (its height covers the card) so the
+        // crop isn't stretched; its own key, as every width has.
+        art: String? = null, artWidth: Int = 0,
         done: (() -> Unit)? = null,
     ) {
+        if (url != null && url == art && artWidth > 0 && artWidth != widthPx) return load(url, into, artWidth, orElse, urgent, look,
+            failed, wide, tagByVariant, keep, thenElse, original, done = done)
         if (url == null) {
-            if (orElse != null) load(orElse, into, widthPx, orElse = thenElse, look = look, failed = failed, tagByVariant = tagByVariant, keep = keep, done = done)
+            if (orElse != null) load(orElse, into, widthPx, orElse = thenElse, look = look, failed = failed, tagByVariant = tagByVariant, keep = keep, art = art, artWidth = artWidth, done = done)
             else { into.tag = null; into.setImageDrawable(null); failed?.invoke() }
             return
         }
-        val key = key(url, widthPx, look)
+        val full = original && widthPx > 1280 && tmdb.containsMatchIn(url)
+        val key = key(url, widthPx, look, full)
         // Episodes without a still share the series art, blurred for some and clear for others.
         val tag: Any = if (tagByVariant) ImageVariant(url, widthPx, look) else url
         into.tag = tag
         cache(widthPx, wide).get(key)?.let { into.setImageBitmap(it); done?.invoke(); return }
         // ChadFlix: a picture found missing (404, or not a picture) isn't asked for again while there's another to show.
-        if (orElse != null && url in gone) return load(orElse, into, widthPx, orElse = thenElse, look = look, failed = failed, tagByVariant = tagByVariant, keep = keep, done = done)
-        if (!keep) into.setImageDrawable(null)
+        if (orElse != null && url in gone) return load(orElse, into, widthPx, orElse = thenElse, look = look, failed = failed, tagByVariant = tagByVariant, keep = keep, art = art, artWidth = artWidth, done = done)
+        // ChadFlix: the 1280 px copy already in memory (Home's full-screen art) shows until the original lands.
+        val smaller = if (full) cache(widthPx, wide).get(key(url, widthPx, look)) else null
+        // done runs again when the original lands; its callers only fade in or refresh, so twice is harmless.
+        if (smaller != null) { into.setImageBitmap(smaller); done?.invoke() } else if (!keep) into.setImageDrawable(null)
         (if (inFlight.containsKey(key)) joiners else if (urgent) urgentPool else pool).execute(object : ImageJob {
             override val request get() = tag
             override fun run() {
                 if (into.tag != tag) return // the view moved on while this waited
-                val bitmap = bitmap(url, widthPx, look, wide)
+                // An original nobody will see (the page was left) isn't decoded or kept.
+                val bitmap = bitmap(url, widthPx, look, wide, full, still = if (full) ({ into.tag == tag && pageOpen(into) }) else null)
                 main.post {
                     ifCurrentImage(into.tag, tag) {
                         if (bitmap != null) { into.setImageBitmap(bitmap); done?.invoke() }
-                        else if (orElse != null) load(orElse, into, widthPx, orElse = thenElse, look = look, failed = failed, tagByVariant = tagByVariant, keep = keep, done = done)
+                        // ChadFlix: a failed original keeps what's showing and falls back to the 1280 px copy (instant when in memory).
+                        else if (full) { if (pageOpen(into)) load(url, into, widthPx, orElse, urgent, look, failed, wide, tagByVariant, keep = true, thenElse = thenElse, done = done) }
+                        else if (orElse != null) load(orElse, into, widthPx, orElse = thenElse, look = look, failed = failed, tagByVariant = tagByVariant, keep = keep, art = art, artWidth = artWidth, done = done)
                         else failed?.invoke()
                     }
                 }
@@ -277,16 +290,22 @@ object Images {
      * The picture at this size: from memory, or downloaded and decoded once however many ask at the same time (a
      * prefetch and then the view it was for wait on the same work instead of doing it twice).
      */
-    private fun bitmap(url: String, widthPx: Int, look: Look? = null, wide: Boolean = false): Bitmap? {
-        val key = key(url, widthPx, look)
+    private fun bitmap(url: String, widthPx: Int, look: Look? = null, wide: Boolean = false, original: Boolean = false,
+                       still: (() -> Boolean)? = null): Bitmap? {
+        val key = key(url, widthPx, look, original)
         cache(widthPx, wide).get(key)?.let { return it }
         val mine = FutureTask {
             runCatching {
-                val bytes = Http.bytes(sized(url, look?.fetchPx?.takeIf { it > 0 } ?: widthPx), strict = true)
-                val picture = if (look == null) decode(bytes, widthPx) else decode(bytes, widthPx, Bitmap.Config.ARGB_8888, look.mutable)
-                if (picture == null) gone.add(url)
+                // ChadFlix: an original (2-3 MB) skips the disk cache so it can't push posters out; its decoded copy stays in memory.
+                val bytes = Http.bytes(sizedImageUrl(url, look?.fetchPx?.takeIf { it > 0 } ?: widthPx, original), strict = true, cache = !original)
+                if (still?.invoke() == false) return@runCatching null
+                // An original is decoded no wider than 1920 px: a 4K UI would make it 33 MB, more than the whole art store.
+                val decodePx = if (original) minOf(widthPx, ORIGINAL_MAX_PX) else widthPx
+                val picture = if (look == null) decode(bytes, decodePx) else decode(bytes, decodePx, Bitmap.Config.ARGB_8888, look.mutable)
+                // A failed original says nothing about the smaller copies Home uses: only those are marked missing.
+                if (picture == null && !original) gone.add(url)
                 if (look == null) picture else picture?.let(look.paint)
-            }.onFailure { if (it is HttpError && (it.code == 404 || it.code == 410)) gone.add(url) }
+            }.onFailure { if (!original && it is HttpError && (it.code == 404 || it.code == 410)) gone.add(url) }
                 .getOrNull()?.also { cache(widthPx, wide).put(key, it) }
         }
         val task = inFlight.putIfAbsent(key, mine) ?: mine
@@ -299,25 +318,6 @@ object Images {
     /** ChadFlix: the picture at this size if it's in memory now, else null (nothing is fetched). */
     fun cachedBitmap(url: String, widthPx: Int, look: Look? = null, wide: Boolean = false): Bitmap? = cache(widthPx, wide).get(key(url, widthPx, look))
 
-    /** Exit reads only the encoded copies Details and the player already use. No connection or shared bitmap. */
-    internal fun cachedExitArt(url: String, screenWidth: Int, active: () -> Boolean): Bitmap? {
-        val width = (screenWidth / 8).coerceAtLeast(1)
-        for (address in listOf(sized(url, width), sized(url, screenWidth)).distinct()) {
-            if (!active()) return null
-            val bytes = runCatching { Http.cachedImage(address) }.getOrNull() ?: continue
-            if (!active()) return null
-            val src = decode(bytes, width, Bitmap.Config.ARGB_8888) ?: continue
-            var blurred: Bitmap? = null
-            try {
-                if (active()) blurred = frost(src, width, active)
-                return blurred
-            } finally {
-                if (src !== blurred && !src.isRecycled) src.recycle()
-            }
-        }
-        return null
-    }
-
     /** ChadFlix: lets go of a picture fetched ahead that's no longer wanted (views showing it keep it). */
     fun forget(url: String, widthPx: Int, look: Look? = null, wide: Boolean = false) { cache(widthPx, wide).forget(key(url, widthPx, look)) }
 
@@ -326,9 +326,7 @@ object Images {
      * version (RenderEffect needs 12), costs one pass per picture instead of a GPU blur every frame, and the tiny
      * result scales up smooth. Call off the main thread.
      */
-    fun frost(src: Bitmap, w: Int = 120): Bitmap = checkNotNull(frost(src, w, null))
-
-    private fun frost(src: Bitmap, w: Int, active: (() -> Boolean)?): Bitmap? {
+    fun frost(src: Bitmap, w: Int = 120): Bitmap {
         val h = maxOf(1, w * src.height / src.width)
         // Hardware bitmaps can't be read back; shrink in two steps, or the result gets grainy.
         val soft = if (src.onGpu()) src.copy(Bitmap.Config.ARGB_8888, false) else src
@@ -341,10 +339,6 @@ object Images {
         val r = 2
         repeat(2) {
             for (horizontal in listOf(true, false)) {
-                if (active?.invoke() == false) {
-                    if (small !== src) small.recycle()
-                    return null
-                }
                 val n = if (horizontal) w else h
                 val lines = if (horizontal) h else w
                 val step = if (horizontal) 1 else w
@@ -378,8 +372,15 @@ object Images {
 
     fun sized(url: String, widthPx: Int) = sizedImageUrl(url, widthPx)
 
+    /** ChadFlix: [view]'s page is still open: not yet attached on a fast first open counts, a page left (Back) doesn't. */
+    private fun pageOpen(view: ImageView) = (view.context as? android.app.Activity)?.let { !it.isFinishing && !it.isDestroyed } ?: view.isAttachedToWindow
+
+    /** ChadFlix: the widest an original is decoded ([load]'s original). */
+    private const val ORIGINAL_MAX_PX = 1920
+
     // One copy per size: a card's small copy must never stand in for the full-screen art (it would be blurry).
-    private fun key(url: String, widthPx: Int, look: Look? = null) = "$url#$widthPx" + (look?.name?.let { "#$it" } ?: "")
+    private fun key(url: String, widthPx: Int, look: Look? = null, original: Boolean = false) =
+        "$url#$widthPx" + (look?.name?.let { "#$it" } ?: "") + (if (original) "#original" else "")
 
     private fun decode(bytes: ByteArray, widthPx: Int, config: Bitmap.Config = GPU_BITMAP, mutable: Boolean = false): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -463,8 +464,9 @@ internal fun metahubPoster(id: String): String? =
 
 /**
  * TMDB serves every picture in a few widths: a card needs the 780 px copy, full-screen art the 1280 px one (as NuvioTV
- * asks). Never the original: at 2-3 MB and 3840 px it took long to decode on the TV and filled the disk cache, pushing
- * posters out so they downloaded again.
+ * asks). Not the original for Home: at 2-3 MB and 3840 px it took long to decode on the TV and filled the disk cache, pushing
+ * posters out so they downloaded again. ChadFlix: [original] is the title page's art only: TMDB's original, decoded down to
+ * the screen's width (at most 1920 px) and kept out of the disk cache ([Images.load]).
  */
-internal fun sizedImageUrl(url: String, widthPx: Int) =
-    sharpImageUrl(url).replace(tmdb, "$1${if (widthPx <= 780) "w780" else "w1280"}/")
+internal fun sizedImageUrl(url: String, widthPx: Int, original: Boolean = false) =
+    sharpImageUrl(url).replace(tmdb, "$1${if (widthPx <= 780) "w780" else if (original && widthPx > 1280) "original" else "w1280"}/")

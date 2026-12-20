@@ -212,9 +212,13 @@ internal object NotifyChecks {
                         if (budget.calls >= 10) break
                         if (store.list!!.find(original.id) !== original) continue
                         current = original
-                        if (original.needsId || original.attempt == 0L && original.day == null) {
+                        // ChadFlix: a film saved without TMDB's poster asks for it again (its name and date refresh too), at most
+                        // weekly once TMDB has answered without one. An answer that changes nothing writes nothing.
+                        val askPoster = original.path == null && System.currentTimeMillis() - original.posterAsked !in 0 until NotifyFilm.POSTER_RETRY
+                        if (original.needsId || askPoster || original.attempt == 0L && original.day == null) {
                             val mapped = request { original.withDetails(JSONObject(Http.probe(Tmdb.notifyMovie(original.id), null, it))) }
-                            if (mapped != null) {
+                                ?.let { if (it.path == null) it.copy(posterAsked = System.currentTimeMillis()) else it }
+                            if (mapped != null && mapped != original) {
                                 val merged = store.list!!.resolve(original, mapped)
                                 save(merged)
                                 current = merged.find(mapped.id)

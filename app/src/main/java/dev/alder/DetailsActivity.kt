@@ -542,10 +542,17 @@ class DetailsActivity : Screen() {
             heroArt.enter(ART_MS).scaleX(1f).scaleY(1f).start()
             refrost()
         }
+        // ChadFlix: the art TMDB's original was asked for: once per page, and only for the page's final art.
+        var sharpArt: String? = null
         fun showArt(art: String?) {
-            if (heroArt.tag != art) Images.load(art, heroArt, artWidth, urgent = true) {
-                if (!directGuide && !guideOpen) heroArt.enter().alpha(1f).start()
-                refrost()
+            val sharp = art != null && art != poster && art != sharpArt
+            if (heroArt.tag != art || sharp) {
+                if (sharp) sharpArt = art
+                // keep: the picture showing stays until this one lands (other art from the details no longer blanks the hero).
+                Images.load(art, heroArt, artWidth, urgent = true, original = sharp, keep = true) {
+                    if (!directGuide && !guideOpen) heroArt.enter().alpha(1f).start()
+                    refrost()
+                }
             }
         }
         // ChadFlix: from Home the card's art is the page's art, so it never waits on the details; elsewhere the details'
@@ -557,7 +564,10 @@ class DetailsActivity : Screen() {
             else -> Tmdb.savedBackdrop(metaId) ?: m?.background ?: initialArt ?: poster // the kept title-free one, as Sources shows
         }
         (initialArt ?: poster)?.let { first ->
-            Images.load(first, heroArt, artWidth, urgent = true, failed = {
+            // Only from Home is the card's art final; elsewhere the details may pick other art, so this opens at 1280 px.
+            val sharp = fromHome && first == initialArt
+            if (sharp) sharpArt = first
+            Images.load(first, heroArt, artWidth, urgent = true, original = sharp, failed = {
                 if (first == initialArt) { cardArtFailed = true; showArt(pageArt(meta)) }
             }) { arrive() }
             // ChadFlix: still on its way: the home card's backdrop (the same picture, smaller, already in memory) opens
