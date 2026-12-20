@@ -131,13 +131,13 @@ public class ImageTrimTest {
         cards.put("still#320#blurred", art);
         var old = new ImageView(home);
         var blur = Images.INSTANCE.getBlurred();
-        Images.INSTANCE.load("still", old, 320, null, false, blur, null, false, true, false, null, null);
+        Images.INSTANCE.load("still", old, 320, null, false, blur, null, false, true, false, null, false, null, 0, null);
         Images.INSTANCE.trim();
         Images.INSTANCE.retainForRebuild(old, false);
         old.setImageDrawable(null);
         assertSame(art, cards.snapshot().get("still#320#blurred"));
         var fresh = new ImageView(home);
-        Images.INSTANCE.load("still", fresh, 320, null, false, blur, null, false, true, false, null, null);
+        Images.INSTANCE.load("still", fresh, 320, null, false, blur, null, false, true, false, null, false, null, 0, null);
         assertSame(art, ((BitmapDrawable) fresh.getDrawable()).getBitmap());
         assertSame(poster, Images.INSTANCE.cachedBitmap("still", 320, null, false));
     }
