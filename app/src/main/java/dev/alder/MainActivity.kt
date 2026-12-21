@@ -1274,6 +1274,7 @@ class MainActivity : Screen() {
                 if (g == generation) result.onSuccess { library = it }
             }
         }
+        if (notifyList !== readNotify()) refreshNotify()
         if (activityCatalog != null) {
             refreshLibrary?.invoke()
             touched = false
@@ -1285,7 +1286,6 @@ class MainActivity : Screen() {
         val hiddenRowsChanged = hiddenRows != lastHiddenRows || HomeStyle.signature(this, page.label) != lastHomeRows
         lastHiddenRows = hiddenRows
         arrangeTabs()
-        if (notifyList !== readNotify()) refreshNotify()
         if (page != Page.HOME && !Settings.tabShown(this, page.tabId)) { // its tab was hidden in Settings › Tabs
             showPage(Page.HOME)
             return
