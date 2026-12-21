@@ -190,7 +190,7 @@ class SearchCinemaTest {
         callInstanceMethod<Any>(a, "revealHero", ClassParameter.from(Boolean::class.javaPrimitiveType, true))
         callInstanceMethod<Any>(a, "cancelStreamResolution") // the loading veil the fixture's missing add-ons leave up
         val ends: TextView = callInstanceMethod(a, "getEndsAt")
-        assertEquals(line, ends.text.toString())
+        assertEquals("Upcoming" + HomeStyle.SEP + line, ends.text.toString())
         assertEquals(View.VISIBLE, ends.visibility)
         if (dir == null) return
         getField<View>(a, "heroColumn").run { animate().cancel(); alpha = 1f }
