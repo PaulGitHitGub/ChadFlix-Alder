@@ -141,7 +141,7 @@
     <string name="ai_auto">Auto</string>
     <string name="ai_switched">Passé à %1$s</string>
     <string name="ai_both">Recherche de %1$s et de %2$s</string>
-    <string name="ai_finding">Recherche en cours…</string>
+    <string name="ai_finding">Recherche…</string>
     <string name="ai_wait">La recherche IA prend généralement 10 à 30 secondes.</string>
     <string name="ai_empty">Aucun résultat pour cette demande</string>
     <string name="ai_unavailable">Recherche IA indisponible · %1$s</string>

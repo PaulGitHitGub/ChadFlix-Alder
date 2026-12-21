@@ -140,7 +140,7 @@
     <string name="ai_auto">Auto</string>
     <string name="ai_switched">Zu %1$s gewechselt</string>
     <string name="ai_both">Suche nach %1$s und %2$s</string>
-    <string name="ai_finding">Suche nach Treffern…</string>
+    <string name="ai_finding">Treffersuche…</string>
     <string name="ai_wait">Die KI-Suche dauert meist 10 bis 30 Sekunden.</string>
     <string name="ai_empty">Keine Treffer für diese Anfrage</string>
     <string name="ai_unavailable">KI-Suche nicht verfügbar · %1$s</string>

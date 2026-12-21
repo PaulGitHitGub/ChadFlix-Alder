@@ -141,7 +141,7 @@
     <string name="ai_auto">Auto</string>
     <string name="ai_switched">Cambiado a %1$s</string>
     <string name="ai_both">Buscando %1$s y %2$s</string>
-    <string name="ai_finding">Buscando coincidencias…</string>
+    <string name="ai_finding">Buscando títulos…</string>
     <string name="ai_wait">La búsqueda con IA suele tardar de 10 a 30 segundos.</string>
     <string name="ai_empty">Sin coincidencias para esta consulta</string>
     <string name="ai_unavailable">Búsqueda con IA no disponible · %1$s</string>
