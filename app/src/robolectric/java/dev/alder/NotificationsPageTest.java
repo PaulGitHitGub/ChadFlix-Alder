@@ -151,7 +151,7 @@ public class NotificationsPageTest {
         row("New Episodes").performClick();
         row("App Updates").performClick();
         idle();
-        assertFalse(prefs.getBoolean("notifyAlerts@1", true));
+        assertFalse(prefs.getBoolean("showing:Notifications:notifyAlerts@1", true));
         assertTrue(prefs.getBoolean("episodeAlerts@1", false)); // the same value the episode check reads
         assertFalse(prefs.getBoolean("updateAlerts", true)); // for the TV: no profile in its key
         assertFalse(prefs.contains("updateAlerts@1"));
@@ -166,7 +166,7 @@ public class NotificationsPageTest {
         assertNotNull(text(row("App Updates"), "Off"));
         // A removed profile's own switch goes with it; the TV's stays.
         Settings.INSTANCE.forget(app, "1");
-        assertFalse(prefs.contains("notifyAlerts@1"));
+        assertFalse(prefs.contains("showing:Notifications:notifyAlerts@1"));
         assertTrue(prefs.contains("updateAlerts"));
     }
 
@@ -235,24 +235,66 @@ public class NotificationsPageTest {
         open();
         row("Letterboxd Friends").performClick();
         idle();
-        assertFalse(prefs.getBoolean("letterboxdFriends@1", true));
+        assertFalse(prefs.getBoolean("showing:Notifications:letterboxdFriends@1", true));
         assertFalse(row("Which Friends").isShown());
         assertFalse(row("Which Activity").isShown());
         assertNotNull(text(row("Letterboxd Friends"), "Off"));
         row("Letterboxd Friends").performClick();
         idle();
-        assertTrue(prefs.getBoolean("letterboxdFriends@1", false));
+        assertTrue(prefs.getBoolean("showing:Notifications:letterboxdFriends@1", false));
         assertTrue(row("Which Friends").isShown() && row("Which Activity").isShown());
         // A removed profile's friend settings go with it.
-        prefs.edit().putString("notifFriends@1", "Maya").putString("notifActivity@1", "rated").commit();
+        prefs.edit().putString("showing:Notifications:notifFriends@1", "Maya").putString("showing:Notifications:notifActivity@1", "rated").commit();
         Settings.INSTANCE.forget(app, "1");
-        assertFalse(prefs.contains("letterboxdFriends@1") || prefs.contains("notifFriends@1") || prefs.contains("notifActivity@1"));
+        assertFalse(prefs.contains("showing:Notifications:letterboxdFriends@1") || prefs.contains("showing:Notifications:notifFriends@1") || prefs.contains("showing:Notifications:notifActivity@1"));
+    }
+
+    @Test public void friendsPinsReturnAfterTheSwitchAndAddonReturn() {
+        String who = "showing:Notifications:pin:notifFriends@1";
+        String what = "showing:Notifications:pin:notifActivity@1";
+        prefs.edit().putString("quickSettings@1", "[\"episodeAlerts\"]")
+            .putInt(who, 1).putInt(what, 2).commit();
+        addon(true);
+        open();
+        menu("QUICK").requestFocus();
+        idle();
+        assertTrue(row("Which Friends").isShown());
+        assertTrue(row("Which Activity").isShown());
+        menu("NOTIFICATIONS").requestFocus();
+        idle();
+        row("Letterboxd Friends").performClick();
+        idle();
+        menu("QUICK").requestFocus();
+        idle();
+        assertNull(text(rows(), "Which Friends"));
+        assertNull(text(rows(), "Which Activity"));
+
+        controller.pause().stop().destroy();
+        addon(false);
+        open();
+        menu("QUICK").requestFocus();
+        idle();
+        assertNull(text(rows(), "Which Friends"));
+        assertNull(text(rows(), "Which Activity"));
+        assertEquals(1, prefs.getInt(who, -1));
+        assertEquals(2, prefs.getInt(what, -1));
+        assertEquals("[\"episodeAlerts\"]", prefs.getString("quickSettings@1", null));
+
+        controller.pause().stop().destroy();
+        addon(true);
+        open();
+        row("Letterboxd Friends").performClick();
+        idle();
+        menu("QUICK").requestFocus();
+        idle();
+        assertTrue(row("Which Friends").isShown());
+        assertTrue(row("Which Activity").isShown());
     }
 
     @Test public void whichFriendsTicksFriendsAndAllFriends() throws Exception {
         addon(true);
-        prefs.edit().putString("notifFriendNames@1", "Maya\nTheo\nPriya\nSam\nJordan\nAna\nLeo")
-            .putString("notifFriends@1", "Maya\nPriya\nSam").commit();
+        prefs.edit().putString("showing:Notifications:notifFriendNames@1", "Maya\nTheo\nPriya\nSam\nJordan\nAna\nLeo")
+            .putString("showing:Notifications:notifFriends@1", "Maya\nPriya\nSam").commit();
         open();
         assertNotNull(text(row("Which Friends"), "3 of 7 Friends"));
         row("Which Friends").requestFocus();
@@ -271,12 +313,12 @@ public class NotificationsPageTest {
         text(picker, "Theo").performClick();
         idle();
         assertTrue(list.isShowing()); // stays open
-        assertEquals("Maya\nPriya\nSam\nTheo", prefs.getString("notifFriends@1", null));
+        assertEquals("Maya\nPriya\nSam\nTheo", prefs.getString("showing:Notifications:notifFriends@1", null));
         assertNotNull(text(row("Which Friends"), "4 of 7 Friends"));
         all.performClick();
         idle();
         assertTrue(all.isSelected() && !text(picker, "Maya").isSelected());
-        assertEquals("", prefs.getString("notifFriends@1", null));
+        assertEquals("", prefs.getString("showing:Notifications:notifFriends@1", null));
         assertNotNull(text(row("Which Friends"), "All Friends"));
     }
 
@@ -298,11 +340,11 @@ public class NotificationsPageTest {
         text(picker, "Watched").performClick();
         idle();
         assertTrue(list.isShowing());
-        assertEquals("list\nrated\nwatched\nreviewed", prefs.getString("notifActivity@1", null));
+        assertEquals("list\nrated\nwatched\nreviewed", prefs.getString("showing:Notifications:notifActivity@1", null));
         assertNotNull(text(row("Which Activity"), "4 of 6 On"));
         for (String n : new String[]{"On Your Watchlist", "Rated", "Watched", "Reviewed"}) text(picker, n).performClick();
         idle();
-        assertEquals("", prefs.getString("notifActivity@1", null)); // none is kept as none, not the defaults
+        assertEquals("", prefs.getString("showing:Notifications:notifActivity@1", null)); // none is kept as none, not the defaults
         assertNotNull(text(row("Which Activity"), "0 of 6 On"));
     }
 

@@ -107,6 +107,19 @@ public class NotifyCenterScenesTest {
     private NotifyFilm dune() { return film("tt9000002", "Dune: Part Two", "dune2", midnight - 6 * 3600_000L, false, "1080p · Web"); }
     private NotifyFilm inception() { return film("tt9000003", "Inception", "inception", midnight - 8 * 86_400_000L, false, "4K · Web"); }
 
+    private boolean writeLog(NotifyStore store, List<NotifyFilm> cards) {
+        List<NotifyFilm> stock = new ArrayList<>(), extras = new ArrayList<>();
+        for (NotifyFilm card : cards) {
+            if (card.getFriend() != null || card.getId().equals("signin:letterboxd") || NotifyCenterKt.getUpdate(card) != null)
+                extras.add(card);
+            else stock.add(card);
+        }
+        String profile = store.getKey().substring(store.getKey().lastIndexOf('@') + 1);
+        store.getPrefs().edit().remove("showing:Notifications:extraLog@" + profile).apply();
+        return NotifyLog.INSTANCE.writeStock(store, stock) &&
+            NotifyLog.INSTANCE.editExtras(store, store.getPrefs().edit(), null, extras);
+    }
+
     /** Writes Notify Me and the center's history: [unread] says whether today's four are still new. */
     private NotifyStore seed(Screen s, boolean full) {
         NotifyStore store = NotifyMe.INSTANCE.store(s, KEY);
@@ -121,7 +134,7 @@ public class NotifyCenterScenesTest {
         assertTrue(store.write(new NotifyList(films, now, 0, 0, Map.of(), episodes, List.of())));
         List<NotifyFilm> cards = new ArrayList<>(films);
         for (EpisodeNotice e : episodes) cards.add(e.card());
-        assertTrue(NotifyLog.INSTANCE.write(store, NotifyLog.INSTANCE.merged(List.of(), cards)));
+        assertTrue(writeLog(store, NotifyLog.INSTANCE.merged(List.of(), cards)));
         return store;
     }
 
@@ -406,7 +419,7 @@ public class NotifyCenterScenesTest {
     @Test public void okOnAPretendDemoFilmOpensItsTitlePage() throws Exception {
         MainActivity home = home("home-plain.png", true);
         NotifyStore store = NotifyMe.INSTANCE.store(home, KEY);
-        assertTrue(NotifyLog.INSTANCE.write(store, List.of())); // an empty log at app start
+        assertTrue(writeLog(store, List.of())); // an empty log at app start
         NotifyDemo.INSTANCE.reset();
         assertTrue(NotifyDemo.INSTANCE.seed(store, true, now, 8));
         changed(home);
@@ -607,7 +620,7 @@ public class NotifyCenterScenesTest {
 
     @Test public void emptyStateWithNothingYet() throws Exception {
         MainActivity home = home("home-plain.png", true);
-        NotifyLog.INSTANCE.write(NotifyMe.INSTANCE.store(home, KEY), List.of());
+        writeLog(NotifyMe.INSTANCE.store(home, KEY), List.of());
         changed(home);
         bell().getView().requestFocus();
         key(KeyEvent.KEYCODE_DPAD_CENTER);
@@ -702,7 +715,7 @@ public class NotifyCenterScenesTest {
 
     /** Only [cards] in the center's history, as the check would have logged them. */
     private void only(Screen s, NotifyFilm... cards) {
-        assertTrue(NotifyLog.INSTANCE.write(NotifyMe.INSTANCE.store(s, KEY), NotifyLog.INSTANCE.merged(List.of(), List.of(cards))));
+        assertTrue(writeLog(NotifyMe.INSTANCE.store(s, KEY), NotifyLog.INSTANCE.merged(List.of(), List.of(cards))));
         try { changed(s); } catch (Exception e) { throw new AssertionError(e); }
     }
 
@@ -1107,7 +1120,7 @@ public class NotifyCenterScenesTest {
         NotifyStore store = NotifyMe.INSTANCE.store(home, KEY);
         List<NotifyFilm> log = new ArrayList<>(NotifyLog.INSTANCE.read(store));
         log.add(NotifyKinds.INSTANCE.updateCard("ChadFlix", READY, now - 3 * 3600_000L));
-        assertTrue(NotifyLog.INSTANCE.write(store, NotifyLog.INSTANCE.merged(List.of(), log)));
+        assertTrue(writeLog(store, NotifyLog.INSTANCE.merged(List.of(), log)));
         changed(home);
         bell().getView().requestFocus();
         key(KeyEvent.KEYCODE_DPAD_CENTER);
@@ -1122,7 +1135,7 @@ public class NotifyCenterScenesTest {
         screen = home;
         idle(300);
         NotifyStore store = NotifyMe.INSTANCE.store(home, KEY);
-        assertTrue(NotifyLog.INSTANCE.write(store, List.of(NotifyKinds.INSTANCE.updateCard("ChadFlix", READY, now))));
+        assertTrue(writeLog(store, List.of(NotifyKinds.INSTANCE.updateCard("ChadFlix", READY, now))));
         changed(home);
         assertEquals(1, (int) getField(bell(), "count"));
     }
@@ -1158,7 +1171,7 @@ public class NotifyCenterScenesTest {
         List<NotifyFilm> read = new ArrayList<>();
         for (NotifyFilm c : log) read.add(c);
         assertTrue(store.write(new NotifyList(List.of(), now, 0, 0, Map.of(), List.of(), List.of())));
-        assertTrue(NotifyLog.INSTANCE.write(store, NotifyLog.INSTANCE.merged(List.of(), read)));
+        assertTrue(writeLog(store, NotifyLog.INSTANCE.merged(List.of(), read)));
         return store;
     }
 
@@ -1223,7 +1236,7 @@ public class NotifyCenterScenesTest {
         assertEquals("1", Profiles.INSTANCE.add(app, "Alex", "original", 0).getId());
         MainActivity home = home("home-plain.png", true);
         friendsSource(home, "first");
-        app.getSharedPreferences("settings", 0).edit().putString("notifFriendSeen@1", "old").apply();
+        app.getSharedPreferences("settings", 0).edit().putString("showing:Notifications:notifFriendSeen@1", "old").apply();
         return home;
     }
 
@@ -1236,8 +1249,8 @@ public class NotifyCenterScenesTest {
         SharedPreferences prefs = app.getSharedPreferences("settings", 0);
         feed(home, List.of(entry("tt9100001", "Film One", "Rated ★★★★ by Maya on 2026-12-12")));
         finishScan();
-        assertEquals("old", prefs.getString("notifFriendSeen@1", null));
-        assertFalse(prefs.contains("notifFriendNames@1"));
+        assertEquals("old", prefs.getString("showing:Notifications:notifFriendSeen@1", null));
+        assertFalse(prefs.contains("showing:Notifications:notifFriendNames@1"));
         assertFalse(app.getSharedPreferences("home", 0).contains("letterboxdSeen:1"));
         return home;
     }
@@ -1245,9 +1258,9 @@ public class NotifyCenterScenesTest {
     private void assertNoDelivery(String seen) {
         shadowOf(Looper.getMainLooper()).idle();
         SharedPreferences prefs = app.getSharedPreferences("settings", 0);
-        assertEquals(seen, prefs.getString("notifFriendSeen@1", null));
-        assertFalse(prefs.contains("notifFriendNames@1"));
-        assertFalse(prefs.getString("showing:Releases:notify:log@1", "").contains("Maya"));
+        assertEquals(seen, prefs.getString("showing:Notifications:notifFriendSeen@1", null));
+        assertFalse(prefs.contains("showing:Notifications:notifFriendNames@1"));
+        assertFalse(prefs.getString("showing:Notifications:extraLog@1", "").contains("Maya"));
         assertFalse(app.getSharedPreferences("home", 0).contains("letterboxdSeen:1"));
     }
 
@@ -1276,14 +1289,14 @@ public class NotifyCenterScenesTest {
         Profiles.INSTANCE.setActive(app, "p1");
         assertNoDelivery("old");
         SharedPreferences prefs = app.getSharedPreferences("settings", 0);
-        assertFalse(prefs.contains("notifFriendSeen@p1"));
-        assertFalse(prefs.contains("notifFriendNames@p1"));
+        assertFalse(prefs.contains("showing:Notifications:notifFriendSeen@p1"));
+        assertFalse(prefs.contains("showing:Notifications:notifFriendNames@p1"));
         Profiles.INSTANCE.setActive(app, "1");
         feed(home, List.of(entry("tt9100001", "Film One", "Rated ★★★★ by Maya on 2026-12-12")));
         finishScan();
         shadowOf(Looper.getMainLooper()).idle();
-        assertEquals("Maya", prefs.getString("notifFriendNames@1", null));
-        assertTrue(prefs.getString("showing:Releases:notify:log@1", "").contains("Maya"));
+        assertEquals("Maya", prefs.getString("showing:Notifications:notifFriendNames@1", null));
+        assertTrue(prefs.getString("showing:Notifications:extraLog@1", "").contains("Maya"));
         assertTrue(app.getSharedPreferences("home", 0).contains("letterboxdSeen:1"));
     }
 
@@ -1312,9 +1325,9 @@ public class NotifyCenterScenesTest {
         finishScan();
         shadowOf(Looper.getMainLooper()).idle();
         SharedPreferences prefs = app.getSharedPreferences("settings", 0);
-        assertEquals("Theo", prefs.getString("notifFriendNames@1", null));
-        assertFalse(prefs.getString("notifFriendSeen@1", "").contains("Maya"));
-        String log = prefs.getString("showing:Releases:notify:log@1", "");
+        assertEquals("Theo", prefs.getString("showing:Notifications:notifFriendNames@1", null));
+        assertFalse(prefs.getString("showing:Notifications:notifFriendSeen@1", "").contains("Maya"));
+        String log = prefs.getString("showing:Notifications:extraLog@1", "");
         assertTrue(log.contains("Theo"));
         assertFalse(log.contains("Maya"));
         assertTrue(app.getSharedPreferences("home", 0).getString("letterboxdSeen:1", "").contains("Theo"));
@@ -1337,7 +1350,7 @@ public class NotifyCenterScenesTest {
         assertTrue(seen.contains("Maya"));
         assertFalse(seen.contains("Theo"));
         assertEquals(1, (int) getField(home, "friendsNew"));
-        String log = app.getSharedPreferences("settings", 0).getString("showing:Releases:notify:log@1", "");
+        String log = app.getSharedPreferences("settings", 0).getString("showing:Notifications:extraLog@1", "");
         assertTrue(log.contains("Maya"));
         assertTrue(log.contains("Theo"));
     }
@@ -1375,7 +1388,7 @@ public class NotifyCenterScenesTest {
         Meta theo = entry("tt9100002", "Film Two", "Rated ★★★ by Theo on 2026-12-13");
         Meta sam = entry("tt9100003", "Film Three", "Rated ★★½ by Sam on 2026-12-14");
         feed(home, List.of(maya)); // first sight: marked, no rows
-        waitFor(() -> prefs.contains("notifFriendSeen@p1"));
+        waitFor(() -> prefs.contains("showing:Notifications:notifFriendSeen@p1"));
         assertEquals(rows, NotifyLog.INSTANCE.rows(store).size());
         feed(home, List.of(theo, maya));
         waitFor(() -> NotifyLog.INSTANCE.rows(store).size() == rows + 1);
@@ -1407,14 +1420,14 @@ public class NotifyCenterScenesTest {
         android.content.SharedPreferences prefs = app.getSharedPreferences("settings", 0);
         NotifyFilm ray = film("tt9000009", "Ray Gunn", "raygunn", now, true, "1080p");
         int rows = NotifyLog.INSTANCE.rows(store).size();
-        prefs.edit().putBoolean("notifyAlerts@p1", false).commit();
+        prefs.edit().putBoolean("showing:Notifications:notifyAlerts@p1", false).commit();
         arrive(home, store, List.of(ray));
         assertNull(getField(NotifyMe.INSTANCE, "notice"));
         assertNull(find(store, "tt9000009"));
         // Off also hides the films already in the center, and the bell follows; nothing is deleted (review S1).
         for (NotifyFilm f : NotifyLog.INSTANCE.read(store)) if (f.getEpisode() == null) assertFalse(visibleIn(store, f));
         EpisodeNotice ep = episode("tt8000005", 1005, "Shōgun", "shogun", 2, 1, "Rising Tide", now, true);
-        prefs.edit().putBoolean("notifyAlerts@p1", true).putBoolean("episodeAlerts@p1", false).commit();
+        prefs.edit().putBoolean("showing:Notifications:notifyAlerts@p1", true).putBoolean("episodeAlerts@p1", false).commit();
         arrive(home, store, List.of(ep.card()));
         assertNull(getField(NotifyMe.INSTANCE, "notice"));
         assertNull(find(store, ep.card().getId()));

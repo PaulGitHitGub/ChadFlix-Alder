@@ -54,10 +54,10 @@ internal object FriendAlerts {
 
     fun lines(raw: String?) = raw?.lineSequence()?.filter { it.isNotEmpty() }?.toCollection(LinkedHashSet()) ?: linkedSetOf()
     private fun profile(store: NotifyStore) = store.key.substringAfterLast('@')
-    fun on(prefs: SharedPreferences, profile: String) = prefs.getBoolean("$ON@$profile", true)
-    fun who(prefs: SharedPreferences, profile: String) = lines(prefs.getString("$WHO@$profile", null))
-    fun what(prefs: SharedPreferences, profile: String) = prefs.getString("$WHAT@$profile", null)?.let(::lines) ?: DEFAULTS
-    fun known(prefs: SharedPreferences, profile: String) = lines(prefs.getString("$KNOWN@$profile", null)).toList()
+    fun on(prefs: SharedPreferences, profile: String) = prefs.getBoolean(notificationProfileKey(ON, profile), true)
+    fun who(prefs: SharedPreferences, profile: String) = lines(prefs.getString(notificationProfileKey(WHO, profile), null))
+    fun what(prefs: SharedPreferences, profile: String) = prefs.getString(notificationProfileKey(WHAT, profile), null)?.let(::lines) ?: DEFAULTS
+    fun known(prefs: SharedPreferences, profile: String) = lines(prefs.getString(notificationProfileKey(KNOWN, profile), null)).toList()
 
     /** Whether this profile has the Letterboxd add-on: the add-ons already loaded, else the last list kept on disk. */
     fun addon(c: Context): Boolean {
@@ -135,7 +135,7 @@ internal object FriendAlerts {
 
     /** Read only. The profile or feed can disappear while Home's cache executor is scanning. */
     fun check(prefs: SharedPreferences, profile: String, feed: List<Meta>, watchlist: () -> Set<String>, now: Long): Scan {
-        return scan(feed, prefs.getString("$SEEN@$profile", null), on(prefs, profile), who(prefs, profile), what(prefs, profile),
+        return scan(feed, prefs.getString(notificationProfileKey(SEEN, profile), null), on(prefs, profile), who(prefs, profile), what(prefs, profile),
             watchlist, now)
     }
 
@@ -147,23 +147,22 @@ internal object FriendAlerts {
     fun apply(store: NotifyStore, scan: Scan, letterboxd: String): List<NotifyFilm>? {
         val prefs = store.prefs
         val p = profile(store)
-        val out = prefs.getBoolean("$OUT@$p", false)
+        val outKey = notificationProfileKey(OUT, p)
+        val out = prefs.getBoolean(outKey, false)
         if (scan.expired && out) return null
         val edit = prefs.edit()
         val added = if (scan.expired) {
-            edit.putBoolean("$OUT@$p", true)
+            edit.putBoolean(outKey, true)
             listOf(signedOut(letterboxd, System.currentTimeMillis()))
         } else scan.cards.filter { NotifyKinds.logs(store, it) }
-        if (scan.seen != null) edit.putString("$SEEN@$p", scan.seen)
-            .putString("$KNOWN@$p", scan.friends.take(50).joinToString("\n"))
+        if (scan.seen != null) edit.putString(notificationProfileKey(SEEN, p), scan.seen)
+            .putString(notificationProfileKey(KNOWN, p), scan.friends.take(50).joinToString("\n"))
         if (!out && added.isEmpty()) {
             edit.apply()
             return null
         }
-        if (out) edit.remove("$OUT@$p")
-        val old = NotifyLog.read(store, seed = false)
-        val rows = NotifyLog.merged(if (out) old.filterNot { it.id == SIGNIN } else old, added)
-        return if (NotifyLog.write(store, rows, edit)) added else null
+        if (out) edit.remove(outKey)
+        return if (NotifyLog.editExtras(store, edit, if (out) SIGNIN else null, added)) added else null
     }
 
     fun signedOut(letterboxd: String, at: Long) = NotifyFilm(SIGNIN, letterboxd, at, attempt = at, checked = at, match = at,

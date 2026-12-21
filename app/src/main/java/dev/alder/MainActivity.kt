@@ -546,7 +546,7 @@ class MainActivity : Screen() {
             }
             if (scan == null || store == null) return@background
             val added = FriendAlerts.apply(store, scan, getString(R.string.tab_letterboxd)) ?: return@background
-            notifyChecked()
+            extraNotificationsChanged()
             if (resumedNow) nowWatchable(added) // a banner only at All Alerts, the sign-out row's too
         }
     }
@@ -1592,7 +1592,7 @@ class MainActivity : Screen() {
         Watched.start(key, profile.id) // ChadFlix: the Letterboxd diary again once its last read is an hour old (never before Home has drawn)
         // ponytail: idle dim and the cinema screensaver are off (2026-10-26, not wanted yet); post `idle` here to bring the cinema back.
         updateDot?.visibility = if (Updates.hasUpdate(this)) View.VISIBLE else View.GONE
-        if (logUpdate()) notifyChanged() // App Updates: a newer ChadFlix found meanwhile (Settings › About checks too)
+        if (logUpdate()) extraNotificationsChanged() // App Updates: a newer ChadFlix found meanwhile (Settings › About checks too)
         // Back from Settings: the hero shows the ratings picked there (Letterboxd needs a redraw to ask for its score).
         if (mode == Mode.BROWSE) heroItem?.let(::showHero)
         // Back from Settings: badges follow the rule picked there. ChadFlix: a widened card's "Ends at" is stamped anew.
@@ -1605,7 +1605,7 @@ class MainActivity : Screen() {
         if (Updates.due(this)) background({ Updates.latest(applicationContext) }) { r ->
             val release = r.getOrNull()?.takeIf { newerVersion(it.version, Updates.mine(this)) } ?: return@background
             updateDot?.visibility = View.VISIBLE
-            if (logUpdate()) notifyChanged()
+            if (logUpdate()) extraNotificationsChanged()
             if (NotifyKinds.updates(this) && Updates.offerOnce(this, release.version)) choose(getString(R.string.updates_ready, release.version),
                 listOf(getString(R.string.action_later), getString(R.string.action_install)),
                 getString(R.string.updates_ready_desc)) { if (it == 1) installUpdate(release) }

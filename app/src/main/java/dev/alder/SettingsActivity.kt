@@ -454,6 +454,7 @@ class SettingsActivity : Screen() {
     private var customizeStartTab = 0 // non-zero when jumping to a specific Customize Home pill (e.g. Quick Settings › Tabs)
     private val quickRows by lazy {
         Group.entries.flatMap { settingsFor(it).entries }.associate { it.key to it.value } +
+            mapOf(FriendAlerts.WHO to ::whichFriendsRow, FriendAlerts.WHAT to ::whichActivityRow) +
             ("tabs" to {
                 actionRow(getString(R.string.tabs), getString(R.string.customize_home), getString(R.string.tabs_hint), perProfile = true, openOnRight = true) {
                     customizeStartTab = 1
@@ -464,7 +465,10 @@ class SettingsActivity : Screen() {
             })
     }
     private val quick by lazy {
-        QuickSettings(prefs, Settings.profileKey(this, "quickSettings")) { it in quickRows }
+        QuickSettings(prefs, Settings.profileKey(this, "quickSettings"), available = { id ->
+            (id != FriendAlerts.WHO && id != FriendAlerts.WHAT) ||
+                (FriendAlerts.on(prefs, Profiles.active(this)?.id.toString()) && FriendAlerts.addon(this))
+        }) { it in quickRows }
     }
     private var reordering = false
     private var pickedSetting: View? = null
@@ -589,6 +593,7 @@ class SettingsActivity : Screen() {
             profileName.text = name?.let { getString(R.string.settings_profile_name, it) } ?: ""
             avatar.text = name?.take(1)?.uppercase() ?: "A"
             refresh.forEach { it() }
+            refreshQuickAvailability()
         }
         // Back from My Add-ons: the last reload's count may be stale, so the row goes back to its plain label.
         reloadValue?.takeIf { it.text != getString(R.string.reloading) }?.text = ""
@@ -871,8 +876,12 @@ class SettingsActivity : Screen() {
             Group.NOTIFICATIONS -> {
                 option(Choice(NotifyKinds.NOTIFY, getString(R.string.notify_me), getString(R.string.notif_notify_hint), onOff(), perProfile = true))
                 option(Choice(EPISODE_ALERTS, getString(R.string.new_episodes), getString(R.string.notif_episodes_hint), onOff(), perProfile = true))
-                if (!FriendAlerts.addon(this)) add(FriendAlerts.ON, ::friendsAddonRow) else {
-                    option(Choice(FriendAlerts.ON, getString(R.string.notif_friends), getString(R.string.notif_friends_hint), onOff(), perProfile = true))
+                add(FriendAlerts.ON) {
+                    if (FriendAlerts.addon(this))
+                        choiceRow(Choice(FriendAlerts.ON, getString(R.string.notif_friends), getString(R.string.notif_friends_hint), onOff(), perProfile = true))
+                    else friendsAddonRow()
+                }
+                if (FriendAlerts.addon(this)) {
                     add(FriendAlerts.WHO, ::whichFriendsRow)
                     add(FriendAlerts.WHAT, ::whichActivityRow)
                 }
@@ -957,7 +966,7 @@ class SettingsActivity : Screen() {
 
     /** A Letterboxd Friends row under it: shown only while the switch is on (the switch redraws the page's values). */
     private fun underFriends(row: View) {
-        val key = Settings.profileKey(this, FriendAlerts.ON)
+        val key = notificationProfileKey(FriendAlerts.ON, Profiles.active(this)?.id.toString())
         fun show() { row.visibility = if (prefs.getBoolean(key, true)) View.VISIBLE else View.GONE }
         refresh += ::show
         show()
@@ -965,8 +974,8 @@ class SettingsActivity : Screen() {
 
     /** Which Friends: All Friends, or "2 of 7 Friends"; [friendsMenu] over the friends the feed last had. */
     private fun whichFriendsRow() {
-        val key = Settings.profileKey(this, FriendAlerts.WHO)
         val profile = Profiles.active(this)?.id.toString()
+        val key = notificationProfileKey(FriendAlerts.WHO, profile)
         fun picked() = FriendAlerts.lines(prefs.getString(key, null))
         fun names() = (FriendAlerts.known(prefs, profile) + picked()).distinct()
         lateinit var value: TextView
@@ -990,8 +999,8 @@ class SettingsActivity : Screen() {
 
     /** Which Activity: "3 of 6 On"; the same ticked list as Home's Showing menu, without its Friends line, All and Clear. */
     private fun whichActivityRow() {
-        val key = Settings.profileKey(this, FriendAlerts.WHAT)
         val profile = Profiles.active(this)?.id.toString()
+        val key = notificationProfileKey(FriendAlerts.WHAT, profile)
         lateinit var value: TextView
         fun draw() { value.text = getString(R.string.notif_n_on, FriendAlerts.what(prefs, profile).size, FriendAlerts.ACTIVITIES.size) }
         value = actionRow(getString(R.string.notif_which_activity), "", getString(R.string.notif_which_activity_hint), perProfile = true,
@@ -1133,6 +1142,23 @@ class SettingsActivity : Screen() {
 
     private fun updateQuickGroup() {
         groupViews.getValue(Group.QUICK).visibility = if (quick.ids.isEmpty()) View.GONE else View.VISIBLE
+    }
+
+    private fun refreshQuickAvailability() {
+        updateQuickGroup()
+        if (selectedGroup != Group.QUICK) return
+        val ids = quick.ids
+        val shown = (0 until detailRows.childCount).mapNotNull { (detailRows.getChildAt(it) as? SettingView)?.tag as? String }
+        if (shown == ids) return
+        if (ids.isEmpty()) {
+            showGroup(Group.STREAMS)
+            groupViews.getValue(Group.STREAMS).requestFocus()
+            return
+        }
+        val focused = currentFocus?.tag as? String
+        detailRows.removeAllViews()
+        showGroup(Group.QUICK)
+        focused?.let { detailRows.findViewWithTag<View>(it)?.requestFocus() }
     }
 
     private fun quickSettingsRows() {
@@ -2507,7 +2533,10 @@ class SettingsActivity : Screen() {
         return display
     }
 
-    private fun key(c: Choice) = if (c.perProfile) Settings.profileKey(this, c.key) else c.key
+    private fun key(c: Choice) = when (c.key) {
+        NotifyKinds.NOTIFY, FriendAlerts.ON -> notificationProfileKey(c.key, Profiles.active(this)?.id.toString())
+        else -> if (c.perProfile) Settings.profileKey(this, c.key) else c.key
+    }
     private fun stored(c: Choice): Any = if (c.key == "subColor") Settings.subtitleColorName(this) /* a saved Warm White reads Cream (A-030) */
         else if (c.key == "subSize") Settings.subtitleSize(this) // Medium even though the list starts at Small
         else if (c.key == "subPosition") Settings.subtitlePosition(this)
@@ -2558,6 +2587,7 @@ class SettingsActivity : Screen() {
             if (selected == read()) return
             if (c.key == "subSize") Settings.setSubtitleSize(this, selected as Int) else write(selected)
             refresh.forEach { it() }
+            if (c.key == FriendAlerts.ON) refreshQuickAvailability()
         }
         val label = if (selectedGroup == Group.SUBTITLES) c.shortLabel else c.label
         row = settingRow(label, value, c.hint, c.perProfile, openOnRight = !isSwitch, focus = { has -> focused = has; draw() }) {

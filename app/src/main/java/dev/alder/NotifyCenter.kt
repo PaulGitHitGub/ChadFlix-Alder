@@ -2,6 +2,7 @@ package dev.alder
 
 import android.animation.ObjectAnimator
 import android.animation.PropertyValuesHolder
+import android.content.SharedPreferences
 import android.graphics.drawable.GradientDrawable
 import android.text.SpannableStringBuilder
 import android.text.TextUtils
@@ -17,52 +18,98 @@ import android.widget.TextView
 import org.json.JSONArray
 import org.json.JSONObject
 
+// Plain .29 already removes showing: keys with this exact profile suffix.
+internal fun notificationProfileKey(field: String, profile: String) = "showing:Notifications:$field@$profile"
+
 /**
  * The Notification Center's history (imp design): each arrival as the card the banner showed, newest first, at most [MAX] per
- * profile, written where the check saves the arrival. Read and cleared are the center's own ([NotifyFilm.unread] here is the
- * center's dot), so nothing done in it touches Notify Me or Home's Ready row. Kept: the film or episode, its poster path,
- * tier and episode name. Friend rows can also keep a review excerpt and a validated Letterboxd picture URL, never an add-on URL.
+ * profile in each store. Keep the film/episode log readable by plain .29. Friends, sign-in and update cards share a separate
+ * cap so their arrivals cannot evict stock history. Read and clear never touch Notify Me or Home's Ready row.
  */
 internal object NotifyLog {
     const val MAX = 50
-    private fun key(store: NotifyStore) = store.key.replaceFirst(NOTIFY_KEY, "$NOTIFY_KEY:log") // forgotten with the profile
+    private fun stockKey(store: NotifyStore) = store.key.replaceFirst(NOTIFY_KEY, "$NOTIFY_KEY:log")
+    private fun extraKey(store: NotifyStore) = notificationProfileKey("extraLog", store.key.substringAfterLast('@'))
+    private fun isExtra(card: NotifyFilm) = card.friend != null || card.id == FriendAlerts.SIGNIN || card.update != null
+    private fun stored(store: NotifyStore, key: String) =
+        runCatching { store.prefs.getString(key, null) }.getOrNull()?.let(::decode)
 
     /** The history; the first read for a profile starts it from what's unread in Notify Me now. */
     @JvmOverloads fun read(store: NotifyStore, seed: Boolean = true): List<NotifyFilm> {
-        runCatching { store.prefs.getString(key(store), null) }.getOrNull()?.let(::decode)?.let { return it }
+        return merged(readStock(store, seed), readExtras(store))
+    }
+
+    fun readStock(store: NotifyStore, seed: Boolean = true): List<NotifyFilm> {
+        stored(store, stockKey(store))?.let { return it.filterNot(::isExtra) }
         val list = store.list ?: return emptyList()
         return merged(emptyList(), (list.films.filter { it.news } + list.episodes.filter { it.unread && !it.removed }.map { it.card() })
-            .filter { NotifyKinds.logs(store, it) }).also { if (seed) write(store, it) }
+            .filter { NotifyKinds.logs(store, it) }).also { if (seed && it.isNotEmpty()) writeStock(store, it) }
     }
+
+    private fun readExtras(store: NotifyStore) = stored(store, extraKey(store)).orEmpty().filter(::isExtra)
 
     /**
      * The center's rows: a film whose source a later check lost (Notify Me no longer has it ready) claims nothing, and a kind
      * switched off in Settings › Notifications shows none (kept: on again, they're back).
      */
-    fun rows(store: NotifyStore): List<List<NotifyFilm>> {
+    @JvmOverloads fun rows(store: NotifyStore, seed: Boolean = true): List<List<NotifyFilm>> {
         val list = store.list
-        return notifyRows(read(store).filter { (it.episode != null || list?.find(it.id)?.ready != false) && NotifyKinds.logs(store, it) })
+        val stock = readStock(store, seed).filter { visible(store, list, it) }
+        val extras = readExtras(store).filter { visible(store, list, it) }
+        return notifyRows(merged(stock, extras))
     }
 
     /** The bell's count: rows with anything unread (a season drop is one). */
-    fun unread(store: NotifyStore) = rows(store).count { r -> r.any { it.unread } }
+    @JvmOverloads fun unread(store: NotifyStore, seed: Boolean = true) = rows(store, seed).count { r -> r.any { it.unread } }
 
-    /** A feed can commit its seen state in the same edit as its history. */
-    @JvmOverloads fun write(store: NotifyStore, cards: List<NotifyFilm>, edit: android.content.SharedPreferences.Editor? = null) =
-        runCatching { (edit ?: store.prefs.edit()).putString(key(store), encode(cards)).apply() }.isSuccess
+    fun writeStock(store: NotifyStore, cards: List<NotifyFilm>) =
+        runCatching { store.prefs.edit().putString(stockKey(store), encode(cards.filterNot(::isExtra))).apply() }.isSuccess
+
+    /** Apply the extra rows and their bookkeeping together, without reading or seeding the stock log. */
+    fun editExtras(store: NotifyStore, edit: SharedPreferences.Editor, remove: String?, added: List<NotifyFilm>): Boolean =
+        runCatching {
+            val old = readExtras(store)
+            val next = merged(old.filterNot { it.id == remove }, added.filter(::isExtra))
+            if (next != old) edit.putString(extraKey(store), encode(next))
+            edit.apply()
+        }.isSuccess
 
     /** New arrivals, unread; one already here comes back to the top. A kind switched off in Settings › Notifications isn't kept. */
     fun add(store: NotifyStore, arrivals: List<NotifyFilm>) {
-        val kept = arrivals.filter { NotifyKinds.logs(store, it) }
-        if (kept.isNotEmpty()) write(store, merged(read(store), kept.map { it.copy(unread = true) }))
+        val (extras, stock) = arrivals.filter { NotifyKinds.logs(store, it) }.map { it.copy(unread = true) }.partition(::isExtra)
+        if (stock.isNotEmpty()) writeStock(store, merged(readStock(store, seed = false), stock))
+        if (extras.isNotEmpty()) editExtras(store, store.prefs.edit(), null, extras)
     }
 
     /** [ids] read in the center, or everything when null (Mark All Read). */
-    fun seen(store: NotifyStore, ids: Set<String>? = null) =
-        write(store, read(store).map { if (it.unread && (ids == null || it.id in ids)) it.copy(unread = false) else it })
+    fun seen(store: NotifyStore, ids: Set<String>? = null) = change(store) { cards ->
+        cards.map { if (it.unread && (ids == null || it.id in ids)) it.copy(unread = false) else it }
+    }
 
     /** [ids] cleared: gone from the center for good (a check never alerts the same film or episode twice). */
-    fun clear(store: NotifyStore, ids: Set<String>) = write(store, read(store).filterNot { it.id in ids })
+    fun clear(store: NotifyStore, ids: Set<String>) = change(store) { cards -> cards.filterNot { it.id in ids } }
+
+    fun clearVisible(store: NotifyStore) {
+        val list = store.list
+        change(store) { cards -> cards.filterNot { visible(store, list, it) } }
+    }
+
+    private fun visible(store: NotifyStore, list: NotifyList?, card: NotifyFilm) =
+        (card.episode != null || list?.find(card.id)?.ready != false) && NotifyKinds.logs(store, card)
+
+    private fun change(store: NotifyStore, transform: (List<NotifyFilm>) -> List<NotifyFilm>): Boolean {
+        val stock = readStock(store, seed = false)
+        val extras = readExtras(store)
+        val nextStock = transform(stock)
+        val nextExtras = transform(extras)
+        if (nextStock == stock && nextExtras == extras) return true
+        return runCatching {
+            store.prefs.edit().apply {
+                if (nextStock != stock) putString(stockKey(store), encode(nextStock))
+                if (nextExtras != extras) putString(extraKey(store), encode(nextExtras))
+            }.apply()
+        }.isSuccess
+    }
 
     /** One entry per card id (a newer arrival replaces it), newest first. */
     fun merged(old: List<NotifyFilm>, fresh: List<NotifyFilm>) =
@@ -118,10 +165,10 @@ internal object NotifyKinds {
         val profile = store.key.substringAfterLast('@')
         if (card.id == FriendAlerts.SIGNIN) return true // sign-in problems always show (decision 8)
         return store.prefs.getBoolean(when {
-            card.friend != null -> "${FriendAlerts.ON}@$profile"
+            card.friend != null -> notificationProfileKey(FriendAlerts.ON, profile)
             card.update != null -> UPDATES
             card.episode != null -> "$EPISODE_ALERTS@$profile"
-            else -> "$NOTIFY@$profile"
+            else -> notificationProfileKey(NOTIFY, profile)
         }, true) || card.episode?.let { e -> store.list?.showAlert(e.show, "tmdb:${e.tmdb}")?.muted == false } == true
     }
 
@@ -147,18 +194,16 @@ internal val NotifyFilm.update get() = if (id.startsWith(NotifyKinds.UPDATE)) id
  * passed by a newer one, its row goes. Two settings reads when nothing changed. True when the center's rows changed.
  */
 internal fun Screen.logUpdate(): Boolean {
-    if (Profiles.active(this) == null) return false
-    val prefs = getSharedPreferences("settings", 0)
-    val key = Settings.profileKey(this, NotifyKinds.LOGGED_UPDATE)
-    val logged = prefs.getString(key, null)
+    val profile = Profiles.active(this)?.id ?: return false
+    val store = NotifyMe.store(this, "$NOTIFY_KEY@$profile")
+    val key = notificationProfileKey(NotifyKinds.LOGGED_UPDATE, profile)
+    val logged = store.prefs.getString(key, null)
     // App Updates off: no row and nothing remembered, so switching it on logs the waiting version.
     val ready = Updates.available(this)?.version?.takeIf { NotifyKinds.validVersion(it) && NotifyKinds.updates(this) }
     if (logged == ready) return false
-    val store = NotifyMe.store(this)
-    if (logged != null) NotifyLog.clear(store, setOf(NotifyKinds.UPDATE + logged))
-    prefs.edit().apply { if (ready == null) remove(key) else putString(key, ready) }.apply()
-    if (ready != null) NotifyLog.add(store, listOf(NotifyKinds.updateCard(getString(R.string.app_name), ready, System.currentTimeMillis())))
-    return true
+    val edit = store.prefs.edit().apply { if (ready == null) remove(key) else putString(key, ready) }
+    val added = ready?.let { listOf(NotifyKinds.updateCard(getString(R.string.app_name), it, System.currentTimeMillis())) }.orEmpty()
+    return NotifyLog.editExtras(store, edit, logged?.let { NotifyKinds.UPDATE + it }, added)
 }
 
 /**
@@ -219,14 +264,14 @@ internal object NotifyDemo {
     fun seed(store: NotifyStore, demo: Boolean, now: Long = System.currentTimeMillis(), rows: Int = 8): Boolean {
         if (!demo || seeded) return false
         seeded = true
-        val log = NotifyLog.read(store)
-        if (log.isEmpty()) return NotifyLog.write(store, NotifyLog.merged(emptyList(), cards(now, rows)))
+        val log = NotifyLog.readStock(store)
+        if (log.isEmpty()) return NotifyLog.writeStock(store, NotifyLog.merged(emptyList(), cards(now, rows)))
         val paths = cards(now, NotifyLog.MAX).associate { (it.episode?.show ?: it.id) to it.path } // a show's episodes share one
         val fixed = log.map { c ->
             val p = paths[c.episode?.show ?: c.id]
             if (p == null || p == c.path) c else c.copy(path = p, episode = c.episode?.copy(path = p))
         }
-        if (fixed != log) NotifyLog.write(store, fixed)
+        if (fixed != log) NotifyLog.writeStock(store, fixed)
         return false
     }
 
@@ -272,6 +317,13 @@ internal object NotifyDemo {
 internal fun Screen.notifyChecked() {
     notifyChanged()
     center?.takeIf { it.open }?.refresh()
+}
+
+/** Friends and updates change only the bell. A refresh must not initialize the stock history. */
+internal fun Screen.extraNotificationsChanged() {
+    val panel = center?.takeIf { it.open }
+    if (panel != null) panel.refresh(seed = false)
+    else bell?.show(NotifyLog.unread(NotifyMe.store(this), seed = false))
 }
 
 /**
@@ -586,11 +638,11 @@ internal class NotifyCenter(private val s: Screen) {
     }
 
     /** A notice arrived while open: rows again, the new one at the top, the remote where it was. */
-    fun refresh() {
+    fun refresh(seed: Boolean = true) {
         val focus = rows.firstOrNull { it.view.hasFocus() }
         val onClear = focus?.clear?.isFocused == true
         val pillFocus = listOf(readAll, clearAll, gear, openNotifyMe).firstOrNull { it.isFocused }
-        fill()
+        fill(seed)
         fun same(f: Row) = rows.firstOrNull { it.cards.first().id == f.cards.first().id }
         val again = focus?.let { f -> same(f) ?: run { flush(); same(f) } } // the remote was further down than a first screenful
         when {
@@ -600,13 +652,13 @@ internal class NotifyCenter(private val s: Screen) {
         }
     }
 
-    private fun fill() {
+    private fun fill(seed: Boolean = true) {
         list.removeAllViews()
         rows.clear()
         pending.clear()
         root.removeCallbacks(more)
         group = -1
-        val all = NotifyLog.rows(NotifyMe.store(s))
+        val all = NotifyLog.rows(NotifyMe.store(s), seed)
         all.take(FIRST).forEach(::add)
         pending += all.drop(FIRST)
         if (pending.isNotEmpty()) root.postDelayed(more, 220) // after the 200 ms slide-in
@@ -782,7 +834,7 @@ internal class NotifyCenter(private val s: Screen) {
         val target = r.cards.firstOrNull { it.unread } ?: r.cards.first()
         NotifyLog.seen(NotifyMe.store(s), r.cards.mapTo(HashSet()) { it.id })
         close(animate = false)
-        s.bell?.show(NotifyLog.unread(NotifyMe.store(s)))
+        s.bell?.show(NotifyLog.unread(NotifyMe.store(s), seed = false))
         if (target.update != null) return s.startActivity(android.content.Intent(s, SettingsActivity::class.java).putExtra("group", "ABOUT"))
         // Letterboxd signed out: Profile & Add-ons, where Reload Add-ons from Stremio picks up the add-on signed in again.
         if (target.id == FriendAlerts.SIGNIN) return s.startActivity(android.content.Intent(s, SettingsActivity::class.java).putExtra("group", "PROFILE"))
@@ -812,11 +864,13 @@ internal class NotifyCenter(private val s: Screen) {
     /** × or Clear All ([all]): the notices leave the center; Notify Me and Home's Ready row keep every film and episode. */
     private fun clear(gone: List<Row>, all: Boolean = false) {
         if (gone.isEmpty()) return
-        NotifyLog.clear(NotifyMe.store(s), gone.flatMapTo(HashSet()) { r -> r.cards.map { it.id } })
+        val store = NotifyMe.store(s)
         if (all) {
+            NotifyLog.clearVisible(store)
             list.removeAllViews(); rows.clear(); pending.clear(); counts(); openNotifyMe.requestFocus()
             return
         }
+        NotifyLog.clear(store, gone.single().cards.mapTo(HashSet()) { it.id })
         flush() // the row after it, if it was the last built
         val r = gone.single()
         val at = rows.indexOf(r)

@@ -71,4 +71,41 @@ class QuickSettingsTest {
         assertEquals(listOf("hdrPref", "tabs"), read().ids)
         assertEquals("""["hdrPref","tabs"]""", prefs.getString("quickSettings@me", null))
     }
+
+    @Test fun notificationPinsSurviveStockEditsAndAnUnavailableAddonWithoutJoiningStockPins() {
+        val friend = FriendAlerts.WHO
+        val activity = FriendAlerts.WHAT
+        val pos = notificationProfileKey("pin:$friend", "me")
+        fun trial(showFriends: Boolean) = QuickSettings(prefs, "quickSettings@me",
+            available = { showFriends || it !in listOf(friend, activity) }) { it in known || it in listOf(friend, activity) }
+        read().add("tabs")
+        assertEquals(listOf("tabs"), trial(true).ids)
+        trial(true).add(friend)
+        trial(true).add(activity)
+        assertEquals("""["tabs"]""", prefs.getString("quickSettings@me", null))
+        val before = prefs.getInt(pos, -1)
+        val withoutAddon = trial(false)
+        assertEquals(listOf("tabs"), withoutAddon.ids)
+        withoutAddon.add("hdrPref")
+        assertEquals(before, prefs.getInt(pos, -1))
+        assertTrue(read().move("hdrPref", -1))
+        assertEquals(listOf("hdrPref", friend, activity, "tabs"), trial(true).ids)
+        trial(true).remove(friend)
+        assertEquals(-1, prefs.getInt(pos, 0))
+        assertEquals(listOf("hdrPref", activity, "tabs"), trial(true).ids)
+    }
+
+    @Test fun unboundLabPinsAreInertAndPairScopedPositionsClearOnProfileDeletion() {
+        val id = FriendAlerts.WHO
+        val raw = """["tabs","notifFriends"]"""
+        prefs.edit().putString("quickSettings@1", raw).putInt(notificationProfileKey("pin:$id", "11"), 2).apply()
+        fun trial() = QuickSettings(prefs, "quickSettings@1") { it in known || it == id }
+        assertEquals(listOf("tabs"), trial().ids)
+        assertEquals(raw, prefs.getString("quickSettings@1", null))
+        trial().add(id)
+        Settings.forgetPrefs(prefs, "1")
+        assertTrue(trial().ids.isEmpty())
+        assertFalse(prefs.contains(notificationProfileKey("pin:$id", "1")))
+        assertEquals(2, prefs.getInt(notificationProfileKey("pin:$id", "11"), -1))
+    }
 }

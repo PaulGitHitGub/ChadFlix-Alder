@@ -55,7 +55,7 @@ class FriendAlertsTest {
         assertNotNull(off.seen) // read while off: seen, so switching on later brings nothing old
         assertTrue(FriendAlerts.scan(listOf(maya), off.seen, true, emptySet(), FriendAlerts.DEFAULTS, { emptySet() }, now).cards.isEmpty())
         // The log keeps none while the switch is off, from any check.
-        prefs.edit().putBoolean("${FriendAlerts.ON}@1", false).apply()
+        prefs.edit().putBoolean(notificationProfileKey(FriendAlerts.ON, "1"), false).apply()
         assertTrue(store.write(NotifyList()))
         NotifyLog.add(store, scan(listOf(maya)).cards)
         assertTrue(NotifyLog.read(store).isEmpty())
@@ -85,22 +85,44 @@ class FriendAlertsTest {
             override fun edit() = prefs.edit().also { edits++ }
         }
         val target = NotifyStore(watched, store.key)
-        prefs.edit().putString("notifFriendSeen@1", seed).apply()
+        prefs.edit().putString("showing:Notifications:notifFriendSeen@1", seed).apply()
         fun check(film: Meta) = FriendAlerts.check(watched, "1", listOf(film), { emptySet() }, now)
         check(maya) // Home destroyed before delivery
         assertEquals(0, edits)
-        assertEquals(seed, prefs.getString("notifFriendSeen@1", null))
+        assertEquals(seed, prefs.getString("showing:Notifications:notifFriendSeen@1", null))
         assertTrue(FriendAlerts.known(prefs, "1").isEmpty())
         FriendAlerts.apply(target, check(maya), "Letterboxd")
         assertEquals(1, edits)
         assertEquals("Maya", NotifyLog.read(target).single().friend!!.who)
         FriendAlerts.apply(target, check(entry("letterboxd-session-expired", "Session expired")), "Letterboxd")
         assertEquals(2, edits)
-        assertTrue(prefs.getBoolean("notifLbxOut@1", false))
+        assertTrue(prefs.getBoolean("showing:Notifications:notifLbxOut@1", false))
         FriendAlerts.apply(target, check(theo), "Letterboxd")
         assertEquals(3, edits)
-        assertFalse(prefs.contains("notifLbxOut@1"))
+        assertFalse(prefs.contains("showing:Notifications:notifLbxOut@1"))
         assertEquals(setOf("Maya", "Theo"), NotifyLog.read(target).map { it.friend!!.who }.toSet())
+    }
+
+    @Test fun onlyOwnedKeysCanSupplyFriendsSettingsAndNames() {
+        val names = notificationProfileKey(FriendAlerts.KNOWN, "1")
+        val selected = notificationProfileKey(FriendAlerts.WHO, "1")
+        val activities = notificationProfileKey(FriendAlerts.WHAT, "1")
+        val nearby = notificationProfileKey(FriendAlerts.KNOWN, "11")
+        prefs.edit().putBoolean("letterboxdFriends@1", false).putString("notifFriendNames@1", "Old account")
+            .putString("notifFriends@1", "Old account").putString("notifActivity@1", "").putString(nearby, "Other account").apply()
+        assertTrue(FriendAlerts.on(prefs, "1"))
+        assertTrue(FriendAlerts.known(prefs, "1").isEmpty())
+        assertTrue(FriendAlerts.who(prefs, "1").isEmpty())
+        assertEquals(FriendAlerts.DEFAULTS, FriendAlerts.what(prefs, "1"))
+        prefs.edit().putString(names, "Maya").putString(selected, "Maya").putString(activities, "").apply()
+        assertEquals(listOf("Maya"), FriendAlerts.known(prefs, "1"))
+        assertEquals(setOf("Maya"), FriendAlerts.who(prefs, "1"))
+        assertTrue(FriendAlerts.what(prefs, "1").isEmpty())
+        Settings.forgetPrefs(prefs, "1")
+        assertTrue(FriendAlerts.known(prefs, "1").isEmpty())
+        assertTrue(FriendAlerts.who(prefs, "1").isEmpty())
+        assertEquals(FriendAlerts.DEFAULTS, FriendAlerts.what(prefs, "1"))
+        assertEquals(listOf("Other account"), FriendAlerts.known(prefs, "11"))
     }
 
     @Test fun oneRowPerFriendPerFilmAndABurstIsOneRow() {
@@ -154,7 +176,7 @@ class FriendAlertsTest {
         assertTrue(back.unread)
         assertFalse(FriendAlerts.picture("https://api.example.org/poster?url=x"))
         assertFalse(FriendAlerts.picture("https://a.ltrbxd.com/x.jpg?token=secret"))
-        val raw = prefs.getString("$NOTIFY_KEY:log@1", null)!!
+        val raw = prefs.getString("showing:Notifications:extraLog@1", null)!!
         assertFalse(raw.contains("example.org"))
         // A damaged friend row is dropped, the rest kept.
         val bad = org.json.JSONArray(raw).apply { getJSONObject(0).getJSONObject("friend").put("film", "../x") }

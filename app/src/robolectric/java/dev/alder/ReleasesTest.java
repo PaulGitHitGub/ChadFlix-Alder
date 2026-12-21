@@ -286,7 +286,7 @@ public class ReleasesTest {
         assertTrue(shared.write(new NotifyList(films,now,0,0,java.util.Map.of(),java.util.List.of(episode))));
         var cards = new java.util.ArrayList<NotifyFilm>(films);
         cards.add(episode.card());
-        assertTrue(NotifyLog.INSTANCE.write(shared,cards)); // the center's history: three unread rows
+        assertTrue(NotifyLog.INSTANCE.writeStock(shared,cards)); // the center's history: three unread rows
         controller = Robolectric.buildActivity(ReleasesActivity.class,new android.content.Intent().putExtra("tab",true)).setup();
         activity = controller.get();
         await(() -> !(boolean)getField(activity,"loading"));

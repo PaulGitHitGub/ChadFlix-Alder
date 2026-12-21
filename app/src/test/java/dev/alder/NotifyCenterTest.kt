@@ -120,7 +120,7 @@ class NotifyCenterTest {
         assertEquals(3, rows.first { it.first().episode?.show == "tt14452776" }.size) // a season range, one row
         assertTrue(NotifyLog.read(store).all { NotifyFilm.validId(it.episode?.show ?: it.id) })
         assertTrue(store.list?.let { it.films.isEmpty() && it.episodes.isEmpty() } ?: true) // never Notify Me
-        NotifyLog.write(store, emptyList()) // Clear All
+        NotifyLog.writeStock(store, emptyList()) // Clear All
         assertFalse(NotifyDemo.seed(store, demo = true, now = now)) // not again this start
         assertTrue(NotifyLog.read(store).isEmpty())
         NotifyDemo.reset() // a restart
@@ -136,7 +136,7 @@ class NotifyCenterTest {
             if (c.episode?.show != "tt14452776") c
             else c.copy(path = "/sHFlbKS3WLqMnp9t2ghADIJFnup.jpg", episode = c.episode!!.copy(path = "/sHFlbKS3WLqMnp9t2ghADIJFnup.jpg"))
         }.mapIndexed { i, c -> if (i == 0) c.copy(unread = false) else c }
-        assertTrue(NotifyLog.write(store, NotifyLog.merged(emptyList(), old)))
+        assertTrue(NotifyLog.writeStock(store, NotifyLog.merged(emptyList(), old)))
         NotifyDemo.reset()
         assertFalse(NotifyDemo.seed(store, demo = true, now = now + 86_400_000L)) // nothing seeded: the rows were there
         val log = NotifyLog.read(store)
@@ -173,12 +173,12 @@ class NotifyCenterTest {
         val film = found("tt1", now)
         val ep = EpisodeNotice(episode(1), now).card()
         assertTrue(store.write(NotifyList(films = listOf(film), episodes = listOf(EpisodeNotice(episode(1), now)))))
-        prefs.edit().putBoolean("${NotifyKinds.NOTIFY}@1", false).apply()
+        prefs.edit().putBoolean(notificationProfileKey(NotifyKinds.NOTIFY, "1"), false).apply()
         NotifyLog.add(store, listOf(film, ep))
         assertEquals(listOf(ep.id), NotifyLog.read(store).map { it.id }) // the film isn't kept
         assertFalse(NotifyKinds.pops(store, film))
         assertTrue(NotifyKinds.pops(store, ep))
-        prefs.edit().putBoolean("${NotifyKinds.NOTIFY}@1", true).putBoolean("$EPISODE_ALERTS@1", false).apply()
+        prefs.edit().putBoolean(notificationProfileKey(NotifyKinds.NOTIFY, "1"), true).putBoolean("$EPISODE_ALERTS@1", false).apply()
         assertFalse(NotifyKinds.logs(store, ep))
         assertFalse(NotifyKinds.pops(store, ep))
         assertTrue(NotifyKinds.pops(store, film))
@@ -213,10 +213,10 @@ class NotifyCenterTest {
         assertTrue(store.write(NotifyList(films = listOf(film), episodes = listOf(EpisodeNotice(episode(1), now)))))
         NotifyLog.add(store, listOf(film, ep))
         assertEquals(2, NotifyLog.unread(store))
-        prefs.edit().putBoolean("${NotifyKinds.NOTIFY}@1", false).apply()
+        prefs.edit().putBoolean(notificationProfileKey(NotifyKinds.NOTIFY, "1"), false).apply()
         assertEquals(listOf(ep.id), NotifyLog.rows(store).flatten().map { it.id }) // hidden, not deleted
         assertEquals(1, NotifyLog.unread(store))
-        prefs.edit().putBoolean("${NotifyKinds.NOTIFY}@1", true).apply()
+        prefs.edit().putBoolean(notificationProfileKey(NotifyKinds.NOTIFY, "1"), true).apply()
         assertEquals(2, NotifyLog.unread(store))
         // New Episodes off: a show only watched goes quiet; one the profile follows still alerts (review S4).
         prefs.edit().putBoolean("$EPISODE_ALERTS@1", false).apply()
@@ -244,6 +244,67 @@ class NotifyCenterTest {
         NotifyLog.clear(store, setOf(update.id))
         prefs.edit().putBoolean(NotifyKinds.UPDATES, false).apply()
         NotifyLog.add(store, listOf(update))
+        assertTrue(NotifyLog.read(store).isEmpty())
+    }
+
+    @Test fun extraHistoryHasItsOwnCapAndStockCanEditItsHistoryOnReturn() {
+        NotifyLog.add(store, (1..50).map { found("tt$it", now + it) })
+        val before = prefs.getString(logKey, null)!!
+        val extras = (1..60).map { n ->
+            found("tt$n", now + 100 + n).copy(id = "friend:tt$n:Maya", friend = FriendNote("Maya", "rated", "tt$n"))
+        }
+        NotifyLog.add(store, extras)
+        assertEquals(before, prefs.getString(logKey, null))
+        assertEquals(50, NotifyLog.rows(store).size)
+        assertEquals(extras.takeLast(50).map { it.id }.reversed(), NotifyLog.read(store).map { it.id })
+        NotifyLog.seen(store, setOf(extras.last().id))
+        NotifyLog.clear(store, setOf(extras.first().id, extras.last().id))
+        assertEquals(before, prefs.getString(logKey, null))
+
+        // Plain .29 reads the compatible log and rewrites its own rows on a read or clear action.
+        val stockEdit = JSONArray(before).apply {
+            remove(0)
+            getJSONObject(0).put("unread", false)
+        }.toString()
+        prefs.edit().putString(logKey, stockEdit).apply()
+        val reopened = NotifyStore(prefs, "$NOTIFY_KEY@1")
+        assertEquals(49, NotifyLog.readStock(reopened).size)
+        assertEquals("tt49", NotifyLog.readStock(reopened).first().id)
+        assertFalse(NotifyLog.readStock(reopened).first().unread)
+        assertTrue(NotifyLog.read(reopened).any { it.friend != null })
+        assertEquals(stockEdit, prefs.getString(logKey, null))
+    }
+
+    @Test fun extraWritesAndRefreshLeaveAnAbsentStockLogAbsent() {
+        assertTrue(store.write(NotifyList(films = listOf(found("tt1", now - 1)))))
+        val signin = FriendAlerts.signedOut("Letterboxd", now)
+        val marker = notificationProfileKey(NotifyKinds.LOGGED_UPDATE, "1")
+        val update = NotifyKinds.updateCard("ChadFlix", "1.4-chadflix.30", now + 1)
+        NotifyLog.add(store, listOf(signin))
+        assertTrue(NotifyLog.editExtras(store, prefs.edit().putString(marker, update.update), null, listOf(update)))
+        assertEquals(3, NotifyLog.unread(store, seed = false))
+        NotifyLog.seen(store, setOf(signin.id))
+        NotifyLog.clear(store, setOf(signin.id))
+        assertTrue(NotifyLog.editExtras(store, prefs.edit().remove(marker), update.id, emptyList()))
+        assertFalse(prefs.contains(logKey))
+        assertFalse(prefs.contains(marker))
+        assertEquals(listOf("tt1"), NotifyLog.read(store, seed = false).map { it.id })
+    }
+
+    @Test fun clearAllReachesBothStoresWithoutClearingKindsSwitchedOff() {
+        NotifyLog.add(store, (1..50).map { found("tt$it", now + it) })
+        NotifyLog.add(store, (1..50).map { n ->
+            found("tt$n", now + 100 + n).copy(id = "friend:tt$n:Maya", friend = FriendNote("Maya", "rated", "tt$n"))
+        })
+        prefs.edit().putBoolean(notificationProfileKey(FriendAlerts.ON, "1"), false).apply()
+        assertTrue(NotifyLog.rows(store).flatten().all { it.friend == null })
+        assertEquals(50, NotifyLog.rows(store).size)
+        NotifyLog.clearVisible(store)
+        assertTrue(NotifyLog.readStock(store).isEmpty())
+        assertTrue(NotifyLog.rows(store).isEmpty())
+        prefs.edit().putBoolean(notificationProfileKey(FriendAlerts.ON, "1"), true).apply()
+        assertEquals(50, NotifyLog.rows(store).size)
+        NotifyLog.clearVisible(store)
         assertTrue(NotifyLog.read(store).isEmpty())
     }
 }

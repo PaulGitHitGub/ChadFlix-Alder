@@ -503,7 +503,7 @@ public class NotifyProbeTest {
             var first = store.getList().getFilms().get(0);
             var second = new NotifyFilm("tt2","Movie Two",now + 1,"2026",null,null,20802L,0,0,0,false,false,null,null);
             assertTrue(store.write(new NotifyList(List.of(first,second),0,0,0,Map.of())));
-            assertTrue(NotifyLog.INSTANCE.write(store,List.of())); // a history already there: nothing migrates to cover a miss
+            assertTrue(NotifyLog.INSTANCE.writeStock(store,List.of())); // a history already there: nothing migrates to cover a miss
             try (var client = request(s,server)) {
                 String body = goodBody("1080p WEB-DL","https://media.invalid/play","FLUX","BYNDR");
                 client.getOutputStream().write(("HTTP/1.1 200 OK\r\nContent-Length: "+body.length()+"\r\nConnection: close\r\n\r\n"+body).getBytes());
