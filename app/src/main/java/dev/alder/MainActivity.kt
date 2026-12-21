@@ -3121,8 +3121,10 @@ class MainActivity : Screen() {
         fun failedToLoad(error: Throwable) {
             forgetIfSessionGone(error, "page ${p.label}")
             if (failure != null || isFinishing) return
+            val reason = failureOf(error)
+            FailureLog.record(FailureLog.Operation.CATALOG, reason)
             val view = failed(failureMessage(if (p == Page.HOME || p == Page.LIBRARY || grid) R.string.library_load_failed else R.string.home_unreachable,
-                failureOf(error))) { showPage(page) }
+                reason)) { showPage(page) }
             failure = view
             content.addView(view, 0, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(PAD) })
             openingSettled(continueToo = true) // nothing more to wait for: the message shows at once
@@ -3301,17 +3303,17 @@ class MainActivity : Screen() {
         var builtFrom: List<Pair<String, String>>? = null
         // The card names the add-ons that failed and what went wrong, so the viewer knows which one to fix in Stremio.
         fun catalogMessage(): String? {
-            val reason = catalogFailures.values.firstOrNull() ?: return null
+            if (catalogFailures.isEmpty()) return null
+            val reason = catalogFailures.values.distinct().singleOrNull() ?: Failure.OTHER
             val names = failedAddons.values.filter { it.isNotBlank() }.distinct().joinToString(", ")
             if (names.isEmpty()) return failureMessage(R.string.catalog_incomplete, reason)
-            return "${getString(R.string.catalog_addon_failed, names)} · ${getString(reason.message)}\n" +
-                getString(reason.advice)
+            return failureMessage(getString(R.string.catalog_addon_failed, names), reason)
         }
         fun catalogStatus(key: String, failure: Failure?, addon: String? = null) {
             val oldMessage = catalogMessage()
             val previous = if (failure == null) catalogFailures.remove(key) else catalogFailures.put(key, failure)
             if (failure == null || addon == null) failedAddons.remove(key) else failedAddons[key] = addon
-            if (previous == failure) return
+            if (previous == failure && oldMessage == catalogMessage()) return
             if (failure != null) FailureLog.record(FailureLog.Operation.CATALOG, failure)
             else if (previous != null) FailureLog.record(FailureLog.Operation.CATALOG, previous, recovered = true)
             val message = catalogMessage()
@@ -4793,9 +4795,11 @@ class MainActivity : Screen() {
                 if (page == Page.LIBRARY && !isFinishing) redrawLibrary()
             }.onFailure { error ->
                 forgetIfSessionGone(error, "mark watched")
+                val failure = failureOf(error)
+                FailureLog.record(FailureLog.Operation.LIBRARY_EDIT, failure)
                 if (page == Page.LIBRARY && !isFinishing) choose(getString(R.string.library_edit_failed),
                     listOf(getString(R.string.action_try_again), getString(R.string.action_cancel)),
-                    getString(failureOf(error).message)) { if (it == 0) markPart(title) }
+                    getString(failure.advice)) { if (it == 0) markPart(title) }
             }
         }
     }
@@ -4849,7 +4853,7 @@ class MainActivity : Screen() {
                     if (page == Page.LIBRARY && !isFinishing) {
                         choose(getString(if (remove) R.string.list_update_failed else R.string.library_edit_failed),
                             listOf(getString(R.string.action_try_again), getString(R.string.action_cancel)),
-                            "${getString(reason.message)}\n${getString(reason.advice)}") {
+                            getString(reason.advice)) {
                             if (it == 0) save(remove, one, reason)
                         }
                     }

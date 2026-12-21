@@ -52,18 +52,16 @@ internal fun failureOf(error: Throwable): Failure = when (error) {
     else -> Failure.OTHER
 }
 
-/**
- * Every error's words, in one place: what failed and why ("Couldn't load this title · timed out"), whose answer it was
- * when known ("… · Torrentio: timed out"), then what to do. [advice] false for one-line places (a toast, a status line).
- */
-internal fun Context.failureMessage(title: Int, failure: Failure, source: String? = null, advice: Boolean = true) =
-    failureMessage(getString(title), failure, source, advice)
+// The heading says what failed. Keep the technical category in FailureLog.
+internal fun Context.failureMessage(title: Int, failure: Failure) =
+    failureMessage(getString(title), failure)
 
-internal fun Context.failureMessage(title: String, failure: Failure, source: String? = null, advice: Boolean = true): String {
-    val reason = getString(failure.message)
-    val first = "$title · ${if (source.isNullOrBlank()) reason else "$source: $reason"}"
-    return if (advice) "$first\n${getString(failure.advice)}" else first
-}
+internal fun Context.failureMessage(title: String, failure: Failure) =
+    "$title\n${getString(failure.advice)}"
+
+// A media host can reject an expired URL even when the Stremio session is valid.
+internal val Failure.playbackAdvice: Int
+    get() = if (this == Failure.ACCESS) R.string.failure_advice_broken_link else advice
 
 internal enum class StreamBody { UNKNOWN, HLS, ERROR_PAGE }
 

@@ -1691,7 +1691,7 @@ class SearchActivity : ExploreScreen() {
 
         private fun failed(error: Failure?) {
             if (error == null) return noMatches()
-            message(AiStage.ERROR, getString(R.string.ai_unavailable, HomeStyle.titleCase(getString(error.message))),
+            message(AiStage.ERROR, getString(R.string.ai_unavailable),
                 getString(if (error == Failure.TIMEOUT) R.string.ai_timeout else error.advice),
                 row(action(R.string.action_try_again) { search(prompt, searched) }, again(),
                     action(R.string.ai_back_search, quiet = true) { searchPage() }))
@@ -2198,7 +2198,7 @@ class SearchActivity : ExploreScreen() {
                 val failure = failureOf(it)
                 FailureLog.record(FailureLog.Operation.SEARCH, failure)
                 results.removeAllViews()
-                showFailed(failureMessage(R.string.search_unavailable, failure, source = "Stremio")) { search(true, failure) }
+                showFailed(failureMessage(R.string.search_unavailable, failure)) { search(true, failure) }
                 searchSettled = true
                 resultsHold.poke()
                 return@background

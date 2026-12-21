@@ -1919,7 +1919,7 @@ class PlayerActivity : Screen() {
             val message = when {
                 quiet -> null
                 reason == Failure.BROKEN_LINK -> getString(R.string.player_broken_link_next)
-                else -> failureMessage(R.string.player_source_failed_next, reason, advice = false)
+                else -> getString(R.string.player_source_failed_next)
             }
             return load(position, message)
         }
@@ -1938,7 +1938,7 @@ class PlayerActivity : Screen() {
         if (intent.getBooleanExtra("picked", false)) {
             when (pickFailed(movedOnFromPicked, quiet, listUnder = callingActivity != null)) {
                 PickFailed.BACK_TO_SOURCES -> {
-                    setResult(RESULT_OK, Intent().putExtra("message", failureMessage(R.string.player_source_failed_choose, reason, advice = false)))
+                    setResult(RESULT_OK, Intent().putExtra("message", getString(R.string.player_source_failed_choose)))
                     return finish()
                 }
                 PickFailed.AUTOMATIC_SOURCES -> return moveOnFromPicked(reason, authKey ?: return finish())
@@ -1949,12 +1949,12 @@ class PlayerActivity : Screen() {
             started = false
             showSourceError(reason)
             player.stop()
-            showLoading(failureMessage(R.string.player_source_failed_choose, reason, advice = false))
+            showLoading(getString(R.string.player_source_failed_choose))
             return
         }
         demoHandOff()
         startActivity(Intent(this, StreamsActivity::class.java).putExtras(intent).putExtra("pick", true)
-            .putExtra("message", failureMessage(R.string.player_source_failed_choose, reason, advice = false))
+            .putExtra("message", getString(R.string.player_source_failed_choose))
             .putExtra("startOver", false)
             .putExtra("resumeAt", position))
         finish()
@@ -2176,7 +2176,7 @@ class PlayerActivity : Screen() {
         stallPanel.removeAllViews()
         val card = column(Gravity.START,
             caps(R.string.player_source_failed, TUNGSTEN),
-            text(failureMessage(R.string.player_try_another, reason), SERIF_TITLE, serif = true).marginTop(6),
+            text(getString(reason.playbackAdvice), SERIF_TITLE, serif = true).marginTop(6),
             pill(R.string.player_other_sources).apply { setOnClickListener { changeStream() } }.marginTop(12)
         ).apply {
             setPadding(dp(18), dp(18), dp(18), dp(18))
@@ -2412,8 +2412,8 @@ class PlayerActivity : Screen() {
         val key = authKey ?: return
         ProgressSaves.keep(key, snapshot, provisionalProgress)
         background({ syncWatchProgress(key) }) { result ->
-            result.getOrNull()?.let { failure ->
-                android.widget.Toast.makeText(this, failureMessage(R.string.progress_saved_on_tv, failure, source = "Stremio", advice = false),
+            result.getOrNull()?.let {
+                android.widget.Toast.makeText(this, R.string.progress_saved_on_tv,
                     android.widget.Toast.LENGTH_LONG).show()
             }
         }

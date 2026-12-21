@@ -1170,7 +1170,7 @@ abstract class Screen : Activity() {
                 FailureLog.record(FailureLog.Operation.LIBRARY_EDIT, reason)
                 if (!isFinishing) choose(getString(R.string.list_update_failed),
                     listOf(getString(R.string.action_try_again), getString(R.string.action_cancel)),
-                    getString(reason.message)) { if (it == 0) setLiked(profile, title, liked, failed, done) }
+                    getString(reason.advice)) { if (it == 0) setLiked(profile, title, liked, failed, done) }
             }
         }
     }

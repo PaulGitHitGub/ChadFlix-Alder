@@ -1961,7 +1961,7 @@ class DetailsActivity : Screen() {
                 val failure = failureOf(it)
                 FailureLog.record(FailureLog.Operation.LIBRARY_EDIT, failure)
                 choose(getString(title), listOf(getString(R.string.action_try_again), getString(R.string.action_cancel)),
-                    getString(failure.message)) { choice -> if (choice == 0) editLibrary(change, title, failure, listDates, done) }
+                    getString(failure.advice)) { choice -> if (choice == 0) editLibrary(change, title, failure, listDates, done) }
             }
         }
     }
@@ -2631,7 +2631,7 @@ class DetailsActivity : Screen() {
                 val reason = failureOf(error)
                 FailureLog.record(FailureLog.Operation.SEARCH, reason)
                 choose(actor.name, listOf(getString(R.string.action_ok)),
-                    failureMessage(R.string.filmography_failed, reason, advice = false)) {
+                    failureMessage(R.string.filmography_failed, reason)) {
                     val fallback = if (infoOpen) infoOverlay else if (::playButton.isInitialized) playButton else null
                     (originView.takeIf { it.isAttachedToWindow } ?: fallback)?.requestFocus()
                 }

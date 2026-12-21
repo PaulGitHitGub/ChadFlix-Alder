@@ -212,12 +212,17 @@ class StreamsActivity : Screen() {
                 (own.any { !it.official } || lent.isNotEmpty())
         }) { result ->
             val (addons, anyStreams) = result.getOrElse {
-                status.text = failureMessage(R.string.streams_load_failed, failureOf(it), source = "Stremio")
+                val failure = failureOf(it)
+                FailureLog.record(FailureLog.Operation.ADD_ON, failure)
+                status.text = failureMessage(R.string.streams_load_failed, failure)
                 return@background tryAgain()
             }
             if (addons.isEmpty()) {
                 // A shared profile's add-ons that couldn't be read: say that, not "no add-ons".
-                status.text = lenderFailure?.let { failureMessage(R.string.streams_load_failed, it, source = "Stremio") }
+                status.text = lenderFailure?.let {
+                    FailureLog.record(FailureLog.Operation.ADD_ON, it)
+                    failureMessage(R.string.streams_load_failed, it)
+                }
                     ?: getString(if (anyStreams) R.string.streams_none_for_kind else R.string.streams_no_addons)
                 return@background tryAgain()
             }
@@ -331,7 +336,7 @@ class StreamsActivity : Screen() {
                 background({ addon.streams(type, videoId, allowTorrents = supportsTorrentPlayback) }) { streams ->
                     streams.exceptionOrNull()?.let { e ->
                         failures[i] = e
-                        android.util.Log.w("Alder", "streams from ${addon.name} failed", e)
+                        FailureLog.record(FailureLog.Operation.ADD_ON, failureOf(e))
                     }
                     torrents[i] = streams.getOrNull()?.torrents ?: 0
                     links[i] = streams.getOrNull()?.links ?: 0
@@ -686,7 +691,7 @@ class StreamsActivity : Screen() {
                 !intent.getStringExtra("episode").isNullOrBlank())
             return getString(if (episode) R.string.no_sources_episode else R.string.no_sources_none)
         }
-        override fun reason(e: Throwable) = when (val english = failureReason(e)) {
+        override fun reason(e: Throwable) = when (failureReason(e)) {
             "key or sign-in refused" -> getString(R.string.failure_refused)
             "too many requests" -> getString(R.string.failure_too_many)
             "having problems" -> getString(R.string.failure_server)
@@ -696,7 +701,7 @@ class StreamsActivity : Screen() {
             "secure connection failed" -> getString(R.string.failure_secure)
             "not a source list" -> getString(R.string.failure_not_sources)
             "error" -> getString(R.string.failure_error)
-            else -> english // the add-on's own words ("HTTP 400")
+            else -> getString(failureOf(e).message)
         }
     } }
 

@@ -8,6 +8,15 @@ import org.junit.Test
 import java.net.SocketTimeoutException
 
 class FailuresTest {
+    @Test fun refusedMediaLinkDoesNotAskForAccountChanges() {
+        for (code in listOf(401, 403)) {
+            val failure = failureOf(HttpError(code))
+            assertEquals(R.string.failure_advice_broken_link, failure.playbackAdvice)
+            assertEquals(R.string.failure_advice_access, failure.advice)
+        }
+        assertEquals(Failure.NETWORK.advice, Failure.NETWORK.playbackAdvice)
+    }
+
     @Test fun failedOrPendingSearchCanNeverReportNoMatches() {
         assertNull(searchFailure(emptyList(), completed = 2, total = 2))
         assertEquals(Failure.TIMEOUT, searchFailure(emptyList(), completed = 1, total = 2))
