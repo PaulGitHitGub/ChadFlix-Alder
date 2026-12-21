@@ -379,6 +379,7 @@ class OpenedListActivity : ExploreScreen() {
     private fun placeTag(card: MediaCardView, t: ListTitle) {
         val tag = card.findViewWithTag<View>(TAG) ?: return
         val gravity = if (!t.tagStart) Gravity.TOP or Gravity.END else if (card.markWord == null) Gravity.TOP or Gravity.START else Gravity.BOTTOM or Gravity.START
+        card.footTag = gravity and Gravity.VERTICAL_GRAVITY_MASK == Gravity.BOTTOM
         val at = tag.layoutParams as FrameLayout.LayoutParams
         if (at.gravity != gravity) { at.gravity = gravity; tag.layoutParams = at }
     }

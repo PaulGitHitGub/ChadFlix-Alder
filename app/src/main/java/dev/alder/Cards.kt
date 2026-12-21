@@ -508,11 +508,18 @@ internal class MediaCardView(
                 if (live) Gravity.CENTER else Gravity.BOTTOM or Gravity.START,
             ).apply {
                 if (live) setMargins(screen.dp(8), screen.dp(8), screen.dp(8), screen.dp(8))
-                else setMargins(screen.dp(insetDp), 0, screen.dp(insetDp), screen.dp(if (leftLabel != null) 30 else if (hasProgress) 22 else 12))
+                else setMargins(screen.dp(insetDp), 0, screen.dp(insetDp), screen.dp(if (leftLabel != null || footTag) 30 else if (hasProgress) 22 else 12))
             })
         }
     }
     private val nameView by nameMade
+    /** A tag stands in the bottom corner: a missing poster's name goes over it, as over the time left. */
+    var footTag = false
+        set(on) {
+            if (field == on) return
+            field = on
+            if (nameMade.isInitialized()) (nameView.layoutParams as MarginLayoutParams).let { it.bottomMargin = screen.dp(if (on) 30 else 12); nameView.layoutParams = it }
+        }
 
     private var namePx = 0f // the name's own size, before any shrink ([fitName])
     private var widestPx = -1f // its widest word at [namePx]; -1 until measured
