@@ -1,8 +1,11 @@
 package dev.alder
 
+import android.animation.ValueAnimator
 import android.content.Intent
 import android.content.SharedPreferences
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.TransitionDrawable
 import android.os.Bundle
 import android.text.SpannableStringBuilder
 import android.text.TextUtils
@@ -325,6 +328,7 @@ class DetailsActivity : Screen() {
     private lateinit var guide: FrameLayout
     private lateinit var guideAdapter: EpisodeAdapter
     private lateinit var guideRows: ListView
+    private var guideHover: EpisodeCard? = null
     private lateinit var guideHeading: TextView
     private lateinit var seasonStrip: LinearLayout
     private var seasonButtons = emptyMap<Int, TextView>()
@@ -1433,6 +1437,7 @@ class DetailsActivity : Screen() {
         } else null
         readParts()
         if (::guide.isInitialized) {
+            setGuideHover(null)
             for (i in 0 until guideRows.childCount) (guideRows.getChildAt(i) as? EpisodeCard)?.let { Images.retainForRebuild(it.still) }
             root.removeView(guide)
         }
@@ -1511,8 +1516,9 @@ class DetailsActivity : Screen() {
                     super.layoutChildren()
                     if (selectedView?.top != top) break // the list's end holds it
                 }
-                val first = getChildAt(0) ?: return
-                if (first.top < paddingTop && first !== selectedView) translationY = (paddingTop - first.bottom - dividerHeight).toFloat()
+                val first = getChildAt(0)
+                if (first != null && first.top < paddingTop && first !== selectedView) translationY = (paddingTop - first.bottom - dividerHeight).toFloat()
+                updateGuideHover()
             }
             // Up and Down move the rows themselves, without a layout: one is asked for, set before the frame is drawn.
             override fun onKeyDown(keyCode: Int, event: KeyEvent) = super.onKeyDown(keyCode, event).also {
@@ -1520,6 +1526,7 @@ class DetailsActivity : Screen() {
                     (translationY != 0f || wantedTop() != null)) requestLayout()
             }
         }.apply {
+            val rows = this
             divider = null
             dividerHeight = dp(12)
             isVerticalScrollBarEnabled = false
@@ -1532,18 +1539,25 @@ class DetailsActivity : Screen() {
                         // than its still, and the ring stays on the still (tv-second).
                         val h = dp(EPISODE_WIDTH * 9 / 16)
                         val top = if (bounds.height() > h) bounds.centerY() - h / 2 else bounds.top
-                        drawable?.setBounds(bounds.left, top, bounds.left + dp(EPISODE_WIDTH), if (bounds.height() > h) top + h else bounds.bottom)
+                        val left = if (rows.layoutDirection == View.LAYOUT_DIRECTION_RTL) bounds.right - dp(EPISODE_WIDTH) else bounds.left
+                        drawable?.setBounds(left, top, left + dp(EPISODE_WIDTH), if (bounds.height() > h) top + h else bounds.bottom)
                     }
                 })
             }
             setDrawSelectorOnTop(true)
-            setOnItemClickListener { _, _, position, _ ->
+            setOnFocusChangeListener { _, _ -> updateGuideHover() }
+            setOnItemClickListener { _, row, position, _ ->
                 val video = getItemAtPosition(position) as Video
-                if (isEpisodeAired(video.released)) openSources(video.id, startOver = false,
-                    next = videos.getOrNull(videos.indexOf(video) + 1)?.id, label = episodeLabel(video))
+                if (isEpisodeAired(video.released)) {
+                    val shown = row === guideHover && guideHover?.peeked == true
+                    setGuideHover(null)
+                    openSources(video.id, startOver = false, next = videos.getOrNull(videos.indexOf(video) + 1)?.id,
+                        label = episodeLabel(video), shownEpisode = shown)
+                }
             }
             setOnItemLongClickListener { _, _, position, _ ->
                 val video = getItemAtPosition(position) as Video
+                setGuideHover(null)
                 episodeMenu(video)
                 true
             }
@@ -1593,9 +1607,13 @@ class DetailsActivity : Screen() {
         guideRows.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: android.widget.AdapterView<*>, view: View?, position: Int, id: Long) {
                 for (i in 0 until guideRows.childCount) (guideRows.getChildAt(i) as? EpisodeCard)?.open(guideRows.getChildAt(i) === view)
+                updateGuideHover()
                 rail?.onItemSelected(parent, view, position, id)
             }
-            override fun onNothingSelected(parent: android.widget.AdapterView<*>) { rail?.onNothingSelected(parent) }
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>) {
+                setGuideHover(null)
+                rail?.onNothingSelected(parent)
+            }
         }
         root.addView(guide, FrameLayout.LayoutParams(-1, -1))
         fillGuide()
@@ -1603,6 +1621,18 @@ class DetailsActivity : Screen() {
             showGuide()
             browsingEpisode?.let { focusGuideEpisode(it.id) }
         }
+    }
+
+    private fun updateGuideHover() {
+        setGuideHover(if (guideOpen && guideRows.isFocused && guideRows.hasWindowFocus()) guideRows.selectedView as? EpisodeCard else null)
+    }
+
+    private fun setGuideHover(card: EpisodeCard?) {
+        if (card === guideHover) return
+        val old = guideHover
+        guideHover = card
+        old?.hover(false)
+        card?.hover(true)
     }
 
     /**
@@ -1663,6 +1693,105 @@ class DetailsActivity : Screen() {
                     LayoutParams(0, thick, if (line == last) 0.54f else if (line == 0) 1f else 0.91f))
             }, LayoutParams(-1, story.lineHeight))
         }
+        val storySlot = FrameLayout(context).apply {
+            addView(story, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START))
+            addView(hidden, FrameLayout.LayoutParams(-1, -2))
+        }
+        private var peekVideo: Video? = null
+        private var hidePlot = false
+        private var hint: TextView? = null
+        private var reveal: ValueAnimator? = null
+        private var blurredStill: Drawable? = null
+        var peeked = false
+            private set
+
+        fun bindStory(video: Video, spoils: Boolean) {
+            if (guideHover === this) setGuideHover(null)
+            hidePlot = spoils && !video.overview.isNullOrBlank()
+            peekVideo = video.takeIf { spoils && (hidePlot || !it.thumbnail.isNullOrBlank() || !meta?.background.isNullOrBlank()) }
+            story.text = if (hidePlot) null else video.overview
+            story.visibility = if (hidePlot) View.INVISIBLE else View.VISIBLE
+            hidden.visibility = if (hidePlot) View.VISIBLE else View.GONE
+            storySlot.layoutParams.height = if (hidePlot) story.lineHeight * episodeStoryLines(largeText) else LayoutParams.WRAP_CONTENT
+            // Center the expanded slot, then keep the approved shift at either text size.
+            (storySlot.parent as View).translationY = if (hidePlot) story.lineHeight / 2f - dp(8) else 0f
+        }
+
+        fun hover(on: Boolean) {
+            if (!on) {
+                hidePeek()
+                hint?.apply { animate().cancel(); visibility = View.INVISIBLE }
+            } else if (peekVideo != null) {
+                val cue = hint ?: episodePeekHint().also {
+                    hint = it
+                    frame.addView(it, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+                }
+                cue.visibility = View.VISIBLE
+                cue.alpha = if (animationsOn()) 0f else 1f
+                if (cue.alpha == 0f) cue.enter(FOCUS_MS).alpha(1f).start()
+            }
+        }
+
+        fun showPeek(): Boolean {
+            val video = peekVideo ?: return false
+            if (peeked) return false
+            peeked = true
+            val animated = animationsOn()
+            hint?.apply { animate().cancel(); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
+            val hintAlpha = hint?.alpha ?: 0f
+            if (hidePlot) {
+                story.text = video.overview
+                story.alpha = if (animated) 0f else 1f
+                story.visibility = View.VISIBLE
+                hidden.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            }
+            fun fade(amount: Float) {
+                story.alpha = amount
+                hidden.alpha = 1f - amount
+                hint?.alpha = hintAlpha * (1f - amount / .4f).coerceAtLeast(0f)
+            }
+            if (animated) reveal = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = ENTER_MS
+                interpolator = EASE_OUT
+                addUpdateListener { fade(it.animatedFraction) }
+                start()
+            } else fade(1f)
+            if (video.thumbnail.isNullOrBlank() && meta?.background.isNullOrBlank()) return true
+            blurredStill = still.drawable
+            Images.load(video.thumbnail?.takeIf { it.isNotBlank() }, still, dp(EPISODE_WIDTH), orElse = meta?.background,
+                tagByVariant = true, keep = true) {
+                val before = blurredStill
+                val sharp = still.drawable
+                if (peeked && animated && before != null && sharp != null) {
+                    still.setImageDrawable(TransitionDrawable(arrayOf(before, sharp)).apply {
+                        isCrossFadeEnabled = true
+                        startTransition(ENTER_MS.toInt())
+                    })
+                }
+            }
+            return true
+        }
+
+        fun hidePeek() {
+            if (!peeked) return
+            peeked = false
+            reveal?.cancel()
+            reveal = null
+            if (hidePlot) {
+                story.visibility = View.INVISIBLE
+                story.text = null
+                hidden.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+            }
+            story.alpha = 1f
+            hidden.alpha = 1f
+            hint?.apply { alpha = 1f; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO }
+            still.tag = null // invalidate a sharp decode, even when the previous still hasn't arrived yet
+            still.setImageDrawable(blurredStill)
+            blurredStill = null
+            val video = peekVideo ?: return
+            if (still.drawable == null) Images.load(video.thumbnail, still, dp(EPISODE_WIDTH), orElse = meta?.background,
+                look = Images.blurred, tagByVariant = true)
+        }
         var progress: View? = null
         var shut: CharSequence = "" // the badge's words, and with the air date once the row is chosen (A-016)
         var opened: CharSequence = ""
@@ -1670,7 +1799,7 @@ class DetailsActivity : Screen() {
         var time: String? = null
         /** A-016: the chosen row shows its air date and its whole plot; the others their first lines. */
         fun open(on: Boolean) {
-            story.maxLines = if (on) Int.MAX_VALUE else episodeStoryLines(largeText)
+            story.maxLines = if (on && !hidePlot) Int.MAX_VALUE else episodeStoryLines(largeText)
             title.maxLines = if (on) 2 else 1 // the chosen row's whole name ("The Happiness of All Mankind" at Large, tv5-main)
             title.setHorizontallyScrolling(!on) // the others: one line cut by letter, the runtime right after it
             badge.text = if (on) opened else shut
@@ -1704,8 +1833,7 @@ class DetailsActivity : Screen() {
                     addView(title, LayoutParams(-2, -2, 1f))
                     addView(runtime, LayoutParams(-2, -2))
                 }, LayoutParams(-2, -2))
-                addView(story, wrap().apply { topMargin = dp(8) })
-                addView(hidden, LayoutParams(-1, -2).apply { topMargin = dp(8) })
+                addView(storySlot, LayoutParams(-1, -2).apply { topMargin = dp(8) })
             }, LayoutParams(0, -2, 1f).apply { marginStart = dp(24) })
         }
 
@@ -1721,6 +1849,7 @@ class DetailsActivity : Screen() {
     }
 
     private fun fillGuide() {
+        setGuideHover(null)
         guideHeading.text = seasonName(selectedSeason)
         guideAdapter.fill(meta?.videos.orEmpty())
         val targetId = playTarget(meta)?.first
@@ -1766,10 +1895,7 @@ class DetailsActivity : Screen() {
                 })?.takeIf { it.isNotEmpty() }
                 runtime.text = time?.let { if (name.isEmpty()) it else DOT + it }
                 val spoils = episodeSpoils(blur, seen, resume, duration)
-                val hide = spoils && !video.overview.isNullOrBlank()
-                story.text = if (hide) null else video.overview
-                story.visibility = if (hide) View.GONE else View.VISIBLE
-                hidden.visibility = if (hide) View.VISIBLE else View.GONE
+                bindStory(video, spoils)
                 val aired = isEpisodeAired(video.released)
                 val airs = if (aired) null else airDay(video.released)?.let { getString(R.string.airs_on, it) }
                 shut = listOfNotNull(episodeLabel(video), airs).joinToString(DOT)
@@ -1807,6 +1933,7 @@ class DetailsActivity : Screen() {
 
     private fun hideGuide() {
         guideOpen = false
+        setGuideHover(null)
         heroArt.enter().alpha(1f).withEndAction { refrost() }.start()
         leftShade(true)
         guide.exit().alpha(0f).translationY(dp(24).toFloat()).withEndAction {
@@ -2652,7 +2779,8 @@ class DetailsActivity : Screen() {
         return RoomMovie(metaId, m?.name ?: name, certificate, facts, m?.logo, Tmdb.savedBackdrop(metaId) ?: m?.background)
     }
 
-    private fun openSources(videoId: String, startOver: Boolean, next: String? = null, label: String? = null, pick: Boolean = false, together: Boolean = false) {
+    private fun openSources(videoId: String, startOver: Boolean, next: String? = null, label: String? = null, pick: Boolean = false,
+                            together: Boolean = false, shownEpisode: Boolean = false) {
         if (resolvingStreams != null) return
         if (notifyFilm != null) NotifyChecks.cancel() // it leaves Notify Me once the player shows its first picture
         val m = meta
@@ -2669,7 +2797,7 @@ class DetailsActivity : Screen() {
             .putExtra("label", listOfNotNull(m?.name ?: name, short).joinToString("  ·  "))
             // For the sources page: the title's logo, the episode's still and "S1 E3 · OutKast".
             .putExtra("logo", m?.logo).putExtra("still", video?.thumbnail).putExtra("runtime", if (minutes > 0) runtime(minutes) else showLengthFor(video?.season ?: episodeNumbers(videoId)?.first, m?.runtime))
-            .putExtra("blurStill", stillSpoils(Settings.blurThumbnails(this), item, m?.videos.orEmpty(), videoId))
+            .putExtra("blurStill", !shownEpisode && stillSpoils(Settings.blurThumbnails(this), item, m?.videos.orEmpty(), videoId))
             .putExtra("episode", video?.let { v -> listOfNotNull(episodeLabel(v), episodeName(v).takeIf { it.isNotEmpty() }).joinToString("  ·  ") })
             .apply { if (shouldIncludeResumeAtExtra(resumeAt, startOver)) putExtra("resumeAt", resumeAt) }
 
@@ -2704,11 +2832,17 @@ class DetailsActivity : Screen() {
     }
 
     override fun onPause() {
+        setGuideHover(null)
         // Back to Search or a grid without visiting Home first.
         if (type == "series") meta?.videos?.let { videos -> item?.let { Watched.series(key, listOf(it), videos) } }
         if (::root.isInitialized) endsTick.stop()
         cancelStreamResolution()
         super.onPause()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) updateGuideHover() else setGuideHover(null)
     }
 
     // Back from the player: progress, the resume point and My List may have changed.
@@ -2753,6 +2887,10 @@ class DetailsActivity : Screen() {
                     seasonButtons[selectedSeason]?.requestFocus()
                     return true
                 }
+                if (focused === guideRows) when (event.keyCode) {
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> if (event.repeatCount == 0 && guideHover?.showPeek() == true) return true
+                    KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> guideHover?.hidePeek()
+                }
             } else if (filmographyOpen && event.keyCode == KeyEvent.KEYCODE_DPAD_UP) {
                 hideFilmography()
                 return true
@@ -2781,7 +2919,10 @@ class DetailsActivity : Screen() {
         when {
             filmographyOpen -> hideFilmography()
             infoOpen -> hideInfo()
-            guideOpen -> if (savedSeason >= 0) finish() else hideGuide()
+            guideOpen -> if (savedSeason >= 0) {
+                setGuideHover(null)
+                finish()
+            } else hideGuide()
             similarOpen -> hideSimilar()
             else -> super.onBackPressed()
         }

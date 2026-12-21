@@ -249,6 +249,7 @@
     <string name="season_number">Staffel %1$d</string>
     <string name="episode_number">Folge %1$d</string>
     <string name="story_hidden">Handlung ausgeblendet</string>
+    <string name="peek_hint">Rechts zum Anzeigen</string>
     <string name="action_mark_unwatched">Als ungesehen markieren</string>
     <string name="action_mark_previous_watched">Vorherige Folgen als gesehen markieren</string>
     <string name="mark_season_watched">%1$s als gesehen markieren</string>
