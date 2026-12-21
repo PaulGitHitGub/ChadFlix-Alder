@@ -316,9 +316,15 @@ class DetailsActivity : Screen() {
     private lateinit var key: String
     override val backdrop get() = heroArt
     private lateinit var root: FrameLayout
-    // ChadFlix: "Ends at 9:42 PM" at the top left, in place of the clock at the top right. 0 = runtime unknown, hidden.
+    // The title's top line uses the remaining runtime (0 when unknown) and the movie's availability.
     private var endsLeftMs = 0L
-    private val endsAt by lazy { text("", SMALL, color = TEXT_2).apply { maxLines = 1; visibility = View.INVISIBLE } }
+    private val endsAt by lazy { text("", SMALL, color = TEXT_2).apply {
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+        gravity = Gravity.LEFT or Gravity.TOP
+        textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+        visibility = View.INVISIBLE
+    } }
     private val endsTick = EndsTick({ root }, { endsLeftMs }) {
         showEnds()
         if (shownVerdict != null) verdictsChanged() // past midnight a date can be reached: Play takes Notify Me's place
@@ -384,12 +390,12 @@ class DetailsActivity : Screen() {
         updateBell?.invoke()
         showEnds()
         movieNote().let { (words, color) -> note?.apply { text = words; setTextColor(color) } }
-        if (::heroMetadata.isInitialized) meta?.let { buildMetadataRow(it, heroMetadata) }
     }
 
     private var shownVerdict: Any? = null // what the buttons and lines were last worked out from ([movieLayout])
     private fun verdictKey(slate: CinemaOnly.Slate?, today: Long) =
-        listOf(slate != null, slate?.next, slate?.opens, today, CinemaOnly.early(metaId), CinemaOnly.hides(metaId))
+        listOf(slate != null, slate?.next, slate?.opens, today, CinemaOnly.early(metaId), CinemaOnly.hides(metaId),
+            CinemaOnly.titleStatusVersion(meta?.id ?: metaId))
     /** The film's release still to come, so Notify Me leads ([movieLayout]); null once out or in theaters with a good copy. */
     private fun awaited(today: Long) = CinemaOnly.slate(metaId)?.takeIf { it.on(today) && !CinemaOnly.early(metaId) }
 
@@ -772,6 +778,7 @@ class DetailsActivity : Screen() {
         // Details, library, certificate, ratings and trailer each ask for the column again as they arrive: one that
         // changes nothing it shows (the library answer usually) leaves the column as it is.
         val target = m?.let(::playTarget)
+        val previousVerdict = shownVerdict
         if (m != null) movieLayout()
         val key = listOf(awaiting, upcoming, withSources, m?.id, m?.name, m?.let { Plots.best(metaId, it.description) }, m?.logo,m?.runtime, m?.genres, m?.directors, m?.castMembers?.size,
             m?.videos?.size, m?.trailerStreams?.size, m?.trailerYtId, failure,
@@ -781,6 +788,7 @@ class DetailsActivity : Screen() {
         val previous = heroRatings.takeIf { revealed && ratings != it && animationsOn() }
         if (preferredFocus == null && key == heroKey && hero.childCount > 0) {
             // Keep the scroller, focus and reveal deadline when only scores change.
+            if (previousVerdict != shownVerdict) showEnds()
             if (m != null && ratings != heroRatings) {
                 heroRatings = ratings
                 buildMetadataRow(m, heroMetadata, previous)
@@ -798,8 +806,6 @@ class DetailsActivity : Screen() {
         togetherButton = null
         startOverButton = null
         hero.removeAllViews()
-        endsLeftMs = 0L
-        showEnds()
         (endsAt.parent as? ViewGroup)?.removeView(endsAt) // the replaced column's
         val title = text(m?.name ?: name, SERIF_HERO, serif = true).onArt().apply {
             // ChadFlix: top-pinned, so the text starts at 51 dp whether the box wrapped it or is still 68 dp.
@@ -898,6 +904,8 @@ class DetailsActivity : Screen() {
             addView(titleArea, LinearLayout.LayoutParams(-1, if (titleBoxPx != 0) titleBoxPx else dp(68)).apply { topMargin = dp(9) })
         }
         if (m == null) {
+            endsLeftMs = 0L
+            showEnds()
             val error = failed(failure?.let { failureMessage(R.string.details_load_failed, it) }
                 ?: getString(R.string.details_load_failed)) { recreate() }
             stack.addView(error.marginTop(16))
@@ -1267,14 +1275,9 @@ class DetailsActivity : Screen() {
         val lengthParts = if (detailed) listOfNotNull(seasonCount, length) else listOfNotNull(seasonCount ?: length)
         // ChadFlix: a film only in cinemas says so: "In Theaters Only · Streaming in 5 Days" ([CinemaOnly]). A watched film's line
         // doesn't say "Watched" (owner, .18): the poster corners and More Episodes still do.
-        val status = when {
-            upcoming -> getString(R.string.notify_upcoming)
-            awaiting -> CinemaOnly.slate(m.id)?.opens?.takeIf { it <= localEpochDay() && CinemaOnly.hides(m.id) }?.let { getString(R.string.in_cinemas) }
-            notifyFilm?.verified == true -> null
-            else -> CinemaOnly.line(this, m.id)
-        }
+        val status = if (detailed) theaterStatus(m.id) else null
         // An announced film leads with Upcoming (tbd-C b); the status is tungsten, as on the posters.
-        val facts = if (upcoming) factsLine(status, m.year, genreText, *lengthParts.toTypedArray())
+        val facts = if (detailed && upcoming) factsLine(status, m.year, genreText, *lengthParts.toTypedArray())
             else factsLine(m.year, status, genreText, *lengthParts.toTypedArray())
         val (row, inline) = if (detailed) emptyList<Pair<String, String>>() to ratingsFor(m)
             else titleRatings(heroRatings, hasRatingRow.takeIf { revealed })
@@ -2809,20 +2812,52 @@ class DetailsActivity : Screen() {
         startActivity(Intent(this, PlayerActivity::class.java).putExtras(intent))
     }
 
+    private fun theaterStatus(id: String) = when {
+        upcoming -> getString(R.string.notify_upcoming)
+        awaiting -> CinemaOnly.slate(id)?.opens?.takeIf { it <= localEpochDay() && CinemaOnly.hides(id) }?.let { getString(R.string.in_cinemas) }
+        notifyFilm?.verified == true -> null
+        else -> CinemaOnly.line(this, id)
+    }
+
     private fun showEnds() {
-        if (awaiting) {
+        val status = meta?.takeIf { type == "movie" }?.let { theaterStatus(it.id) }
+        val rtl = resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
+        val time = if (!awaiting && endsLeftMs > 0) HomeStyle.clockTime(this, System.currentTimeMillis() + endsLeftMs) else null
+        // Isolate the clock token and the release phrase from adjacent RTL text.
+        val clock = time?.let { getString(R.string.details_ends_at, if (rtl) "\u2066$it\u2069" else it) }
+        val dated = if (awaiting) {
             val today = localEpochDay()
             val day = CinemaOnly.slate(metaId)?.next ?: notifyFilm?.day?.takeIf { it > today }
             // No home date yet: the day it opens in theaters, while that's to come; TBD only with neither (owner 2026-12-17).
-            val dated = if (day == null) opensLine(metaId, today) else getString(R.string.notify_digital, digitalDate(day, today))
-            endsAt.visibility = View.VISIBLE
-            endsAt.setTextColor(if (dated == null) TEXT_2 else TUNGSTEN)
-            endsAt.typeface = if (dated == null) mediumFace else semiBoldFace
-            endsAt.text = dated ?: getString(R.string.notify_release_tbd)
-            return
+            if (day == null) opensLine(metaId, today) else getString(R.string.notify_digital, digitalDate(day, today))
+        } else null
+        val release = if (awaiting) (dated ?: getString(R.string.notify_release_tbd)).let {
+            if (rtl && status != null) "\u2067$it\u2069" else it
+        } else null
+        val first = if (awaiting) status else clock
+        val second = if (awaiting) release else status
+        val separator = if (first != null && second != null) HomeStyle.SEP else ""
+        val line = first.orEmpty() + separator + second.orEmpty()
+        endsAt.visibility = if (line.isEmpty()) View.INVISIBLE else View.VISIBLE
+        if (TextUtils.equals(endsAt.text, line)) return
+        endsAt.setTextColor(TUNGSTEN and 0xCCFFFFFF.toInt())
+        endsAt.typeface = if (separator.isEmpty() && (status != null || dated != null)) semiBoldFace else mediumFace
+        endsAt.fontFeatureSettings = if (time != null) "tnum" else null
+        if (status != null) endsAt.onArt() else endsAt.setShadowLayer(0f, 0f, 0f, 0)
+        endsAt.text = SpannableStringBuilder(line).apply {
+            fun accent(start: Int, end: Int) {
+                setSpan(ForegroundColorSpan(TUNGSTEN), start, end, 0)
+                if (separator.isNotEmpty() && android.os.Build.VERSION.SDK_INT >= 28)
+                    setSpan(TypefaceSpan(semiBoldFace), start, end, 0)
+            }
+            if (time != null) HomeStyle.styleEndsTime(this, time, semiBoldFace)
+            if (separator.isNotEmpty()) setSpan(ForegroundColorSpan(TEXT_3), first!!.length, first.length + separator.length, 0)
+            if (status != null) {
+                val start = if (awaiting) 0 else line.length - status.length
+                accent(start, start + status.length)
+            }
+            if (dated != null) accent(line.length - release!!.length, line.length)
         }
-        // The Home facts line's gold, as the lobby draws it.
-        endsAt.visibility = if (HomeStyle.showEndsAt(endsAt, endsLeftMs, mediumFace, semiBoldFace)) View.VISIBLE else View.INVISIBLE
     }
 
     override fun onResume() {
