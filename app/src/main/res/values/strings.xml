@@ -307,6 +307,7 @@
     <string name="timing_earlier">%1$+.2f s  earlier</string>
     <string name="timing_later">%1$+.2f s  later</string>
     <string name="player_loading">Loading</string>
+    <string name="player_broken_link_next">Stream failed. Trying the next source</string>
     <string name="player_source_failed_next">That Source Failed, Trying the Next</string>
     <string name="player_source_failed_choose">That Source Failed · Choose Another Source</string>
     <string name="player_switch_prompt">Switch to %1$dp?</string>
@@ -750,6 +751,8 @@
     <string name="error_sign_in">sign in to Stremio again</string>
     <string name="error_response">invalid response</string>
     <string name="error_missing">no longer available</string>
+    <string name="failure_broken_link">the link is broken</string>
+    <string name="failure_advice_broken_link">Try another source.</string>
     <string name="error_format">unsupported or unreadable format</string>
     <string name="error_network">network error</string>
     <string name="library_edit_failed">Couldn\'t Save the Watched Status</string>

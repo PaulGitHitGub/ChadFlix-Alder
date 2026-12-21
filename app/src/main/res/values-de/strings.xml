@@ -278,6 +278,7 @@
     <string name="timing_earlier">%1$+.2f s  früher</string>
     <string name="timing_later">%1$+.2f s  später</string>
     <string name="player_loading">Wird geladen</string>
+    <string name="player_broken_link_next">Stream fehlgeschlagen. Nächste Quelle wird versucht</string>
     <string name="player_source_failed_next">Quelle fehlgeschlagen, nächste wird versucht</string>
     <string name="player_source_failed_choose">Diese Quelle ist fehlgeschlagen · wähle eine andere Quelle</string>
     <string name="player_switch_prompt">Zu %1$dp wechseln?</string>
@@ -714,6 +715,8 @@
     <string name="error_sign_in">melde dich erneut bei Stremio an</string>
     <string name="error_response">ungültige Antwort</string>
     <string name="error_missing">nicht mehr verfügbar</string>
+    <string name="failure_broken_link">der Link ist defekt</string>
+    <string name="failure_advice_broken_link">Probiere eine andere Quelle.</string>
     <string name="error_format">nicht unterstütztes oder unlesbares Format</string>
     <string name="error_network">Netzwerkfehler</string>
     <string name="library_edit_failed">Wiedergabestatus konnte nicht gespeichert werden</string>

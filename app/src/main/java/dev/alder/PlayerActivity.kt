@@ -37,6 +37,8 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.text.Cue
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.Util
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
@@ -75,6 +77,37 @@ private const val EXIT_FADE_MS = 150L
 private const val UP_NEXT_MS = 30_000L
 private const val BUTTON_RISE = 8 // dp Next Episode and Skip Intro rise as they fade in, and sink as they fade out
 internal fun plausibleEpisode(durationMs: Long) = durationMs >= 2 * 60_000L
+
+// Per load, so a late read from an old source cannot affect its replacement.
+private class StreamHttp(private val http: DataSource.Factory, url: String) : DataSource.Factory {
+    val probe = StreamProbe(url)
+
+    override fun createDataSource(): DataSource {
+        val upstream = http.createDataSource()
+        return object : DataSource by upstream {
+            private var prefix: StreamProbe.Prefix? = null
+            private val mime = { upstream.responseHeaders["Content-Type"]?.firstOrNull() }
+
+            override fun open(spec: DataSpec): Long {
+                prefix = probe.open(spec.uri.toString(), spec.position)
+                return upstream.open(spec)
+            }
+
+            override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                val n = upstream.read(buffer, offset, length)
+                if (prefix?.read(buffer, offset, n, mime) == true) prefix = null
+                return n
+            }
+
+            override fun close() {
+                // A manifest parser may reject a short response before reading EOF.
+                prefix?.finish(mime)
+                prefix = null
+                upstream.close()
+            }
+        }
+    }
+}
 
 internal enum class PickFailed { BACK_TO_SOURCES, AUTOMATIC_SOURCES, TRY_ANOTHER }
 
@@ -783,6 +816,7 @@ class PlayerActivity : Screen() {
     private lateinit var backdropShade: FrameLayout
     @Volatile private var at = 0 // the source playing
     private var retries = 0 // network retries on this source
+    private var streamHttp: StreamHttp? = null
     private var asHls = false // tried as HLS: live and IPTV links often hide the playlist behind a plain URL
     private var started = false // a picture has shown
     private var pictureIsHdr = false // keep the last picture's dim until the replacement renders its first frame
@@ -1069,11 +1103,13 @@ class PlayerActivity : Screen() {
                     }
                 }
                 // A link that isn't a file ExoPlayer knows may be an HLS playlist without .m3u8 in its name.
-                if (!asHls && e.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED) {
+                val body = if (started || !player.currentTracks.isEmpty) StreamBody.UNKNOWN
+                    else streamHttp?.probe?.body ?: StreamBody.UNKNOWN
+                val failure = playbackFailure(e.errorCode, e.cause, body)
+                if (retryAsHls(e.errorCode, asHls, body)) {
                     asHls = true
                     return load(position())
                 }
-                val failure = playbackFailure(e.errorCode, e.cause)
                 if (canRetry) {
                     lastSourceFailure = failure
                     FailureLog.record(FailureLog.Operation.PLAYBACK, failure)
@@ -1085,7 +1121,7 @@ class PlayerActivity : Screen() {
                     main.postDelayed({ if (!isFinishing && !isDestroyed && !paused && !stopped) player.prepare() }, RETRY_WAIT)
                     return
                 }
-                android.util.Log.w("Alder", "source ${at + 1}/${sources.size} failed: ${e.errorCodeName}", e)
+                android.util.Log.w("Alder", "source ${at + 1}/${sources.size} failed: ${e.errorCodeName}")
                 next(failure)
             }
 
@@ -1675,7 +1711,9 @@ class PlayerActivity : Screen() {
         // every seek in a file it can't seek into a jump to 0:00, so scrubbing restarted the movie.
         val extractors = DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true).setConstantBitrateSeekingAlwaysEnabled(true)
             .setMp3ExtractorFlags(Mp3Extractor.FLAG_ENABLE_INDEX_SEEKING)
-        player.setMediaSource(DefaultMediaSourceFactory(DefaultDataSource.Factory(this, http), extractors).createMediaSource(item), position) // files too: shifted subtitles
+        val stream = StreamHttp(http, src.url)
+        streamHttp = stream
+        player.setMediaSource(DefaultMediaSourceFactory(DefaultDataSource.Factory(this, stream), extractors).createMediaSource(item), position) // files too: shifted subtitles
         prepareSource(position, play)
     }
 
@@ -1878,7 +1916,12 @@ class PlayerActivity : Screen() {
         if (at + 1 < sources.size) {
             at++
             resetSourceState()
-            return load(position, if (quiet) null else failureMessage(R.string.player_source_failed_next, reason, advice = false))
+            val message = when {
+                quiet -> null
+                reason == Failure.BROKEN_LINK -> getString(R.string.player_broken_link_next)
+                else -> failureMessage(R.string.player_source_failed_next, reason, advice = false)
+            }
+            return load(position, message)
         }
         if (isTrailer) {
             intent.getStringExtra("trailerYtId")?.takeIf { it.isNotBlank() }?.let { ytId ->

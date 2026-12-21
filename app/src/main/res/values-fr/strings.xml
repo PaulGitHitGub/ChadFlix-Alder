@@ -282,6 +282,7 @@
     <string name="timing_earlier">%1$+.2f s  plus tôt</string>
     <string name="timing_later">%1$+.2f s  plus tard</string>
     <string name="player_loading">Chargement</string>
+    <string name="player_broken_link_next">Échec de la lecture. Essai de la source suivante</string>
     <string name="player_source_failed_next">Cette source a échoué, essai de la suivante</string>
     <string name="player_source_failed_choose">Cette source a échoué · choisissez-en une autre</string>
     <string name="player_switch_prompt">Passer en %1$dp ?</string>
@@ -722,6 +723,8 @@
     <string name="error_sign_in">reconnectez-vous à Stremio</string>
     <string name="error_response">réponse non valide</string>
     <string name="error_missing">plus disponible</string>
+    <string name="failure_broken_link">le lien est rompu</string>
+    <string name="failure_advice_broken_link">Essayez une autre source.</string>
     <string name="error_format">format incompatible ou illisible</string>
     <string name="error_network">erreur réseau</string>
     <string name="library_edit_failed">Impossible d’enregistrer le statut de visionnage</string>

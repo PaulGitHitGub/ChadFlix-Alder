@@ -9,6 +9,8 @@ import java.io.IOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import java.nio.ByteBuffer
+import java.nio.CharBuffer
 import javax.net.ssl.SSLException
 
 internal enum class Failure(val message: Int, val advice: Int) {
@@ -22,6 +24,7 @@ internal enum class Failure(val message: Int, val advice: Int) {
     SERVER(R.string.failure_server, R.string.failure_advice_server),
     RESPONSE(R.string.error_response, R.string.failure_advice_response),
     MISSING(R.string.error_missing, R.string.failure_advice_missing),
+    BROKEN_LINK(R.string.failure_broken_link, R.string.failure_advice_broken_link),
     FORMAT(R.string.error_format, R.string.failure_advice_format),
     PREFERRED_AUDIO(R.string.failure_preferred_audio, R.string.failure_advice_preferred_audio),
     NETWORK(R.string.error_network, R.string.failure_advice_network),
@@ -62,7 +65,82 @@ internal fun Context.failureMessage(title: String, failure: Failure, source: Str
     return if (advice) "$first\n${getString(failure.advice)}" else first
 }
 
-internal fun playbackFailure(code: Int, cause: Throwable?): Failure {
+internal enum class StreamBody { UNKNOWN, HLS, ERROR_PAGE }
+
+// One per load. A new primary open replaces even a still-reading prefix, including on a range request.
+internal class StreamProbe(private val url: String) {
+    @Volatile private var current: Prefix? = null
+    val body get() = current?.body ?: StreamBody.UNKNOWN
+
+    fun open(uri: String, position: Long): Prefix? {
+        if (uri != url) return null
+        // Inspect only the primary URI at offset zero.
+        val prefix = if (position == 0L) Prefix() else null
+        current = prefix
+        return prefix
+    }
+
+    class Prefix {
+        @Volatile var body = StreamBody.UNKNOWN
+            private set
+        private val bytes = ByteArray(256)
+        private var size = 0
+
+        // Stop on binary evidence immediately, otherwise decide at the budget or end of input.
+        fun read(buffer: ByteArray, offset: Int, count: Int, mime: () -> String?): Boolean {
+            for (i in offset until offset + minOf(count, bytes.size - size)) {
+                val c = buffer[i].toInt() and 255
+                if (c < 32 && c !in 9..13 || c == 127) return true
+                // M2TS adds a four-byte timestamp before each TS packet.
+                if (c == 0x47 && ((size == 188 || size == 192) && bytes[0].toInt() == 0x47 ||
+                        size == 196 && bytes[4].toInt() == 0x47)) return true
+                bytes[size++] = buffer[i]
+            }
+            if (count >= 0 && size < bytes.size) return false
+            return finish(mime)
+        }
+
+        // Close can precede the second sync. Check the first header as far as it was read.
+        private fun possiblePacket(start: Int): Boolean {
+            val length = size - start
+            if (length !in 1..192 || bytes[start].toInt() != 0x47) return false
+            if (length < 4) return true
+            val flags = bytes[start + 3].toInt() and 255
+            // Reserved scrambling or adaptation control rules out e.g. "Gone" and "Gateway".
+            if (flags and 0xc0 == 0x40 || flags and 0x30 == 0) return false
+            // Without payload the adaptation field must fill the rest of the packet.
+            return flags and 0x10 != 0 || length == 4 || (bytes[start + 4].toInt() and 255) == 183
+        }
+
+        fun finish(mime: () -> String?): Boolean {
+            if (size == 0 || possiblePacket(0) || possiblePacket(4)) return true
+            // The budget can split a valid UTF-8 character. Only a real EOF makes a trailing fragment invalid.
+            val chars = CharBuffer.allocate(size)
+            if (Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes, 0, size), chars, size < bytes.size).isError) return true
+            chars.flip()
+            val text = chars.toString().trimStart { it.isWhitespace() || it == '\uFEFF' }
+            if (text.isEmpty() || text.any { it.isISOControl() && it !in '\t'..'\r' } ||
+                text.startsWith("ftyp", 4) || text.startsWith("OggS") || text.startsWith("fLaC") ||
+                text.startsWith("RIFF") || text.startsWith("ID3")) return true
+            if (text.startsWith('<') && listOf("<!doctype", "<html", "<head", "<body", "<!--").none {
+                    text.startsWith(it, ignoreCase = true)
+                }) return true // XML declarations, DASH MPD and unknown markup
+            // Leading whitespace can leave only part of a playlist marker inside the byte budget.
+            body = when {
+                text.startsWith("#EXTM3U") -> StreamBody.HLS
+                "#EXTM3U".startsWith(text) -> StreamBody.UNKNOWN
+                mime()?.startsWith("application/dash+xml", ignoreCase = true) == true -> StreamBody.UNKNOWN
+                else -> StreamBody.ERROR_PAGE
+            }
+            return true
+        }
+    }
+}
+
+internal fun retryAsHls(code: Int, asHls: Boolean, body: StreamBody) =
+    !asHls && code == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED && body != StreamBody.ERROR_PAGE
+
+internal fun playbackFailure(code: Int, cause: Throwable?, body: StreamBody = StreamBody.UNKNOWN): Failure {
     val response = cause as? HttpDataSource.InvalidResponseCodeException
     if (response != null) return failureOf(HttpError(response.responseCode))
     return when (code) {
@@ -70,7 +148,10 @@ internal fun playbackFailure(code: Int, cause: Throwable?): Failure {
         PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED -> Failure.NETWORK
         PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND -> Failure.MISSING
         PlaybackException.ERROR_CODE_IO_NO_PERMISSION -> Failure.ACCESS
-        in 3000..3999, in 4000..4999 -> Failure.FORMAT
+        PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
+        PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED ->
+            if (body == StreamBody.ERROR_PAGE) Failure.BROKEN_LINK else Failure.FORMAT
+        in 3000..4999 -> Failure.FORMAT
         else -> cause?.let(::failureOf) ?: Failure.OTHER
     }
 }

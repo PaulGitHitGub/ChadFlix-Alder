@@ -282,6 +282,7 @@
     <string name="timing_earlier">%1$+.2f s  prima</string>
     <string name="timing_later">%1$+.2f s  dopo</string>
     <string name="player_loading">Caricamento</string>
+    <string name="player_broken_link_next">Riproduzione non riuscita. Provo la fonte successiva</string>
     <string name="player_source_failed_next">Questa fonte non funziona, provo la successiva</string>
     <string name="player_source_failed_choose">Questa fonte non funziona · scegline un’altra</string>
     <string name="player_switch_prompt">Passare a %1$dp?</string>
@@ -722,6 +723,8 @@
     <string name="error_sign_in">accedi di nuovo a Stremio</string>
     <string name="error_response">risposta non valida</string>
     <string name="error_missing">non più disponibile</string>
+    <string name="failure_broken_link">il link non funziona</string>
+    <string name="failure_advice_broken_link">Prova un\'altra fonte.</string>
     <string name="error_format">formato non supportato o illeggibile</string>
     <string name="error_network">errore di rete</string>
     <string name="library_edit_failed">Impossibile salvare lo stato di visione</string>

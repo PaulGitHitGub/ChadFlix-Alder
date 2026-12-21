@@ -278,6 +278,7 @@
     <string name="timing_earlier">%1$+.2f s  पहले</string>
     <string name="timing_later">%1$+.2f s  बाद में</string>
     <string name="player_loading">लोड हो रहा है</string>
+    <string name="player_broken_link_next">स्ट्रीम नहीं चली। अगला स्रोत आज़माया जा रहा है</string>
     <string name="player_source_failed_next">वह स्रोत नहीं चला, अगला आज़माया जा रहा है</string>
     <string name="player_source_failed_choose">वह स्रोत नहीं चला · कोई दूसरा स्रोत चुनें</string>
     <string name="player_switch_prompt">%1$dp पर जाएँ?</string>
@@ -714,6 +715,8 @@
     <string name="error_sign_in">Stremio में फिर से साइन इन करें</string>
     <string name="error_response">अमान्य जवाब</string>
     <string name="error_missing">अब उपलब्ध नहीं है</string>
+    <string name="failure_broken_link">लिंक काम नहीं कर रहा है</string>
+    <string name="failure_advice_broken_link">कोई और स्रोत आज़माएँ।</string>
     <string name="error_format">यह फ़ॉर्मैट समर्थित नहीं है या पढ़ा नहीं जा सकता</string>
     <string name="error_network">नेटवर्क की समस्या</string>
     <string name="library_edit_failed">देखने की स्थिति सेव नहीं हो सकी</string>

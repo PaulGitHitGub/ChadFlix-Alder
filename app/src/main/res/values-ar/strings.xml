@@ -328,6 +328,7 @@
     <string name="timing_earlier">قبل الموعد بـ %1$+.2f ث</string>
     <string name="timing_later">بعد الموعد بـ %1$+.2f ث</string>
     <string name="player_loading">جارٍ التحميل</string>
+    <string name="player_broken_link_next">تعذّر تشغيل البث. جارٍ تجربة المصدر التالي</string>
     <string name="player_source_failed_next">تعذّر تشغيل هذا المصدر، جارٍ تجربة التالي</string>
     <string name="player_source_failed_choose">تعذّر تشغيل هذا المصدر · اختر مصدرًا آخر</string>
     <string name="player_switch_prompt">هل تريد التبديل إلى دقة %1$dp؟</string>
@@ -774,6 +775,8 @@
     <string name="error_sign_in">سجّل الدخول إلى Stremio مجددًا</string>
     <string name="error_response">استجابة غير صالحة</string>
     <string name="error_missing">لم يعد متاحًا</string>
+    <string name="failure_broken_link">الرابط معطّل</string>
+    <string name="failure_advice_broken_link">جرّب مصدرًا آخر.</string>
     <string name="error_format">صيغة غير مدعومة أو غير قابلة للقراءة</string>
     <string name="error_network">خطأ في الشبكة</string>
     <string name="library_edit_failed">تعذّر حفظ حالة المشاهدة</string>

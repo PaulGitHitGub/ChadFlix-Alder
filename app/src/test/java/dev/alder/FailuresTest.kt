@@ -23,6 +23,161 @@ class FailuresTest {
         assertEquals("error", failureReason(IllegalStateException("https://example.org/key")))
     }
 
+    private val unsupported = PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED
+
+    private fun probe(bytes: ByteArray, type: String? = null): StreamBody {
+        val prefix = StreamProbe("primary").open("primary", 0)!!
+        for (i in bytes.indices) if (prefix.read(bytes, i, 1) { type }) return prefix.body
+        prefix.read(bytes, 0, -1) { type }
+        return prefix.body
+    }
+
+    @Test fun textErrorsSkipPlaylistRetry() {
+        for (text in listOf(" <!DoCtYpE html>", "<HTML>", "<head>", "<body>", "<!--", "{}", "[{}]",
+                "“Expired”", "# Access denied", "Denied")) {
+            val body = probe(text.toByteArray(), "application/octet-stream")
+            assertEquals(Failure.BROKEN_LINK, playbackFailure(unsupported, null, body))
+            assertFalse(retryAsHls(unsupported, false, body))
+        }
+        val page = StreamBody.ERROR_PAGE
+        assertEquals(Failure.BROKEN_LINK, playbackFailure(PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED, null, page))
+        assertEquals(Failure.FORMAT, playbackFailure(PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED, null, page))
+        assertEquals(Failure.FORMAT, playbackFailure(PlaybackException.ERROR_CODE_DECODING_FAILED, null, page))
+    }
+
+    @Test fun splitPlaylistMarkerGetsOneRetry() {
+        val body = probe("\uFEFF \n#EXTM3U\n".toByteArray(), "text/plain")
+        assertTrue(retryAsHls(unsupported, false, body))
+        assertFalse(retryAsHls(unsupported, true, body))
+        val cut = "#EXTM3U\n" + "a".repeat(247) + "é"
+        assertEquals(StreamBody.HLS, probe(cut.toByteArray()))
+    }
+
+    @Test fun uncertainOrMislabeledPlaylistsKeepOneRetry() {
+        for (padding in listOf(252, 256, 300)) {
+            val body = probe((" ".repeat(padding) + "#EXTM3U\n").toByteArray())
+            assertEquals(StreamBody.UNKNOWN, body)
+            assertTrue(retryAsHls(unsupported, false, body))
+            assertFalse(retryAsHls(unsupported, true, body))
+        }
+        val playlist = probe("#EXTM3U\n".toByteArray(), "application/dash+xml")
+        assertEquals(StreamBody.HLS, playlist)
+        assertTrue(retryAsHls(unsupported, false, playlist))
+    }
+
+    @Test fun leadingGDoesNotProveTransportStream() {
+        for (message in listOf("Gone", "Gateway timeout")) {
+            val body = probe(message.toByteArray(), "text/plain")
+            assertEquals(Failure.BROKEN_LINK, playbackFailure(unsupported, null, body))
+            assertFalse(retryAsHls(unsupported, false, body))
+        }
+        val packet = byteArrayOf(0x47, 0x40, 0x00, 0x10, 0x00)
+        val body = probe(packet, "text/plain")
+        assertEquals(Failure.FORMAT, playbackFailure(unsupported, null, body))
+        assertTrue(retryAsHls(unsupported, false, body))
+    }
+
+    @Test fun printableTransportPacketsKeepPlaylistFallback() {
+        for (spacing in listOf(188, 192)) {
+            val first = "G!A0\r8AAAA~AAAAA~A".padEnd(spacing, 'A')
+            val second = "G!A1\r8AAAA~AAAAA~A".padEnd(spacing, 'A')
+            val body = probe((first + second).toByteArray(), "video/mp2t")
+            assertEquals(StreamBody.UNKNOWN, body)
+            assertTrue(retryAsHls(unsupported, false, body))
+        }
+    }
+
+    private fun printablePacket(sequence: Int) = "G!A$sequence\r8AAAA~AAAAA~A".padEnd(188, 'A')
+
+    private fun assertTransportRetry(body: StreamBody) {
+        assertEquals(StreamBody.UNKNOWN, body)
+        assertEquals(Failure.FORMAT, playbackFailure(unsupported, null, body))
+        assertTrue(retryAsHls(unsupported, false, body))
+        assertFalse(retryAsHls(unsupported, true, body))
+    }
+
+    @Test fun singlePrintablePacketKeepsRetryOnClose() {
+        val packet = printablePacket(0).toByteArray()
+        val prefix = StreamProbe("primary").open("primary", 0)!!
+        if (!prefix.read(packet, 0, packet.size) { null }) prefix.finish { null }
+        assertTransportRetry(prefix.body)
+    }
+
+    @Test fun timestampBeforeEachPacketKeepsRetry() {
+        val first = "AAAA" + printablePacket(0)
+        val both = first + "AAAA" + printablePacket(1)
+        assertTransportRetry(probe(first.toByteArray(), "text/plain"))
+        assertTransportRetry(probe(both.toByteArray(), "video/mp2t"))
+        assertTransportRetry(probe(both.take(256).toByteArray()))
+    }
+
+    @Test fun truncatedTransportPrefixesKeepRetryFromSyncByte() {
+        for (timestamp in listOf("", "AAAA")) {
+            val pair = timestamp + printablePacket(0) + timestamp + printablePacket(1)
+            for (size in timestamp.length + 1..256) {
+                assertTransportRetry(probe(pair.take(size).toByteArray()))
+            }
+        }
+    }
+
+    @Test fun gatewayErrorsAtEitherSyncOffsetStillSkipRetry() {
+        for (error in listOf("Gone", "Gateway timeout", "Bad Gateway", "502 Gateway timeout",
+                "<html>Gone</html>", """{"error":"Gone"}""", "Gateway timeout".padEnd(188))) {
+            val body = probe(error.toByteArray(), "video/mp2t")
+            assertEquals(error, StreamBody.ERROR_PAGE, body)
+            assertEquals(Failure.BROKEN_LINK, playbackFailure(unsupported, null, body))
+            assertFalse(retryAsHls(unsupported, false, body))
+        }
+    }
+
+    @Test fun mediaAndAmbiguousPrefixesStayFormat() {
+        for (bytes in listOf("<?xml version='1.0'?><MPD>".toByteArray(), "<MPD>".toByteArray(),
+                byteArrayOf(0x1a, 0x45, 0xdf.toByte(), 0xa3.toByte()),
+                "0000ftyp".toByteArray(), byteArrayOf(-1), byteArrayOf(0xc3.toByte()), "text\u0000".toByteArray())) {
+            assertEquals(Failure.FORMAT, playbackFailure(unsupported, null, probe(bytes, "text/plain")))
+        }
+        assertEquals(StreamBody.UNKNOWN, probe("text".toByteArray(), "application/dash+xml"))
+    }
+
+    @Test fun primaryReopensResetEvidenceAndIgnoreOtherUris() {
+        val probe = StreamProbe("primary")
+        val first = probe.open("primary", 0)!!
+        val text = "Denied".toByteArray()
+        first.read(text, 0, text.size) { null }
+        first.read(text, 0, -1) { null }
+        assertNull(probe.open("other", 0))
+        assertEquals(StreamBody.ERROR_PAGE, probe.body)
+        val next = probe.open("primary", 0)!!
+        assertEquals(StreamBody.UNKNOWN, probe.body)
+        next.read(text, 0, text.size) { null }
+        next.read(text, 0, -1) { null }
+        assertNull(probe.open("primary", 1))
+        assertEquals(StreamBody.UNKNOWN, probe.body)
+        val late = probe.open("primary", 0)!!
+        probe.open("primary", 0)
+        late.read(text, 0, text.size) { null }
+        late.read(text, 0, -1) { null }
+        assertEquals(StreamBody.UNKNOWN, probe.body)
+    }
+
+    @Test fun boundedPrefixSkipsUnnecessaryHeaders() {
+        val probe = StreamProbe("primary")
+        var lookups = 0
+        val mime = { lookups++; "text/plain" }
+        assertTrue(probe.open("primary", 0)!!.read(ByteArray(512) { 32 }, 0, 512, mime))
+        assertTrue(probe.open("primary", 0)!!.read(byteArrayOf(0), 0, 1, mime))
+        assertEquals(0, lookups)
+        assertTrue(probe.open("primary", 0)!!.read(ByteArray(512) { 65 }, 0, 512, mime))
+        assertEquals(1, lookups)
+    }
+
+    @Test fun httpStatusWinsOverBodyEvidence() {
+        // JVM Android stubs cannot construct the Uri for a DataSpec. The exception just stores that unused argument.
+        val error = androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException::class.java.constructors.single()
+            .newInstance(404, null, null, emptyMap<String, List<String>>(), null, byteArrayOf()) as Throwable
+        assertEquals(Failure.MISSING, playbackFailure(PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS, error, StreamBody.ERROR_PAGE))
+    }
+
     @Test fun everyFailureSaysWhatToDo() {
         val advice = Failure.entries.map { it.advice }
         assertEquals(Failure.entries.size, advice.toSet().size) // each kind has its own line

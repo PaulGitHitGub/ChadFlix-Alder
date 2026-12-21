@@ -282,6 +282,7 @@
     <string name="timing_earlier">%1$+.2f s  antes</string>
     <string name="timing_later">%1$+.2f s  depois</string>
     <string name="player_loading">Carregando</string>
+    <string name="player_broken_link_next">Falha na reprodução. Tentando a próxima fonte</string>
     <string name="player_source_failed_next">Essa fonte falhou, tentando a próxima</string>
     <string name="player_source_failed_choose">Essa fonte falhou · escolha outra fonte</string>
     <string name="player_switch_prompt">Mudar para %1$dp?</string>
@@ -722,6 +723,8 @@
     <string name="error_sign_in">entre novamente no Stremio</string>
     <string name="error_response">resposta inválida</string>
     <string name="error_missing">não está mais disponível</string>
+    <string name="failure_broken_link">o link está quebrado</string>
+    <string name="failure_advice_broken_link">Tente outra fonte.</string>
     <string name="error_format">formato incompatível ou ilegível</string>
     <string name="error_network">erro de rede</string>
     <string name="library_edit_failed">Não foi possível salvar o estado de exibição</string>
