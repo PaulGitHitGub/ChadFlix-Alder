@@ -4762,7 +4762,7 @@ class PlayerActivity : Screen() {
         playerLogo.visibility = if (dark) View.GONE else View.VISIBLE; topName.visibility = if (dark) View.VISIBLE else View.GONE
     }
 
-    /** The pop-up: logo, episode, plot, ratings and the technical chips, from what the player already has. Nothing is asked for. */
+    /** The pop-up: logo, episode, plot and the technical chips, from what the player already has. Nothing is asked for. */
     private fun showInfo() {
         if (isTrailer || !shown) return
         val refresh = infoOpen
@@ -4808,13 +4808,6 @@ class PlayerActivity : Screen() {
         // In another language the show's plot: the player keeps the episodes' plots in English (it reads no season answers).
         infoPlot(playing?.overview?.takeUnless { Tmdb.translates }, m?.description)?.let { plot ->
             place(InfoRow.PLOT, plotText(plot, BODY).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }, dp(560))
-        }
-        val scores = knownRatings(metaId).orEmpty()
-        val ratings = shownRatings("both", m?.rating, scores["letterboxd"], scores["tomatoes"])
-        if (ratings.isNotEmpty()) {
-            val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(INFO_META_H) }
-            addRatingLogos(row, ratings)
-            place(InfoRow.RATINGS, row)
         }
         if (shownBadges.isNotEmpty()) {
             val chips = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }

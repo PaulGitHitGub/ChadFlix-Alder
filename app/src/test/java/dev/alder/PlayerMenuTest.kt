@@ -226,8 +226,8 @@ class PlayerMenuTest {
     }
 
     @Test fun infoRowsGroupTitleTextAndTags() {
-        // A movie with everything: logo 12 plot 16 ratings 8 badges.
-        assertEquals(listOf(12, 16, 8), infoGaps(InfoRow.PLOT, InfoRow.RATINGS, InfoRow.BADGES))
+        // A movie with everything: logo 12 plot 16 badges.
+        assertEquals(listOf(12, 16), infoGaps(InfoRow.PLOT, InfoRow.BADGES))
     }
 
     @Test fun infoEpisodeNamesThePlayingEpisode() {
@@ -261,19 +261,19 @@ class PlayerMenuTest {
     }
 
     @Test fun infoEpisodeOpensTheTitleBlock() {
-        // logo 12 episode 8 plot 16 ratings 8 badges
-        assertEquals(listOf(12, 8, 16, 8), infoGaps(InfoRow.EPISODE, InfoRow.PLOT, InfoRow.RATINGS, InfoRow.BADGES))
+        // logo 12 episode 8 plot 16 badges
+        assertEquals(listOf(12, 8, 16), infoGaps(InfoRow.EPISODE, InfoRow.PLOT, InfoRow.BADGES))
         assertEquals(listOf(12, 8), infoGaps(InfoRow.EPISODE, InfoRow.PLOT))
     }
 
     @Test fun infoRowsThatAreMissingLeaveNoGap() {
-        // No ratings: the badges take the ratings' 16 under the plot, not the 8 that sits between the two tag rows.
+        // The technical badges follow the plot.
         assertEquals(listOf(12, 8, 16), infoGaps(InfoRow.EPISODE, InfoRow.PLOT, InfoRow.BADGES))
-        // An episode with one rating and no badges ends on the ratings row.
-        assertEquals(listOf(12, 8, 16), infoGaps(InfoRow.EPISODE, InfoRow.PLOT, InfoRow.RATINGS))
-        // A film: the plot follows the logo at the logo's gap. No plot: the ratings still open the tag group with 16.
-        assertEquals(listOf(12, 16, 8), infoGaps(InfoRow.PLOT, InfoRow.RATINGS, InfoRow.BADGES))
-        assertEquals(listOf(12, 16, 8), infoGaps(InfoRow.EPISODE, InfoRow.RATINGS, InfoRow.BADGES))
+        // An episode without badges ends at its plot.
+        assertEquals(listOf(12, 8), infoGaps(InfoRow.EPISODE, InfoRow.PLOT))
+        // A film: the plot follows the logo at the logo's gap. No plot: the badges still open the tag group with 16.
+        assertEquals(listOf(12, 16), infoGaps(InfoRow.PLOT, InfoRow.BADGES))
+        assertEquals(listOf(12, 16), infoGaps(InfoRow.EPISODE, InfoRow.BADGES))
         assertEquals(listOf(12), infoGaps(InfoRow.EPISODE))
         assertEquals(emptyList<Int>(), infoGaps())
     }
