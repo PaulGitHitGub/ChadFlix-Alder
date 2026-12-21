@@ -52,7 +52,7 @@
     <string name="discover_sort_popular">الأكثر شعبية</string>
     <string name="discover_sort_top">الأعلى تقييمًا</string>
     <string name="discover_sort_new">الأحدث</string>
-    <string name="discover_empty">لا توجد نتائج. جرّب فلاتر أقل.</string>
+    <string name="discover_empty">لا توجد نتائج. جرّب بحثًا آخر أو غيّر الفلاتر.</string>
     <string name="tmdb_notice">يستخدم هذا المنتج واجهة TMDB البرمجية، لكنه غير معتمد أو مصدّق من TMDB.</string>
     <string name="tab_shows">المسلسلات</string>
     <string name="tab_movies">الأفلام</string>

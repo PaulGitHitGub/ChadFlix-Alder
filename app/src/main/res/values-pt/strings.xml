@@ -48,7 +48,7 @@
     <string name="discover_sort_popular">Populares</string>
     <string name="discover_sort_top">Mais bem avaliados</string>
     <string name="discover_sort_new">Mais recentes</string>
-    <string name="discover_empty">Sem resultados. Tente menos filtros.</string>
+    <string name="discover_empty">Sem resultados. Tente outra busca ou altere os filtros.</string>
     <string name="tmdb_notice">Este produto usa a API do TMDB, mas não é endossado nem certificado pelo TMDB.</string>
     <string name="tab_shows">Séries</string>
     <string name="tab_movies">Filmes</string>

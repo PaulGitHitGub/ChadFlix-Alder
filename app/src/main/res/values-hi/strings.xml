@@ -48,7 +48,7 @@
     <string name="discover_sort_popular">लोकप्रिय</string>
     <string name="discover_sort_top">सबसे ऊँची रेटिंग</string>
     <string name="discover_sort_new">नवीनतम</string>
-    <string name="discover_empty">कोई नतीजा नहीं मिला। कम फ़िल्टर आज़माएँ।</string>
+    <string name="discover_empty">कोई नतीजा नहीं मिला। कुछ और खोजें या फ़िल्टर बदलें।</string>
     <string name="tmdb_notice">यह उत्पाद TMDB API का उपयोग करता है, लेकिन TMDB इसका समर्थन या प्रमाणन नहीं करता।</string>
     <string name="tab_shows">शो</string>
     <string name="tab_movies">फ़िल्में</string>
