@@ -1251,10 +1251,20 @@ public class VoiceTest {
         assertEquals(AiStage.IDLE, getField(ai, "mode"));
     }
 
-    private void assertHeadingAtTop(int index) {
+    // With no heading above the posters the focused card and ring must fit in the viewport.
+    private HorizontalCardRail focusedRail() {
         LinearLayout rows = getField(activity, "results");
+        return (HorizontalCardRail)rows.getFocusedChild().getTag();
+    }
+
+    private void assertPosterVisible() {
         View viewport = getField(activity, "resultsScroll");
-        assertEquals(rows.getChildAt(index).getTop() - 12, viewport.getScrollY()); // the title 6 dp under the grid's top, as the first
+        Rect window = new Rect(), poster = new Rect();
+        assertTrue(viewport.getGlobalVisibleRect(window));
+        assertTrue(focus().getGlobalVisibleRect(poster));
+        assertEquals(focus().getHeight(), poster.height());
+        assertTrue(window.contains(poster));
+        assertTrue(poster.top >= window.top + 3);
     }
 
     @Test public void showsWithEmptyTail() throws Exception {
@@ -1263,12 +1273,24 @@ public class VoiceTest {
         press(KEYCODE_DPAD_DOWN);
         assertEquals("series", ((Meta)focus().getTag()).getType());
         if (art != null) {
-            LinearLayout rows = getField(activity, "results");
-            var shows = ((HorizontalCardRail)rows.getFocusedChild().getTag()).getCards();
-            until(() -> shows.stream().allMatch(card -> ((android.widget.ImageView)getField(card,"image")).getDrawable() != null));
+            var shows = focusedRail().getCards();
+            assertEquals(9, shows.size()); // control and eight posters
+            until(() -> shows.stream().skip(1).allMatch(card -> ((android.widget.ImageView)getField(card,"image")).getDrawable() != null));
         }
         frame(11);
-        assertHeadingAtTop(3);
+        assertPosterVisible();
+    }
+
+    @Test public void customRowShowingOpensChooser() throws Exception {
+        auto();
+        submit("gap");
+        press(KEYCODE_DPAD_DOWN);
+        assertEquals("channel", ((Meta)focus().getTag()).getType());
+        press(KEYCODE_BACK);
+        assertTrue(focus().performClick());
+        assertNotNull(list());
+        assertTrue(rowsOf(list()).contains(activity.getString(R.string.ai_row_order)));
+        list().dismiss();
     }
 
     @Test public void skipEmptySiblingAndReturn() throws Exception {
@@ -1278,7 +1300,7 @@ public class VoiceTest {
         assertTrue(first instanceof MediaCardView);
         press(KEYCODE_DPAD_DOWN);
         assertEquals("channel", ((Meta)focus().getTag()).getType());
-        assertHeadingAtTop(6);
+        assertPosterVisible();
         press(KEYCODE_DPAD_UP);
         assertSame(first, focus());
         press(KEYCODE_DPAD_UP);
@@ -1297,8 +1319,8 @@ public class VoiceTest {
         auto();
         submit("paging");
         assertEquals("50+", sections().get(0).getLabel());
-        LinearLayout rows = getField(activity, "results");
-        assertSame(((HorizontalCardRail)rows.getChildAt(1).getTag()).getCards().get(0), focus());
+        assertSame(focusedRail().getCards().get(1), focus());
+        assertTrue(focus().getTag() instanceof Meta);
         assertTrue(focus().getTop() >= 3);
         press(KEYCODE_DPAD_UP);
         press(KEYCODE_DPAD_UP);
@@ -1367,6 +1389,11 @@ public class VoiceTest {
         for (int i=0; i<5; i++) press(KEYCODE_DPAD_RIGHT);
         until(() -> !sections().get(0).getMore());
         assertEquals("55", sections().get(0).getLabel());
+        var movies = focusedRail();
+        press(KEYCODE_BACK);
+        assertSame(movies.getCards().get(0), focus());
+        assertEquals(0, movies.getScroller().getScrollX());
+        assertEquals(AiStage.RESULTS, getField(ai, "mode"));
         press(KEYCODE_BACK);
         assertEquals(AiStage.IDLE, getField(ai,"mode"));
         press(KEYCODE_BACK);
