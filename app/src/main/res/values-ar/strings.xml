@@ -283,9 +283,6 @@
 
     <!-- Title page -->
     <string name="details_load_failed">تعذّر تحميل هذا العنوان</string>
-    <string name="details_premiere">العرض الأول · %1$s تُعرض في %2$s</string>
-    <string name="details_up_to_date">شاهدت كل الحلقات المتاحة · %1$s تُعرض في %2$s</string>
-    <string name="details_airs_soon">قريبًا</string>
     <string name="airs_on">يُعرض في %1$s</string>
     <string name="details_more_episodes">المزيد من الحلقات</string>
     <string name="action_start_over">إعادة من البداية</string>

@@ -243,9 +243,6 @@
 
     <!-- Title page -->
     <string name="details_load_failed">Impossibile caricare questo titolo</string>
-    <string name="details_premiere">Prima visione  ·  %1$s in onda il %2$s</string>
-    <string name="details_up_to_date">In pari  ·  %1$s in onda il %2$s</string>
-    <string name="details_airs_soon">presto</string>
     <string name="airs_on">In onda il %1$s</string>
     <string name="details_more_episodes">Altri episodi</string>
     <string name="action_start_over">Ricomincia</string>

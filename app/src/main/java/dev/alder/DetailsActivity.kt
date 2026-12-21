@@ -4,7 +4,11 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.text.SpannableStringBuilder
 import android.text.TextUtils
+import android.text.format.DateFormat
+import android.text.style.ForegroundColorSpan
+import android.text.style.TypefaceSpan
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -96,21 +100,22 @@ private val episodeDates = object : ThreadLocal<SimpleDateFormat>() {
     }
 }
 
+private fun parseEpisodeDay(released: String?): java.util.Date? {
+    val day = released?.take(10)?.takeIf { it.matches(dayPattern) } ?: return null
+    return runCatching { episodeDates.get()!!.parse(day) }.getOrNull()
+}
+
 /** The release day starts at the earlier of UTC and local midnight, even for a later timestamp. Unknown dates count. */
 internal fun episodeAirsAt(released: String?): Long {
-    val day = released?.take(10)?.takeIf { it.matches(dayPattern) } ?: return Long.MIN_VALUE
-    val utc = runCatching { episodeDates.get()!!.parse(day)!!.time }.getOrNull() ?: return Long.MIN_VALUE
+    val utc = parseEpisodeDay(released)?.time ?: return Long.MIN_VALUE
     return minOf(utc, localMidnight(utc.floorDiv(CinemaOnly.DAY_MS)))
 }
 
 internal fun isEpisodeAired(released: String?, now: Long = System.currentTimeMillis()) = episodeAirsAt(released) <= now
 
-/** "14 Nov" for an episode that airs later, in the viewer's language; the screen puts it in "Airs …". With [year], "17 Dec
- *  1989": the chosen guide row's air date (A-016). */
+/** "14 Nov" or "17 Dec 1989" in the guide. */
 internal fun airDay(released: String?, locale: Locale = Locale.getDefault(), year: Boolean = false): String? {
-    val day = released?.take(10)?.takeIf { it.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) } ?: return null
-    val source = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false; timeZone = TimeZone.getTimeZone("UTC") }
-    val parsed = runCatching { source.parse(day) }.getOrNull() ?: return null
+    val parsed = parseEpisodeDay(released) ?: return null
     return SimpleDateFormat(if (year) "d MMM yyyy" else "d MMM", locale).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(parsed)
 }
 
@@ -1002,6 +1007,40 @@ class DetailsActivity : Screen() {
         }.also { hero.viewTreeObserver.addOnPreDrawListener(it) }
     }
 
+    /** One spoken line in the same slot as the former caught-up and premiere copy. */
+    private fun nextEpisodeTimeline(video: Video): TextView? {
+        val day = parseEpisodeDay(video.released) ?: return null
+        @Suppress("DEPRECATION") val locale = resources.configuration.locale
+        val pattern = if (android.os.Build.VERSION.SDK_INT >= 24) {
+            android.icu.text.DateTimePatternGenerator.getInstance(locale).getBestPattern("MMMMd")
+        } else DateFormat.getBestDateTimePattern(locale, "MMMMd")
+        val date = SimpleDateFormat(pattern, locale).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(day)
+        val label = getString(R.string.player_next_episode)
+        val code = episodeLabel(video)
+        // En spaces give the spans the timeline's 6 dp gaps at SMALL, including when text is scaled.
+        val words = SpannableStringBuilder("$label\u2002$code\u2002·\u2002$date")
+        val dot = label.length + code.length + 2
+        words.setSpan(ForegroundColorSpan(TEXT_2), 0, label.length, 0)
+        words.setSpan(ForegroundColorSpan(TEXT_3), dot, dot + 1, 0)
+        words.setSpan(ForegroundColorSpan(TUNGSTEN), dot + 2, words.length, 0)
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            words.setSpan(TypefaceSpan(mediumFace), 0, label.length, 0)
+            words.setSpan(TypefaceSpan(mediumFace), dot, dot + 1, 0)
+        }
+        return footText(SMALL, bold = true, color = TEXT).apply {
+            text = words
+            // Fit the natural RTL paragraph inside the same slot in the app's left-to-right column.
+            setHorizontallyScrolling(false)
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            minHeight = dp(17)
+            val calendar = getDrawable(R.drawable.ic_release_calendar)?.apply { setBounds(0, 0, dp(15), dp(15)) }
+            setCompoundDrawablesRelative(calendar, null, null, null)
+            compoundDrawablePadding = dp(8)
+            contentDescription = "$label, $code, $date"
+            isFocusable = false
+        }
+    }
+
     /** Where you are, then the small glass icons, and Play and the text buttons beside it under them, just above the cast. */
     private fun addWatch(m: Meta, stack: LinearLayout) {
         val target = playTarget(m)
@@ -1027,14 +1066,7 @@ class DetailsActivity : Screen() {
 
         val hasTrailer = m.trailerStreams.isNotEmpty() || m.trailerYtId != null || imdbTrailers.isNotEmpty()
 
-        // A caught-up show says when the next episode airs, right above More Episodes (the owner).
-        val caughtUp = if (episodic && unairedNext != null) {
-            val airDate = airDay(unairedNext.released) ?: getString(R.string.details_airs_soon)
-            text(getString(if (airedVideos.isEmpty()) R.string.details_premiere else R.string.details_up_to_date,
-                episodeLabel(unairedNext), airDate), SMALL, bold = true).onArt().apply {
-                maxLines = 1; ellipsize = TextUtils.TruncateAt.END
-            }
-        } else null
+        val timeline = if (episodic) unairedNext?.let(::nextEpisodeTimeline) else null
         val duration = item?.optJSONObject("state")?.optLong("duration") ?: 0L
         // ChadFlix: a show's "Ends at" counts its next episode's own minutes, as More Episodes and Home's card do.
         val runtime = if (hasEpisodes(type, m.videos)) HomeStyle.episodeRuntime(item, m) else HomeStyle.runtimeMs(m.runtime)
@@ -1071,7 +1103,7 @@ class DetailsActivity : Screen() {
             visibility = if (similarTitles.isEmpty()) View.INVISIBLE else View.VISIBLE // its place is kept: nothing moves when it arrives
         }
         // ChadFlix (owner): the icons first, then Play and the text buttons side by side under them (a caught-up show leads with
-        // More Episodes, its Up to Date line between the two rows), and the cast under those.
+        // More Episodes, its schedule between the two rows), and the cast under those.
         if (unairedNext != null && episodic) guideButton?.let { playButton = it }
         // A film that can't be watched yet leads with Notify Me in Play's place (designs C and tbd-C); Sources follows unless it
         // hasn't opened anywhere. Watchable films use Play, Trailer and, when eligible, Watch Party.
@@ -1144,9 +1176,9 @@ class DetailsActivity : Screen() {
             icons.forEach { addView(it, LinearLayout.LayoutParams(dp(ICON_BUTTON_H), dp(ICON_BUTTON_H)).apply { if (childCount > 0) marginStart = dp(8) }) }
             addView(rowWords, wrap().apply { marginStart = dp(12) })
         }
-        // Ink to ink at Normal and Large: 24 from the plot to the icons (a section), 16 to the Up to Date line and to the buttons.
+        // Ink to ink at Normal and Large: 24 from the plot to the icons (a section), 16 to the schedule and to the buttons.
         stack.addView(buttonRow, wrap().apply { topMargin = dp(24) })
-        caughtUp?.let { stack.addView(it, wrap().apply { topMargin = dp(16) }) }
+        timeline?.let { stack.addView(it, wrap().apply { topMargin = dp(16) }) }
         stack.addView(actionRow, wrap().apply { topMargin = dp(16) })
         // The note's line is kept while Notify Me leads or the film is saved, so setting or clearing it moves nothing.
         note = if (type == "movie" && (awaiting || notifyFilm?.ready == true)) {

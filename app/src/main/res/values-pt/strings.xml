@@ -243,9 +243,6 @@
 
     <!-- Title page -->
     <string name="details_load_failed">Não foi possível carregar este título</string>
-    <string name="details_premiere">Estreia  ·  %1$s vai ao ar em %2$s</string>
-    <string name="details_up_to_date">Em dia  ·  %1$s vai ao ar em %2$s</string>
-    <string name="details_airs_soon">breve</string>
     <string name="airs_on">Vai ao ar em %1$s</string>
     <string name="details_more_episodes">Mais episódios</string>
     <string name="action_start_over">Começar do início</string>

@@ -241,9 +241,6 @@
 
     <!-- Title page -->
     <string name="details_load_failed">यह टाइटल लोड नहीं हो सका</string>
-    <string name="details_premiere">प्रीमियर  ·  %1$s %2$s को आएगा</string>
-    <string name="details_up_to_date">सब देख लिया  ·  %1$s %2$s को आएगा</string>
-    <string name="details_airs_soon">जल्द</string>
     <string name="airs_on">%1$s को आएगा</string>
     <string name="details_more_episodes">और एपिसोड</string>
     <string name="action_start_over">शुरू से देखें</string>
