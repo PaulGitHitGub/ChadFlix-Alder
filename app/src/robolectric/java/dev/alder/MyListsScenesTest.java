@@ -594,6 +594,21 @@ public class MyListsScenesTest {
         assertEquals(2, Settings.INSTANCE.watchlists$app(screen).likes().size()); // Show One's seasons stay
     }
 
+    /** Liked Seasons' Filter offers its own choices, not Movies and Shows. */
+    @Test public void likedSeasonsFilterOffersWholeSeasonsAndSomeEpisodes() throws Exception {
+        myLists(true, false);
+        focusTag("card:liked:seasons");
+        key(KeyEvent.KEYCODE_DPAD_CENTER);
+        focusTag("pill:1");
+        key(KeyEvent.KEYCODE_DPAD_CENTER);
+        String rows = words(ShadowDialog.getLatestDialog().getWindow().getDecorView());
+        assertTrue(rows, rows.contains("All\n") && rows.contains("Whole Seasons\n") && rows.contains("Some Episodes\n")
+            && !rows.contains("Movies") && !rows.contains("Shows"));
+        click(ShadowDialog.getLatestDialog(), "Some Episodes");
+        String page = words(view());
+        assertTrue(page, page.contains("S1 · 3 Episodes") && !page.contains("Season 2"));
+    }
+
     private void click(android.app.Dialog d, String words) {
         View row = find(d.getWindow().getDecorView(), words);
         assertNotNull(words, row);
