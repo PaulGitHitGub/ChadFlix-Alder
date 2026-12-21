@@ -41,12 +41,12 @@ public class SettingsOrderTest {
         for (String[] words : new String[][]{
             {"en","New","New"}, {"es","nuevo","nuevos"}, {"fr","nouveauté","nouveautés"},
             {"pt","novidade","novidades"}, {"it","novità","novità"}, {"de","neu","neu"},
-            {"hi","नई","नई"}, {"ar","جديد","جديد"}}) {
+            {"hi","नई","नई"}, {"ar","جديد واحد","جديدان"}}) {
             android.content.res.Configuration config = new android.content.res.Configuration(app.getResources().getConfiguration());
             config.setLocale(java.util.Locale.forLanguageTag(words[0]));
             android.content.res.Resources r = app.createConfigurationContext(config).getResources();
             for (int n = 1; n <= 2; n++) {
-                assertEquals(words[0], "%1$d " + words[n], r.getQuantityString(R.plurals.lbx_new_count, n));
+                assertEquals(words[0], (words[0].equals("ar") ? "" : "%1$d ") + words[n], r.getQuantityString(R.plurals.lbx_new_count, n));
             }
         }
     }
