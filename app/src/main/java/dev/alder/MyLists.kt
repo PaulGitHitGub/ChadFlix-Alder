@@ -141,7 +141,6 @@ internal class MyListsView(private val s: Screen, private val host: Host, topPx:
     // Captions keep their size at Large Text, so the band does too.
     private val captionTop = u(28)
     private val rowGap = u(144)
-    private val pinnedBottom = u(128) // a pinned row's band, then 35 clear before the next heading
 
     // ---------- state ----------
     private var groups = emptyList<ListGroup>()
@@ -242,9 +241,25 @@ internal class MyListsView(private val s: Screen, private val host: Host, topPx:
         markIndex()
     }
 
-    private fun shownGroups() = groups.mapNotNull { g ->
-        if (catFilter == 0 || g.source == ListSource.PINNED) g
-        else g.entries.filter { it.news > 0 }.takeIf { it.isNotEmpty() }?.let { ListGroup(g.source, g.name, g.counted, it, g.indexCount, g.news, g.single) }
+    // Keep the saved pin order and the original entries for settings. Only project visible cards here.
+    private fun shownGroups(filter: Int = catFilter): List<ListGroup> {
+        val pins = groups.firstOrNull { it.source == ListSource.PINNED }?.entries.orEmpty().map { it.id }.toSet()
+        return groups.mapNotNull { g ->
+            val pinned = g.source == ListSource.PINNED
+            val visible = sorted(g.entries.filter { e ->
+                (if (pinned) e.titles.isNotEmpty() else e.id !in pins) && (filter == 0 || e.news > 0)
+            })
+            if (visible.isEmpty()) return@mapNotNull null
+            val count = visible.count { it.isList }
+            val views = g.source == ListSource.NOTIFY
+            val label = when {
+                views && visible.any { it.view != 0 } -> s.resources.getQuantityString(R.plurals.mylists_views, visible.size, visible.size)
+                count == 0 -> ""
+                else -> s.resources.getQuantityString(R.plurals.watchlist_count, count, count)
+            }
+            val index = if (g.indexCount.isEmpty() || views) g.indexCount else visible.sumOf { it.titles.size }.toString()
+            ListGroup(g.source, g.name, label, visible, index, visible.any { it.news > 0 }, g.single)
+        }
     }
 
     private fun sorted(entries: List<ListEntry>): List<ListEntry> {
@@ -276,20 +291,18 @@ internal class MyListsView(private val s: Screen, private val host: Host, topPx:
         focused?.let { tag -> side.col.findViewWithTag<View>(tag)?.requestFocus() }
     }
 
-    private fun sourceOf(e: ListEntry) = groups.firstOrNull { g -> g.source != ListSource.PINNED && g.entries.any { it === e } }?.source ?: e.source
+    private fun sourceOf(e: ListEntry) = groups.firstOrNull { g -> g.entries.any { it.id == e.id } }?.source ?: e.source
 
     /** The soft pill on the row you are in: the opened list, or the card's list (its source while closed). */
     private fun markIndex() {
         val f = findFocus()
         val inContent = f != null && side.inside(f, column) && !(openId == null && f in pills)
         val here: ListEntry? = openId?.let(byId::get) ?: (f?.tag as? String)?.takeIf { inContent && it.startsWith("card:") }?.let { byId[it.removePrefix("card:")] }
-        val pinnedHere = (f?.tag as? String)?.startsWith("pin:") == true
         for (i in 0 until indexRows.size) {
             val r = indexRows[i]
             r.soft = when {
                 openId != null -> if (r.entry != null) r.entry.id == openId else indexRows.none { it.entry?.id == openId } && here != null && sourceOf(here) == r.group
                 !inContent -> false
-                pinnedHere -> r.group == ListSource.PINNED && r.entry == null
                 here == null -> false
                 r.entry != null -> r.entry.id == here.id
                 else -> sourceOf(here) == r.group && indexRows.none { it.entry?.id == here.id }
@@ -299,7 +312,6 @@ internal class MyListsView(private val s: Screen, private val host: Host, topPx:
         // The rail lights the same place: the opened list's source, or the focused card's; nothing from the bar or Nav.
         side.light(when {
             openId != null -> openId?.let(byId::get)?.let(::sourceOf)
-            pinnedHere && inContent -> ListSource.PINNED
             here != null -> sourceOf(here)
             else -> null
         })
@@ -334,8 +346,9 @@ internal class MyListsView(private val s: Screen, private val host: Host, topPx:
         column.removeAllViews()
         navRows.clear()
         countView = null
-        val total = groups.filter { it.source != ListSource.PINNED }.sumOf { g -> g.entries.count { it.isList } }
-        val updates = groups.filter { it.source != ListSource.PINNED }.sumOf { g -> g.entries.count { it.isList && it.news > 0 } }
+        val shownGroupsUnfiltered = shownGroups(filter = 0)
+        val total = shownGroupsUnfiltered.sumOf { g -> g.entries.count { it.isList } }
+        val updates = shownGroupsUnfiltered.sumOf { g -> g.entries.count { it.isList && it.news > 0 } }
         val summary = if (total == 0) SpannableStringBuilder(s.getString(R.string.mylists_nothing_here))
             else SpannableStringBuilder(s.resources.getQuantityString(R.plurals.watchlist_count, total, total)).apply {
                 if (updates > 0) {
@@ -351,22 +364,19 @@ internal class MyListsView(private val s: Screen, private val host: Host, topPx:
             Triple(s.getString(R.string.list_sort), sortNames()[catSort].takeIf { catSort != 0 } ?: defaults, catSort != 0),
         ), summary, menus = true)
         var firstGroup = true
-        val shown = shownGroups()
-        var afterPinned = false
+        val shown = if (catFilter == 0) shownGroupsUnfiltered else shownGroups()
         // With Updates and nothing new: the empty card says so, rather than a blank page under the pills.
-        if (catFilter != 0 && shown.none { it.source != ListSource.PINNED }) {
+        if (catFilter != 0 && shown.isEmpty()) {
             val c = card(ListEntry("empty:updates", ListSource.NOTIFY, s.getString(R.string.mylists_no_matches), "", emptyList(), "", "", "",
                 dashed = R.drawable.ic_bell, inert = true))
             column.addView(c, LinearLayout.LayoutParams(cardW, -2).apply { topMargin = u(48) })
             navRows += NavRow(listOf(c.getChildAt(0)), { c.top }, null)
         }
         for (g in shown) {
-            if (g.source == ListSource.PINNED) { g.entries.forEach { pinnedRow(it, firstGroup) }; firstGroup = false; afterPinned = true; continue }
             val heading = heading(g.name, g.counted, g.source)
-            column.addView(heading, LinearLayout.LayoutParams(-1, -2).apply { topMargin = if (firstGroup) u(48) else if (afterPinned) 0 else u(64) })
+            column.addView(heading, LinearLayout.LayoutParams(-1, -2).apply { topMargin = if (firstGroup) u(48) else u(64) })
             firstGroup = false
-            afterPinned = false
-            val entries = sorted(g.entries)
+            val entries = g.entries
             entries.chunked(cardCols).forEachIndexed { i, chunk ->
                 val row = LinearLayout(s).apply { clipChildren = false; clipToPadding = false }
                 val views = chunk.map { e -> card(e).also { row.addView(it, LinearLayout.LayoutParams(cardW, -2).apply { if (row.childCount > 0) marginStart = cardGap }) } }
@@ -439,6 +449,8 @@ internal class MyListsView(private val s: Screen, private val host: Host, topPx:
             val out = HomeStyle.ringOut(s)
             addView(ring, LayoutParams(-1, -1).apply { setMargins(-out, -out, -out, -out) })
             setOnFocusChangeListener { v, has ->
+                if (e.dashed != 0) (v.background as GradientDrawable).setStroke(
+                    if (has) 0 else u(3), Screen.TEXT_3, u(10).toFloat(), u(6).toFloat())
                 ring.visibility = if (has) View.VISIBLE else View.INVISIBLE
                 v.animate().scaleX(if (has) Screen.GRID_GROW else 1f).scaleY(if (has) Screen.GRID_GROW else 1f).setDuration(Screen.FOCUS_MS).start()
                 if (has) contentFocused(v)
@@ -453,34 +465,9 @@ internal class MyListsView(private val s: Screen, private val host: Host, topPx:
                 LinearLayout.LayoutParams(-1, -2).apply { topMargin = u(16) })
             addView(text(e.line1, 25, 400, Screen.TEXT_2).apply { if (!large && e.dashed == 0) setSingleLine(); ellipsize = TextUtils.TruncateAt.END },
                 LinearLayout.LayoutParams(-1, -2).apply { topMargin = u(4) })
-            if (e.line2.isNotEmpty()) addView(text(e.line2, 25, 400, Screen.TEXT_2).apply { if (!large) setSingleLine(); ellipsize = TextUtils.TruncateAt.END },
+            if (e.line2.isNotEmpty()) addView(text(e.line2, 25, 400, Screen.TEXT_2).apply { if (!large && e.dashed == 0) setSingleLine(); ellipsize = TextUtils.TruncateAt.END },
                 LinearLayout.LayoutParams(-1, -2).apply { topMargin = u(2) })
         }
-    }
-
-    /** A list shown on My Lists: a poster row at the top (heading, posters, the focused one's caption). */
-    private fun pinnedRow(e: ListEntry, first: Boolean) {
-        val head = heading(e.name, s.resources.getQuantityString(R.plurals.saved_titles, e.titles.size, e.titles.size), ListSource.PINNED)
-        column.addView(head, LinearLayout.LayoutParams(-1, -2).apply { topMargin = if (first) u(48) else u(40) })
-        val box = FrameLayout(s).apply {
-            clipChildren = false; clipToPadding = false
-            // Seven across, ending on the right inset: the next poster waits outside it (rings and the left edge have room).
-            clipBounds = android.graphics.Rect(-u(48), -u(48), cw, posterH + pinnedBottom)
-        }
-        val strip = LinearLayout(s).apply { clipChildren = false; clipToPadding = false }
-        box.addView(strip, LayoutParams(-2, posterH))
-        val captions = columnCaptions(box, posterW, posterCols)
-        val posters = e.titles.take(20).mapIndexed { i, ti ->
-            poster(ti, posterW, posterH, "pin:${e.id}:$i") { has, _ ->
-                val first = (i - (posterCols - 1)).coerceAtLeast(0) // the strip moves only once the focus passes the last column
-                if (has) {
-                    strip.animate().translationX(-(first * (posterW + posterGap)).toFloat()).setDuration(Screen.FOCUS_MS).start()
-                    captions[i - first].show(ti, posterH + captionTop)
-                } else captions[i - first].visibility = View.INVISIBLE
-            }.also { strip.addView(it, LinearLayout.LayoutParams(posterW, posterH).apply { if (i > 0) marginStart = posterGap }) }
-        }
-        column.addView(box, LinearLayout.LayoutParams(-1, posterH + pinnedBottom).apply { topMargin = u(24) })
-        if (posters.isNotEmpty()) navRows += NavRow(posters, { head.top }, ListSource.PINNED)
     }
 
     // ---------- an opened list (level 2) ----------
@@ -815,7 +802,7 @@ internal class MyListsView(private val s: Screen, private val host: Host, topPx:
 
 
     /**
-     * Card covers and pinned posters load as they come near the screen (a screen above, two below) and let go of their
+     * Card covers load as they come near the screen (a screen above, two below) and let go of their
      * pictures three screens away, never all at once. Runs every 100 px of scrolling, with index loops (no iterators).
      */
     private fun loadNear(force: Boolean = false) {
@@ -944,8 +931,7 @@ internal class MyListsView(private val s: Screen, private val host: Host, topPx:
         side.prepareOpen() // focusable before it fades in
         val entry = openId ?: tag?.takeIf { it.startsWith("card:") }?.removePrefix("card:")
         val row = indexRows.firstOrNull { it.entry?.id == entry && entry != null }
-            ?: (if (tag?.startsWith("pin:") == true) indexRows.firstOrNull { it.group == ListSource.PINNED }
-                else entry?.let(byId::get)?.let { e -> indexRows.firstOrNull { it.entry == null && it.group == sourceOf(e) } })
+            ?: entry?.let(byId::get)?.let { e -> indexRows.firstOrNull { it.entry == null && it.group == sourceOf(e) } }
             ?: navRows.firstOrNull { r -> r.views.any { it === f } }?.source?.let { s -> indexRows.firstOrNull { it.entry == null && it.group == s } }
             ?: indexRows.firstOrNull()
         row?.view?.requestFocus()
@@ -959,7 +945,6 @@ internal class MyListsView(private val s: Screen, private val host: Host, topPx:
             return
         }
         val target = if (r.entry != null) column.findViewWithTag<View>("card:${r.entry.id}")
-            else if (r.group == ListSource.PINNED) navRows.firstOrNull { it.source == ListSource.PINNED }?.views?.firstOrNull()
             else navRows.firstOrNull { it.source == r.group }?.views?.firstOrNull()
         target?.requestFocus()
     }
@@ -967,7 +952,7 @@ internal class MyListsView(private val s: Screen, private val host: Host, topPx:
     private fun click(f: View) {
         val r = indexRows.firstOrNull { it.view === f }
         if (r != null) {
-            val g = groups.firstOrNull { it.source == r.group }
+            val g = shownGroups().firstOrNull { it.source == r.group }
             when {
                 r.entry != null -> openList(r.entry, focusContent = true)
                 g?.single == true -> g.entries.firstOrNull { it.isList }?.let { openList(it, focusContent = true) }
@@ -994,7 +979,7 @@ internal class MyListsView(private val s: Screen, private val host: Host, topPx:
                 }
             }
             tag == "poster:tile" -> { notifyView = (notifyView + 1) % 3; buildList(keepScroll = true); column.findViewWithTag<View>("poster:tile")?.requestFocus() }
-            tag.startsWith("poster:") || tag.startsWith("pin:") -> titleOf(tag)?.let(host::openTitle)
+            tag.startsWith("poster:") -> titleOf(tag)?.let(host::openTitle)
         }
     }
 
@@ -1003,15 +988,13 @@ internal class MyListsView(private val s: Screen, private val host: Host, topPx:
         when {
             tag.startsWith("card:") -> byId[tag.removePrefix("card:")]?.takeIf { it.isList || it.view != 0 }?.let { host.listMenu(it, open = true) }
             tag.startsWith("pill:") && openId != null -> byId[openId]?.let { host.listMenu(it, open = false) }
-            tag.startsWith("poster:") && tag != "poster:tile" || tag.startsWith("pin:") ->
-                titleOf(tag)?.let { host.titleMenu(it, openId?.let(byId::get) ?: tag.takeIf { it.startsWith("pin:") }?.let { byId[it.removePrefix("pin:").substringBeforeLast(':')] }) }
+            tag.startsWith("poster:") && tag != "poster:tile" ->
+                titleOf(tag)?.let { host.titleMenu(it, openId?.let(byId::get)) }
         }
     }
 
-    private fun titleOf(tag: String): ListTitle? = when {
-        tag.startsWith("pin:") -> tag.removePrefix("pin:").let { rest -> byId[rest.substringBeforeLast(':')]?.titles?.getOrNull(rest.substringAfterLast(':').toInt()) }
-        else -> grid?.cells?.getOrNull(tag.removePrefix("poster:").toIntOrNull() ?: -1) as? ListTitle
-    }
+    private fun titleOf(tag: String) =
+        grid?.cells?.getOrNull(tag.removePrefix("poster:").toIntOrNull() ?: -1) as? ListTitle
 
     private fun back(f: View) {
         if (side.inside(f)) { // the open Index closes, back on the card or pill Left came from
@@ -1039,8 +1022,8 @@ internal class MyListsView(private val s: Screen, private val host: Host, topPx:
         val e = openId?.let(byId::get)
         if (e == null) {
             if (p == 0) s.choose(s.getString(R.string.mylists_filter), listOf(s.getString(R.string.mylists_all_lists), s.getString(R.string.mylists_with_updates_option)),
-                checked = catFilter) { catFilter = it; update(groups); pills.getOrNull(0)?.requestFocus() }
-            else s.choose(s.getString(R.string.mylists_sort_groups), sortNames(), checked = catSort) { catSort = it; update(groups); pills.getOrNull(1)?.requestFocus() }
+                checked = catFilter) { catFilter = it; update(groups, force = true); pills.getOrNull(0)?.requestFocus() }
+            else s.choose(s.getString(R.string.mylists_sort_groups), sortNames(), checked = catSort) { catSort = it; update(groups, force = true); pills.getOrNull(1)?.requestFocus() }
             return
         }
         val notify = e.source == ListSource.NOTIFY

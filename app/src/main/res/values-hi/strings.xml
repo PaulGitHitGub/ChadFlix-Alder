@@ -1184,7 +1184,7 @@
     <string name="mylists_year">वर्ष</string>
     <string name="mylists_show_on_page">किसी पेज पर दिखाएँ</string>
     <string name="mylists_show_on_page_dots">किसी पेज पर दिखाएँ…</string>
-    <string name="mylists_show_on_page_help">वे पेज चुनें जहाँ यह सूची एक पंक्ति के रूप में दिखे। नई पंक्तियाँ सबसे नीचे जाती हैं। उनका क्रम होम कस्टमाइज़ करें में बदलें।</string>
+    <string name="mylists_show_on_page_help">इस सूची को ऊपर पिन करने के लिए मेरी सूचियाँ चालू करें। फ़िल्में और शो में एक पंक्ति जुड़ती है। क्रम बदलने के लिए होम कस्टमाइज़ करें।</string>
     <string name="mylists_customize_home_dots">होम कस्टमाइज़ करें…</string>
     <string name="mylists_row_of">पंक्ति %1$d / %2$d</string>
     <string name="mylists_off">बंद</string>

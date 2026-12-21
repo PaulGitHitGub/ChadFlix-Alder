@@ -1193,7 +1193,7 @@
     <string name="mylists_year">Año</string>
     <string name="mylists_show_on_page">Mostrar en una página</string>
     <string name="mylists_show_on_page_dots">Mostrar en una página…</string>
-    <string name="mylists_show_on_page_help">Elige las páginas donde esta lista aparece como fila. Las filas nuevas van al final. Reordénalas en Personalizar Inicio.</string>
+    <string name="mylists_show_on_page_help">Activa Mis listas para fijar esta lista arriba. Películas y Series añaden una fila. Cambia el orden en Personalizar inicio.</string>
     <string name="mylists_customize_home_dots">Personalizar Inicio…</string>
     <string name="mylists_row_of">Fila %1$d de %2$d</string>
     <string name="mylists_off">Desactivada</string>

@@ -1184,7 +1184,7 @@
     <string name="mylists_year">Jahr</string>
     <string name="mylists_show_on_page">Auf einer Seite zeigen</string>
     <string name="mylists_show_on_page_dots">Auf einer Seite zeigen…</string>
-    <string name="mylists_show_on_page_help">Wähle die Seiten, auf denen diese Liste als Reihe erscheint. Neue Reihen kommen nach unten. Ordne sie unter Startseite anpassen.</string>
+    <string name="mylists_show_on_page_help">Aktiviere Meine Listen, um diese Liste oben anzuheften. Filme und Serien fügen eine Reihe hinzu. Reihenfolge unter Startseite anpassen ändern.</string>
     <string name="mylists_customize_home_dots">Startseite anpassen…</string>
     <string name="mylists_row_of">Reihe %1$d von %2$d</string>
     <string name="mylists_off">Aus</string>

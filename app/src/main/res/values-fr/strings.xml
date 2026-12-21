@@ -1193,7 +1193,7 @@
     <string name="mylists_year">Année</string>
     <string name="mylists_show_on_page">Afficher sur une page</string>
     <string name="mylists_show_on_page_dots">Afficher sur une page…</string>
-    <string name="mylists_show_on_page_help">Choisissez les pages où cette liste apparaît en rangée. Les nouvelles rangées vont en bas. Réordonnez-les dans Personnaliser l’accueil.</string>
+    <string name="mylists_show_on_page_help">Activez Mes listes pour épingler cette liste en haut. Films et Séries ajoutent une rangée. Modifiez l’ordre dans Personnaliser l’accueil.</string>
     <string name="mylists_customize_home_dots">Personnaliser l’accueil…</string>
     <string name="mylists_row_of">Rangée %1$d sur %2$d</string>
     <string name="mylists_off">Désactivée</string>

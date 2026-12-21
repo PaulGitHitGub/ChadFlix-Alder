@@ -1192,7 +1192,7 @@
     <string name="mylists_year">Anno</string>
     <string name="mylists_show_on_page">Mostra in una pagina</string>
     <string name="mylists_show_on_page_dots">Mostra in una pagina…</string>
-    <string name="mylists_show_on_page_help">Scegli le pagine in cui questa lista appare come riga. Le nuove righe vanno in fondo. Riordinale in Personalizza Home.</string>
+    <string name="mylists_show_on_page_help">Attiva Le mie liste per fissare la lista in alto. Film e Serie aggiungono una riga. Cambia l’ordine in Personalizza Home.</string>
     <string name="mylists_customize_home_dots">Personalizza Home…</string>
     <string name="mylists_row_of">Riga %1$d di %2$d</string>
     <string name="mylists_off">Disattivata</string>

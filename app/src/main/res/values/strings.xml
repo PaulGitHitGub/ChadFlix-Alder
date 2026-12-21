@@ -1189,7 +1189,7 @@
     <string name="mylists_year">Year</string>
     <string name="mylists_show_on_page">Show on a Page</string>
     <string name="mylists_show_on_page_dots">Show on a Page…</string>
-    <string name="mylists_show_on_page_help">Pick the pages where this list appears as a row. New rows go to the bottom. Reorder them in Customize Home.</string>
+    <string name="mylists_show_on_page_help">Turn on My Lists to pin this list at the top. Movies and Shows add a row. Reorder in Customize Home.</string>
     <string name="mylists_customize_home_dots">Customize Home…</string>
     <string name="mylists_row_of">Row %1$d of %2$d</string>
     <string name="mylists_off">Off</string>

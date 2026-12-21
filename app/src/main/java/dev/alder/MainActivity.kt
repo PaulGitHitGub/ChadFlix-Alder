@@ -4526,7 +4526,7 @@ class MainActivity : Screen() {
                 when (source) {
                     "wl" -> { shownWatchlists = Settings.watchlists(this).all(); watchlistGroup() }
                     "liked" -> likedGroup()
-                    "lbx" -> letterboxdGroup()
+                    "lbx" -> letterboxdGroup(customize = false)
                     "notify" -> notifyGroup()
                     else -> null
                 }?.entries.orEmpty().filter { it.isList }
@@ -4628,6 +4628,7 @@ class MainActivity : Screen() {
 
     private var myLists: MyListsView? = null
     private var lbxLists: List<ListEntry>? = null // the Letterboxd lists, read once per visit; empty: no Stremboxd add-on
+    private var lbxFriendCatalogs = emptyList<Pair<Addon.Catalog, List<Meta>>>() // unfiltered, for per-profile friend toggles
     private var lbxConnected = true
     private var lbxLoading = false
     private var lbxFailedAt = 0L // a list that could not load and had no saved copy: try again on a visit a minute later
@@ -4823,12 +4824,24 @@ class MainActivity : Screen() {
         return ListGroup(ListSource.LIKED, name, plural(R.plurals.watchlist_count, entries.size), entries, entries.sumOf { it.titles.size }.toString(), false)
     }
 
-    private fun letterboxdGroup(): ListGroup? {
+    private fun letterboxdGroup(): ListGroup? = letterboxdGroup(customize = true)
+
+    private fun letterboxdGroup(customize: Boolean): ListGroup? {
         val name = getString(R.string.tab_letterboxd)
         if (!lbxConnected) return ListGroup(ListSource.LETTERBOXD, name, "", listOf(ListEntry("lbx:none", ListSource.LETTERBOXD,
             getString(R.string.mylists_connect_lbx), "", emptyList(), getString(R.string.mylists_stremboxd_needed), getString(R.string.mylists_set_up_in_customize), "",
             dashed = R.drawable.ic_letterboxd_line, inert = true, action = { toast(getString(R.string.mylists_connect_lbx_how)) })), "0", false)
-        val lists = lbxLists?.takeIf { it.isNotEmpty() } ?: return null
+        // My Lists follows Letterboxd's catalog switches at display time, keeping disabled lists warm for re-enable.
+        // Movies/Shows placements have their own switches and continue to use the complete lists.
+        val state = HomeStyle.rowsOn(this, LETTERBOXD)
+        val lists = lbxLists.orEmpty().mapNotNull { e ->
+            if (!customize) e
+            else if (e.id == "lbx:friends") {
+                val enabled = lbxFriendCatalogs.filter { state.optBoolean(it.first.id, true) }
+                if (enabled.size == lbxFriendCatalogs.size) e
+                else buildLetterboxdEntries(enabled).singleOrNull()
+            } else e.takeIf { state.optBoolean(it.id.removePrefix("lbx:"), true) }
+        }.takeIf { it.isNotEmpty() } ?: return null
         return ListGroup(ListSource.LETTERBOXD, name, plural(R.plurals.watchlist_count, lists.size), lists, lists.sumOf { it.titles.size }.toString(), false)
     }
 
@@ -4854,14 +4867,16 @@ class MainActivity : Screen() {
                 }.map { (c, job) -> c to job.get() }
             }
         }) { result ->
+            if (!currentProfile()) return@background // never publish another profile's lists or seed its seen markers
             lbxLoading = false
             val found = result.getOrNull()
             lbxConnected = result.isFailure || found != null
             lbxFailedAt = if (result.isFailure || found?.any { it.second == null } == true) System.currentTimeMillis() else 0L
             val loaded = found.orEmpty().mapNotNull { (c, got) -> got?.let { Triple(c, it.first, it.second) } }
-            lbxAt = loaded.associate { "lbx:${it.first.id}" to it.third }
-            lbxLists = letterboxdEntries(loaded.map { it.first to it.second }) // keeps the old lists only when all failed
-                .takeUnless { it.isEmpty() && result.isFailure && lbxLists != null } ?: lbxLists
+            if (loaded.isNotEmpty() || !result.isFailure || lbxLists == null) {
+                lbxAt = loaded.associate { "lbx:${it.first.id}" to it.third }
+                lbxLists = letterboxdEntries(loaded.map { it.first to it.second }) // preserve warm lists on a failed refresh
+            }
             if (fresh && !isFinishing) toast(getString(if (lbxFailedAt == 0L) R.string.updates_up_to_date else R.string.library_edit_failed))
             if (page == Page.LIBRARY && !isFinishing) redrawLibrary()
             else if (page.hasGenreShortcuts && !isFinishing) { pinnedEntries.remove("lbx"); drawListRows() }
@@ -4869,6 +4884,11 @@ class MainActivity : Screen() {
     }
 
     private fun letterboxdEntries(lists: List<Pair<Addon.Catalog, List<Meta>>>): List<ListEntry> {
+        lbxFriendCatalogs = lists.filter { LetterboxdLanding.group(it.first.id) == R.string.lbx_friends_watchlists }
+        return buildLetterboxdEntries(lists)
+    }
+
+    private fun buildLetterboxdEntries(lists: List<Pair<Addon.Catalog, List<Meta>>>): List<ListEntry> {
         fun entry(id: String, name: String, metas: List<Meta>, at: Long): ListEntry {
             // "New" (owner note 8): titles not there when the list was last opened; a list seen for the first time has none.
             val seen = lbxSeen(id)
@@ -4939,12 +4959,13 @@ class MainActivity : Screen() {
     private fun showListOnPage(e: ListEntry, focus: Int = 0) {
         val names = LIST_PAGES.map(::listPageName) + getString(R.string.mylists_customize_home_dots)
         var shownRows: List<TextView> = emptyList()
-        /** Each page's "Row 2 of 3" in tungsten, or "Off", at the row's end. */
+        /** My Lists says "Pinned"; Movies/Shows keep "Row 2 of 3", or "Off", at the row's end. */
         fun mark(rows: List<TextView>) = LIST_PAGES.forEachIndexed { i, p ->
             val on = listsOn(p)
             val at = on.indexOf(e.id)
             val row = rows[i]
             val end = EndText(android.graphics.Paint(row.paint), if (at < 0) getString(R.string.mylists_off)
+                else if (p == LISTS_ON_MY_LISTS) getString(R.string.mylists_pinned)
                 else getString(R.string.mylists_row_of, at + 1, on.size), if (at < 0) TEXT_3 else TUNGSTEN)
             end.setBounds(0, 0, end.intrinsicWidth, end.intrinsicHeight)
             row.setCompoundDrawablesRelative(null, null, end, null)
@@ -5052,7 +5073,9 @@ class MainActivity : Screen() {
             val count = plural(R.plurals.saved_titles, e.titles.size)
             return ListEntry(e.id, e.source, e.name, e.short, e.titles, count, e.line2, e.meta, updatedAt = e.updatedAt, syncs = true,
                 emptyLine = e.emptyLine, emptyIcon = e.emptyIcon).also { seen ->
-                lbxLists = lbxLists?.map { if (it.id == e.id) seen else it }
+                // A filtered friends view must not replace the complete warm aggregate (needed when re-enabled).
+                val cached = if (e.id == "lbx:friends") buildLetterboxdEntries(lbxFriendCatalogs).singleOrNull() ?: seen else seen
+                lbxLists = lbxLists?.map { if (it.id == e.id) cached else it }
             }
         }
         override fun say(words: String) = toast(words)

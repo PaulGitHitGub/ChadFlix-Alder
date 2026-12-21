@@ -1285,7 +1285,7 @@
     <string name="mylists_year">السنة</string>
     <string name="mylists_show_on_page">إظهار في صفحة</string>
     <string name="mylists_show_on_page_dots">إظهار في صفحة…</string>
-    <string name="mylists_show_on_page_help">اختر الصفحات التي تظهر فيها هذه القائمة كصف. تذهب الصفوف الجديدة إلى الأسفل. أعد ترتيبها في تخصيص الرئيسية.</string>
+    <string name="mylists_show_on_page_help">فعّل قوائمي لتثبيت هذه القائمة في الأعلى. يضيف خيارا الأفلام والمسلسلات صفًا. غيّر الترتيب في تخصيص الصفحة الرئيسية.</string>
     <string name="mylists_customize_home_dots">تخصيص الرئيسية…</string>
     <string name="mylists_row_of">الصف %1$d من %2$d</string>
     <string name="mylists_off">متوقف</string>
