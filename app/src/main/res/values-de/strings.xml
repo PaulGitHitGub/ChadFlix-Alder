@@ -274,8 +274,8 @@
     <string name="timing_earlier">%1$+.2f s  früher</string>
     <string name="timing_later">%1$+.2f s  später</string>
     <string name="player_loading">Wird geladen</string>
-    <string name="player_broken_link_next">Stream fehlgeschlagen. Nächste Quelle wird versucht</string>
-    <string name="player_source_failed_next">Stream fehlgeschlagen. Nächste Quelle wird versucht</string>
+    <string name="player_broken_link_next">Stream fehlgeschlagen. Nächste Quelle wird versucht.</string>
+    <string name="player_source_failed_next">Stream fehlgeschlagen. Nächste Quelle wird versucht.</string>
     <string name="player_source_failed_choose">Stream fehlgeschlagen. Wähle eine andere Quelle.</string>
     <string name="player_switch_prompt">Zu %1$dp wechseln?</string>
     <string name="player_switch_desc">Diese %1$dp-Quelle hat in einer Minute 3-mal angehalten. Eine kleinere Datei läuft ab %2$s vielleicht flüssiger.</string>
@@ -343,7 +343,7 @@
     <string name="hint_language">Wähle die Sprache, in der Alder angezeigt wird.</string>
     <string name="hint_about">Über Alder.</string>
     <string name="play_press">Wenn ich Abspielen drücke</string>
-    <string name="play_press_hint">Abspielen und Fortsetzen wählen eine Quelle oder zeigen die Liste. OK gedrückt halten zeigt alle Quellen.</string>
+    <string name="play_press_hint">Abspielen und Fortsetzen wählen eine Quelle oder zeigen die Liste. Abspielen oder Fortsetzen gedrückt halten zeigt alle Quellen.</string>
     <string name="play_best_source">Beste Quelle</string>
     <string name="play_show_sources">Quellen zeigen</string>
     <string name="source_list">Quellenliste</string>
@@ -1203,7 +1203,7 @@
     <string name="mylists_press_save">Drücke Speichern auf einer Titelseite</string>
     <string name="mylists_connect_lbx">Letterboxd verbinden</string>
     <string name="mylists_stremboxd_needed">Stremboxd-Add-on nötig</string>
-    <string name="mylists_set_up_in_customize">Einrichten unter Startseite anpassen</string>
+    <string name="mylists_set_up_in_customize">In Stremio hinzufügen</string>
     <string name="side_genres_setting">Genres im Seitenmenü</string>
     <string name="side_genres_grouped">Gruppiert</string>
     <string name="side_genres_each">Jedes Genre</string>

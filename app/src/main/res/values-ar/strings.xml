@@ -329,8 +329,8 @@
     <string name="timing_earlier">قبل الموعد بـ %1$+.2f ث</string>
     <string name="timing_later">بعد الموعد بـ %1$+.2f ث</string>
     <string name="player_loading">جارٍ التحميل</string>
-    <string name="player_broken_link_next">تعذّر تشغيل البث. جارٍ تجربة المصدر التالي</string>
-    <string name="player_source_failed_next">تعذّر تشغيل البث. جارٍ تجربة المصدر التالي</string>
+    <string name="player_broken_link_next">تعذّر تشغيل البث. جارٍ تجربة المصدر التالي.</string>
+    <string name="player_source_failed_next">تعذّر تشغيل البث. جارٍ تجربة المصدر التالي.</string>
     <string name="player_source_failed_choose">تعذّر تشغيل البث. اختر مصدرًا آخر.</string>
     <string name="player_switch_prompt">هل تريد التبديل إلى دقة %1$dp؟</string>
     <string name="player_switch_desc">توقّف هذا المصدر بدقة %1$dp ثلاث مرات خلال دقيقة. قد يعمل ملف أصغر من %2$s بسلاسة أكبر.</string>
@@ -398,7 +398,7 @@
     <string name="hint_language">اختر لغة واجهة Alder.</string>
     <string name="hint_about">حول Alder.</string>
     <string name="play_press">عند الضغط على تشغيل</string>
-    <string name="play_press_hint">يمكن للتشغيل والمتابعة اختيار مصدر أو عرض القائمة. اضغط مطولًا على موافق لعرض كل المصادر.</string>
+    <string name="play_press_hint">يمكن للتشغيل والمتابعة اختيار مصدر أو عرض القائمة. اضغط مطولًا على تشغيل أو متابعة لعرض كل المصادر.</string>
     <string name="play_best_source">أفضل مصدر</string>
     <string name="play_show_sources">عرض المصادر</string>
     <string name="source_list">قائمة المصادر</string>
@@ -1304,7 +1304,7 @@
     <string name="mylists_press_save">اضغط حفظ في صفحة عنوان</string>
     <string name="mylists_connect_lbx">اربط Letterboxd</string>
     <string name="mylists_stremboxd_needed">يلزم ملحق Stremboxd</string>
-    <string name="mylists_set_up_in_customize">يُضبط في تخصيص الرئيسية</string>
+    <string name="mylists_set_up_in_customize">يُضاف في Stremio</string>
     <string name="side_genres_setting">الأنواع في القائمة الجانبية</string>
     <string name="side_genres_grouped">مجمّعة</string>
     <string name="side_genres_each">كل نوع</string>

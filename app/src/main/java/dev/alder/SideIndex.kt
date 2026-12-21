@@ -92,7 +92,7 @@ internal class SideIndex<G : Any, E : Any>(private val s: Screen, private val to
         alpha = 0f
         visibility = View.INVISIBLE
         if (browse) {
-            setBackgroundColor(Screen.VIDEO_GLASS_BASE)
+            setBackgroundColor(0xF20E0C0A.toInt()) // 95%: the page's headings don't read through the Index
             val edge = s.dp(1)
             addView(View(s).apply { setBackgroundColor(Screen.GLASS) }, LinearLayout.LayoutParams(idxX + idxW + u(24) - edge, -1))
             addView(View(s).apply { setBackgroundColor(Screen.GLASS_EDGE) }, LinearLayout.LayoutParams(edge, -1))

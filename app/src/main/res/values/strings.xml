@@ -78,7 +78,7 @@
     <string name="lbx_popular_group">Popular on Letterboxd</string>
     <string name="lbx_watchlist">Letterboxd Watchlist</string>
     <string name="lbx_diary">Recent Diary</string>
-    <string name="lbx_liked_films">Liked Movies</string>
+    <string name="lbx_liked_films">Liked Films</string>
     <string name="lbx_recommended">Recommended</string>
     <string name="lbx_popular_week">Popular This Week</string>
     <string name="lbx_top250">Top 250</string>
@@ -302,8 +302,8 @@
     <string name="timing_earlier">%1$+.2f s  earlier</string>
     <string name="timing_later">%1$+.2f s  later</string>
     <string name="player_loading">Loading</string>
-    <string name="player_broken_link_next">Stream failed. Trying the next source</string>
-    <string name="player_source_failed_next">Stream failed. Trying the next source</string>
+    <string name="player_broken_link_next">Stream failed. Trying the next source.</string>
+    <string name="player_source_failed_next">Stream failed. Trying the next source.</string>
     <string name="player_source_failed_choose">Stream failed. Choose another source.</string>
     <string name="player_switch_prompt">Switch to %1$dp?</string>
     <string name="player_switch_desc">This %1$dp source stopped 3 times in a minute. A smaller file may play more smoothly from %2$s.</string>
@@ -376,7 +376,7 @@
     <string name="hint_profile_addons">Who\'s watching, and the add-ons connected to this profile.</string>
     <string name="hint_about">About ChadFlix.</string>
     <string name="play_press">When I Press Play</string>
-    <string name="play_press_hint">Play and Resume can pick a source or show the list. Hold OK to see all sources.</string>
+    <string name="play_press_hint">Play and Resume can pick a source or show the list. Hold Play or Resume to see all sources.</string>
     <string name="play_best_source">Best Source</string>
     <string name="play_show_sources">Show Sources</string>
     <string name="source_list">Source List</string>
@@ -1208,7 +1208,7 @@
     <string name="mylists_press_save">Press Save on a Title Page</string>
     <string name="mylists_connect_lbx">Connect Letterboxd</string>
     <string name="mylists_stremboxd_needed">Stremboxd Add-on Needed</string>
-    <string name="mylists_set_up_in_customize">Set Up in Customize Home</string>
+    <string name="mylists_set_up_in_customize">Add It in Stremio</string>
     <string name="side_genres_setting">Genres in the Side Menu</string>
     <string name="side_genres_grouped">Grouped</string>
     <string name="side_genres_each">Each Genre</string>

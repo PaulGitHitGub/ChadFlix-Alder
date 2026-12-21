@@ -274,8 +274,8 @@
     <string name="timing_earlier">%1$+.2f s  पहले</string>
     <string name="timing_later">%1$+.2f s  बाद में</string>
     <string name="player_loading">लोड हो रहा है</string>
-    <string name="player_broken_link_next">स्ट्रीम नहीं चली। अगला स्रोत आज़माया जा रहा है</string>
-    <string name="player_source_failed_next">स्ट्रीम नहीं चली। अगला स्रोत आज़माया जा रहा है</string>
+    <string name="player_broken_link_next">स्ट्रीम नहीं चली। अगला स्रोत आज़माया जा रहा है।</string>
+    <string name="player_source_failed_next">स्ट्रीम नहीं चली। अगला स्रोत आज़माया जा रहा है।</string>
     <string name="player_source_failed_choose">स्ट्रीम नहीं चली। कोई दूसरा स्रोत चुनें।</string>
     <string name="player_switch_prompt">%1$dp पर जाएँ?</string>
     <string name="player_switch_desc">यह %1$dp स्रोत एक मिनट में 3 बार रुका। छोटी फ़ाइल %2$s से ज़्यादा आसानी से चल सकती है।</string>
@@ -343,7 +343,7 @@
     <string name="hint_language">वह भाषा चुनें जिसमें Alder दिखे।</string>
     <string name="hint_about">Alder के बारे में।</string>
     <string name="play_press">जब मैं चलाएँ दबाऊँ</string>
-    <string name="play_press_hint">चलाएँ और जारी रखें से स्रोत चुना जा सकता है या सूची दिखाई जा सकती है। सभी स्रोत देखने के लिए OK दबाकर रखें।</string>
+    <string name="play_press_hint">चलाएँ और जारी रखें से स्रोत चुना जा सकता है या सूची दिखाई जा सकती है। सभी स्रोत देखने के लिए चलाएँ या जारी रखें को दबाकर रखें।</string>
     <string name="play_best_source">सबसे अच्छा स्रोत</string>
     <string name="play_show_sources">स्रोत दिखाएँ</string>
     <string name="source_list">स्रोत सूची</string>
@@ -1203,7 +1203,7 @@
     <string name="mylists_press_save">किसी टाइटल पेज पर सहेजें दबाएँ</string>
     <string name="mylists_connect_lbx">Letterboxd जोड़ें</string>
     <string name="mylists_stremboxd_needed">Stremboxd ऐड-ऑन चाहिए</string>
-    <string name="mylists_set_up_in_customize">होम बदलें में सेट करें</string>
+    <string name="mylists_set_up_in_customize">Stremio में जोड़ें</string>
     <string name="side_genres_setting">साइड मेन्यू में शैलियाँ</string>
     <string name="side_genres_grouped">समूह में</string>
     <string name="side_genres_each">हर शैली</string>
