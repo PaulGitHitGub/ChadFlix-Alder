@@ -4889,10 +4889,10 @@ class MainActivity : Screen() {
 
     /** The titles a Letterboxd list had when it was last opened, per profile and list (null: never seen). */
     private fun lbxSeen(id: String): Set<String>? = getSharedPreferences("settings", MODE_PRIVATE)
-        .getString(Settings.profileKey(this, "lbxSeen:$id"), null)?.let { raw -> runCatching { org.json.JSONArray(raw).strings().toSet() }.getOrNull() }
+        .getString(Settings.profileKey(this, "showing:MyLists:lbxSeen:$id"), null)?.let { raw -> runCatching { org.json.JSONArray(raw).strings().toSet() }.getOrNull() }
 
     private fun saveLbxSeen(id: String, metas: List<Meta>) = getSharedPreferences("settings", MODE_PRIVATE).edit()
-        .putString(Settings.profileKey(this, "lbxSeen:$id"), org.json.JSONArray(metas.map { it.id }).toString()).apply()
+        .putString(Settings.profileKey(this, "showing:MyLists:lbxSeen:$id"), org.json.JSONArray(metas.map { it.id }).toString()).apply()
 
     // Show on a Page: which pages show a list as a row, by the list's id, kept as Customize Home keeps rows.
     private fun listsOn(page: String): List<String> {

@@ -131,9 +131,9 @@ public class MyListsScenesTest {
         for (Pair<Addon.Catalog, List<Meta>> l : lists) if (l != lists.get(0)) {
             JSONArray all = new JSONArray();
             for (Meta m : l.getSecond()) all.put(m.getId());
-            app.getSharedPreferences("settings", 0).edit().putString(Settings.INSTANCE.profileKey(app, "lbxSeen:lbx:" + l.getFirst().getId()), all.toString()).commit();
+            app.getSharedPreferences("settings", 0).edit().putString(Settings.INSTANCE.profileKey(app, "showing:MyLists:lbxSeen:lbx:" + l.getFirst().getId()), all.toString()).commit();
         }
-        app.getSharedPreferences("settings", 0).edit().putString(Settings.INSTANCE.profileKey(app, "lbxSeen:lbx:letterboxd-watchlist"), seen.toString()).commit();
+        app.getSharedPreferences("settings", 0).edit().putString(Settings.INSTANCE.profileKey(app, "showing:MyLists:lbxSeen:lbx:letterboxd-watchlist"), seen.toString()).commit();
         Object entries = callInstanceMethod(home, "letterboxdEntries", ClassParameter.from(List.class, lists));
         setField(home, "lbxLists", entries);
         setField(home, "lbxLoading", false);

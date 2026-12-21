@@ -131,7 +131,7 @@ internal class Watchlists(private val prefs: SharedPreferences, private val key:
     }
 
     /** When a season or episode was last liked or unliked (0: not since this was kept), for Liked Seasons' "Updated …". */
-    private val likedAtKey get() = "likedPartsAt@" + key.substringAfter('@')
+    private val likedAtKey get() = "showing:MyLists:likedPartsAt@" + key.substringAfter('@')
     fun likedAt() = prefs.getLong(likedAtKey, 0L)
 
     private fun save(lists: List<Watchlist>) {
