@@ -34,9 +34,9 @@ import static org.robolectric.Shadows.shadowOf;
 import static org.robolectric.util.ReflectionHelpers.*;
 
 /**
- * My Lists, the redesign (mylists-20261219): the rail and the Index over the content, the catalogue of list cards, an opened
- * list, Notify Me's Showing tile, empty states, the hold-OK menu, Show on a Page, a list pinned to My Lists, and Settings ›
- * Customize Home › My Lists. Fixture lists and titles only (no posters: the grey boxes of the mock's grey renders). With
+ * My Lists, the redesign (mylists-20261219): the rail and the Index over the content, the catalogue of list cards, empty
+ * states, the hold-OK menu, Show on a Page, a list pinned to My Lists, and Settings › Customize Home › My Lists. A list opened
+ * from here has its own page and tests ([OpenedListTest]). Fixture lists and titles only (no posters: the grey boxes of the mock's grey renders). With
  * -PvoiceFrames=<dir>, each scene is saved at 1920 x 1080 under its reference render's name.
  */
 @RunWith(RobolectricTestRunner.class)
@@ -240,6 +240,22 @@ public class MyListsScenesTest {
         try (FileOutputStream out = new FileOutputStream(new File(dir, name + ".png"))) { b.compress(Bitmap.CompressFormat.PNG, 100, out); }
     }
 
+    /** OK on the focused card or Index row starts [id]'s page; back from it the remote is on [card]. */
+    private void opens(String id, String card) {
+        MainActivity home = (MainActivity) screen;
+        shadowOf(home).clearNextStartedActivities();
+        key(KeyEvent.KEYCODE_DPAD_CENTER);
+        Intent page = shadowOf(home).getNextStartedActivity();
+        assertNotNull(id, page);
+        assertEquals(OpenedListActivity.class.getName(), page.getComponent().getClassName());
+        assertEquals(id, page.getStringExtra("list"));
+        assertEquals(card, page.getStringExtra("card"));
+        OpenedListActivity.Companion.setLanding(card); // as the page leaves it, closing
+        redraw(home);
+        assertEquals(card, tag());
+        assertTrue("On screen", focus().getGlobalVisibleRect(new android.graphics.Rect()));
+    }
+
     // ---------- scenes and keys ----------
 
     @Test public void catalogueFilterChangesVisibleCards() throws Exception {
@@ -337,13 +353,7 @@ public class MyListsScenesTest {
         assertEquals("card:" + id, tag());
         key(KeyEvent.KEYCODE_DPAD_LEFT); // first card to its Index sub-row
         assertEquals("sub:PINNED:" + id, tag());
-        key(KeyEvent.KEYCODE_DPAD_CENTER);
-        assertEquals("poster:0", tag());
-        assertTrue(words(view()).contains("1 of 87")); // full list, beyond the old 20-title strip
-        assertPinnedRailAndOneSoftRow();
-        shot("19-compact-pin-opened");
-        key(KeyEvent.KEYCODE_BACK);
-        assertEquals("card:" + id, tag());
+        opens(id, "card:" + id);
     }
 
     @Test public void unpinFromCompactCardRestoresSourceCardAndKeepsFocus() throws Exception {
@@ -442,7 +452,7 @@ public class MyListsScenesTest {
         shot("27-letterboxd-source-toggles-restored");
     }
 
-    @Test public void catalogueRailIndexAndOpenedList() throws Exception {
+    @Test public void catalogueRailAndIndex() throws Exception {
         MainActivity home = myLists(true, false);
         key(KeyEvent.KEYCODE_DPAD_DOWN); // from the top bar to the bar's first pill
         key(KeyEvent.KEYCODE_DPAD_DOWN); // and the first card
@@ -469,49 +479,12 @@ public class MyListsScenesTest {
         key(KeyEvent.KEYCODE_DPAD_DOWN);
         assertEquals("sub:LETTERBOXD:lbx:letterboxd-watchlist", tag());
         shot("03-index-jump");
-        // OK opens the list; its first poster has the remote and the Index closes.
-        key(KeyEvent.KEYCODE_DPAD_CENTER);
-        assertEquals("poster:0", tag());
-        String list = words(view());
-        // The two-hour fixture is on the previous calendar day during overnight runs.
-        boolean sameDay = java.time.Instant.ofEpochMilli(now - 2 * 3_600_000L)
-            .atZone(java.time.ZoneId.systemDefault()).toLocalDate().equals(LocalDate.now());
-        String updated = sameDay ? "Updated 2 Hours Ago" : "Updated Yesterday";
-        assertTrue(list, list.contains("Watchlist") && list.contains("1 of 87") && list.contains("87 Titles · 5 New · " + updated)
-            && list.contains("New"));
-        shot("02-list-opened");
-        shot("15-rail-list");
-        // Down a row: "8 of 87", and the caption keeps its band (the row below doesn't move).
-        View below = view().findViewWithTag("poster:7");
-        int[] b1 = new int[2];
-        below.getLocationOnScreen(b1);
-        key(KeyEvent.KEYCODE_DPAD_DOWN);
-        assertEquals("poster:7", tag());
-        key(KeyEvent.KEYCODE_DPAD_UP);
-        int[] b2 = new int[2];
-        below.getLocationOnScreen(b2);
-        assertEquals(b1[0], b2[0]);
-        // Left from the first poster: the Index over the list, on its row; Back: the poster again.
-        key(KeyEvent.KEYCODE_DPAD_LEFT);
-        assertEquals("sub:LETTERBOXD:lbx:letterboxd-watchlist", tag());
-        shot("16-rail-open");
-        key(KeyEvent.KEYCODE_BACK);
-        assertEquals("poster:0", tag());
-        // Back: the catalogue, on this list's card.
-        key(KeyEvent.KEYCODE_BACK);
-        assertEquals("card:lbx:letterboxd-watchlist", tag());
+        opens("lbx:letterboxd-watchlist", "card:lbx:letterboxd-watchlist");
     }
 
-    @Test public void notifyMeShowingTileAndShowOnAPage() throws Exception {
+    @Test public void showOnAPage() throws Exception {
         myLists(true, false);
-        key(KeyEvent.KEYCODE_DPAD_DOWN); key(KeyEvent.KEYCODE_DPAD_DOWN);
-        key(KeyEvent.KEYCODE_DPAD_CENTER);
-        assertEquals("poster:tile", tag()); // the Showing tile, then the titles
-        key(KeyEvent.KEYCODE_DPAD_RIGHT);
-        assertEquals("poster:1", tag());
-        shot("07-notify-me-opened");
         // Hold OK on the Weekend Movies card: Open, Show on a Page…, Rename, Delete.
-        key(KeyEvent.KEYCODE_BACK);
         focusTag("card:wl:Weekend Movies");
         hold();
         android.app.Dialog menu = ShadowDialog.getLatestDialog();
@@ -533,80 +506,6 @@ public class MyListsScenesTest {
         assertNotNull(view().findViewWithTag("src:PINNED"));
         focusTag("card:wl:Weekend Movies");
         shot("12-pinned-row");
-    }
-
-    @Test public void plainOkOnUnresolvedNotifyFilmAlignsTitleWithAction() throws Exception {
-        MainActivity home = myLists(true, false);
-        NotifyFilm film = new NotifyFilm("tmdb:123", "Up", now);
-        assertTrue(NotifyMe.INSTANCE.store(home, KEY).write(new NotifyList(List.of(film), now, 0, 0, Map.of())));
-        callInstanceMethod(home, "readNotify");
-        callInstanceMethod(home, "redrawLibrary");
-        idle(300);
-        focusTag("card:notify");
-        key(KeyEvent.KEYCODE_DPAD_CENTER);
-        key(KeyEvent.KEYCODE_DPAD_RIGHT);
-        key(KeyEvent.KEYCODE_DPAD_CENTER);
-        View menu = ShadowDialog.getLatestDialog().getWindow().getDecorView();
-        shot("notify-plain-ok");
-        assertEquals(textStart((TextView) find(menu, "Stop Notifying")), textStart((TextView) find(menu, "Up")));
-    }
-
-    @Test public void likedMovieMenuTitleStartsWithTheActions() throws Exception {
-        myLists(true, false);
-        focusTag("card:liked:movie");
-        key(KeyEvent.KEYCODE_DPAD_CENTER);
-        hold();
-        View menu = ShadowDialog.getLatestDialog().getWindow().getDecorView();
-        shot("liked-movie-hold-ok");
-        TextView title = (TextView) find(menu, words(menu).split("\n")[0]);
-        TextView action = (TextView) find(menu, "Add to a Watchlist");
-        assertEquals(textStart(action), textStart(title));
-    }
-
-    private static int textStart(TextView v) {
-        int[] at = new int[2];
-        v.getLocationOnScreen(at);
-        return at[0] + v.getCompoundPaddingLeft() + Math.round(v.getLayout().getLineLeft(0));
-    }
-
-    /** Liked Seasons (variation A): one poster per season, captions always on; Remove on a partial season takes all its episodes. */
-    @Test public void likedSeasons() throws Exception {
-        myLists(true, false);
-        assertNull(view().findViewWithTag("card:liked:episodes"));
-        focusTag("card:liked:seasons");
-        key(KeyEvent.KEYCODE_DPAD_CENTER);
-        String page = words(view());
-        // Newest like first: Show Two's season 1 carrying its three liked episodes, then Show One's two whole seasons.
-        assertTrue(page, page.contains("Liked Seasons") && page.contains("3 Seasons · 1 With Some Episodes")
-            && page.contains("Season 1") && page.contains("Season 2") && page.contains("S1 · 3 Episodes"));
-        assertEquals("poster:0", tag());
-        shot("vA-12-tag-fix");
-        hold();
-        android.app.Dialog menu = ShadowDialog.getLatestDialog();
-        String rows = words(menu.getWindow().getDecorView());
-        assertTrue(rows, rows.contains("Show Two · S1, 3 Episodes") && rows.contains("Remove from Liked") && !rows.contains("Add to a Watchlist"));
-        shot("vA-13-hold-menu-poster");
-        click(menu, "Remove from Liked");
-        android.app.Dialog confirm = ShadowDialog.getLatestDialog();
-        click(confirm, "Remove");
-        idle(300);
-        assertTrue(Settings.INSTANCE.watchlists$app(screen).likes().stream().noneMatch(w -> w.getId().startsWith("tt7000002")));
-        assertEquals(2, Settings.INSTANCE.watchlists$app(screen).likes().size()); // Show One's seasons stay
-    }
-
-    /** Liked Seasons' Filter offers its own choices, not Movies and Shows. */
-    @Test public void likedSeasonsFilterOffersWholeSeasonsAndSomeEpisodes() throws Exception {
-        myLists(true, false);
-        focusTag("card:liked:seasons");
-        key(KeyEvent.KEYCODE_DPAD_CENTER);
-        focusTag("pill:1");
-        key(KeyEvent.KEYCODE_DPAD_CENTER);
-        String rows = words(ShadowDialog.getLatestDialog().getWindow().getDecorView());
-        assertTrue(rows, rows.contains("All\n") && rows.contains("Whole Seasons\n") && rows.contains("Some Episodes\n")
-            && !rows.contains("Movies") && !rows.contains("Shows"));
-        click(ShadowDialog.getLatestDialog(), "Some Episodes");
-        String page = words(view());
-        assertTrue(page, page.contains("S1 · 3 Episodes") && !page.contains("Season 2"));
     }
 
     private void click(android.app.Dialog d, String words) {
@@ -639,16 +538,6 @@ public class MyListsScenesTest {
         key(KeyEvent.KEYCODE_DPAD_DOWN); key(KeyEvent.KEYCODE_DPAD_DOWN);
         shot("06-large-text");
         shot("14-rail-collapsed-large");
-        focusTag("card:lbx:letterboxd-watchlist");
-        key(KeyEvent.KEYCODE_DPAD_CENTER);
-        shot("02-list-opened-large");
-        shot("15-rail-list-large");
-        key(KeyEvent.KEYCODE_DPAD_LEFT);
-        shot("16-rail-open-large");
-        key(KeyEvent.KEYCODE_BACK); key(KeyEvent.KEYCODE_BACK);
-        focusTag("card:notify");
-        key(KeyEvent.KEYCODE_DPAD_CENTER);
-        shot("07-notify-me-opened-large");
     }
 
     @Test public void emptyStates() throws Exception {
@@ -660,16 +549,12 @@ public class MyListsScenesTest {
         shot("08-empty-states");
         focusTag("card:lbx:none"); // Connect Letterboxd, the page scrolled to it
         shot("09-empty-states-letterboxd");
-        // An empty watchlist opened: "Nothing in This List Yet".
+        // A New Watchlist's card opens its page, empty as it is.
         Settings.INSTANCE.watchlists$app(screen).create("Date Night", null);
         callInstanceMethod(screen, "redrawLibrary");
         idle(300);
         focusTag("card:wl:Date Night");
-        key(KeyEvent.KEYCODE_DPAD_CENTER);
-        String empty = words(view());
-        assertTrue(empty, empty.contains("Nothing in This List Yet") && !empty.contains("1 of 0"));
-        shot("10-empty-list");
-        key(KeyEvent.KEYCODE_BACK);
+        opens("wl:Date Night", "card:wl:Date Night");
         Settings.INSTANCE.setTabShown(screen, "calendar", false);
         Settings.INSTANCE.setTabShown(screen, "movies", false);
         callInstanceMethod(screen, "redrawLibrary");

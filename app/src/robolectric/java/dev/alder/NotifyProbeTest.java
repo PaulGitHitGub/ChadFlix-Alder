@@ -391,7 +391,7 @@ public class NotifyProbeTest {
         String banner = words(home.findViewById(android.R.id.content));
         assertTrue(banner,banner.contains("NEW EPISODE") && banner.contains("S3 E4 · Another Day"));
         MyListsView.Host lists = getField(home,"myListsHost");
-        lists.openTitle(card); // OK on its poster in My Lists
+        lists.openTitle(card, home); // OK on its poster in My Lists
         Intent details = shadowOf(home).getNextStartedActivity();
         assertEquals(DetailsActivity.class.getName(),details.getComponent().getClassName());
         assertEquals("series",details.getStringExtra("type"));
