@@ -6310,10 +6310,10 @@ class MainActivity : Screen() {
     }
 
     // Signed out elsewhere (or the session expired): the profile stays, with its settings, and signs in again.
-    // [where]: which call Stremio rejected, logged with its message (never the key) so a sign-out can be traced.
+    // [where]: which call Stremio rejected, record only the local call site and profile, never the server response.
     private fun forgetIfSessionGone(error: Throwable, where: String) {
         if (failureOf(error) != Failure.SIGN_IN || isFinishing) return
-        android.util.Log.i("Alder", "SIGN_OUT: profile ${profile.id} after $where, Stremio: ${error.message?.take(80)}")
+        android.util.Log.i("Alder", "SIGN_OUT: profile ${profile.id} after $where")
         Profiles.markSignedOut(this, profile.id)
         startActivity(Intent(this, ProfilesActivity::class.java).putExtra("signIn", profile.id)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
