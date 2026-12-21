@@ -170,7 +170,7 @@ public class VoiceTest {
             setField(page, "key", "fixture");
             callInstanceMethod(page, "openSources", ClassParameter.from(String.class, "tt0000000"), ClassParameter.from(boolean.class, false),
                 ClassParameter.from(String.class, null), ClassParameter.from(String.class, null), ClassParameter.from(boolean.class, false),
-                ClassParameter.from(boolean.class, false)); // ordinary solo playback
+                ClassParameter.from(boolean.class, false), ClassParameter.from(boolean.class, false)); // ordinary solo playback
             Intent play = shadowOf(page).getNextStartedActivity();
             assertEquals(rated, play.getStringExtra("poster"));
             var player = Robolectric.buildActivity(PlayerActivity.class, play).create();
