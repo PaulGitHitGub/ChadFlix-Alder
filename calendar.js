@@ -123,10 +123,21 @@ function comingWeek() {
   const items = weekMovies(defaults, 0);
   return {kind:'media', coming:true, title:'Coming This Week', subtitle:'US', items,
     tile:i => `<div class="card showing" data-go="c:${i}:0">${calendarIcon}<div class="v">Release<br>Calendar　›</div><small>${items.length} This Week</small></div>`,
-    open:() => { Object.assign(cal,{fromMovies:H.tab,tv:false,index:0,week:0,action:-1}); H.tab = 'calendar'; H.zone = 'rows'; buildHome(); }};
+    open:() => { Object.assign(cal,{fromTile:true,tv:false,index:0,week:0,action:-1}); H.tab = 'calendar'; H.zone = 'rows'; buildHome(); }};
 }
 function enterCalendar() {
   H.zone = 'rows'; cal.action = -1; updateHome();
+}
+function leaveCalendar() {
+  const {fromTile,returnTab} = cal;
+  cal.fromTile = false;
+  H.tab = TOP.some(t => t.id === returnTab) ? returnTab : 'home';
+  const row = fromTile ? tabRows(H.tab).findIndex(r => r.coming) : -1;
+  H.zone = row >= 0 ? 'rows' : 'top';
+  H.top = TOP.findIndex(t => t.id === H.tab);
+  H.row = Math.max(0,row);
+  if (row >= 0) H.cols[H.tab + ':' + row] = 0;
+  buildHome();
 }
 function calendarFilters() {
   const q = {...filtersNow()}, tv = cal.tv;
@@ -191,9 +202,13 @@ function drawCalendar() {
   const f = items[cal.index], blur = tv && settingValue('blurThumbnails');
   if (!f && cal.action < 0) cal.action = 1;
   setWash(f);
+  const bar = $('#topbar');
   let page = $('#calendar');
-  if (!page) { page = document.createElement('div'); page.id = 'calendar'; $('#layer').append(page); }
-  $('#topbar').classList.toggle('calAway', !top);
+  if (!page) {
+    page = document.createElement('div'); page.id = 'calendar';
+    bar.before(page); // the Home header paints and receives pointer input above the Calendar
+  }
+  bar.classList.toggle('calAway', !top);
   page.classList.toggle('down',top);
   const focus = i => !top && cal.action === i ? 'focus' : '';
   const {rows,row,large,wide} = dateLines(items);
@@ -226,24 +241,23 @@ function drawCalendar() {
     <div class="days ${large?'large':''}">${lines}</div>`;
 }
 function calendarClick(kind,i) {
+  H.okDown = null;
   H.zone = 'rows';
   if (kind === 'mode') {
     cal.action = 3; return i && cal.tv ? drawCalendar() : calendarKey(i?'Right':'Left');
   }
   cal.action = kind === 'card' ? -1 : i;
   if (kind === 'card') cal.index = i;
+  if (cal.action !== 4) drawCalendar(); // show the clicked focus before its menu or Details opens
   calendarKey('OK');
 }
 function calendarKey(k,o={}) {
   const items = agendaItems(), f = items[cal.index], action = cal.action;
   const delta = k === 'Left' ? -1 : k === 'Right' ? 1 : 0;
-  if (k === 'Back' && cal.fromMovies) {
-    H.tab = cal.fromMovies; cal.fromMovies = false; H.row = Math.max(0,tabRows(H.tab).findIndex(r => r.coming)); return buildHome();
-  }
+  if (k === 'Back' && (cal.fromTile || H.zone === 'top')) return leaveCalendar();
   const {rows,row} = dateLines(items);
   if (k === 'Back' || (k === 'Up' && (action===3 || action===1 || (action<0 && row===0)))) {
-    if (cal.fromMovies && !TOP.some(t => t.id === 'calendar')) return calendarKey('Back');
-    cal.fromMovies = false;
+    if (cal.fromTile) return;
     H.zone = 'top'; H.top = TOP.findIndex(t => t.id === 'calendar'); return updateHome();
   }
   if (delta || k==='OK') cal.column = null;

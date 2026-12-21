@@ -93,18 +93,16 @@ let ADDONS = [ // placeholders: no real add-ons, URLs or tokens
 const ORDINAL = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'];
 const LETTERBOXD_ROWS = ['Friends Activity', ...Object.values(LISTS).flat().map(l => l.name)]; // as the tab orders them
 const DEFAULT_CUSTOM = { // Customize Home: each page's On rows in their order, then the rest A to Z
-  movies: { on: ['Coming This Week', 'All Genres', 'Action', 'Comedy', 'Drama', 'Thriller', 'Horror', 'Science Fiction', 'Animation', 'Crime', 'Romance', 'Documentary', 'A24'] },
+  movies: { on: ['All Genres', 'Action', 'Comedy', 'Drama', 'Thriller', 'Horror', 'Science Fiction', 'Animation', 'Crime', 'Romance', 'Documentary', 'A24'] },
   shows: { on: ['All Genres', 'Drama', 'Comedy', 'Crime', 'Action & Adventure', 'Sci-Fi & Fantasy', 'Animation', 'Mystery', 'Documentary', 'Reality'] },
-  services: { on: NETWORKS.map(n => n[0]) },
-  letterboxd: { on: LETTERBOXD_ROWS.slice() },
+  letterboxd: { on: LETTERBOXD_ROWS.slice(), off: [] },
 };
 DEFAULT_CUSTOM.movies.off = [...G_MOVIE, 'Anime'].sort().filter(g => !DEFAULT_CUSTOM.movies.on.includes(g));
 DEFAULT_CUSTOM.shows.off = [...G_SHOW, 'Anime'].sort().filter(g => !DEFAULT_CUSTOM.shows.on.includes(g));
-DEFAULT_CUSTOM.services.off = []; DEFAULT_CUSTOM.letterboxd.off = [];
 let CUSTOM;
 const homeGenres = tab => CUSTOM[tab].on;
 const lbxRowOn = name => CUSTOM.letterboxd.on.includes(name);
-const DEFAULT_TABS = [['Home', true, 'home'], ['Movies', true, 'movies'], ['Shows', true, 'shows'], ['Calendar', true, 'calendar'], ['Services', true, 'services'], ['My Lists', true, 'mylists'], ['Letterboxd', true, 'letterboxd'], ['Discover', false, 'discover']];
+const DEFAULT_TABS = [['Home', true, 'home'], ['Movies', true, 'movies'], ['Shows', true, 'shows'], ['Calendar', true, 'calendar'], ['My Lists', true, 'mylists'], ['Letterboxd', true, 'letterboxd'], ['Discover', false, 'discover']];
 const TABS = [];
 function saveTabs() {
   profileSettings().tabs = TABS.map(tab => tab.slice());
@@ -113,7 +111,8 @@ function saveTabs() {
 function loadTabs(legacy = false) {
   const prefs = profileSettings();
   CUSTOM = prefs.custom ??= structuredClone(DEFAULT_CUSTOM);
-  if (![...CUSTOM.movies.on, ...CUSTOM.movies.off].includes('Coming This Week')) CUSTOM.movies.on.unshift('Coming This Week');
+  CUSTOM.movies.on = CUSTOM.movies.on.filter(row => row !== 'Coming This Week');
+  CUSTOM.movies.off = CUSTOM.movies.off.filter(row => row !== 'Coming This Week');
   let saved = prefs.tabs;
   if (legacy && !saved) {
     try {
@@ -510,8 +509,8 @@ function layoutPanelPill(viewport, total, offset) {
   updateScrollPill(pill, visible, total, offset);
 }
 
-/* Customize Home: General | Movies | Shows | Services | Letterboxd pills; General's rows, or On and Off columns */
-const CUST_TABS = ['General', 'Tabs', 'Movies', 'Shows', 'Services', 'Letterboxd'], CUST_KEY = [null, null, 'movies', 'shows', 'services', 'letterboxd'];
+/* Customize Home: general settings, tab order, and On/Off columns for the row editors */
+const CUST_TABS = ['General', 'Tabs', 'Movies', 'Shows', 'Letterboxd'], CUST_KEY = [null, null, 'movies', 'shows', 'letterboxd'];
 function customizeHtml() {
   const C = SET.cust, inC = SET.zone === 'rows';
   const pills = `<div class="ctabs">${CUST_TABS.map((t, i) => `<div class="ctab${i === C.tab ? ' open' : ''}${inC && C.zone === 'tabs' && C.i === i ? ' focus' : ''}" data-go="ct:${i}">${t}</div>`).join('')}</div>`;
