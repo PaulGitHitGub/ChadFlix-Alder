@@ -93,14 +93,14 @@ class FriendAlertsTest {
         assertTrue(FriendAlerts.known(prefs, "1").isEmpty())
         FriendAlerts.apply(target, check(maya), "Letterboxd")
         assertEquals(1, edits)
-        assertEquals("Maya", NotifyLog.read(target).single().friend!!.who)
+        assertEquals("Maya", NotifyLog.read(target, seed = false).single().friend!!.who)
         FriendAlerts.apply(target, check(entry("letterboxd-session-expired", "Session expired")), "Letterboxd")
         assertEquals(2, edits)
         assertTrue(prefs.getBoolean("showing:Notifications:notifLbxOut@1", false))
         FriendAlerts.apply(target, check(theo), "Letterboxd")
         assertEquals(3, edits)
         assertFalse(prefs.contains("showing:Notifications:notifLbxOut@1"))
-        assertEquals(setOf("Maya", "Theo"), NotifyLog.read(target).map { it.friend!!.who }.toSet())
+        assertEquals(setOf("Maya", "Theo"), NotifyLog.read(target, seed = false).map { it.friend!!.who }.toSet())
     }
 
     @Test fun onlyOwnedKeysCanSupplyFriendsSettingsAndNames() {
