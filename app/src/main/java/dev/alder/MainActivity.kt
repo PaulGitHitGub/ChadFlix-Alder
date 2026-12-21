@@ -544,7 +544,7 @@ class MainActivity : Screen() {
         if (count > 0) {
             val label = FriendsBadge.label(count)
             if (badge.text != label) badge.text = label
-            tab.contentDescription = "${tab.words()}, ${getString(R.string.lbx_new_count, count)}"
+            tab.contentDescription = "${tab.words()}, ${newCountLabel(count)}"
         } else tab.contentDescription = if (tab.length() == 0) tab.words() else null
         val visibility = if (count > 0) View.VISIBLE else View.INVISIBLE
         if (badge.visibility != visibility) {
@@ -4262,7 +4262,7 @@ class MainActivity : Screen() {
     }
 
     private fun friendsHeading(title: Int, count: Int): CharSequence {
-        return if (count == 0) getString(title) else HomeStyle.rowTitle(getString(title), getString(R.string.lbx_new_count, count), HomeStyle.LIST_RED)
+        return if (count == 0) getString(title) else HomeStyle.rowTitle(getString(title), newCountLabel(count), HomeStyle.LIST_RED)
     }
 
     /** The lists' rails in Customize Home's order: those before Friends Activity in [hosts]' first, the rest in its second. */
@@ -4384,7 +4384,7 @@ class MainActivity : Screen() {
         }
         val index = (previous?.selected ?: 0).coerceAtMost(items.lastIndex)
         val ready = row(getString(R.string.notify_home), items.take(maxOf(START, index + 1)), later(items),
-            subtitle = getString(R.string.lbx_new_count, items.size))
+            subtitle = newCountLabel(items.size))
         host.addView(ready.view)
         if (focused) ready.cards[index].requestFocus()
     }
@@ -6310,10 +6310,10 @@ class MainActivity : Screen() {
     }
 
     // Signed out elsewhere (or the session expired): the profile stays, with its settings, and signs in again.
-    // [where]: which call Stremio rejected, logged with its message (never the key) so a sign-out can be traced.
+    // [where]: which call Stremio rejected, record only the local call site and profile, never the server response.
     private fun forgetIfSessionGone(error: Throwable, where: String) {
         if (failureOf(error) != Failure.SIGN_IN || isFinishing) return
-        android.util.Log.i("Alder", "SIGN_OUT: profile ${profile.id} after $where, Stremio: ${error.message?.take(80)}")
+        android.util.Log.i("Alder", "SIGN_OUT: profile ${profile.id} after $where")
         Profiles.markSignedOut(this, profile.id)
         startActivity(Intent(this, ProfilesActivity::class.java).putExtra("signIn", profile.id)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))

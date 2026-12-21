@@ -48,7 +48,7 @@
     <string name="discover_sort_popular">लोकप्रिय</string>
     <string name="discover_sort_top">सबसे ऊँची रेटिंग</string>
     <string name="discover_sort_new">नवीनतम</string>
-    <string name="discover_empty">इन विकल्पों से कुछ नहीं मिला। कम विकल्प चुनें।</string>
+    <string name="discover_empty">कोई नतीजा नहीं मिला। कुछ और खोजें या फ़िल्टर बदलें।</string>
     <string name="tmdb_notice">यह उत्पाद TMDB API का उपयोग करता है, लेकिन TMDB इसका समर्थन या प्रमाणन नहीं करता।</string>
     <string name="tab_shows">शो</string>
     <string name="tab_movies">फ़िल्में</string>
@@ -65,7 +65,9 @@
     <string name="lbx_friends">दोस्त</string>
     <string name="lbx_all_activity">सभी गतिविधियाँ</string>
     <string name="lbx_friends_activity">दोस्तों की गतिविधियाँ</string>
-    <string name="lbx_new_count">%1$d नई</string>
+    <plurals name="lbx_new_count">
+        <item quantity="other">%1$d नई</item>
+    </plurals>
     <string name="lbx_this_week">इस सप्ताह</string>
     <string name="lbx_earlier">पहले</string>
     <string name="lbx_yours">आपकी सूचियाँ</string>
@@ -346,7 +348,7 @@
     <string name="hint_language">वह भाषा चुनें जिसमें Alder दिखे।</string>
     <string name="hint_about">Alder के बारे में।</string>
     <string name="play_press">जब मैं चलाएँ दबाऊँ</string>
-    <string name="play_press_hint">चलाएँ और जारी रखें क्या करते हैं। OK दबाकर रखने पर हमेशा सभी स्रोत दिखते हैं।</string>
+    <string name="play_press_hint">चलाएँ और जारी रखें से स्रोत चुना जा सकता है या सूची दिखाई जा सकती है। सभी स्रोत देखने के लिए OK दबाकर रखें।</string>
     <string name="play_best_source">सबसे अच्छा स्रोत</string>
     <string name="play_show_sources">स्रोत दिखाएँ</string>
     <string name="source_list">स्रोत सूची</string>
@@ -405,7 +407,7 @@
     <string name="subtitle_background_hint">सबटाइटल के पीछे गहरा बॉक्स उन्हें चमकीले दृश्यों में भी पढ़ने लायक रखता है।</string>
     <string name="subtitle_position">सबटाइटल की जगह</string>
     <string name="subtitle_position_hint">सबटाइटल कहाँ दिखें। काली पट्टी उन्हें चौड़ी फ़िल्म के नीचे की पट्टी में रखती है।</string>
-    <string name="subtitle_position_picture_hint">सबटाइटल कहाँ दिखें।</string>
+    <string name="subtitle_position_picture_hint">इस आकार में काली पट्टी उपलब्ध नहीं है। सबटाइटल का आकार घटाकर देखें।</string>
     <string name="position">जगह</string>
     <string name="position_bar">काली पट्टी</string>
     <string name="position_low">नीचे</string>
@@ -590,6 +592,7 @@
         <item quantity="one">%2$s को %1$d स्रोत मिला, जिसे आपकी debrid सेवा ने अभी तक डाउनलोड नहीं किया है। बाद में फिर कोशिश करें।</item>
         <item quantity="other">%2$s को %1$d स्रोत मिले, जिन्हें आपकी debrid सेवा ने अभी तक डाउनलोड नहीं किया है। बाद में फिर कोशिश करें।</item>
     </plurals>
+    <string name="no_sources_episode">आपके ऐड-ऑन को इस एपिसोड के लिए कोई स्रोत नहीं मिला। बाद में फिर कोशिश करें।</string>
     <string name="no_sources_none">आपके ऐड-ऑन में इस टाइटल के लिए कोई स्रोत नहीं है।</string>
     <string name="failure_refused">की या साइन-इन अस्वीकार</string>
     <string name="failure_too_many">बहुत ज़्यादा अनुरोध</string>
@@ -692,7 +695,7 @@
     <string name="profiles_step_new">नई प्रोफ़ाइल · %1$s</string>
     <string name="profiles_step_welcome">स्वागत है · %1$s</string>
     <string name="profiles_waiting">आपके फ़ोन का इंतज़ार · नया कोड %1$s में</string>
-    <string name="profiles_unreachable">Stremio से संपर्क नहीं हो पा रहा, फिर से कोशिश हो रही है</string>
+    <string name="profiles_unreachable">Stremio से संपर्क नहीं हो पा रहा, फिर से कोशिश हो रही है…</string>
     <string name="profiles_same_account">यह %1$s का Stremio खाता है</string>
     <string name="profiles_other_account">दूसरा खाता इस्तेमाल करें</string>
     <string name="profiles_continue_anyway">फिर भी जारी रखें</string>
@@ -709,7 +712,7 @@
     </plurals>
     <string name="info_season_finale">सीज़न फ़िनाले</string>
     <string name="display_resolution">मेरे टीवी का रिज़ॉल्यूशन</string>
-    <string name="display_resolution_hint">वह टीवी रिज़ॉल्यूशन चुनें जिसके आधार पर Alder स्रोत चुनता है। अगर आपका बॉक्स 1080p बताता है लेकिन 4K आउटपुट देता है, तो 4K चुनें।</string>
+    <string name="display_resolution_hint">स्रोत चुनने के लिए रिज़ॉल्यूशन। अगर डिवाइस 1080p बताता है पर 4K दिखाता है, तो 4K चुनें।</string>
     <string name="error_sign_in">Stremio में फिर से साइन इन करें</string>
     <string name="error_response">अमान्य जवाब</string>
     <string name="error_missing">अब उपलब्ध नहीं है</string>

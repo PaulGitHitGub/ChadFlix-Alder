@@ -482,8 +482,8 @@ object CinemaOnly {
             onWorker {} // saved with the others once the queue drains
         }
         // The verdict's state only: never the film, the add-ons or a key.
-        warn("cinema page: ${check?.state ?: "none"}${if (check != null && check.slate == null) " (no slate)" else ""}, " +
-            "${if (asks) "asked" else "not asked"}: ${checks[id]?.state ?: "none"}")
+        runCatching { android.util.Log.i("Alder", "cinema page: ${check?.state ?: "none"}${if (check != null && check.slate == null) " (no slate)" else ""}, " +
+            "${if (asks) "asked" else "not asked"}: ${checks[id]?.state ?: "none"}") }
     }
 
     /** Runs a job on the worker; the verdicts are saved once, when the queue has drained. */

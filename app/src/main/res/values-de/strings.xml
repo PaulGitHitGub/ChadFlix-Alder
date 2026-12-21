@@ -48,7 +48,7 @@
     <string name="discover_sort_popular">Beliebt</string>
     <string name="discover_sort_top">Am besten bewertet</string>
     <string name="discover_sort_new">Neueste</string>
-    <string name="discover_empty">Nichts passt zu dieser Auswahl. Wähle weniger aus.</string>
+    <string name="discover_empty">Keine Treffer. Ändere die Suche oder die Filter.</string>
     <string name="tmdb_notice">Dieses Produkt nutzt die TMDB-API, wird aber nicht von TMDB unterstützt oder zertifiziert.</string>
     <string name="tab_shows">Serien</string>
     <string name="tab_movies">Filme</string>
@@ -65,7 +65,9 @@
     <string name="lbx_friends">Freunde</string>
     <string name="lbx_all_activity">Alle Aktivitäten</string>
     <string name="lbx_friends_activity">Freundesaktivitäten</string>
-    <string name="lbx_new_count">%1$d neu</string>
+    <plurals name="lbx_new_count">
+        <item quantity="other">%1$d neu</item>
+    </plurals>
     <string name="lbx_this_week">Diese Woche</string>
     <string name="lbx_earlier">Früher</string>
     <string name="lbx_yours">Deine</string>
@@ -140,7 +142,7 @@
     <string name="ai_auto">Auto</string>
     <string name="ai_switched">Zu %1$s gewechselt</string>
     <string name="ai_both">Suche nach %1$s und %2$s</string>
-    <string name="ai_finding">Suche nach Treffern…</string>
+    <string name="ai_finding">Treffersuche…</string>
     <string name="ai_wait">Die KI-Suche dauert meist 10 bis 30 Sekunden.</string>
     <string name="ai_empty">Keine Treffer für diese Anfrage</string>
     <string name="ai_unavailable">KI-Suche nicht verfügbar · %1$s</string>
@@ -346,7 +348,7 @@
     <string name="hint_language">Wähle die Sprache, in der Alder angezeigt wird.</string>
     <string name="hint_about">Über Alder.</string>
     <string name="play_press">Wenn ich Abspielen drücke</string>
-    <string name="play_press_hint">Was Abspielen und Fortsetzen tun. OK gedrückt halten zeigt immer alle Quellen.</string>
+    <string name="play_press_hint">Abspielen und Fortsetzen wählen eine Quelle oder zeigen die Liste. OK gedrückt halten zeigt alle Quellen.</string>
     <string name="play_best_source">Beste Quelle</string>
     <string name="play_show_sources">Quellen zeigen</string>
     <string name="source_list">Quellenliste</string>
@@ -405,7 +407,7 @@
     <string name="subtitle_background_hint">Ein dunkler Kasten hinter den Untertiteln hält sie in hellen Szenen lesbar.</string>
     <string name="subtitle_position">Untertitel-Position</string>
     <string name="subtitle_position_hint">Wo Untertitel stehen. Schwarzer Balken setzt sie in den Balken unter einem Breitbildfilm.</string>
-    <string name="subtitle_position_picture_hint">Wo Untertitel stehen.</string>
+    <string name="subtitle_position_picture_hint">Schwarzer Balken ist bei dieser Schriftgröße nicht verfügbar. Wähle eine kleinere Größe.</string>
     <string name="position">Position</string>
     <string name="position_bar">Schwarzer Balken</string>
     <string name="position_low">Tief</string>
@@ -590,6 +592,7 @@
         <item quantity="one">%2$s hat %1$d Quelle gefunden, die dein Debrid-Dienst noch nicht heruntergeladen hat. Versuch es später noch einmal.</item>
         <item quantity="other">%2$s hat %1$d Quellen gefunden, die dein Debrid-Dienst noch nicht heruntergeladen hat. Versuch es später noch einmal.</item>
     </plurals>
+    <string name="no_sources_episode">Deine Add-ons fanden keine Quellen für diese Folge. Versuche es später erneut.</string>
     <string name="no_sources_none">Deine Add-ons haben keine Quellen für diesen Titel.</string>
     <string name="failure_refused">Schlüssel oder Anmeldung abgelehnt</string>
     <string name="failure_too_many">zu viele Anfragen</string>
@@ -692,7 +695,7 @@
     <string name="profiles_step_new">Neues Profil · %1$s</string>
     <string name="profiles_step_welcome">Willkommen · %1$s</string>
     <string name="profiles_waiting">Warte auf dein Handy · neuer Code in %1$s</string>
-    <string name="profiles_unreachable">Stremio nicht erreichbar, neuer Versuch</string>
+    <string name="profiles_unreachable">Stremio nicht erreichbar, neuer Versuch…</string>
     <string name="profiles_same_account">Das ist das Stremio-Konto von %1$s</string>
     <string name="profiles_other_account">Anderes Konto verwenden</string>
     <string name="profiles_continue_anyway">Trotzdem fortfahren</string>
@@ -709,7 +712,7 @@
     </plurals>
     <string name="info_season_finale">Staffelfinale</string>
     <string name="display_resolution">Auflösung meines Fernsehers</string>
-    <string name="display_resolution_hint">Wähle die TV-Auflösung, die Alder für die Quellenauswahl verwendet. Wähle 4K, wenn deine TV-Box 1080p meldet, aber 4K ausgibt.</string>
+    <string name="display_resolution_hint">Auflösung für die Quellenauswahl. Wähle 4K, wenn dein Gerät 1080p meldet, aber 4K ausgibt.</string>
     <string name="error_sign_in">melde dich erneut bei Stremio an</string>
     <string name="error_response">ungültige Antwort</string>
     <string name="error_missing">nicht mehr verfügbar</string>

@@ -52,7 +52,7 @@
     <string name="discover_sort_popular">الأكثر شعبية</string>
     <string name="discover_sort_top">الأعلى تقييمًا</string>
     <string name="discover_sort_new">الأحدث</string>
-    <string name="discover_empty">لا شيء يطابق هذه الاختيارات. جرّب اختيارات أقل.</string>
+    <string name="discover_empty">لا توجد نتائج. جرّب بحثًا آخر أو غيّر الفلاتر.</string>
     <string name="tmdb_notice">يستخدم هذا المنتج واجهة TMDB البرمجية، لكنه غير معتمد أو مصدّق من TMDB.</string>
     <string name="tab_shows">المسلسلات</string>
     <string name="tab_movies">الأفلام</string>
@@ -69,7 +69,14 @@
     <string name="lbx_friends">الأصدقاء</string>
     <string name="lbx_all_activity">كل النشاط</string>
     <string name="lbx_friends_activity">نشاط الأصدقاء</string>
-    <string name="lbx_new_count">%1$d جديد</string>
+    <plurals name="lbx_new_count">
+        <item quantity="zero">لا جديد</item>
+        <item quantity="one">جديد واحد</item>
+        <item quantity="two">جديدان</item>
+        <item quantity="few">%1$d جدد</item>
+        <item quantity="many">%1$d جديدًا</item>
+        <item quantity="other">%1$d جديد</item>
+    </plurals>
     <string name="lbx_this_week">هذا الأسبوع</string>
     <string name="lbx_earlier">سابقًا</string>
     <string name="lbx_yours">قوائمك</string>
@@ -396,7 +403,7 @@
     <string name="hint_language">اختر لغة واجهة Alder.</string>
     <string name="hint_about">حول Alder.</string>
     <string name="play_press">عند الضغط على تشغيل</string>
-    <string name="play_press_hint">ما يحدث عند اختيار تشغيل أو متابعة. اضغط مطولًا على موافق لعرض كل المصادر.</string>
+    <string name="play_press_hint">يمكن للتشغيل والمتابعة اختيار مصدر أو عرض القائمة. اضغط مطولًا على موافق لعرض كل المصادر.</string>
     <string name="play_best_source">أفضل مصدر</string>
     <string name="play_show_sources">عرض المصادر</string>
     <string name="source_list">قائمة المصادر</string>
@@ -459,7 +466,7 @@
     <string name="subtitle_background_hint">تحافظ الخلفية الداكنة على وضوح الترجمة في المشاهد الساطعة.</string>
     <string name="subtitle_position">موضع الترجمة</string>
     <string name="subtitle_position_hint">مكان ظهور الترجمة. الشريط الأسود يضعها في الشريط أسفل الفيلم العريض.</string>
-    <string name="subtitle_position_picture_hint">مكان ظهور الترجمة.</string>
+    <string name="subtitle_position_picture_hint">الشريط الأسود غير متاح بهذا الحجم. جرّب تصغير الترجمة.</string>
     <string name="position">الموضع</string>
     <string name="position_bar">الشريط الأسود</string>
     <string name="position_low">منخفض</string>
@@ -656,6 +663,7 @@
         <item quantity="many">عثر %2$s على %1$d مصدرًا لم تنزّله خدمة debrid بعد. حاول مرة أخرى لاحقًا.</item>
         <item quantity="other">عثر %2$s على %1$d مصدر لم تنزّله خدمة debrid بعد. حاول مرة أخرى لاحقًا.</item>
     </plurals>
+    <string name="no_sources_episode">لم تجد إضافاتك مصادر لهذه الحلقة. حاول لاحقًا.</string>
     <string name="no_sources_none">لا توفّر إضافاتك مصادر لهذا العنوان.</string>
     <string name="failure_refused">رُفض المفتاح أو تسجيل الدخول</string>
     <string name="failure_too_many">طلبات كثيرة جدًا</string>
@@ -758,7 +766,7 @@
     <string name="profiles_step_new">ملف شخصي جديد · %1$s</string>
     <string name="profiles_step_welcome">أهلًا · %1$s</string>
     <string name="profiles_waiting">بانتظار هاتفك · رمز جديد بعد %1$s</string>
-    <string name="profiles_unreachable">تعذّر الاتصال بـ Stremio، جارٍ إعادة المحاولة</string>
+    <string name="profiles_unreachable">تعذّر الاتصال بـ Stremio، جارٍ إعادة المحاولة…</string>
     <string name="profiles_same_account">هذا حساب Stremio الخاص بـ %1$s</string>
     <string name="profiles_other_account">استخدام حساب آخر</string>
     <string name="profiles_continue_anyway">متابعة على أي حال</string>
@@ -769,7 +777,7 @@
     <string name="profiles_all_set">أصبح كل شيء جاهزًا</string>
     <string name="profiles_ready">الملف الشخصي لـ %1$s جاهز. يمكنك إضافة المزيد من الإضافات لاحقًا في الإعدادات.</string>
     <string name="display_resolution">دقة شاشة التلفزيون</string>
-    <string name="display_resolution_hint">اختر دقة التلفزيون التي يعتمد عليها Alder لاختيار المصدر. اختر 4K إذا أبلغ جهاز البث عن 1080p بينما يعرض بدقة 4K.</string>
+    <string name="display_resolution_hint">الدقة المستخدمة لاختيار المصادر. اختر 4K إذا أبلغ جهازك عن 1080p لكنه يعرض بدقة 4K.</string>
     <string name="error_sign_in">سجّل الدخول إلى Stremio مجددًا</string>
     <string name="error_response">استجابة غير صالحة</string>
     <string name="error_missing">لم يعد متاحًا</string>

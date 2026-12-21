@@ -242,7 +242,8 @@ class LobbyActivity : Screen() {
         val matched = drawn?.matching == true && !s.matching
         if (s != drawn) { drawn = s; pressed = null }
         cert.text = s.cert ?: ""; cert.visibility = if (s.cert == null) View.GONE else View.VISIBLE
-        factsText.text = (if (s.cert == null) "" else HomeStyle.SEP) + s.facts.joinToString(HomeStyle.SEP)
+        val facts = factsLine(*s.facts.toTypedArray())
+        factsText.text = if (s.cert != null && facts.isNotEmpty()) HomeStyle.SEP + facts else facts
         // Finding the room's file (a guest, before the lobby): where that stands, in the headline's place.
         count.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, if (s.matching || s.late != null) SERIF_TITLE else READY_SP)
         count.text = if (s.matching) matchHeadline(s) else if (s.late != null) getString(R.string.room_in_progress)

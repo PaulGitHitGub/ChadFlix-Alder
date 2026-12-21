@@ -290,6 +290,16 @@ public class RoomScenesTest {
         return a;
     }
 
+    @Test public void certificateOnlyHasNoTrailingSeparator() throws Exception {
+        RoomState state = host(0, false);
+        setField(state, "facts", List.of());
+        LobbyActivity a = lobby(state, null);
+        TextView facts = getField(a, "factsText");
+        assertEquals("", facts.getText().toString());
+        TextView cert = getField(a, "cert");
+        assertEquals("PG-13", cert.getText().toString());
+    }
+
     /** A host waiting for friends: the TV's screensaver must not stop the lobby, or the room drops them. */
     @Test public void theLobbyKeepsTheScreenOn() throws Exception {
         LobbyActivity a = lobby(host(0, false), null);
