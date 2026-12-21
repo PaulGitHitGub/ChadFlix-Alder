@@ -367,9 +367,9 @@ abstract class Screen : Activity() {
 
     protected fun caps(words: Int, color: Int = TEXT_2) = caps(getString(words), color)
 
-    /** [count] in the plural form the viewer's language needs ("1 season", "5 seasons"). */
     internal fun newCountLabel(count: Int) = plural(R.plurals.lbx_new_count, count)
 
+    /** [count] in the plural form the viewer's language needs ("1 season", "5 seasons"). */
     protected fun plural(words: Int, count: Int, vararg more: Any): String =
         resources.getQuantityString(words, count, count, *more)
 
