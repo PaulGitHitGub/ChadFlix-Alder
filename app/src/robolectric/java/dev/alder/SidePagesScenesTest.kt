@@ -304,18 +304,22 @@ class SidePagesScenesTest {
         shot("18-movies-each-genre-collapsed")
         first("Documentary").requestFocus(); idle(600)
         shot("19-movies-each-genre-rail-scrolled")
-        // Bright backdrop: the shade must be continuous outside the glyphs, even when the strip scrolls.
+        // Bright backdrop: the inset glass must stay continuous beside the glyphs, even when the strip scrolls.
         val rail = index().side.rail
         assertEquals(screen.window.decorView.height, rail.height)
         val art = Bitmap.createBitmap(rail.width, rail.height, Bitmap.Config.ARGB_8888)
         art.eraseColor(android.graphics.Color.WHITE)
         rail.draw(Canvas(art))
-        val x = index().side.u(24)
-        val shade = art.getPixel(x, 0)
-        // BASE at 45% over white at the left edge, clear by the content inset.
-        assertTrue(android.graphics.Color.red(art.getPixel(0, 0)) in 144..149)
-        assertTrue(android.graphics.Color.red(art.getPixel(rail.width - 1, 0)) >= 253)
-        assertTrue((1 until rail.height).all { art.getPixel(x, it) == shade })
+        // The navigation port replaces the edge-to-edge fade with a rounded housing.
+        val side = index().side
+        val x = side.idxX - side.u(8)
+        val white = android.graphics.Color.WHITE
+        val band = (0 until rail.height).filter { art.getPixel(x, it) != white }
+        assertTrue("glass covers the scrolled icons", band.size >= side.railD)
+        assertEquals("unbroken glass", band.last() - band.first() + 1, band.size)
+        assertTrue(band.first() > 0 && band.last() < rail.height - 1)
+        assertTrue(android.graphics.Color.red(art.getPixel(x, band[band.size / 2])) < 100)
+        assertTrue((0 until rail.height).all { art.getPixel(0, it) == white && art.getPixel(rail.width - 1, it) == white })
         first("Comedy").requestFocus(); idle(600)
         key(KeyEvent.KEYCODE_DPAD_LEFT)
         assertEquals("bi:g:Comedy", tag())
