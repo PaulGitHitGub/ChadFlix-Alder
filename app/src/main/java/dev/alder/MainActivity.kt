@@ -1571,6 +1571,7 @@ class MainActivity : Screen() {
         clockPattern = if (android.text.format.DateFormat.is24HourFormat(this)) "HH:mm" else "h:mm a"
         searching = false
         if (!::profile.isInitialized) return
+        myLists?.land()
         // Back from the Calendar tab (or on to another page from its bar): the remote is on the open page's name.
         if (calendarOut) { calendarOut = false; navItems[page]?.requestFocus() }
         rows.forEach { it.retryCount() } // the Movies tile's week count, stopped when this page was left
@@ -1675,6 +1676,7 @@ class MainActivity : Screen() {
     override fun onDestroy() {
         main.removeCallbacks(sideRefresh)
         browseIndex?.cancel()
+        myLists?.leaving()
         super.onDestroy()
     }
 
@@ -4724,7 +4726,7 @@ class MainActivity : Screen() {
         val entries = listOf(
             ListEntry("notify", ListSource.NOTIFY, name, name, titles, line(titles.size, plural(R.plurals.notify_ready, ready.size).takeIf { ready.isNotEmpty() }),
                 plural(R.plurals.notify_waiting, waiting.size) + MyListsView.DOT + today, counts, news = news,
-                emptyLine = getString(R.string.mylists_press_bell), emptyIcon = R.drawable.ic_bell),
+                emptyLine = getString(R.string.mylists_press_bell)),
             ListEntry("notify:ready", ListSource.NOTIFY, getString(R.string.notify_ready_now), getString(R.string.notify_ready_now), ready.map(::title),
                 line(ready.size, getString(R.string.mylists_to_watch_today).takeIf { ready.isNotEmpty() }), part, counts, view = 1, news = ready.size),
             ListEntry("notify:waiting", ListSource.NOTIFY, getString(R.string.notify_wait), getString(R.string.notify_wait), waiting.map(::title),
@@ -4794,7 +4796,7 @@ class MainActivity : Screen() {
         val meta = (if (some == 0) count else count + MyListsView.DOT + plural(R.plurals.mylists_with_some_episodes, some)) +
             (if (updated.isEmpty()) "" else MyListsView.DOT + updated)
         return ListEntry("liked:seasons", ListSource.LIKED, getString(R.string.saved_seasons), getString(R.string.section_seasons), titles,
-            count, updated, meta, updatedAt = at, seasons = true, emptyLine = getString(R.string.mylists_press_like), emptyIcon = R.drawable.ic_heart_line)
+            count, updated, meta, updatedAt = at, seasons = true, emptyLine = getString(R.string.mylists_press_like))
     }
 
     private fun likedGroup(): ListGroup {
@@ -4813,7 +4815,7 @@ class MainActivity : Screen() {
             val updated = at.takeIf { it > 0 }?.let(::updatedLine).orEmpty()
             return ListEntry("liked:$type", ListSource.LIKED, getString(name), getString(short), titles, count, updated,
                 if (updated.isEmpty()) count else count + MyListsView.DOT + updated, updatedAt = at,
-                emptyLine = getString(R.string.mylists_press_like), emptyIcon = R.drawable.ic_heart_line)
+                emptyLine = getString(R.string.mylists_press_like))
         }
         val entries = listOfNotNull(library("movie", R.string.saved_movies, R.string.tab_movies), library("series", R.string.saved_shows, R.string.tab_shows),
             likedSeasons())
@@ -4912,7 +4914,7 @@ class MainActivity : Screen() {
             // In the Index, under Letterboxd, a leading "Letterboxd" is dropped ("Watchlist"); elsewhere the full name.
             val short = name.removePrefix(getString(R.string.tab_letterboxd)).trim().ifEmpty { name }
             return ListEntry(id, ListSource.LETTERBOXD, name, short, titles, counted, updated, meta, news = news, updatedAt = at, syncs = true,
-                emptyLine = getString(R.string.mylists_add_on_lbx), emptyIcon = R.drawable.ic_letterboxd_line)
+                emptyLine = getString(R.string.mylists_add_on_lbx))
         }
         val (friends, own) = lists.partition { LetterboxdLanding.group(it.first.id) == R.string.lbx_friends_watchlists }
         val mine = own.map { (c, metas) -> entry("lbx:${c.id}", LetterboxdLanding.name(c.id)?.let(::getString) ?: c.name, metas, lbxAt["lbx:${c.id}"] ?: 0L) }
@@ -4993,20 +4995,24 @@ class MainActivity : Screen() {
     private fun openSettings(customize: String) =
         startActivity(Intent(this, SettingsActivity::class.java).putExtra(CUSTOMIZE_EXTRA, customize))
 
-    private fun myListMenu(e: ListEntry, open: Boolean) {
+    /** A list card's hold menu, or ([on]: its own page) what can be done from there: no Open, and no Show on a Page (owner, 2026-12-21). */
+    private fun myListMenu(e: ListEntry, on: Screen) {
         val actions = buildList<Pair<String, () -> Unit>> {
-            if (open) add(getString(R.string.mylists_open) to { myLists?.open(e.id) })
-            if (e.view == 0) add(getString(R.string.mylists_show_on_page_dots) to { showListOnPage(e) })
+            if (on === this@MainActivity) {
+                add(getString(R.string.mylists_open) to { myLists?.open(e.id) })
+                if (e.view == 0) add(getString(R.string.mylists_show_on_page_dots) to { showListOnPage(e) })
+            }
             if (e.editable) {
                 val list = shownWatchlists.firstOrNull { WATCHLIST_ID + it.name == e.id }
                 if (list != null) {
-                    add(getString(R.string.profiles_rename) to { editWatchlistName(list.name) { name ->
+                    add(getString(R.string.profiles_rename) to { on.editWatchlistName(list.name) { name ->
                         for (p in LIST_PAGES) HomeStyle.renameRow(this@MainActivity, p, e.id, WATCHLIST_ID + name)
+                        (on as? OpenedListActivity)?.renamed(WATCHLIST_ID + name)
                         redrawLibrary()
                     } })
                     val delete = getString(R.string.search_delete)
                     add(delete to {
-                        choose(list.name, listOf(getString(R.string.action_cancel), delete),
+                        on.choose(list.name, listOf(getString(R.string.action_cancel), delete),
                             getString(R.string.delete_watchlist_note, plural(list.countLabel, list.items.size)), header = false) {
                             if (it == 1) {
                                 Settings.watchlists(this@MainActivity).delete(list.name)
@@ -5021,48 +5027,47 @@ class MainActivity : Screen() {
                 if (!lbxLoading) { toast(getString(R.string.mylists_syncing)); loadLetterboxdLists(fresh = true) }
             })
         }
-        choose(e.name, actions.map { it.first }, header = false) { actions[it].second() }
+        if (actions.isNotEmpty()) on.choose(e.name, actions.map { it.first }, header = false) { actions[it].second() }
     }
 
     private val myListsHost = object : MyListsView.Host {
-        override fun openTitle(t: ListTitle) {
+        override fun openTitle(t: ListTitle, on: Screen) {
             when (val p = t.payload) {
-                is Item -> if (p.notify?.needsId == true) notifyMenu(watchTitle(p), header = false) { play(p) } else openDetails(p)
-                is WatchTitle -> { leftForTitle = true; startActivity(if (p.part != null) guideIntent(p) else homeDetailsIntent(p.type, p.id, p.name, p.poster, p.background, null, null)) }
-                is List<*> -> (p.firstOrNull() as? WatchTitle)?.let { leftForTitle = true; startActivity(guideIntent(it)) } // Liked Seasons
-                is Meta -> { leftForTitle = true; startActivity(homeDetailsIntent(p.type, p.id, p.name, p.poster, p.background, null, p.logo)) }
+                is Item -> if (p.notify?.needsId == true) on.notifyMenu(watchTitle(p), header = false) { play(p, on = on) } else openDetails(p, on)
+                is WatchTitle -> { leftForTitle = true; on.startActivity(if (p.part != null) guideIntent(p) else homeDetailsIntent(p.type, p.id, p.name, p.poster, p.background, null, null)) }
+                is List<*> -> (p.firstOrNull() as? WatchTitle)?.let { leftForTitle = true; on.startActivity(guideIntent(it)) } // Liked Seasons
+                is Meta -> { leftForTitle = true; on.startActivity(homeDetailsIntent(p.type, p.id, p.name, p.poster, p.background, null, p.logo)) }
             }
         }
 
-        override fun titleMenu(t: ListTitle, list: ListEntry?) {
+        override fun titleMenu(t: ListTitle, list: ListEntry?, on: Screen) {
             val first = list?.takeIf { it.source == ListSource.WATCHLISTS }?.id?.removePrefix(WATCHLIST_ID)
             when (val p = t.payload) {
                 is Item -> {
                     val film = p.notify
                     when {
-                        film?.show != null -> choose(p.name, listOf(getString(R.string.notify_open),
+                        film?.show != null -> on.choose(p.name, listOf(getString(R.string.notify_open),
                             getString(if (film.show.muted) R.string.notify_me else R.string.notify_stop)), header = false) {
-                            if (it == 0) openDetails(p) else NotifyMe.set(this@MainActivity, watchTitle(p), film.show.tmdb, film.show.muted)
+                            if (it == 0) openDetails(p, on) else NotifyMe.set(on, watchTitle(p), film.show.tmdb, film.show.muted)
                         }
-                        film?.episode != null -> notifyEpisodeMenu(film, header = false) { openDetails(p) }
-                        film != null -> notifyMenu(watchTitle(p), header = false) { play(p) }
-                        else -> this@MainActivity.listMenu(p)
+                        film?.episode != null -> on.notifyEpisodeMenu(film, header = false) { openDetails(p, on) }
+                        film != null -> on.notifyMenu(watchTitle(p), header = false) { play(p, on = on) }
+                        else -> this@MainActivity.listMenu(p, on)
                     }
                 }
-                is List<*> -> partMenu(p.filterIsInstance<WatchTitle>(), t.line2) // Liked Seasons
+                is List<*> -> partMenu(p.filterIsInstance<WatchTitle>(), t.line2, on) // Liked Seasons
                 // A saved season or episode: the Like menu only on Liked; in a watchlist, that list's menu (Remove first).
-                is WatchTitle -> if (p.part != null && list?.source == ListSource.LIKED) partMenu(listOf(p))
-                    else posterActions(p, null, first = first) { redrawLibrary() }.let { rows ->
-                        choose(if (p.part != null) "${p.name}${MyListsView.DOT}${partLabel(p.part)}" else named(p), rows.map { it.first }, header = false) { rows[it].second() }
+                is WatchTitle -> if (p.part != null && list?.source == ListSource.LIKED) partMenu(listOf(p), on = on)
+                    else on.posterActions(p, null, first = first) { redrawLibrary() }.let { rows ->
+                        on.choose(if (p.part != null) "${p.name}${MyListsView.DOT}${partLabel(p.part)}" else named(p), rows.map { it.first }, header = false) { rows[it].second() }
                     }
                 is Meta -> WatchTitle(p.id, p.type, p.name, p.poster, p.background, p.year).let { w ->
-                    posterActions(w, null, first = first) { redrawLibrary() }.let { rows -> choose(named(w), rows.map { it.first }, header = false) { rows[it].second() } }
+                    on.posterActions(w, null, first = first) { redrawLibrary() }.let { rows -> on.choose(named(w), rows.map { it.first }, header = false) { rows[it].second() } }
                 }
             }
         }
 
-        override fun listMenu(e: ListEntry, open: Boolean) = myListMenu(e, open)
-        override fun showOnPage(e: ListEntry) = showListOnPage(e)
+        override fun listMenu(e: ListEntry, on: Screen) = myListMenu(e, on)
         override fun pagesChip(e: ListEntry) = this@MainActivity.pagesChip(e)
         override fun toNav() { navItems[page]?.requestFocus() }
         override fun opened(e: ListEntry): ListEntry? {
@@ -5072,7 +5077,7 @@ class MainActivity : Screen() {
             // The same list with its news seen: no dot, no "5 New" on its card; its "New" tags stay while it is open.
             val count = plural(R.plurals.saved_titles, e.titles.size)
             return ListEntry(e.id, e.source, e.name, e.short, e.titles, count, e.line2, e.meta, updatedAt = e.updatedAt, syncs = true,
-                emptyLine = e.emptyLine, emptyIcon = e.emptyIcon).also { seen ->
+                emptyLine = e.emptyLine).also { seen ->
                 // A filtered friends view must not replace the complete warm aggregate (needed when re-enabled).
                 val cached = if (e.id == "lbx:friends") buildLetterboxdEntries(lbxFriendCatalogs).singleOrNull() ?: seen else seen
                 lbxLists = lbxLists?.map { if (it.id == e.id) cached else it }
@@ -5091,6 +5096,27 @@ class MainActivity : Screen() {
         }
 
         override fun blurs(t: ListTitle) = (t.payload as? WatchTitle)?.spoils(blurParts == true, libraryById, partTicks) == true
+
+        /** The title itself; for a season or episodes, their show under the list's own poster. */
+        override fun metaOf(t: ListTitle): Meta {
+            val p = t.payload
+            if (p is Meta) return p
+            val title = when (p) {
+                is Item -> watchTitle(p)
+                is List<*> -> p.first() as WatchTitle
+                else -> p as WatchTitle
+            }
+            return Meta(title.copy(id = title.part?.show ?: title.id, poster = t.poster, background = title.background.takeIf { title.part == null },
+                description = title.description.takeIf { title.part == null }, year = title.year ?: t.year, part = null).json())
+        }
+
+        override fun refresh() {
+            readNotify()
+            redrawLibrary()
+            refreshLibrary?.invoke() // watched, liked or resumed on the title's page
+        }
+
+        override fun notifyChanged() { readNotify(); refreshNotify() }
     }
 
     private fun savedTitles(type: String) = listTitles().filter { (it.optString("type") == "movie") == (type == "movie") }
@@ -5107,12 +5133,12 @@ class MainActivity : Screen() {
         description = item.about.takeIf { it.isNotBlank() }, score = item.letterboxdPoster?.score).withMeta(metas[item.id])
 
     /** The card's poster rows ([posterActions], A-910) with [like] as its Like row; My Lists redraws after a change. */
-    private fun posterRows(item: Item, like: Pair<String, () -> Unit>) = posterActions(watchTitle(item), like) {
+    private fun posterRows(item: Item, like: Pair<String, () -> Unit>, on: Screen = this) = on.posterActions(watchTitle(item), like) {
         if (page == Page.LIBRARY) redrawLibrary()
     }
 
     /** Hold OK on a liked season or episode; on a Liked Seasons poster with several liked episodes, Remove takes them all (after a confirm). */
-    private fun partMenu(parts: List<WatchTitle>, what: CharSequence? = null) {
+    private fun partMenu(parts: List<WatchTitle>, what: CharSequence? = null, on: Screen = this) {
         val title = parts.first()
         val part = requireNotNull(title.part)
         val remove = getString(part.likeLabel(true))
@@ -5120,25 +5146,28 @@ class MainActivity : Screen() {
         val label = "${title.name}${MyListsView.DOT}${(what ?: partLabel(part)).toString().replace(MyListsView.DOT, ", ")}"
         val actions = buildList<Pair<String, () -> Unit>> {
             if (parts.size == 1) {
-                add(getString(R.string.add_to_a_watchlist) to { saveToWatchlist(title) { redrawLibrary() } })
-                if (title.id !in partTicks) add(getString(R.string.action_mark_watched) to { markPart(title) })
+                add(getString(R.string.add_to_a_watchlist) to { on.saveToWatchlist(title) { redrawLibrary() } })
+                if (title.id !in partTicks) add(getString(R.string.action_mark_watched) to { markPart(title, on) })
             }
             add(remove to {
-                choose(remove, listOf(getString(R.string.action_cancel), getString(R.string.action_remove)), label) {
+                on.choose(remove, listOf(getString(R.string.action_cancel), getString(R.string.action_remove)), label) {
                     if (it == 1) {
                         val store = Settings.watchlists(this@MainActivity)
                         val liked = store.likes()
                         parts.forEach { p -> if (liked.any(p::matches)) store.toggleLike(p) } // only unlikes, never adds one
-                        confirmLike(part.likedList, false)
+                        on.confirmLike(part.likedList, false)
                         redrawLibrary()
                     }
                 }
             })
         }
-        choose(label, actions.map { it.first }, header = false) { actions[it].second() }
+        on.choose(label, actions.map { it.first }, header = false) { actions[it].second() }
     }
 
-    private fun markPart(title: WatchTitle) {
+    /** The screen an action started on, or this one once that is closed: an answer can come after Back. */
+    private fun Screen.open() = if (isFinishing) this@MainActivity else this
+
+    private fun markPart(title: WatchTitle, on: Screen) {
         val part = requireNotNull(title.part)
         val key = profile.authKey
         background({
@@ -5158,14 +5187,14 @@ class MainActivity : Screen() {
                 forgetIfSessionGone(error, "mark watched")
                 val failure = failureOf(error)
                 FailureLog.record(FailureLog.Operation.LIBRARY_EDIT, failure)
-                if (page == Page.LIBRARY && !isFinishing) choose(getString(R.string.library_edit_failed),
+                if (page == Page.LIBRARY && !isFinishing) on.open().choose(getString(R.string.library_edit_failed),
                     listOf(getString(R.string.action_try_again), getString(R.string.action_cancel)),
-                    getString(failure.advice)) { if (it == 0) markPart(title) }
+                    getString(failure.advice)) { if (it == 0) markPart(title, on) }
             }
         }
     }
 
-    private fun listMenu(item: Item) {
+    private fun listMenu(item: Item, on: Screen = this) {
         val neighbor = rows.firstOrNull { it.view.hasFocus() }?.let { r ->
             (r.cards.getOrNull(r.selected + 1) ?: r.cards.getOrNull(r.selected - 1))?.tag
         }
@@ -5199,7 +5228,7 @@ class MainActivity : Screen() {
                 }
             }) { result ->
                 result.fold({ updated ->
-                    if (remove) confirmLike(item.type, false)
+                    if (remove) on.confirmLike(item.type, false)
                     previous?.let { FailureLog.record(FailureLog.Operation.LIBRARY_EDIT, it, recovered = true) }
                     library = library.map { if (it.optString("_id") == item.id) updated else it }
                     if (!remove) continuingIds = continuingAfterMark(continuingIds, updated)
@@ -5209,7 +5238,7 @@ class MainActivity : Screen() {
                     val reason = failureOf(error)
                     FailureLog.record(FailureLog.Operation.LIBRARY_EDIT, reason)
                     if (page == Page.LIBRARY && !isFinishing) {
-                        choose(getString(if (remove) R.string.list_update_failed else R.string.library_edit_failed),
+                        on.open().choose(getString(if (remove) R.string.list_update_failed else R.string.library_edit_failed),
                             listOf(getString(R.string.action_try_again), getString(R.string.action_cancel)),
                             getString(reason.advice)) {
                             if (it == 0) save(remove, one, reason)
@@ -5219,16 +5248,16 @@ class MainActivity : Screen() {
             }
         }
         val remove = removeLabel to {
-            choose(removeLabel, listOf(getString(R.string.action_cancel), removeLabel), named(watchTitle(item))) {
+            on.choose(removeLabel, listOf(getString(R.string.action_cancel), removeLabel), named(watchTitle(item))) {
                 if (it == 1) save(true)
             }
         }
         // A-910: the poster menu (Add to a Watchlist, Remove from Liked, its lists), then this list's Mark rows.
-        val actions = (if (item.canSave) posterRows(item, remove) else listOf(remove)) + listOfNotNull(
+        val actions = (if (item.canSave) posterRows(item, remove, on) else listOf(remove)) + listOfNotNull(
             next?.let { getString(R.string.mark_season_watched, code) to { save(false, it) } },
             (getString(if (item.type == "movie") R.string.action_mark_watched else R.string.mark_show_watched) to { save(false) })
                 .takeUnless { item.finished })
-        choose(named(watchTitle(item)), actions.map { it.first }, header = false) { actions[it].second() }
+        on.choose(named(watchTitle(item)), actions.map { it.first }, header = false) { actions[it].second() }
     }
 
     /** A-821: the card that takes a removed title's place has the remote but stays a poster until the next key. */
@@ -6384,7 +6413,7 @@ class MainActivity : Screen() {
     }
 
     /** Resume: straight to the sources for the episode Continue Watching points at; with [pick] (held OK) they're all listed. */
-    private fun play(item: Item, pick: Boolean = false) {
+    private fun play(item: Item, pick: Boolean = false, on: Screen = this) {
         if (resolvingStreams != null) return
         releasePreview()
         leftForTitle = true
@@ -6407,14 +6436,14 @@ class MainActivity : Screen() {
             // waits on Stremio), so the player reads the place itself: the TV's saved library, its own last save included.
 
         if (pick || Settings.alwaysList(this)) {
-            startActivity(intent)
+            on.startActivity(intent)
             return
         }
 
-        startActivity(Intent(this, PlayerActivity::class.java).putExtras(intent))
+        on.startActivity(Intent(this, PlayerActivity::class.java).putExtras(intent))
     }
 
-    private fun openDetails(item: Item) {
+    private fun openDetails(item: Item, on: Screen = this) {
         releasePreview()
         leftForTitle = true
         main.removeCallbacks(factsTask)
@@ -6425,7 +6454,7 @@ class MainActivity : Screen() {
             val store = NotifyMe.store(this)
             store.list?.let { list -> store.write(list.readEpisode(it.key)) }
         }
-        startActivity(details)
+        on.startActivity(details)
     }
 
     // ---------- vertical movement ----------

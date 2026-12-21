@@ -125,6 +125,16 @@ abstract class ExploreScreen : Screen() {
     protected open val letterboxdList = false
     protected open val aiSearch = false
     protected open val watchlistName: String? = null
+    /** A list opened from My Lists ([OpenedListActivity]): its titles are all here and all shown, with its own tags, facts and actions. */
+    protected open val ownTitles = false
+    protected open val captionRoom get() = 0 // px under each row of posters for the list's own line
+    /** A tile before the first poster, and its look for a focus state ([HomeStyle.dressTile]). */
+    internal open fun firstTile(w: Int, h: Int): Pair<MediaCardView, (Int) -> Unit>? = null
+    internal open fun dressTitle(card: MediaCardView, meta: Meta) {}
+    protected open fun titleFacts(meta: Meta): CharSequence? = null
+    /** The controls have the remote: a new grid leaves it there (A-907). */
+    protected open fun holdsFocus() = sortButton.view.hasFocus()
+    private fun findsScore(meta: Meta) = watchlistName != null || ownTitles && titleFacts(meta) == null
     internal var shownWatchlist: Watchlist? = null
     internal var query = ExploreQuery()
     protected lateinit var heroButton: View // where the remote waits in the hero: Search's Filters, a list's Sort
@@ -814,7 +824,7 @@ abstract class ExploreScreen : Screen() {
         val wall = wide // this grid's arrangement, whatever happens to the page while its pages load
         val cols = columns(if (wall) SearchLayout.COLUMNS else COLUMNS)
         val gap = dp(if (wall) WIDE_GAP else GRID_GAP)
-        val rowGap = dp(if (wall) WIDE_GAP else GRID_ROW_GAP)
+        val rowGap = dp(if (wall) WIDE_GAP else GRID_ROW_GAP) + captionRoom
         val width = ((gridWidth - (cols - 1) * gap) / cols).coerceAtLeast(dp(48))
         init { gridStep = width * 3 / 2 + rowGap; gridWide = wall }
 
@@ -861,6 +871,18 @@ abstract class ExploreScreen : Screen() {
             loadWindow(-1, loadedBand.coerceAtLeast(0))
         }
 
+        /** [firstTile] in the first poster's place; the posters follow it in the same row. */
+        fun addTile(card: MediaCardView) {
+            card.id = View.generateViewId()
+            card.nextFocusRightId = card.id
+            card.nextFocusUpId = sortButton.view.id
+            catalogueCards += card
+            results.addView(LinearLayout(this@ExploreScreen).apply {
+                clipChildren = false; clipToPadding = false
+                addView(card, LinearLayout.LayoutParams(card.widthPx, card.heightPx).apply { marginStart = dp(RING_ROOM / 2) })
+            }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(RING_ROOM); bottomMargin = rowGap })
+        }
+
         fun add(meta: Meta, at: Int = results.childCount, focusIndex: Int = 0, rail: HorizontalCardRail? = null): MediaCardView {
             val saved = meta.savedPart
             val still = saved?.part?.episode != null
@@ -883,9 +905,10 @@ abstract class ExploreScreen : Screen() {
                 // Home's ring sits just outside each card: the row lets it draw there.
                 row = LinearLayout(this@ExploreScreen).apply { clipChildren = false; clipToPadding = false }.also {
                     sectionRows?.add(it)
+                    it.setPadding(0, 0, 0, captionRoom)
                     results.addView(it, position, LinearLayout.LayoutParams(-2,-2).apply {
                         if (position == 0) topMargin = dp(RING_ROOM)
-                        bottomMargin = rowGap
+                        bottomMargin = rowGap - captionRoom
                     })
                 }
             }
@@ -999,7 +1022,7 @@ abstract class ExploreScreen : Screen() {
                 loading = false
                 if (list !== shownWatchlist) return@background more()
                 // Removing a focused grid gives Sort temporary focus. Preserve the pre-edit target.
-                val restoreCard = watchlist != null && results.hasFocus()
+                val restoreCard = (watchlist != null || ownTitles) && results.hasFocus()
                 // Retain just the visible slots, never the old cards or their focus and click handlers.
                 val previous = if (next == 1 && letterboxdList && watchlist == null && catalogueCards.isNotEmpty())
                     List(minOf(2 * cols, catalogueCards.size)) { catalogueCards[it].displayedBitmap } else emptyList()
@@ -1027,9 +1050,21 @@ abstract class ExploreScreen : Screen() {
                     done = page.last
                     next = page.nextOffset ?: (next + 1)
                     val before = catalogueCards.size
+                    if (before == 0) firstTile(grid.width, grid.width * 3 / 2)?.let { (tile, look) ->
+                        grid.addTile(tile)
+                        tile.setOnFocusChanged { has ->
+                            look(if (has) 2 else 0)
+                            if (has) {
+                                grid.loadWindow(loadedBand, 0)
+                                loadedBand = 0
+                                resultsScroll.scrollTo(0, 0)
+                            }
+                        }
+                    }
                     fun addFilm(meta: Meta) {
-                        // Watchlists already enforce membership by type and ID, and may mix movies and shows.
-                        if (watchlist == null && ((letterboxdList && Stremboxd.expired(meta.id)) || !seen.add(meta.id))) return
+                        // Watchlists already enforce membership by type and ID, and may mix movies and shows. My Lists' own
+                        // titles are each one poster too, two seasons of a show with its id included.
+                        if (watchlist == null && ((letterboxdList && Stremboxd.expired(meta.id)) || !seen.add(meta.id) && !ownTitles)) return
                         val card = grid.add(meta, focusIndex = focusIndex)
                         val sectionIndex = grid.sectionRows?.lastIndex ?: -1
                         card.setOnFocusChanged { has ->
@@ -1054,6 +1089,7 @@ abstract class ExploreScreen : Screen() {
                                 if (results.indexOfChild(band) >= results.childCount-2) more()
                             }
                         }
+                        dressTitle(card, meta)
                         val row = if (sectionIndex >= 0) sectionIndex else (catalogueCards.lastIndex / cols)
                         val initial = if (sectionIndex >= 0) 0 else focusIndex / cols
                         if (kotlin.math.abs(row - (loadedBand.takeIf { it >= 0 } ?: initial)) <= 2)
@@ -1070,7 +1106,7 @@ abstract class ExploreScreen : Screen() {
                     }
                     onPage?.invoke(catalogueCards.size, done)
                     // A list takes the remote on entry or after an edit; a sort just picked leaves it on Sort (A-907).
-                    if (before == 0 && (restoreCard || (letterboxdList && !sortButton.view.hasFocus()) || (land && currentFocus === from))) {
+                    if (before == 0 && (restoreCard || (letterboxdList && !holdsFocus()) || (land && currentFocus === from))) {
                         catalogueCards.getOrNull(focusIndex)?.let { card ->
                             card.requestFocus()
                             if (grid.sections != null || focusIndex >= cols) results.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
@@ -1509,6 +1545,12 @@ abstract class ExploreScreen : Screen() {
 
     private fun bindInfoFacts(meta: Meta, id: String?, length: String?, seasons: String? = null, year: String? = meta.year,
                               genre: String? = meta.genres.firstOrNull()) {
+        titleFacts(meta)?.let { own -> // the list's own words, in the scores' room too
+            refreshFacts = null
+            infoFacts.maxWidth = dp(LIST_TEXT_W)
+            infoFacts.text = own
+            return
+        }
         refreshFacts = {
             val entry = (libraryEntries[meta.id] ?: libraryEntries[id])?.takeIf { it.optString("type") == meta.type }
             val timing = entry?.let { HomeStyle.factsTiming(meta.type, meta, it) }
@@ -1605,9 +1647,9 @@ abstract class ExploreScreen : Screen() {
         }
         if (infoFacts.maxWidth == dp(LIST_TEXT_W)) infoFacts.maxWidth = dp(LIST_TEXT_W) * 2 / 3
         bindInfoFacts(meta, null, meta.runtime)
-        val score = if (letterboxdList) meta.listScore ?: watchlistName?.let { knownLetterboxd(meta.id) } else null
+        val score = if (letterboxdList) meta.listScore ?: if (findsScore(meta)) knownLetterboxd(meta.id) else null else null
         if (letterboxdList) {
-            listScore(shownRatings("letterboxd", meta.rating.takeIf { watchlistName != null }, score).firstOrNull())
+            listScore(if (titleFacts(meta) != null) null else shownRatings("letterboxd", meta.rating.takeIf { findsScore(meta) }, score).firstOrNull())
         } else if (meta.rating != null) {
             if (imdbScore.parent == null) {
                 infoScores.removeAllViews()
@@ -1627,7 +1669,7 @@ abstract class ExploreScreen : Screen() {
             if (!replacing) listArt(meta)
             if ((watchlistName == null && !aiSearch) || meta.id.startsWith("tt") || meta.id.startsWith("tmdb:")) infoDetails(meta)
             else if (aiSearch && meta.rating == null) infoScores.removeAllViews()
-            if (watchlistName != null && score == null && meta.id.startsWith("tt")) infoRatings(meta, meta.id)
+            if (findsScore(meta) && score == null && meta.id.startsWith("tt")) infoRatings(meta, meta.id)
         }.also { main.postDelayed(it, HomeStyle.WASH_WAIT) }
     }
 
@@ -1686,7 +1728,7 @@ abstract class ExploreScreen : Screen() {
                 ?: (saved?.genres?.takeIf { it.isNotEmpty() } ?: d.optJSONArray("genres").objects().map { it.optString("name") }).firstOrNull()
             bindInfoFacts(meta, id, duration ?: meta.runtime.takeIf { seasons == null }, seasons, year, genre)
             if (letterboxdList) {
-                if (watchlistName != null && id != null && id != meta.id && meta.listScore == null) infoRatings(meta, id)
+                if (findsScore(meta) && id != null && id != meta.id && meta.listScore == null) infoRatings(meta, id)
                 return@background
             }
             if (id == null) {
