@@ -487,17 +487,38 @@ internal object HomeStyle {
 
     // ---------- row order (Customize Home), per profile and page ----------
 
-    private fun key(c: Context, page: String) = Settings.profileKey(c, "rowOrder:$page")
+    // Keep the separate Episodes and Seasons placements intact for older builds. Only an
+    // explicit edit creates a combined-page entry, independently for flags and order.
+    private fun isListPage(page: String) = page == LISTS_ON_MOVIES || page == LISTS_ON_SHOWS || page == LISTS_ON_MY_LISTS
+
+    private fun placementKey(c: Context, kind: String, page: String, write: Boolean = false): String {
+        val original = Settings.profileKey(c, "$kind:$page")
+        if (!isListPage(page)) return original
+        val combined = "$kind:combined:" + original.removePrefix("$kind:")
+        return if (write || prefs(c).contains(combined)) combined else original
+    }
+
+    private const val OLD_EPISODES = "liked:episodes"
+    private const val SEASONS = "liked:seasons"
+
+    private fun combinedOrder(order: List<String>): List<String> = when {
+        OLD_EPISODES !in order -> order
+        SEASONS in order -> order.filterNot { it == OLD_EPISODES }
+        else -> order.map { if (it == OLD_EPISODES) SEASONS else it }
+    }
+
     private fun prefs(c: Context) = c.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
     fun rowOrder(c: Context, page: String): List<String> =
-        runCatching { org.json.JSONArray(prefs(c).getString(key(c, page), "[]")).strings() }.getOrDefault(emptyList())
+        runCatching { org.json.JSONArray(prefs(c).getString(placementKey(c, "rowOrder", page), "[]")).strings() }.getOrDefault(emptyList())
             .let { when (page) {
                 "Movies" -> { val on by lazy { rowsOn(c, page) }; withContinue(withCalendar(withA24(allGenresFirst(it)) { t -> isOn(on, t, true) })) }
-                "Shows" -> withContinue(allGenresFirst(it)); else -> it } }
+                "Shows" -> withContinue(allGenresFirst(it))
+                LISTS_ON_MOVIES, LISTS_ON_SHOWS, LISTS_ON_MY_LISTS -> combinedOrder(it)
+                else -> it } }
 
     fun saveRowOrder(c: Context, page: String, titles: List<String>) =
-        prefs(c).edit().putString(key(c, page), org.json.JSONArray(titles).toString()).apply()
+        prefs(c).edit().putString(placementKey(c, "rowOrder", page, write = true), org.json.JSONArray(titles).toString()).apply()
 
     // ---------- genre rows from TMDb (Movies and Shows), and which rows are on, per profile and page ----------
 
@@ -568,7 +589,12 @@ internal object HomeStyle {
 
     /** This page's on/off choices by row title; a row never chosen is on only if it's a default genre. */
     fun rowsOn(c: Context, page: String): org.json.JSONObject =
-        rowState(prefs(c), Settings.profileKey(c, "rowsOn:$page"))
+        rowState(prefs(c), placementKey(c, "rowsOn", page)).apply {
+            if (isListPage(page) && has(OLD_EPISODES)) {
+                put(SEASONS, optBoolean(SEASONS) || optBoolean(OLD_EPISODES))
+                remove(OLD_EPISODES)
+            }
+        }
 
     private fun rowState(prefs: SharedPreferences, key: String) =
         runCatching { JSONObject(prefs.getString(key, null)!!) }.getOrDefault(JSONObject())
@@ -658,8 +684,11 @@ internal object HomeStyle {
     private fun setRowOn(prefs: SharedPreferences, key: String, title: String, on: Boolean) =
         prefs.edit().putString(key, rowState(prefs, key).put(title, on).toString()).apply()
 
-    fun setRowOn(c: Context, page: String, title: String, on: Boolean) =
-        setRowOn(prefs(c), Settings.profileKey(c, "rowsOn:$page"), title, on)
+    fun setRowOn(c: Context, page: String, title: String, on: Boolean) {
+        val key = placementKey(c, "rowsOn", page, write = true)
+        if (!isListPage(page)) return setRowOn(prefs(c), key, title, on)
+        prefs(c).edit().putString(key, rowsOn(c, page).put(title, on).toString()).apply()
+    }
 
     /** A list renamed ([new], its new id) or deleted (null): its row keeps its place and its on or off, or goes, on [page]. */
     fun renameRow(c: Context, page: String, old: String, new: String?) {
@@ -669,8 +698,8 @@ internal object HomeStyle {
         val was = state.opt(old)
         state.remove(old)
         if (new != null && was != null) state.put(new, was)
-        prefs(c).edit().putString(Settings.profileKey(c, "rowsOn:$page"), state.toString())
-            .putString(key(c, page), org.json.JSONArray(order.mapNotNull { if (it == old) new else it }).toString()).apply()
+        prefs(c).edit().putString(placementKey(c, "rowsOn", page, write = true), state.toString())
+            .putString(placementKey(c, "rowOrder", page, write = true), org.json.JSONArray(order.mapNotNull { if (it == old) new else it }).toString()).apply()
     }
 
     /** Every row the page could show, on or off, for Customize Home; kept when the page is built. */

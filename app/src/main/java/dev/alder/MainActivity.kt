@@ -4633,7 +4633,6 @@ class MainActivity : Screen() {
         val blur = Settings.blurThumbnails(this)
         val blurChanged = blurParts != null && blurParts != blur
         blurParts = blur
-        mapOldLikedRows()
         view.update(myListGroups(), force = blurChanged)
         if ((lbxLists == null || lbxFailedAt != 0L && System.currentTimeMillis() - lbxFailedAt > 60_000L) && !lbxLoading) loadLetterboxdLists()
         // Saved episodes' watched ticks (no network), for their corners and spoiler blur, as the old Library rows had.
@@ -4647,20 +4646,6 @@ class MainActivity : Screen() {
                 val ticks = result.getOrDefault(emptySet())
                 if (ticks != partTicks) { partTicks = ticks; myLists?.redress() }
             }
-        }
-    }
-
-    /**
-     * Precheck owner call 9: the old Liked Episodes list is now part of Liked Seasons. A page that showed it shows Liked
-     * Seasons in its place (one row: if both were there, the Seasons row stays).
-     */
-    private fun mapOldLikedRows() {
-        for (p in LIST_PAGES) {
-            val state = HomeStyle.rowsOn(this, p)
-            if (!state.has("liked:episodes") && "liked:episodes" !in HomeStyle.rowOrder(this, p)) continue
-            val both = state.has("liked:seasons")
-            if (both && state.optBoolean("liked:episodes") && !state.optBoolean("liked:seasons")) HomeStyle.setRowOn(this, p, "liked:seasons", true)
-            HomeStyle.renameRow(this, p, "liked:episodes", if (both) null else "liked:seasons")
         }
     }
 
