@@ -512,6 +512,10 @@ internal class MyListsView(private val s: Screen, private val host: Host, topPx:
         listOf(s.getString(R.string.mylists_ready_first), s.getString(R.string.mylists_date_added), s.getString(R.string.list_sort_name))
         else listOf(s.getString(R.string.mylists_date_added), s.getString(R.string.list_sort_name), s.getString(R.string.mylists_year))
 
+    private fun filterNames(e: ListEntry) = listOf(s.getString(R.string.filter_all),
+        s.getString(if (e.seasons) R.string.mylists_whole_seasons else R.string.tab_movies),
+        s.getString(if (e.seasons) R.string.mylists_some_episodes else R.string.tab_shows))
+
     private fun buildList(keepScroll: Boolean) {
         val e = openId?.let(byId::get) ?: return buildCatalogue()
         unloadGrid()
@@ -529,9 +533,7 @@ internal class MyListsView(private val s: Screen, private val host: Host, topPx:
         val chip = chip(e)
         bar(listOfNotNull(
             Triple(s.getString(R.string.list_sort), sorts[listSort], listSort != 0),
-            if (notify) null else Triple(s.getString(R.string.mylists_filter), listOf(s.getString(R.string.filter_all),
-                s.getString(if (e.seasons) R.string.mylists_whole_seasons else R.string.tab_movies),
-                s.getString(if (e.seasons) R.string.mylists_some_episodes else R.string.tab_shows))[listFilter], listFilter != 0),
+            if (notify) null else Triple(s.getString(R.string.mylists_filter), filterNames(e)[listFilter], listFilter != 0),
             Triple(s.getString(R.string.mylists_show_on_page), chip ?: s.getString(R.string.mylists_off), chip != null),
         ), "", menus = false)
         val g = Grid(e, titles, notify)
@@ -1031,8 +1033,7 @@ internal class MyListsView(private val s: Screen, private val host: Host, topPx:
         when {
             p == last -> host.showOnPage(e)
             p == 0 -> s.choose(s.getString(R.string.list_sort), listSortNames(e), checked = listSort) { listSort = it; buildList(true); pills.getOrNull(0)?.requestFocus() }
-            !notify && p == 1 -> s.choose(s.getString(R.string.mylists_filter), listOf(s.getString(R.string.filter_all), s.getString(R.string.tab_movies),
-                s.getString(R.string.tab_shows)), checked = listFilter) { listFilter = it; buildList(true); pills.getOrNull(1)?.requestFocus() }
+            !notify && p == 1 -> s.choose(s.getString(R.string.mylists_filter), filterNames(e), checked = listFilter) { listFilter = it; buildList(true); pills.getOrNull(1)?.requestFocus() }
         }
     }
 
