@@ -43,7 +43,7 @@ internal object NotifyLog {
         stored(store, stockKey(store))?.let { return it.filterNot(::isExtra) }
         val list = store.list ?: return emptyList()
         return merged(emptyList(), (list.films.filter { it.news } + list.episodes.filter { it.unread && !it.removed }.map { it.card() })
-            .filter { NotifyKinds.logs(store, it) }).also { if (seed && it.isNotEmpty()) writeStock(store, it) }
+            .filter { NotifyKinds.logs(store, it) }).also { if (seed) writeStock(store, it) }
     }
 
     private fun readExtras(store: NotifyStore) = stored(store, extraKey(store)).orEmpty().filter(::isExtra)
@@ -81,18 +81,16 @@ internal object NotifyLog {
         if (extras.isNotEmpty()) editExtras(store, store.prefs.edit(), null, extras)
     }
 
-    /** [ids] read in the center, or everything when null (Mark All Read). */
-    fun seen(store: NotifyStore, ids: Set<String>? = null) = change(store) { cards ->
-        cards.map { if (it.unread && (ids == null || it.id in ids)) it.copy(unread = false) else it }
+    /** Act on the panel snapshot only, including season groups and rows awaiting layout. */
+    fun panelIds(groups: List<List<NotifyFilm>>): Set<String> =
+        groups.flatMapTo(HashSet()) { row -> row.map { it.id } }
+
+    fun seen(store: NotifyStore, ids: Set<String>) = change(store) { cards ->
+        cards.map { if (it.unread && it.id in ids) it.copy(unread = false) else it }
     }
 
     /** [ids] cleared: gone from the center for good (a check never alerts the same film or episode twice). */
     fun clear(store: NotifyStore, ids: Set<String>) = change(store) { cards -> cards.filterNot { it.id in ids } }
-
-    fun clearVisible(store: NotifyStore) {
-        val list = store.list
-        change(store) { cards -> cards.filterNot { visible(store, list, it) } }
-    }
 
     private fun visible(store: NotifyStore, list: NotifyList?, card: NotifyFilm) =
         (card.episode != null || list?.find(card.id)?.ready != false) && NotifyKinds.logs(store, card)
@@ -849,7 +847,7 @@ internal class NotifyCenter(private val s: Screen) {
 
     /** The dots go; Notify Me and Home's Ready row keep theirs (owner, 2026-12-17). */
     private fun markAllRead() {
-        NotifyLog.seen(NotifyMe.store(s))
+        NotifyLog.seen(NotifyMe.store(s), NotifyLog.panelIds(rows.map { it.cards } + pending))
         pending.replaceAll { r -> r.map { it.copy(unread = false) } }
         val moving = animationsOn()
         for (r in rows) if (r.unread) {
@@ -866,7 +864,7 @@ internal class NotifyCenter(private val s: Screen) {
         if (gone.isEmpty()) return
         val store = NotifyMe.store(s)
         if (all) {
-            NotifyLog.clearVisible(store)
+            NotifyLog.clear(store, NotifyLog.panelIds(gone.map { it.cards } + pending))
             list.removeAllViews(); rows.clear(); pending.clear(); counts(); openNotifyMe.requestFocus()
             return
         }
