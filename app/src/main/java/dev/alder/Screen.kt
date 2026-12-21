@@ -368,6 +368,8 @@ abstract class Screen : Activity() {
     protected fun caps(words: Int, color: Int = TEXT_2) = caps(getString(words), color)
 
     /** [count] in the plural form the viewer's language needs ("1 season", "5 seasons"). */
+    internal fun newCountLabel(count: Int) = plural(R.plurals.lbx_new_count, count)
+
     protected fun plural(words: Int, count: Int, vararg more: Any): String =
         resources.getQuantityString(words, count, count, *more)
 
@@ -411,7 +413,7 @@ abstract class Screen : Activity() {
 
         /** "Letterboxd, 3 New" while there's news, else the plain name, as Home's tab says it. */
         private fun describe(tab: TextView, count: Int) {
-            tab.contentDescription = if (count > 0) "${tab.words()}, ${getString(R.string.lbx_new_count, count)}" else tab.words()
+            tab.contentDescription = if (count > 0) "${tab.words()}, ${newCountLabel(count)}" else tab.words()
         }
 
         /** The friend count from Home, and the bell's unread rows, as Home counts them. */

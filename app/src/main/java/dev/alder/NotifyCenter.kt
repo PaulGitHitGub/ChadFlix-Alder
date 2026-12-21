@@ -275,7 +275,7 @@ internal class Bell(private val s: Screen, bar: FrameLayout, gear: View, onFocus
 
     private fun describe() {
         val name = s.getString(R.string.notif_title)
-        view.contentDescription = if (count > 0) "$name, ${s.getString(R.string.lbx_new_count, count)}" else name
+        view.contentDescription = if (count > 0) "$name, ${s.newCountLabel(count)}" else name
     }
 
     /** Rows with anything unread. A rise while the bell shows pops the circle once (1 → 1.18 → 1), 0 → 1 too. */
@@ -599,7 +599,7 @@ internal class NotifyCenter(private val s: Screen) {
         val n = rows.count { it.unread } + pending.count { r -> r.any { it.unread } }
         count.text = if (n == 0) "" else SpannableStringBuilder("• ").apply {
             val start = length
-            append(s.getString(R.string.lbx_new_count, n))
+            append(s.newCountLabel(n))
             setSpan(ForegroundColorSpan(HomeStyle.LIST_RED), start, length, 0)
         }
         val none = rows.isEmpty() && pending.isEmpty()

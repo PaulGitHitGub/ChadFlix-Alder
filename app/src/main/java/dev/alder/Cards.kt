@@ -657,7 +657,7 @@ internal class MediaCardView(
     /** ChadFlix: the count and time on the widened card; just the count on the poster. */
     private fun bindTab() {
         val time = leftLabel
-        val count = if (shownNewEpisodes > 0) screen.getString(R.string.lbx_new_count, shownNewEpisodes) else null
+        val count = if (shownNewEpisodes > 0) screen.newCountLabel(shownNewEpisodes) else null
         fullTimeLabel = if (count != null && time != null) "$count · $time" else time
         if (wideMade.isInitialized()) (wideTime.getChildAt(0) as TextView).let {
             if (!TextUtils.equals(it.text, fullTimeLabel.orEmpty())) it.text = fullTimeLabel

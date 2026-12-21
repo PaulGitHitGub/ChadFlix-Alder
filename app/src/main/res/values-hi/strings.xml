@@ -65,7 +65,9 @@
     <string name="lbx_friends">दोस्त</string>
     <string name="lbx_all_activity">सभी गतिविधियाँ</string>
     <string name="lbx_friends_activity">दोस्तों की गतिविधियाँ</string>
-    <string name="lbx_new_count">%1$d नई</string>
+    <plurals name="lbx_new_count">
+        <item quantity="other">%1$d नई</item>
+    </plurals>
     <string name="lbx_this_week">इस सप्ताह</string>
     <string name="lbx_earlier">पहले</string>
     <string name="lbx_yours">आपकी सूचियाँ</string>

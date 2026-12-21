@@ -69,7 +69,9 @@
     <string name="lbx_friends">الأصدقاء</string>
     <string name="lbx_all_activity">كل النشاط</string>
     <string name="lbx_friends_activity">نشاط الأصدقاء</string>
-    <string name="lbx_new_count">%1$d جديد</string>
+    <plurals name="lbx_new_count">
+        <item quantity="other">%1$d جديد</item>
+    </plurals>
     <string name="lbx_this_week">هذا الأسبوع</string>
     <string name="lbx_earlier">سابقًا</string>
     <string name="lbx_yours">قوائمك</string>

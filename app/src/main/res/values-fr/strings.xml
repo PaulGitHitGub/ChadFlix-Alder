@@ -65,7 +65,10 @@
     <string name="lbx_friends">Amis</string>
     <string name="lbx_all_activity">Toute l’activité</string>
     <string name="lbx_friends_activity">Activité des amis</string>
-    <string name="lbx_new_count">%1$d nouveautés</string>
+    <plurals name="lbx_new_count">
+        <item quantity="one">%1$d nouveauté</item>
+        <item quantity="other">%1$d nouveautés</item>
+    </plurals>
     <string name="lbx_this_week">Cette semaine</string>
     <string name="lbx_earlier">Plus tôt</string>
     <string name="lbx_yours">Vos listes</string>
