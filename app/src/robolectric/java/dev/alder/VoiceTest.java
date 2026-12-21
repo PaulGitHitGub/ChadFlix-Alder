@@ -263,10 +263,16 @@ public class VoiceTest {
             try (Socket client = server.accept()) {
                 client.setSoTimeout(3000);
                 var reader = new BufferedReader(new InputStreamReader(client.getInputStream()));
-                String path = reader.readLine().split(" ")[1];
+                String request = reader.readLine();
+                if (request == null) continue; // canceled before the request arrived
+                String path = request.split(" ")[1];
                 int length = 0;
-                for (String line; !(line = reader.readLine()).isEmpty(); )
+                for (String line; ; ) {
+                    line = reader.readLine();
+                    if (line == null) throw new java.io.EOFException("Canceled during headers");
+                    if (line.isEmpty()) break;
                     if (line.regionMatches(true, 0, "content-length:", 0, 15)) length = Integer.parseInt(line.substring(15).trim());
+                }
                 byte[] data;
                 int code = 200;
                 if (path.startsWith("/api/")) { // cwposter: Stremio's library, offline; what's saved is recorded
@@ -1662,9 +1668,21 @@ public class VoiceTest {
         assertEquals(AiKind.MOVIES, searched());
         press(KEYCODE_BACK);
         assertEquals("Shows", value(idlePill()));
-        ask("show me something about TV repair", false);
+        String neutral = "show me something about TV repair";
+        ask(neutral, false);
         assertEquals(AiKind.SHOWS, searched());
-        assertEquals(Set.of("all", "series"), askedTypes());
+        assertEquals(Set.of("all", "series"), sectionTypes());
+        // The previous Movies page may reach the loopback server after asked.clear().
+        Set<String> current = new TreeSet<>();
+        synchronized (asked) {
+            for (String path : asked) {
+                String decoded = android.net.Uri.decode(path);
+                if (decoded.contains("/search=" + neutral)) current.add(path.split("/")[2]);
+                else assertTrue(path, Set.of("movie", "all").contains(path.split("/")[2])
+                    && decoded.endsWith("/search=a movie on Apple TV&skip=10.json"));
+            }
+        }
+        assertEquals(Set.of("all", "series"), current);
     }
 
     @Test public void wordsOverrideThePillForOneRequest() throws Exception {
