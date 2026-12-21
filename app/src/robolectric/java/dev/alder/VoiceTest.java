@@ -1690,10 +1690,21 @@ public class VoiceTest {
         assertEquals("Show Shows", say(pill()));
         // Only explicit TV intent switches to Shows. A neutral follow-up defaults to Movies.
         org.robolectric.shadows.ShadowToast.reset();
-        ask("show me something slow and sad", false);
+        String followUp = "show me something slow and sad";
+        ask(followUp, false);
         assertEquals(AiKind.MOVIES, kind());
         assertEquals(AiKind.MOVIES, searched());
-        assertEquals(Set.of("all", "movie"), askedTypes());
+        // The previous Shows grid may finish a page after the next request starts.
+        // Reject every unexpected URL and check every catalog used by the new words.
+        Set<String> followUpTypes = new TreeSet<>();
+        synchronized (asked) {
+            for (String path : asked) {
+                String decoded = android.net.Uri.decode(path);
+                if (decoded.contains("/search=" + followUp)) followUpTypes.add(path.split("/")[2]);
+                else assertTrue(path, decoded.contains("/search=a tv show about dragons&skip="));
+            }
+        }
+        assertEquals(Set.of("all", "movie"), followUpTypes);
         assertNull(org.robolectric.shadows.ShadowToast.getTextOfLatestToast());
         // Both kinds named: both this once (rows by kind), said so; the pill names Auto, the next words go back to Movies.
         ask("movies and shows about space", false);
