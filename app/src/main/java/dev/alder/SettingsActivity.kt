@@ -1237,6 +1237,8 @@ class SettingsActivity : Screen() {
         var offRows = listOf<String>()
         val onViews = mutableListOf<View>()
         val offViews = mutableListOf<View>()
+        var displayRow: View? = null
+        var lastOption: View? = null
         var lockRow: View? = null // Continue Watching's locked line
         val tabs = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         // General, Tabs, then one pill per page; one line each, closer together at Large text (A-729).
@@ -1404,7 +1406,7 @@ class SettingsActivity : Screen() {
                     arrows.getChildAt(0).visibility = if (i > 0) View.VISIBLE else View.INVISIBLE
                     arrows.getChildAt(1).visibility = if (i < order.shown.lastIndex) View.VISIBLE else View.INVISIBLE
                 }
-                if (isOn) v.nextFocusUpId = if (i == 0) openPill().id else View.NO_ID // Up from the top row: the page's pill
+                if (isOn) v.nextFocusUpId = if (i == 0) (lastOption ?: openPill()).id else View.NO_ID // Up from the top row: the page's pill
                 v.contentDescription = if (up)
                     "${getString(R.string.tabs_moving, name.text)}, ${getString(R.string.tabs_position, i + 1, order.shown.size)}" else null
             }
@@ -1455,6 +1457,7 @@ class SettingsActivity : Screen() {
                         val step = if (code == android.view.KeyEvent.KEYCODE_DPAD_UP) -1 else 1
                         when {
                             isOn && order.moving -> { moveInPlace(step); true } // carried: it stops at either end
+                            index == 0 && step < 0 -> lastOption?.requestFocus() == true
                             index + step > list.lastIndex -> true // the list ends here
                             else -> false
                         }
@@ -1484,7 +1487,7 @@ class SettingsActivity : Screen() {
                 gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), 0, dp(14), 0)
             }, LinearLayout.LayoutParams(-1, dp(34)))
             // Up from the top of either column goes to the open list's pill.
-            offViews.firstOrNull()?.nextFocusUpId = openPill().id // On's top row: in its restyle
+            offViews.firstOrNull()?.nextFocusUpId = (lastOption ?: openPill()).id // On's top row: in its restyle
             if (refocus) ((if (inOn) onViews else offViews).let { it.getOrNull(at.coerceAtMost(it.size - 1)) }
                 ?: (if (inOn) offViews else onViews).firstOrNull())?.requestFocus()
             restyles.forEach { it() } // the arrows' ends, now every row is in its list
@@ -1530,6 +1533,48 @@ class SettingsActivity : Screen() {
                     detailRows.addView(handle.root, LinearLayout.LayoutParams(-1, -2))
                 }
                 else -> {
+                    fun sizeColumns(options: Int) {
+                        val listH = colH - options * (dp(42) + dp(8))
+                        for (sc in listOf(onScroll, offScroll)) if (sc.layoutParams.height != listH)
+                            sc.layoutParams = sc.layoutParams.apply { height = listH }
+                    }
+                    displayRow = null
+                    lastOption = null
+                    if (tab == 2 || tab == 3) {
+                        val key = page()
+                        val title = openPill().text.toString()
+                        lateinit var display: View
+                        lateinit var genres: View
+                        fun showGenres(enabled: Boolean) {
+                            genres.visibility = if (enabled) View.VISIBLE else View.GONE
+                            val last = if (enabled) genres else display
+                            lastOption = last
+                            sizeColumns(if (enabled) 2 else 1)
+                            onViews.firstOrNull()?.nextFocusUpId = last.id
+                            offViews.firstOrNull()?.nextFocusUpId = last.id
+                        }
+                        val style = HomeStyle.navigation(this, key)
+                        display = pageChoice(title, openPill(), R.string.side_display, R.string.side_display_tip,
+                            listOf(R.string.side_classic_ticks, R.string.side_index, R.string.side_icons_only), style.ordinal) {
+                            val selected = HomeStyle.Navigation.entries[it]
+                            HomeStyle.setNavigation(this, key, selected)
+                            showGenres(selected == HomeStyle.Navigation.INDEX)
+                        }
+                        displayRow = display
+                        genres = pageChoice(title, display, R.string.side_genres_setting, R.string.side_genres_tip,
+                            listOf(R.string.side_genres_grouped, R.string.side_genres_each), if (HomeStyle.genresEach(this, key)) 1 else 0) {
+                            HomeStyle.setGenresEach(this, key, it == 1)
+                        }
+                        showGenres(style == HomeStyle.Navigation.INDEX)
+                        for (option in listOf(display, genres)) option.setOnKeyListener { v, code, event ->
+                            event.action == android.view.KeyEvent.ACTION_DOWN && when (code) {
+                                android.view.KeyEvent.KEYCODE_DPAD_UP -> (if (v === genres) display else openPill()).requestFocus()
+                                android.view.KeyEvent.KEYCODE_DPAD_DOWN ->
+                                    (if (v !== lastOption) genres else onViews.firstOrNull() ?: offViews.firstOrNull())?.requestFocus() == true
+                                else -> false
+                            }
+                        }
+                    } else sizeColumns(0)
                     detailRows.addView(columns, LinearLayout.LayoutParams(-1, -2))
                     load()
                     onScroll.scrollTo(0, 0); offScroll.scrollTo(0, 0) // each pill opens at the top of both columns (A-726)
@@ -1551,7 +1596,7 @@ class SettingsActivity : Screen() {
                 when (tab) {
                     0 -> detailRows.getChildAt(1)
                     1 -> tabsFirstFocus?.invoke()
-                    else -> onViews.firstOrNull() ?: offViews.firstOrNull()
+                    else -> displayRow ?: onViews.firstOrNull() ?: offViews.firstOrNull()
                 }?.requestFocus()
             }
             t.setOnKeyListener { _, code, event ->
@@ -2265,6 +2310,32 @@ class SettingsActivity : Screen() {
         choose(getString(R.string.hidden_rows), all.map { HomeStyle.rowName(this, it) }, getString(R.string.unhide_row_hint)) { i ->
             Settings.unhideRow(this, all[i])
             done()
+        }
+    }
+
+    private fun pageChoice(pageName: String, above: View, label: Int, tip: Int, options: List<Int>,
+                           selected: Int, save: (Int) -> Unit): View {
+        val names = options.map { getString(it) }
+        var checked = selected
+        val shown = text(names[checked], BODY, color = TEXT_2).apply { opens() }
+        lateinit var row: SettingView
+        row = settingRow(getString(label), shown,
+            getString(tip), openOnRight = true, focus = { has ->
+                row.background = if (has) HomeStyle.pill(HomeStyle.WHITE) else null
+                row.name?.setTextColor(if (has) HomeStyle.BLACK else TEXT)
+                shown.setTextColor(if (has) HomeStyle.BLACK else TEXT_2)
+                shown.compoundDrawablesRelative[2]?.setTint(if (has) HomeStyle.BLACK else TEXT_2)
+            }) {
+            choose(getString(label), names, message = pageName, checked = checked) { i ->
+                checked = i
+                save(i)
+                shown.text = names[i]
+            }
+        }
+        return row.apply {
+            id = View.generateViewId()
+            nextFocusUpId = above.id
+            (layoutParams as LinearLayout.LayoutParams).bottomMargin = dp(8)
         }
     }
 

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ChadFlix: the side menu's glyph for Documentary (rail-pages, render 27): stroke 2.2 on the 24 grid, as the rail's others -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path android:fillColor="#00000000" android:pathData="M5,6.5 h8 a2.5,2.5 0 0,1 2.5,2.5 v6 a2.5,2.5 0 0,1 -2.5,2.5 h-8 a2.5,2.5 0 0,1 -2.5,-2.5 v-6 a2.5,2.5 0 0,1 2.5,-2.5 Z" android:strokeColor="#FFFFFFFF" android:strokeLineCap="round" android:strokeLineJoin="round" android:strokeWidth="2.2" />
+    <path android:fillColor="#00000000" android:pathData="M15.5 10.5l6 -3.5v10l-6 -3.5" android:strokeColor="#FFFFFFFF" android:strokeLineCap="round" android:strokeLineJoin="round" android:strokeWidth="2.2" />
+</vector>

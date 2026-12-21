@@ -1155,4 +1155,14 @@
     <string name="notif_hours_ago">vor %1$d Std.</string>
     <string name="notif_days_ago">vor %1$d T.</string>
     <string name="notif_episode_range">S%1$d F%2$d – F%3$d</string>
+    <string name="side_genres">Genres</string>
+    <string name="side_display">Seitennavigation</string>
+    <string name="side_classic_ticks">Klassische Striche</string>
+    <string name="side_index">Seitenindex</string>
+    <string name="side_icons_only">Nur Symbole</string>
+    <string name="side_display_tip">Mit dem Seitenindex kannst du vom ersten Poster aus mit der linken Pfeiltaste zwischen Reihen wechseln.</string>
+    <string name="side_genres_setting">Genres im Seitenmenü</string>
+    <string name="side_genres_grouped">Gruppiert</string>
+    <string name="side_genres_each">Jedes Genre</string>
+    <string name="side_genres_tip">Mit „Jedes Genre“ bekommt jede Genre-Reihe ihr eigenes Symbol im Seitenmenü.</string>
 </resources>

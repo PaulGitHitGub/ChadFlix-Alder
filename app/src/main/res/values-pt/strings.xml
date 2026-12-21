@@ -1163,4 +1163,14 @@
     <string name="notif_hours_ago">há %1$d h</string>
     <string name="notif_days_ago">há %1$d d</string>
     <string name="notif_episode_range">T%1$d E%2$d – E%3$d</string>
+    <string name="side_genres">Gêneros</string>
+    <string name="side_display">Navegação na página</string>
+    <string name="side_classic_ticks">Marcas clássicas</string>
+    <string name="side_index">Índice lateral</string>
+    <string name="side_icons_only">Apenas ícones</string>
+    <string name="side_display_tip">Com o índice lateral, pressione Esquerda no primeiro pôster para mudar de fileira.</string>
+    <string name="side_genres_setting">Gêneros no menu lateral</string>
+    <string name="side_genres_grouped">Agrupados</string>
+    <string name="side_genres_each">Cada gênero</string>
+    <string name="side_genres_tip">Com \"Cada gênero\", cada fileira de gênero ganha seu próprio ícone no menu lateral.</string>
 </resources>
