@@ -58,6 +58,10 @@ import static org.robolectric.util.ReflectionHelpers.getStaticField;
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class CastRowTest {
     static final List<String> CAST = List.of("Timothée Chalamet", "Zendaya", "Rebecca Ferguson", "Josh Brolin", "Dave Bautista");
+    private static final List<String> SURNAMES = List.of("Benedict Cumberbatch", "Matthew McConaughey", "Christopher Nolan",
+        "Scarlett Johansson");
+    private static final List<String> PARTS = List.of("Helena Bonham Carter", "Jean-Claude Van Damme",
+        "Rosie Huntington-Whiteley", "Zendaya");
     private final String art = System.getProperty("voiceArt");
     private final Application app = RuntimeEnvironment.getApplication();
     private ServerSocket server;
@@ -85,8 +89,8 @@ public class CastRowTest {
         }).start();
         seed(art, "movie", "fixture0", CAST, 4);
         seed(art, "movie", "fixture1", List.of("Amy Adams"), 0);
-        seed(art, "movie", "fixture2", List.of("Benedict Timothy Carlton Cumberbatch", "Maximiliano Hernández-Echeverría",
-            "Christopher Mintz-Plasse", "Li"), 0);
+        seed(art, "movie", "fixture2", SURNAMES, 0);
+        seed(art, "movie", "fixture3", PARTS, 0);
     }
 
     @After public void close() throws Exception {
@@ -162,17 +166,68 @@ public class CastRowTest {
             TextView name = (TextView) card.getChildAt(1);
             assertFalse(name.isFocusable());
             near("name y " + i, at.top + 112, onScreen(name).top, t);
-            near("name width " + i, 116, onScreen(name).width(), t);
+            near("name x " + i, at.left, onScreen(name).left, t);
+            near("name width " + i, 128, onScreen(name).width(), t);
             near("name size " + i, 22, name.getTextSize() * scale(name), 0.5f);
             assertEquals(2, name.getMaxLines());
             assertEquals(TextUtils.TruncateAt.END, name.getEllipsize());
             if (i < names.size()) {
-                assertEquals(names.get(i), name.getText().toString());
-                assertTrue("name inside its place " + i, onScreen(name).bottom <= at.bottom + t);
+                assertEquals(names.get(i), name.getContentDescription().toString());
+                assertWholeWords(name);
+                assertBothLinesShow(card);
             }
             assertNull("no card or border behind a cast member", card.getBackground());
             assertNull(card.getForeground());
         }
+        assertNamesApart(faces);
+    }
+
+    /** A second line starts a word: after a space, a hyphen, or a word that was cut. */
+    static void assertWholeWords(TextView name) {
+        android.text.Layout layout = name.getLayout();
+        CharSequence shown = layout.getText();
+        for (int line = 1; line < Math.min(2, layout.getLineCount()); line++) {
+            char before = shown.charAt(layout.getLineStart(line) - 1);
+            assertTrue("a break inside a word: " + name.getText(), before == ' ' || before == '-' || before == '\u2026');
+        }
+    }
+
+    /** Both of a name's lines are whole inside its 84 dp place. */
+    static void assertBothLinesShow(LinearLayout card) {
+        TextView name = (TextView) card.getChildAt(1);
+        assertTrue("second line cut off: " + name.getHeight() + " of " + name.getLayout().getHeight(),
+            name.getHeight() >= 2 * name.getLineHeight());
+        assertTrue("name leaves its place: " + name.getBottom() + " of " + card.getHeight(), name.getBottom() <= card.getHeight());
+    }
+
+    /** No name's ink comes within 6 dp of its neighbour's. */
+    static void assertNamesApart(LinearLayout faces) {
+        float end = -Float.MAX_VALUE;
+        for (int i = 0; i < faces.getChildCount(); i++) {
+            LinearLayout card = (LinearLayout) faces.getChildAt(i);
+            if (card.getVisibility() != View.VISIBLE) continue;
+            TextView name = (TextView) card.getChildAt(1);
+            android.text.Layout layout = name.getLayout();
+            float start = Float.MAX_VALUE, last = -Float.MAX_VALUE, x = onScreen(name).left, scale = scale(name);
+            for (int line = 0; line < Math.min(2, layout.getLineCount()); line++) {
+                start = Math.min(start, x + layout.getLineLeft(line) * scale);
+                last = Math.max(last, x + layout.getLineRight(line) * scale);
+            }
+            assertTrue("names " + (i - 1) + " and " + i + ": " + (start - end), start - end >= 12);
+            end = last;
+        }
+    }
+
+    /** The two lines a name is drawn as. */
+    static List<String> lines(LinearLayout faces, int i) {
+        android.text.Layout layout = ((TextView) ((LinearLayout) faces.getChildAt(i)).getChildAt(1)).getLayout();
+        var lines = new ArrayList<String>();
+        for (int line = 0; line < Math.min(2, layout.getLineCount()); line++) {
+            int cut = layout.getEllipsisCount(line), from = layout.getLineStart(line);
+            String words = layout.getText().subSequence(from, cut > 0 ? from + layout.getEllipsisStart(line) : layout.getLineEnd(line)).toString();
+            lines.add((cut > 0 ? words + "\u2026" : words).replace("\uFEFF", "").trim());
+        }
+        return lines;
     }
 
     static MediaCardView firstPoster(View root) {
@@ -370,23 +425,82 @@ public class CastRowTest {
         assertEquals((218 - 26 - 12) * 2, onScreen(block).top, 0.5f);
     }
 
-    @Test public void missingPeopleAndPortraitsAndLongNamesKeepThePlaces() throws Exception {
+    @Test public void missingPeopleAndPortraitsKeepThePlaces() throws Exception {
         openList(100);
         rest(0, 4);
         rest(1, 1); // one credit: the other three places stay, empty
         assertRow(faces(), 424, List.of("Amy Adams"), false);
         ImageView bare = (ImageView) ((LinearLayout) faces().getChildAt(0)).getChildAt(0);
         assertNull(bare.getDrawable()); // no portrait: the plain round placeholder
-        rest(2, 4);
-        List<String> names = Arrays.asList("Benedict Timothy Carlton Cumberbatch", "Maximiliano Hernández-Echeverría",
-            "Christopher Mintz-Plasse", "Li");
-        assertRow(faces(), 424, names, false);
-        shoot(activity, "list-long-names");
-        for (int i = 0; i < 2; i++) {
-            TextView name = (TextView) ((LinearLayout) faces().getChildAt(i)).getChildAt(1);
-            assertEquals(2, name.getLineCount());
-            assertTrue("ellipsis " + i, name.getLayout().getEllipsisCount(1) > 0);
-        }
-        rest(3, 0); // no saved answer: no one shows, and no one's left from the title before
+        rest(4, 0); // no saved answer: no one shows, and no one's left from the title before
     }
+
+    @Test public void longSurnamesAreCutNotSplit() throws Exception {
+        openList(100);
+        rest(2, 4);
+        shoot(activity, "names");
+        assertEquals(List.of("Christopher", "Nolan"), lines(faces(), 2));
+        assertEquals("Benedict", lines(faces(), 0).get(0));
+        assertEquals("Matthew", lines(faces(), 1).get(0));
+        assertTrue(lines(faces(), 1).get(1), lines(faces(), 1).get(1).matches("McCon\\p{L}*\u2026"));
+        assertTrue(lines(faces(), 0).get(1), lines(faces(), 0).get(1).matches("Cumber\\p{L}*\u2026"));
+        assertEquals(List.of("Scarlett", "Johansson"), lines(faces(), 3));
+        assertRow(faces(), 424, SURNAMES, false);
+    }
+
+    @Test public void oneWordThreeWordsAndHyphens() throws Exception {
+        openList(100);
+        rest(3, 4);
+        shoot(activity, "parts");
+        assertRow(faces(), 424, PARTS, false);
+        assertEquals("Helena", lines(faces(), 0).get(0));
+        assertTrue(lines(faces(), 0).get(1), lines(faces(), 0).get(1).startsWith("Bonham"));
+        // A hyphenated word too wide is cut like any other, and the surname keeps its line.
+        assertTrue(lines(faces(), 1).get(0), lines(faces(), 1).get(0).matches("Jean-\\p{L}+\u2026"));
+        // Two short words too wide for one line together end in the line's own "…", as before.
+        assertTrue(lines(faces(), 1).get(1), lines(faces(), 1).get(1).startsWith("Van Da"));
+        assertEquals("Rosie", lines(faces(), 2).get(0));
+        assertTrue(lines(faces(), 2).get(1), lines(faces(), 2).get(1).startsWith("Hunting"));
+        assertEquals(List.of("Zendaya"), lines(faces(), 3));
+    }
+
+    /**
+     * The TV's own Large and Largest text: the places and faces' size stay, both lines of a name show, and only the room
+     * over and under a face gives way (at Normal it is 6 and 6 dp, [assertRow]).
+     */
+    private void systemText(float font, int uiScale) throws Exception {
+        RuntimeEnvironment.setFontScale(font);
+        openList(uiScale);
+        String frame = Math.round(font * 100) + (uiScale > 100 ? "-large" : "");
+        rest(2, 4);
+        shoot(activity, "text-names-" + frame);
+        rest(0, 4);
+        shoot(activity, "text-" + frame);
+        float t = uiScale > 100 ? 3 : 0.5f;
+        for (int i = 0; i < 4; i++) {
+            LinearLayout card = (LinearLayout) faces().getChildAt(i);
+            RectF at = onScreen(card);
+            near("left", 72 + i * 144, at.left, t);
+            near("top", 424, at.top, t);
+            near("width", 128, at.width(), t);
+            near("height", 168, at.height(), t);
+            RectF face = onScreen(card.getChildAt(0));
+            near("face width", 88, face.width(), t);
+            assertTrue("face " + (face.top - at.top), face.top - at.top >= 4 && face.top - at.top <= 12 + t);
+            TextView name = (TextView) card.getChildAt(1);
+            near("name size", 22 * font, name.getTextSize() * scale(name), 0.5f);
+            assertTrue("name under the face", onScreen(name).top >= face.bottom + 3);
+            assertWholeWords(name);
+            assertBothLinesShow(card);
+        }
+        assertEquals(List.of("Timothée", "Chalamet"), lines(faces(), 0));
+        assertNamesApart(faces());
+        assertAround(activity, faces(), 16, 0, uiScale > 100);
+    }
+
+    @Test public void systemTextLarge() throws Exception { systemText(1.15f, 100); }
+
+    @Test public void systemTextLargest() throws Exception { systemText(1.3f, 100); }
+
+    @Test public void systemTextLargestWithAppLarge() throws Exception { systemText(1.3f, 115); }
 }
