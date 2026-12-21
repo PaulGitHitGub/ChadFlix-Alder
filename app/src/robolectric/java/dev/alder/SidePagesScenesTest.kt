@@ -59,8 +59,8 @@ class SidePagesScenesTest {
         app.getSharedPreferences("account", 0).edit().putString("profiles", profiles.toString()).putString("active", "p1")
             .putString("authKey", "sp-fixture").commit()
         app.getSharedPreferences("settings", 0).edit().putString("appLanguage", "en-US").commit()
-        HomeStyle.setNavigation(app, "Movies", Navigation.INDEX)
-        HomeStyle.setNavigation(app, "Shows", Navigation.INDEX)
+        HomeStyle.setNavigation(app, "Movies", HomeStyle.Navigation.INDEX)
+        HomeStyle.setNavigation(app, "Shows", HomeStyle.Navigation.INDEX)
         Http.saved = File(app.cacheDir, "sp_http")
         api = Stremio.API
         Stremio.API = "http://127.0.0.1:9/api/" // nothing answers
