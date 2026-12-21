@@ -49,7 +49,7 @@
     <string name="discover_sort_popular">Popular</string>
     <string name="discover_sort_top">Top Rated</string>
     <string name="discover_sort_new">Newest</string>
-    <string name="discover_empty">Nothing matches these choices. Try fewer of them.</string>
+    <string name="discover_empty">No matches. Try fewer filters.</string>
     <string name="tmdb_notice">This product uses the TMDB API but is not endorsed or certified by TMDB.</string>
     <string name="tab_shows">Shows</string>
     <string name="tab_movies">Movies</string>
@@ -382,7 +382,7 @@
     <string name="hint_profile_addons">Who\'s watching, and the add-ons connected to this profile.</string>
     <string name="hint_about">About ChadFlix.</string>
     <string name="play_press">When I Press Play</string>
-    <string name="play_press_hint">What Play and Resume do. Holding OK always shows every source.</string>
+    <string name="play_press_hint">Play and Resume can pick a source or show the list. Hold OK to see all sources.</string>
     <string name="play_best_source">Best Source</string>
     <string name="play_show_sources">Show Sources</string>
     <string name="source_list">Source List</string>
@@ -441,7 +441,7 @@
     <string name="subtitle_background_hint">A dark box behind subtitles keeps them readable in bright scenes.</string>
     <string name="subtitle_position">Subtitle Position</string>
     <string name="subtitle_position_hint">Where subtitles sit. Black Bar puts them in the bar under a wide film.</string>
-    <string name="subtitle_position_picture_hint">Where subtitles sit.</string>
+    <string name="subtitle_position_picture_hint">Black Bar is unavailable at this subtitle size. Try a smaller size.</string>
     <string name="position">Position</string>
     <string name="position_bar">Black Bar</string>
     <string name="position_low">Low</string>
@@ -632,6 +632,7 @@
         <item quantity="one">%2$s found %1$d source that your debrid service hasn\'t downloaded yet. Try again later.</item>
         <item quantity="other">%2$s found %1$d sources that your debrid service hasn\'t downloaded yet. Try again later.</item>
     </plurals>
+    <string name="no_sources_episode">Your add-ons found no sources for this episode. Try again later.</string>
     <string name="no_sources_none">Your add-ons have no sources for this title.</string>
     <string name="failure_refused">key or sign-in refused</string>
     <string name="failure_too_many">too many requests</string>
@@ -736,7 +737,7 @@
     <string name="profiles_step_new">New Profile · %1$s</string>
     <string name="profiles_step_welcome">Welcome · %1$s</string>
     <string name="profiles_waiting">Waiting for Your Phone · New Code in %1$s</string>
-    <string name="profiles_unreachable">Can\'t Reach Stremio, Trying Again</string>
+    <string name="profiles_unreachable">Can\'t Reach Stremio, Trying Again…</string>
     <string name="profiles_same_account">This Is %1$s\'s Stremio Account</string>
     <string name="profiles_other_account">Use Another Account</string>
     <string name="profiles_continue_anyway">Continue Anyway</string>
@@ -747,7 +748,7 @@
     <string name="profiles_all_set">You\'re All Set</string>
     <string name="profiles_ready">%1$s\'s profile is ready. You can add more add-ons later in Settings.</string>
     <string name="display_resolution">My TV’s Resolution</string>
-    <string name="display_resolution_hint">Choose the TV resolution ChadFlix uses to pick a source. Use 4K if your box reports 1080p but outputs 4K.</string>
+    <string name="display_resolution_hint">Sets the resolution used to pick sources. Choose 4K if your device reports 1080p but outputs 4K.</string>
     <string name="error_sign_in">sign in to Stremio again</string>
     <string name="error_response">invalid response</string>
     <string name="error_missing">no longer available</string>

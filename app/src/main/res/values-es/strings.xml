@@ -48,7 +48,7 @@
     <string name="discover_sort_popular">Populares</string>
     <string name="discover_sort_top">Mejor valoradas</string>
     <string name="discover_sort_new">Más recientes</string>
-    <string name="discover_empty">Nada coincide con esta selección. Prueba con menos filtros.</string>
+    <string name="discover_empty">Sin resultados. Prueba con menos filtros.</string>
     <string name="tmdb_notice">Este producto usa la API de TMDB, pero TMDB no lo respalda ni lo certifica.</string>
     <string name="tab_shows">Series</string>
     <string name="tab_movies">Películas</string>
@@ -352,7 +352,7 @@
     <string name="hint_language">Elige el idioma en que se muestra Alder.</string>
     <string name="hint_about">Acerca de Alder.</string>
     <string name="play_press">Al pulsar Reproducir</string>
-    <string name="play_press_hint">Qué hacen Reproducir y Reanudar. Mantener OK siempre muestra todas las fuentes.</string>
+    <string name="play_press_hint">Reproducir y Reanudar pueden elegir una fuente o mostrar la lista. Mantén OK para ver todas las fuentes.</string>
     <string name="play_best_source">La mejor fuente</string>
     <string name="play_show_sources">Mostrar fuentes</string>
     <string name="source_list">Lista de fuentes</string>
@@ -412,7 +412,7 @@
     <string name="subtitle_background_hint">Un fondo oscuro detrás de los subtítulos los mantiene legibles en escenas claras.</string>
     <string name="subtitle_position">Posición de subtítulos</string>
     <string name="subtitle_position_hint">Dónde se muestran los subtítulos. Barra negra los pone en la franja bajo una película panorámica.</string>
-    <string name="subtitle_position_picture_hint">Dónde se muestran los subtítulos.</string>
+    <string name="subtitle_position_picture_hint">Barra negra no está disponible con este tamaño. Prueba uno menor.</string>
     <string name="position">Posición</string>
     <string name="position_bar">Barra negra</string>
     <string name="position_low">Baja</string>
@@ -599,6 +599,7 @@
         <item quantity="many">%2$s encontró %1$d fuentes que tu servicio debrid aún no ha descargado. Vuelve a intentarlo más tarde.</item>
         <item quantity="other">%2$s encontró %1$d fuentes que tu servicio debrid aún no ha descargado. Vuelve a intentarlo más tarde.</item>
     </plurals>
+    <string name="no_sources_episode">Tus complementos no encontraron fuentes para este episodio. Inténtalo más tarde.</string>
     <string name="no_sources_none">Tus complementos no tienen fuentes para este título.</string>
     <string name="failure_refused">clave o inicio de sesión rechazados</string>
     <string name="failure_too_many">demasiadas solicitudes</string>
@@ -701,7 +702,7 @@
     <string name="profiles_step_new">Nuevo perfil · %1$s</string>
     <string name="profiles_step_welcome">Bienvenida · %1$s</string>
     <string name="profiles_waiting">Esperando a tu teléfono · nuevo código en %1$s</string>
-    <string name="profiles_unreachable">No se puede conectar con Stremio, reintentando</string>
+    <string name="profiles_unreachable">No se puede conectar con Stremio, reintentando…</string>
     <string name="profiles_same_account">Esta es la cuenta de Stremio de %1$s</string>
     <string name="profiles_other_account">Usar otra cuenta</string>
     <string name="profiles_continue_anyway">Continuar de todos modos</string>
@@ -719,7 +720,7 @@
     </plurals>
     <string name="info_season_finale">Final de temporada</string>
     <string name="display_resolution">Resolución de mi televisor</string>
-    <string name="display_resolution_hint">Elige la resolución del televisor que Alder usa para seleccionar una fuente. Elige 4K si tu dispositivo indica 1080p pero emite en 4K.</string>
+    <string name="display_resolution_hint">Resolución para elegir fuentes. Elige 4K si tu dispositivo indica 1080p pero emite en 4K.</string>
     <string name="error_sign_in">vuelve a iniciar sesión en Stremio</string>
     <string name="error_response">respuesta no válida</string>
     <string name="error_missing">ya no está disponible</string>

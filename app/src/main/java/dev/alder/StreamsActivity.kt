@@ -680,7 +680,9 @@ class StreamsActivity : Screen() {
         override fun linksOnly(names: String) = getString(R.string.no_sources_links, names)
         override fun unplayable(count: Int) = plural(R.plurals.no_sources_unplayable, count)
         override fun uncached(count: Int, name: String) = plural(R.plurals.no_sources_uncached, count, name)
-        override fun none() = getString(R.string.no_sources_none)
+        override fun none() = getString(
+            if (intent.getStringExtra("type") == "series") R.string.no_sources_episode else R.string.no_sources_none
+        )
         override fun reason(e: Throwable) = when (val english = failureReason(e)) {
             "key or sign-in refused" -> getString(R.string.failure_refused)
             "too many requests" -> getString(R.string.failure_too_many)

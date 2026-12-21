@@ -48,7 +48,7 @@
     <string name="discover_sort_popular">Popolari</string>
     <string name="discover_sort_top">Più votati</string>
     <string name="discover_sort_new">Più recenti</string>
-    <string name="discover_empty">Niente corrisponde a queste scelte. Prova con meno filtri.</string>
+    <string name="discover_empty">Nessun risultato. Prova con meno filtri.</string>
     <string name="tmdb_notice">Questo prodotto usa l’API di TMDB, ma non è approvato né certificato da TMDB.</string>
     <string name="tab_shows">Serie</string>
     <string name="tab_movies">Film</string>
@@ -352,7 +352,7 @@
     <string name="hint_language">Scegli la lingua in cui appare Alder.</string>
     <string name="hint_about">Informazioni su Alder.</string>
     <string name="play_press">Quando premo Riproduci</string>
-    <string name="play_press_hint">Cosa fanno Riproduci e Riprendi. Tenere premuto OK mostra sempre tutte le fonti.</string>
+    <string name="play_press_hint">Riproduci e Riprendi possono scegliere una fonte o mostrare la lista. Tieni premuto OK per vedere tutte le fonti.</string>
     <string name="play_best_source">Fonte migliore</string>
     <string name="play_show_sources">Mostra le fonti</string>
     <string name="source_list">Elenco delle fonti</string>
@@ -412,7 +412,7 @@
     <string name="subtitle_background_hint">Un riquadro scuro dietro i sottotitoli li mantiene leggibili nelle scene chiare.</string>
     <string name="subtitle_position">Posizione sottotitoli</string>
     <string name="subtitle_position_hint">Dove appaiono i sottotitoli. Banda nera li mette nella banda sotto un film panoramico.</string>
-    <string name="subtitle_position_picture_hint">Dove appaiono i sottotitoli.</string>
+    <string name="subtitle_position_picture_hint">Banda nera non è disponibile con questa dimensione. Prova a ridurre i sottotitoli.</string>
     <string name="position">Posizione</string>
     <string name="position_bar">Banda nera</string>
     <string name="position_low">Bassa</string>
@@ -599,6 +599,7 @@
         <item quantity="many">%2$s ha trovato %1$d fonti che il tuo servizio debrid non ha ancora scaricato. Riprova più tardi.</item>
         <item quantity="other">%2$s ha trovato %1$d fonti che il tuo servizio debrid non ha ancora scaricato. Riprova più tardi.</item>
     </plurals>
+    <string name="no_sources_episode">I tuoi add-on non hanno trovato fonti per questo episodio. Riprova più tardi.</string>
     <string name="no_sources_none">I tuoi add-on non hanno fonti per questo titolo.</string>
     <string name="failure_refused">chiave o accesso rifiutati</string>
     <string name="failure_too_many">troppe richieste</string>
@@ -701,7 +702,7 @@
     <string name="profiles_step_new">Nuovo profilo · %1$s</string>
     <string name="profiles_step_welcome">Benvenuto · %1$s</string>
     <string name="profiles_waiting">In attesa del telefono · nuovo codice tra %1$s</string>
-    <string name="profiles_unreachable">Impossibile raggiungere Stremio, nuovo tentativo</string>
+    <string name="profiles_unreachable">Impossibile raggiungere Stremio, nuovo tentativo…</string>
     <string name="profiles_same_account">Questo è l’account Stremio di %1$s</string>
     <string name="profiles_other_account">Usa un altro account</string>
     <string name="profiles_continue_anyway">Continua comunque</string>
@@ -719,7 +720,7 @@
     </plurals>
     <string name="info_season_finale">Finale di stagione</string>
     <string name="display_resolution">Risoluzione del mio televisore</string>
-    <string name="display_resolution_hint">Scegli la risoluzione del TV che Alder usa per selezionare una sorgente. Scegli 4K se il tuo dispositivo indica 1080p ma trasmette in 4K.</string>
+    <string name="display_resolution_hint">Risoluzione per la scelta delle fonti. Scegli 4K se il dispositivo indica 1080p ma trasmette in 4K.</string>
     <string name="error_sign_in">accedi di nuovo a Stremio</string>
     <string name="error_response">risposta non valida</string>
     <string name="error_missing">non più disponibile</string>

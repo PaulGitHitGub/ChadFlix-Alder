@@ -48,7 +48,7 @@
     <string name="discover_sort_popular">Populaires</string>
     <string name="discover_sort_top">Les mieux notés</string>
     <string name="discover_sort_new">Les plus récents</string>
-    <string name="discover_empty">Rien ne correspond à ces choix. Essayez-en moins.</string>
+    <string name="discover_empty">Aucun résultat. Essayez moins de filtres.</string>
     <string name="tmdb_notice">Ce produit utilise l’API TMDB, mais n’est ni approuvé ni certifié par TMDB.</string>
     <string name="tab_shows">Séries</string>
     <string name="tab_movies">Films</string>
@@ -352,7 +352,7 @@
     <string name="hint_language">Choisissez la langue d’Alder.</string>
     <string name="hint_about">À propos d’Alder.</string>
     <string name="play_press">Quand j’appuie sur Lecture</string>
-    <string name="play_press_hint">Ce que font Lecture et Reprendre. Maintenir OK affiche toujours toutes les sources.</string>
+    <string name="play_press_hint">Lecture et Reprendre peuvent choisir une source ou afficher la liste. Maintenez OK pour voir toutes les sources.</string>
     <string name="play_best_source">Meilleure source</string>
     <string name="play_show_sources">Afficher les sources</string>
     <string name="source_list">Liste des sources</string>
@@ -412,7 +412,7 @@
     <string name="subtitle_background_hint">Un fond sombre derrière les sous-titres les garde lisibles dans les scènes claires.</string>
     <string name="subtitle_position">Position des sous-titres</string>
     <string name="subtitle_position_hint">Où s\'affichent les sous-titres. Bande noire les place dans la bande sous un film large.</string>
-    <string name="subtitle_position_picture_hint">Où s\'affichent les sous-titres.</string>
+    <string name="subtitle_position_picture_hint">Bande noire est indisponible à cette taille. Réduisez la taille des sous-titres.</string>
     <string name="position">Position</string>
     <string name="position_bar">Bande noire</string>
     <string name="position_low">Basse</string>
@@ -599,6 +599,7 @@
         <item quantity="many">%2$s a trouvé %1$d sources que votre service debrid n’a pas encore téléchargées. Réessayez plus tard.</item>
         <item quantity="other">%2$s a trouvé %1$d sources que votre service debrid n’a pas encore téléchargées. Réessayez plus tard.</item>
     </plurals>
+    <string name="no_sources_episode">Vos extensions n’ont trouvé aucune source pour cet épisode. Réessayez plus tard.</string>
     <string name="no_sources_none">Vos extensions n’ont aucune source pour ce titre.</string>
     <string name="failure_refused">clé ou connexion refusée</string>
     <string name="failure_too_many">trop de requêtes</string>
@@ -701,7 +702,7 @@
     <string name="profiles_step_new">Nouveau profil · %1$s</string>
     <string name="profiles_step_welcome">Bienvenue · %1$s</string>
     <string name="profiles_waiting">En attente de votre téléphone · nouveau code dans %1$s</string>
-    <string name="profiles_unreachable">Impossible de joindre Stremio, nouvel essai</string>
+    <string name="profiles_unreachable">Impossible de joindre Stremio, nouvel essai…</string>
     <string name="profiles_same_account">C’est le compte Stremio de %1$s</string>
     <string name="profiles_other_account">Utiliser un autre compte</string>
     <string name="profiles_continue_anyway">Continuer quand même</string>
@@ -719,7 +720,7 @@
     </plurals>
     <string name="info_season_finale">Final de saison</string>
     <string name="display_resolution">Résolution de mon téléviseur</string>
-    <string name="display_resolution_hint">Choisissez la résolution du téléviseur utilisée par Alder pour sélectionner une source. Choisissez 4K si votre boîtier indique 1080p mais diffuse en 4K.</string>
+    <string name="display_resolution_hint">Résolution utilisée pour choisir les sources. Choisissez 4K si votre appareil indique 1080p mais diffuse en 4K.</string>
     <string name="error_sign_in">reconnectez-vous à Stremio</string>
     <string name="error_response">réponse non valide</string>
     <string name="error_missing">plus disponible</string>

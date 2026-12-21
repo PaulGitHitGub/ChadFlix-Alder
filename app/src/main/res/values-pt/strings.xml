@@ -48,7 +48,7 @@
     <string name="discover_sort_popular">Populares</string>
     <string name="discover_sort_top">Mais bem avaliados</string>
     <string name="discover_sort_new">Mais recentes</string>
-    <string name="discover_empty">Nada corresponde a estas escolhas. Tente menos filtros.</string>
+    <string name="discover_empty">Sem resultados. Tente menos filtros.</string>
     <string name="tmdb_notice">Este produto usa a API do TMDB, mas não é endossado nem certificado pelo TMDB.</string>
     <string name="tab_shows">Séries</string>
     <string name="tab_movies">Filmes</string>
@@ -352,7 +352,7 @@
     <string name="hint_language">Escolha o idioma em que o Alder aparece.</string>
     <string name="hint_about">Sobre o Alder.</string>
     <string name="play_press">Quando eu aperto Assistir</string>
-    <string name="play_press_hint">O que Assistir e Continuar fazem. Segurar OK sempre mostra todas as fontes.</string>
+    <string name="play_press_hint">Assistir e Continuar podem escolher uma fonte ou exibir a lista. Segure OK para ver todas as fontes.</string>
     <string name="play_best_source">Melhor fonte</string>
     <string name="play_show_sources">Mostrar fontes</string>
     <string name="source_list">Lista de fontes</string>
@@ -412,7 +412,7 @@
     <string name="subtitle_background_hint">Um fundo escuro atrás das legendas mantém tudo legível em cenas claras.</string>
     <string name="subtitle_position">Posição das legendas</string>
     <string name="subtitle_position_hint">Onde as legendas aparecem. Barra preta as coloca na faixa abaixo de um filme panorâmico.</string>
-    <string name="subtitle_position_picture_hint">Onde as legendas aparecem.</string>
+    <string name="subtitle_position_picture_hint">Barra preta indisponível neste tamanho. Tente diminuir a legenda.</string>
     <string name="position">Posição</string>
     <string name="position_bar">Barra preta</string>
     <string name="position_low">Baixa</string>
@@ -599,6 +599,7 @@
         <item quantity="many">%2$s encontrou %1$d fontes que seu serviço debrid ainda não baixou. Tente novamente mais tarde.</item>
         <item quantity="other">%2$s encontrou %1$d fontes que seu serviço debrid ainda não baixou. Tente novamente mais tarde.</item>
     </plurals>
+    <string name="no_sources_episode">Seus complementos não encontraram fontes para este episódio. Tente mais tarde.</string>
     <string name="no_sources_none">Seus complementos não têm fontes para este título.</string>
     <string name="failure_refused">chave ou login recusado</string>
     <string name="failure_too_many">solicitações demais</string>
@@ -701,7 +702,7 @@
     <string name="profiles_step_new">Novo perfil · %1$s</string>
     <string name="profiles_step_welcome">Boas-vindas · %1$s</string>
     <string name="profiles_waiting">Aguardando seu celular · novo código em %1$s</string>
-    <string name="profiles_unreachable">Não foi possível acessar o Stremio, tentando de novo</string>
+    <string name="profiles_unreachable">Não foi possível acessar o Stremio, tentando de novo…</string>
     <string name="profiles_same_account">Esta é a conta do Stremio de %1$s</string>
     <string name="profiles_other_account">Usar outra conta</string>
     <string name="profiles_continue_anyway">Continuar mesmo assim</string>
@@ -719,7 +720,7 @@
     </plurals>
     <string name="info_season_finale">Final de temporada</string>
     <string name="display_resolution">Resolução da minha TV</string>
-    <string name="display_resolution_hint">Escolha a resolução da TV que o Alder usa para selecionar uma fonte. Escolha 4K se seu aparelho indicar 1080p, mas emitir em 4K.</string>
+    <string name="display_resolution_hint">Resolução usada para escolher fontes. Escolha 4K se o aparelho indicar 1080p, mas transmitir em 4K.</string>
     <string name="error_sign_in">entre novamente no Stremio</string>
     <string name="error_response">resposta inválida</string>
     <string name="error_missing">não está mais disponível</string>
