@@ -9,10 +9,9 @@ internal data class SavedPart(val show: String, val season: Int, val episode: In
                              val title: String? = null, val count: Int = 0, val showPoster: String? = null) {
     val id get() = if (episode == null) "$show:$season" else "$show:$season:$episode"
     val section get() = if (episode == null) R.string.section_seasons else R.string.section_episodes
-    val likedList get() = if (episode == null) R.string.saved_seasons else R.string.saved_episodes
-    fun likeLabel(liked: Boolean) = if (episode == null) {
-        if (liked) R.string.remove_liked_seasons else R.string.add_liked_seasons
-    } else if (liked) R.string.remove_liked_episodes else R.string.add_liked_episodes
+    /** Seasons and episodes share one list, Liked Seasons; menus and toasts just say "Liked" (owner, 2026-12-19). */
+    val likedList get() = R.string.lbx_liked
+    fun likeLabel(liked: Boolean) = if (liked) R.string.remove_liked else R.string.add_liked
 
     fun json() = JSONObject().put("show", show).put("season", season).putOpt("episode", episode)
         .putOpt("video", video).putOpt("title", title).put("count", count).putOpt("showPoster", showPoster)
@@ -47,9 +46,13 @@ internal fun sortedTitles(items: List<WatchTitle>, sort: String): List<WatchTitl
     else -> items.reversed()
 }
 
-internal data class Watchlist(val name: String, val items: List<WatchTitle>) {
+/** [updated]: when a title last went in or out (ms; 0 for a list from before it was kept), for My Lists' "Updated …". */
+internal data class Watchlist @JvmOverloads constructor(val name: String, val items: List<WatchTitle>, val updated: Long = 0) {
     private var decodedMixed: Boolean? = null
-    constructor(name: String, items: List<WatchTitle>, mixed: Boolean) : this(name, items) { decodedMixed = mixed }
+    constructor(name: String, items: List<WatchTitle>, mixed: Boolean, updated: Long) : this(name, items, updated) { decodedMixed = mixed }
+    // [updated] is a stamp, not what the list holds: the same name and titles are the same list.
+    override fun equals(other: Any?) = other is Watchlist && other.name == name && other.items == items
+    override fun hashCode() = 31 * name.hashCode() + items.hashCode()
     val mixed get() = decodedMixed ?: items.any { it.part != null }
     val countLabel get() = if (mixed) R.plurals.saved_items else R.plurals.saved_titles
 
@@ -107,7 +110,7 @@ internal class Watchlists(private val prefs: SharedPreferences, private val key:
             // Fold membership into the existing decode, so title-only covers never scan the list again.
             var mixed = false
             val items = titles(list.getJSONArray("items")) { mixed = true }
-            Watchlist(list.getString("name"), items, mixed)
+            Watchlist(list.getString("name"), items, mixed, list.optLong("updated"))
         }
     }.getOrDefault(emptyList())
 
@@ -122,13 +125,18 @@ internal class Watchlists(private val prefs: SharedPreferences, private val key:
         val before = likes()
         val add = before.none(title::matches)
         val after = if (add) listOf(title) + before else before.filterNot(title::matches)
-        prefs.edit().putString(likesKey, if (after.isEmpty()) null else JSONArray(after.map(WatchTitle::json)).toString()).apply()
+        prefs.edit().putString(likesKey, if (after.isEmpty()) null else JSONArray(after.map(WatchTitle::json)).toString())
+            .putLong(likedAtKey, System.currentTimeMillis()).apply()
         return add
     }
 
+    /** When a season or episode was last liked or unliked (0: not since this was kept), for Liked Seasons' "Updated …". */
+    private val likedAtKey get() = "showing:MyLists:likedPartsAt@" + key.substringAfter('@')
+    fun likedAt() = prefs.getLong(likedAtKey, 0L)
+
     private fun save(lists: List<Watchlist>) {
         val json = JSONArray(lists.map {
-            JSONObject().put("name", it.name).put("items", JSONArray(it.items.map(WatchTitle::json)))
+            JSONObject().put("name", it.name).put("items", JSONArray(it.items.map(WatchTitle::json))).apply { if (it.updated > 0) put("updated", it.updated) }
         })
         prefs.edit().putString(key, json.toString()).apply()
     }
@@ -137,7 +145,7 @@ internal class Watchlists(private val prefs: SharedPreferences, private val key:
         val name = input.trim()
         val lists = all()
         if (name.isEmpty() || lists.any { it.name.equals(name, true) }) return false
-        save(lists + Watchlist(name, listOfNotNull(first)))
+        save(lists + Watchlist(name, listOfNotNull(first), System.currentTimeMillis()))
         return true
     }
 
@@ -153,6 +161,7 @@ internal class Watchlists(private val prefs: SharedPreferences, private val key:
 
     fun toggle(name: String, title: WatchTitle) = save(all().map { list ->
         if (list.name != name) list
-        else list.copy(items = if (list.items.any(title::matches)) list.items.filterNot(title::matches) else list.items + title)
+        else list.copy(items = if (list.items.any(title::matches)) list.items.filterNot(title::matches) else list.items + title,
+            updated = System.currentTimeMillis())
     })
 }

@@ -5,19 +5,19 @@ import android.view.View
 import android.widget.FrameLayout
 
 /**
- * Movies' and Shows' side Index: the page's rows ([R]) in groups on the rail and expanded
- * Index ([SideIndex]). Continue Watching, Coming This Week, Genres (or, with
+ * Movies' and Shows' side Index (rail-pages, rounds 1 and 2): the page's rows ([R]) in groups, on the My Lists rail and
+ * Index ([SideIndex]). Continue Watching, Pinned (one pinned row is named after itself), Coming This Week, Genres (or, with
  * Each Genre, every genre row on its own with its glyph) and A24, in the order each group first appears on the page. No
- * counts; a tungsten dot on Continue Watching marks new episodes.
+ * counts; a tungsten dot on Continue Watching (new episodes) and Pinned (Notify Me's news).
  *
  * Built once per page, again only when its rows change. The rail lights another icon only when
  * the row changes, and a group opens by showing the sub-rows it already has.
  */
 internal class BrowseIndex<R : Any>(private val s: Screen, top0: Int, height: Int,
     private val page: View, private val poster: (R) -> View?) {
-    enum class Kind { CONTINUE, CALENDAR, GENRE, STUDIO, OTHER }
+    enum class Kind { CONTINUE, PINNED, CALENDAR, GENRE, STUDIO, OTHER }
 
-    class Line<R>(val row: R, val key: String, val name: String, val kind: Kind, val news: Boolean)
+    class Line<R>(val row: R, val key: String, val name: String, val kind: Kind, val news: Boolean, val source: ListSource?)
 
     private class Group<R>(val key: String, val glyph: Int, val name: String, val lines: List<Line<R>>, val news: Boolean)
 
@@ -69,6 +69,7 @@ internal class BrowseIndex<R : Any>(private val s: Screen, top0: Int, height: In
         for (l in lines) {
             val g = when (l.kind) {
                 Kind.CONTINUE -> "cw"
+                Kind.PINNED -> "pin"
                 Kind.CALENDAR -> "cal"
                 Kind.STUDIO -> "studio"
                 Kind.GENRE -> if (each) "g:${l.key}" else "genres"
@@ -79,10 +80,11 @@ internal class BrowseIndex<R : Any>(private val s: Screen, top0: Int, height: In
         groups = byKey.map { (k, ls) ->
             val one = ls.size == 1
             val name = when {
+                k == "pin" && !one -> s.getString(R.string.mylists_pinned)
                 k == "genres" && !one -> s.getString(R.string.side_genres)
                 else -> ls[0].name
             }
-            Group(k, glyph(k, ls[0]), name, ls, ls.any { it.news })
+            Group(k, ls.singleOrNull()?.source?.let(::glyphFor) ?: glyph(k, ls[0]), name, ls, ls.any { it.news })
         }
         groupOf.clear()
         for (g in groups) for (l in g.lines) groupOf[l.row] = g.key
@@ -128,6 +130,7 @@ internal class BrowseIndex<R : Any>(private val s: Screen, top0: Int, height: In
 
     private fun glyph(group: String, first: Line<R>) = when (group) {
         "cw" -> R.drawable.ic_rail_continue
+        "pin" -> R.drawable.ic_pin
         "cal" -> R.drawable.ic_release_calendar
         "studio" -> R.drawable.ic_rail_studio
         "genres" -> R.drawable.ic_rail_genres

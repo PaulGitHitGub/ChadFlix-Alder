@@ -122,6 +122,9 @@ class Addon(val descriptor: JSONObject) {
         return page.objects().map { it.optString("id") } to (skip + page.length())
     }
 
+    /** When [savedCatalog]'s answer was saved (My Lists' "Updated …"), or null. */
+    fun savedCatalogAt(c: Catalog): Long? = Http.savedAt(catalogUrl(c, null))
+
     fun savedCatalog(c: Catalog, genre: String? = null): List<Meta>? =
         Http.savedAnswer(catalogUrl(c, genre))?.let { runCatching { JSONObject(it) }.getOrNull() }?.optJSONArray("metas")?.objects()?.inLanguage(offline = true)?.metas(c.stremboxdId)
 

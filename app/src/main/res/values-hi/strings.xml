@@ -185,15 +185,11 @@
     <string name="list_sort">क्रम</string>
     <string name="list_sort_recent">हाल में जोड़े गए</string>
     <string name="list_sort_name">A–Z</string>
-    <string name="list_sort_unwatched">पहले बिना देखे</string>
     <string name="saved_movies">पसंद की गई फ़िल्में</string>
     <string name="saved_shows">पसंद किए गए शो</string>
     <string name="saved_seasons">पसंदीदा सीज़न</string>
-    <string name="saved_episodes">पसंदीदा एपिसोड</string>
-    <string name="add_liked_seasons">पसंदीदा सीज़न में जोड़ें</string>
-    <string name="add_liked_episodes">पसंदीदा एपिसोड में जोड़ें</string>
-    <string name="remove_liked_seasons">पसंदीदा सीज़न से हटाएँ</string>
-    <string name="remove_liked_episodes">पसंदीदा एपिसोड से हटाएँ</string>
+    <string name="add_liked">पसंदीदा में जोड़ें</string>
+    <string name="remove_liked">पसंदीदा से हटाएँ</string>
     <string name="section_titles">टाइटल</string>
     <string name="section_seasons">सीज़न</string>
     <string name="section_episodes">एपिसोड</string>
@@ -851,7 +847,6 @@
     <string name="show_fps_hint">होम पेजों के ऊपर बाएँ कोने में फ़्रेम-प्रति-सेकंड गिनती।</string>
     <string name="customize_home">होम बदलें</string>
     <string name="customize_general">सामान्य</string>
-    <string name="always_first">हमेशा पहले</string>
     <string name="hint_customize">चुनें कि इस पेज पर कौन-सी पंक्तियाँ दिखें और इस प्रोफ़ाइल के लिए उनका क्रम तय करें।</string>
     <string name="showing_default">(डिफ़ॉल्ट)</string>
     <string name="showing_trending">ट्रेंडिंग</string>
@@ -1164,8 +1159,90 @@
     <string name="side_index">साइड इंडेक्स</string>
     <string name="side_icons_only">सिर्फ़ आइकन</string>
     <string name="side_display_tip">साइड इंडेक्स से पंक्तियाँ बदलने के लिए पहले पोस्टर पर बायाँ बटन दबाएँ।</string>
+    <!-- My Lists (mylists-20261219) -->
+    <string name="mylists_pinned">पिन की गईं</string>
+    <string name="mylists_default">डिफ़ॉल्ट</string>
+    <string name="mylists_filter">फ़िल्टर</string>
+    <string name="mylists_all_lists">सभी सूचियाँ</string>
+    <string name="mylists_with_updates_option">नए अपडेट वाली</string>
+    <string name="mylists_recently_updated">हाल में अपडेट</string>
+    <string name="mylists_most_titles">सबसे ज़्यादा टाइटल</string>
+    <string name="mylists_ready_first">तैयार पहले</string>
+    <string name="mylists_date_added">जोड़ने की तारीख</string>
+    <string name="mylists_year">वर्ष</string>
+    <string name="mylists_show_on_page">किसी पेज पर दिखाएँ</string>
+    <string name="mylists_show_on_page_dots">किसी पेज पर दिखाएँ…</string>
+    <string name="mylists_show_on_page_help">वे पेज चुनें जहाँ यह सूची एक पंक्ति के रूप में दिखे। नई पंक्तियाँ सबसे नीचे जाती हैं। उनका क्रम होम कस्टमाइज़ करें में बदलें।</string>
+    <string name="mylists_customize_home_dots">होम कस्टमाइज़ करें…</string>
+    <string name="mylists_row_of">पंक्ति %1$d / %2$d</string>
+    <string name="mylists_off">बंद</string>
+    <string name="mylists_on_page">%1$s पर</string>
+    <string name="mylists_position">%1$d / %2$d</string>
+    <string name="mylists_sort_groups">हर समूह के अंदर क्रम</string>
+    <string name="mylists_nothing_in_list">इस सूची में अभी कुछ नहीं</string>
+    <string name="mylists_nothing_here">यहाँ अभी कुछ नहीं</string>
+    <string name="mylists_nothing_to_notify">अभी सूचित करने को कुछ नहीं</string>
+    <string name="mylists_press_bell">किसी टाइटल पेज पर घंटी दबाएँ</string>
+    <string name="mylists_first_one">अपनी पहली सूची बनाएँ</string>
+    <string name="mylists_save_to_watch">बाद में देखने के लिए टाइटल सहेजें</string>
+    <string name="mylists_start_empty">खाली सूची शुरू करें</string>
+    <string name="mylists_nothing_liked">अभी कुछ पसंद नहीं किया</string>
+    <string name="mylists_press_like">किसी टाइटल पेज पर पसंद दबाएँ</string>
+    <string name="mylists_press_save">किसी टाइटल पेज पर सहेजें दबाएँ</string>
+    <string name="mylists_connect_lbx">Letterboxd जोड़ें</string>
+    <string name="mylists_stremboxd_needed">Stremboxd ऐड-ऑन चाहिए</string>
+    <string name="mylists_set_up_in_customize">होम बदलें में सेट करें</string>
     <string name="side_genres_setting">साइड मेन्यू में शैलियाँ</string>
     <string name="side_genres_grouped">समूह में</string>
     <string name="side_genres_each">हर शैली</string>
     <string name="side_genres_tip">\"हर शैली\" से हर शैली की पंक्ति को साइड मेन्यू में अपना आइकन मिलता है।</string>
+    <string name="mylists_updated_just_now">अभी अपडेट हुई</string>
+    <string name="mylists_updated_today">आज अपडेट हुई</string>
+    <string name="mylists_updated_yesterday">कल अपडेट हुई</string>
+    <string name="mylists_updated_last_week">पिछले हफ़्ते अपडेट हुई</string>
+    <string name="mylists_new_tag">नया</string>
+    <string name="mylists_no_matches">कोई मेल नहीं</string>
+    <string name="mylists_syncing">Letterboxd सिंक हो रहा है…</string>
+    <string name="mylists_connect_lbx_how">Stremio में Stremboxd ऐड-ऑन इंस्टॉल करें, फिर होम बदलें में Letterboxd चालू करें</string>
+    <plurals name="mylists_updated_hours">
+        <item quantity="one">%1$d घंटा पहले अपडेट हुई</item>
+        <item quantity="other">%1$d घंटे पहले अपडेट हुई</item>
+    </plurals>
+    <plurals name="mylists_updated_days">
+        <item quantity="one">%1$d दिन पहले अपडेट हुई</item>
+        <item quantity="other">%1$d दिन पहले अपडेट हुई</item>
+    </plurals>
+    <plurals name="mylists_updated_weeks">
+        <item quantity="one">%1$d हफ़्ता पहले अपडेट हुई</item>
+        <item quantity="other">%1$d हफ़्ते पहले अपडेट हुई</item>
+    </plurals>
+    <string name="mylists_whole_seasons">पूरे सीज़न</string>
+    <string name="mylists_some_episodes">कुछ एपिसोड</string>
+    <plurals name="liked_count">
+        <item quantity="one">%1$d पसंद</item>
+        <item quantity="other">%1$d पसंद</item>
+    </plurals>
+    <plurals name="mylists_with_some_episodes">
+        <item quantity="one">%1$d में कुछ एपिसोड</item>
+        <item quantity="other">%1$d में कुछ एपिसोड</item>
+    </plurals>
+    <string name="mylists_add_on_lbx">Letterboxd पर टाइटल जोड़ें</string>
+    <string name="mylists_to_watch_today">आज देखने के लिए</string>
+    <string name="mylists_next">अगला: %1$s</string>
+    <string name="mylists_open">खोलें</string>
+    <string name="mylists_sync_now">अभी सिंक करें</string>
+    <string name="rows_hint_off">%1$s चालू करने के लिए OK दबाएँ।</string>
+    <plurals name="mylists_with_updates">
+        <item quantity="one">%1$d में नया</item>
+        <item quantity="other">%1$d में नया</item>
+    </plurals>
+    <plurals name="mylists_on_pages">
+        <item quantity="one">%1$d पेज पर</item>
+        <item quantity="other">%1$d पेजों पर</item>
+    </plurals>
+    <string name="mylists_part_of_notify">मुझे बताएँ का हिस्सा</string>
+    <plurals name="mylists_views">
+        <item quantity="one">%1$d व्यू</item>
+        <item quantity="other">%1$d व्यू</item>
+    </plurals>
 </resources>

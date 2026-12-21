@@ -2077,10 +2077,15 @@ class DetailsActivity : Screen() {
         }
     }
 
+    private val seasonCounts = HashMap<Int, Int>() // each season button's episode count, as last shown
+
     private fun seasonCount(row: TextView, number: TextView, season: Int, count: Int) {
+        seasonCounts[season] = count
         val words = plural(R.plurals.guide_episodes, count)
-        val liked = getString(R.string.lbx_liked)
-        number.text = if ("$metaId:$season" !in likedParts) words else android.text.SpannableString("$liked · $words").apply {
+        // "Liked · 24 Episodes" for a liked season; "2 Liked · 24 Episodes" when only some of its episodes are (Liked Seasons).
+        val some = likedParts.count { it.startsWith("$metaId:$season:") }
+        val liked = if ("$metaId:$season" in likedParts) getString(R.string.lbx_liked) else if (some > 0) plural(R.plurals.liked_count, some) else null
+        number.text = if (liked == null) words else android.text.SpannableString("$liked · $words").apply {
             // The count already follows the pill's focus colour. Accent only the unfocused prefix.
             setSpan(object : android.text.style.CharacterStyle() {
                 override fun updateDrawState(paint: android.text.TextPaint) {
@@ -2099,6 +2104,10 @@ class DetailsActivity : Screen() {
                 val row = seasonButtons[part.season] ?: return
                 seasonCount(row, (row.parent as FrameLayout).getChildAt(1) as TextView, part.season, part.count)
             } else {
+                seasonButtons[part.season]?.let { row ->
+                    seasonCount(row, (row.parent as FrameLayout).getChildAt(1) as TextView, part.season,
+                        seasonCounts[part.season] ?: meta?.videos.orEmpty().count { it.season == part.season })
+                }
                 val position = guideAdapter.episodes.indexOfFirst { it.id == part.video }
                 val card = guideRows.getChildAt(position - guideRows.firstVisiblePosition) as? EpisodeCard ?: return
                 card.savedMark(guideAdapter.getItem(position))

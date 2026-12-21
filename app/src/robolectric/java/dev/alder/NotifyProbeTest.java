@@ -41,6 +41,18 @@ public class NotifyProbeTest {
         return s.toString();
     }
 
+    /** My Lists' Notify Me list (mylists-20261219), as the page gets it. */
+    private static ListEntry notifyEntry(MainActivity home) {
+        java.util.List<ListGroup> groups = callInstanceMethod(home, "myListGroups");
+        for (ListGroup g : groups) if (g.getSource() == ListSource.NOTIFY) return g.getEntries().get(0);
+        throw new AssertionError("no Notify Me group");
+    }
+
+    private static ListTitle notifyTitle(ListEntry list, String name) {
+        for (ListTitle t : list.getTitles()) if (t.getName().equals(name)) return t;
+        throw new AssertionError(name + " not in Notify Me");
+    }
+
     @Test public void titlePillsAndSourceRestore() throws Exception {
         var activity = Robolectric.buildActivity(DetailsActivity.class, new Intent().putExtra("id","tt1")).get();
         var movie = new Meta(new JSONObject().put("type","movie").put("id","tt1").put("name","Movie One"), null);
@@ -182,21 +194,16 @@ public class NotifyProbeTest {
         assertTrue(width>0);
         assertEquals(width,tab.getWidth());
         assertEquals(before,tab.getLeft());
-        var column = new LinearLayout(home);
-        callInstanceMethod(home,"drawNotifyList",ClassParameter.from(LinearLayout.class,column),ClassParameter.from(Object.class,null));
-        still(column,"build-c3-list");
-        String list = words(column);
-        assertTrue(list, list.contains("Notify Me") && list.contains("1 Ready") && list.contains("1 Waiting"));
-        // Design C 4: the quiet divider sits between the last ready poster and the first waiting one.
-        MediaCardView firstWaiting = column.findViewWithTag("notify:tt1");
-        var strip = (ViewGroup) firstWaiting.getParent();
-        assertTrue(strip.getChildAt(strip.indexOfChild(firstWaiting) - 1) instanceof WaitingDivider);
-        assertTrue(strip.indexOfChild(column.findViewWithTag("notify:tt2")) < strip.indexOfChild(firstWaiting));
-        MediaCardView first = column.findViewWithTag("notify:tt2"), second = column.findViewWithTag("notify:tt1");
-        assertEquals(Images.CardLook.COLOUR,first.getLook());
-        assertEquals(Images.CardLook.GREY,second.getLook());
-        assertTrue(first.getContentDescription().toString().contains("Watch Now, 4K · Web"));
-        assertTrue(second.getContentDescription().toString().startsWith("Movie One, "));
+        // My Lists' Notify Me (mylists-20261219): its counts, ready titles before the waiting one, each with its facts.
+        ListEntry notify = notifyEntry(home);
+        String meta = notify.getMeta().toString();
+        assertTrue(meta, meta.contains("1 Ready") && meta.contains("1 Waiting"));
+        assertEquals("tt2", notify.getTitles().get(0).getKey());
+        assertEquals("tt1", notify.getTitles().get(1).getKey());
+        assertTrue(notify.getTitles().get(0).getReady());
+        assertTrue(notify.getTitles().get(1).getWaiting());
+        assertTrue(String.valueOf(notify.getTitles().get(0).getLine2()).contains("4K · Web"));
+        assertEquals("Movie One", notify.getTitles().get(1).getName());
         setField(home,"page",getStaticField(pageClass,"HOME"));
         var host = new FrameLayout(home);
         var content = new LinearLayout(home);
@@ -314,10 +321,9 @@ public class NotifyProbeTest {
         callInstanceMethod(home,"header");
         NotifyList list = callInstanceMethod(home,"readNotify");
         assertEquals(0,list.getUnread());
-        var column = new LinearLayout(home);
-        callInstanceMethod(home,"drawNotifyList",ClassParameter.from(LinearLayout.class,column),ClassParameter.from(Object.class,null));
-        assertTrue(column.findViewWithTag("notify:show:tt1").getContentDescription().toString().contains("Followed"));
-        assertTrue(column.findViewWithTag("notify:show:tt2").getContentDescription().toString().contains("Muted"));
+        ListEntry notify = notifyEntry(home);
+        assertTrue(String.valueOf(notifyTitle(notify, "Unseen").getLine2()).contains("Followed"));
+        assertTrue(String.valueOf(notifyTitle(notify, "Watching").getLine2()).contains("Muted"));
         api.set(screen,follow,"tmdb:1",false);
         api.set(screen,mute,"tmdb:2",true);
         assertTrue(api.isMuted(screen,"tt1",null));
@@ -379,14 +385,13 @@ public class NotifyProbeTest {
         var entry = new EpisodeNotice(episode,now,true,false);
         assertTrue(store.write(new NotifyList(List.of(ready),now,0,0,Map.of(),List.of(entry))));
         callInstanceMethod(home,"readNotify");
-        var column = new LinearLayout(home);
-        callInstanceMethod(home,"drawNotifyList",ClassParameter.from(LinearLayout.class,column),ClassParameter.from(Object.class,null));
-        MediaCardView card = column.findViewWithTag("notify:episode:2:3:4");
-        assertTrue(card.getContentDescription().toString().contains("Show, New Episode, S3 E4"));
+        ListTitle card = notifyTitle(notifyEntry(home), "Show");
+        assertTrue(String.valueOf(card.getLine2()), String.valueOf(card.getLine2()).contains("New Episode") && String.valueOf(card.getLine2()).contains("S3 E4"));
         NotifyMeKt.nowWatchable(home,List.of(entry.card()));
         String banner = words(home.findViewById(android.R.id.content));
         assertTrue(banner,banner.contains("NEW EPISODE") && banner.contains("S3 E4 · Another Day"));
-        card.performClick();
+        MyListsView.Host lists = getField(home,"myListsHost");
+        lists.openTitle(card); // OK on its poster in My Lists
         Intent details = shadowOf(home).getNextStartedActivity();
         assertEquals(DetailsActivity.class.getName(),details.getComponent().getClassName());
         assertEquals("series",details.getStringExtra("type"));
@@ -763,7 +768,7 @@ public class NotifyProbeTest {
         // My Lists' Play Now: the same.
         var home = Robolectric.buildActivity(TestScreen.class).setup().get();
         boolean[] played = {false};
-        NotifyMeKt.notifyMenu(home,new WatchTitle("tt2","movie","Movie Two",null,null,"2026",null,List.of(),null,null,null,null),
+        NotifyMeKt.notifyMenu(home,new WatchTitle("tt2","movie","Movie Two",null,null,"2026",null,List.of(),null,null,null,null), true,
             () -> { played[0] = true; return kotlin.Unit.INSTANCE; });
         click(ShadowDialog.getLatestDialog().getWindow().getDecorView(),"Play Now");
         assertTrue(played[0]);
@@ -913,7 +918,7 @@ public class NotifyProbeTest {
         assertEquals(1,list.getUnread()); // ready's alone
         assertSame(ready,list.sorted().get(0));
         assertTrue(own(home).write(list));
-        NotifyMeKt.notifyMenu(home,new WatchTitle("tt4","movie","Movie Four",null,null,"2026",null,List.of(),null,null,null,null),
+        NotifyMeKt.notifyMenu(home,new WatchTitle("tt4","movie","Movie Four",null,null,"2026",null,List.of(),null,null,null,null), true,
             () -> kotlin.Unit.INSTANCE);
         String menu = words(ShadowDialog.getLatestDialog().getWindow().getDecorView());
         assertFalse(menu,menu.contains("Play Now"));
