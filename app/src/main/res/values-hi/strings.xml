@@ -849,6 +849,9 @@
     <string name="customize_general">सामान्य</string>
     <string name="hint_customize">चुनें कि इस पेज पर कौन-सी पंक्तियाँ दिखें और इस प्रोफ़ाइल के लिए उनका क्रम तय करें।</string>
     <string name="showing_default">(डिफ़ॉल्ट)</string>
+    <string name="ai_row_order">AI क्रम (डिफ़ॉल्ट)</string>
+    <string name="ai_row_newest">सबसे नए पहले</string>
+    <string name="ai_row_imdb">IMDb रेटिंग</string>
     <string name="showing_trending">ट्रेंडिंग</string>
     <string name="showing_new_releases">नई रिलीज़</string>
     <string name="showing_new_series">नई सीरीज़</string>

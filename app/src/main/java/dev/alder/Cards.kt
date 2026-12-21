@@ -1298,7 +1298,7 @@ internal class MediaCardView(
  * Shared horizontal card rail with D-pad left/right step navigation, focus memory,
  * smooth scrolling, and left-margin visibility culling so cards never clip as slivers.
  */
-internal class HorizontalCardRail(
+internal class HorizontalCardRail @JvmOverloads constructor(
     screen: Screen,
     private val cardGapPx: Int,
     private val paddingStartPx: Int,
@@ -1309,6 +1309,7 @@ internal class HorizontalCardRail(
     rightFadePx: Int = 0,
     private val stopAtStart: Boolean = true,
     private val cullLeft: Boolean = true,
+    private val gapAdjustment: ((Int) -> Int)? = null,
 ) {
     val cards = mutableListOf<MediaCardView>()
     var selected = 0
@@ -1395,7 +1396,7 @@ internal class HorizontalCardRail(
             addView(caption, LinearLayout.LayoutParams(-1, -2))
         }
         strip.addView(cell, LinearLayout.LayoutParams(card.widthPx, if (caption == null) card.heightPx else -2).apply {
-            if (index > 0) marginStart = cardGapPx
+            if (index > 0) marginStart = cardGapPx + (gapAdjustment?.let { it(index) - it(index - 1) } ?: 0)
         })
     }
 
@@ -1427,12 +1428,14 @@ internal class HorizontalCardRail(
     /** [widenBy]: ChadFlix, how much wider the card is about to be (the row's end stops later by that much). */
     // pinAt: ChadFlix, the card the row scrolls to; snap: ChadFlix, no glide (a card came in or went out wide at once):
     // the row goes there now and again after its next layout, so the width change can't make it jump or clip.
-    fun scrollToCard(index: Int, widenBy: Int = 0, pinAt: Int = index, snap: Boolean = false): Int {
+    fun scrollToCard(index: Int, widenBy: Int = 0, pinAt: Int = index, snap: Boolean = false, remeasure: Boolean = false): Int {
         selected = index
         val startScroll = scroller.scrollX
         val stripW = if (widenBy <= 0) strip.width else
             strip.paddingLeft + strip.paddingRight + cards.sumOf { it.widthPx } + cardGapPx * (cards.size - 1) + widenBy
-        val targetScroll = railTargetScroll(pinAt, stepPx, stripW, scroller.width)
+        fun target(width: Int) = if (gapAdjustment == null) railTargetScroll(pinAt, stepPx, width, scroller.width)
+            else (pinAt * stepPx + gapAdjustment(pinAt)).coerceAtMost((width - scroller.width).coerceAtLeast(0))
+        val targetScroll = target(stripW)
         if (cullLeft) showVisibleCards()
         val glideTime = rowGlideDuration(held, wideMotion, ViewConfiguration.getKeyRepeatDelay().toLong())
         // ChadFlix: a hold's glide in flight is aimed at the new card, from where and when it last drew, and lands just
@@ -1454,7 +1457,7 @@ internal class HorizontalCardRail(
                 override fun onPreDraw(): Boolean {
                     strip.viewTreeObserver.removeOnPreDrawListener(this)
                     if (selected == index) {
-                        val measuredTarget = if (stripW == 0) railTargetScroll(pinAt, stepPx, strip.width, scroller.width) else targetScroll
+                        val measuredTarget = if (remeasure || stripW == 0) target(strip.width) else targetScroll
                         scroller.scrollTo(measuredTarget, 0)
                     }
                     return true

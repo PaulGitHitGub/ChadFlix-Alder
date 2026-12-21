@@ -858,6 +858,9 @@
     <string name="customize_general">Geral</string>
     <string name="hint_customize">Escolha quais linhas aparecem nesta página e a ordem delas para este perfil.</string>
     <string name="showing_default">(Padrão)</string>
+    <string name="ai_row_order">Ordem da IA (padrão)</string>
+    <string name="ai_row_newest">Mais recentes primeiro</string>
+    <string name="ai_row_imdb">Nota do IMDb</string>
     <string name="showing_trending">Em alta</string>
     <string name="showing_new_releases">Lançamentos</string>
     <string name="showing_new_series">Séries novas</string>

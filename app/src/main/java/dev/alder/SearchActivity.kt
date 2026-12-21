@@ -1235,6 +1235,8 @@ class SearchActivity : ExploreScreen() {
         }
     }
 
+    private data class AutoHit(val meta: Meta, val page: Int, val position: Int)
+
     /** The AI stage covers a retained result list. Search and Ask AI share the remote keyboard and voice service. */
     private inner class AskAi {
         private val screen = this@SearchActivity
@@ -1262,6 +1264,10 @@ class SearchActivity : ExploreScreen() {
         private lateinit var askAgain: Pill // the results' Ask Again, in Search's Filters slot (Search's Sort is the kind)
         private var holesMotion: ValueAnimator? = null // the one-kind grid's empty posters' pulse, held while hidden
         private var gridMore: (() -> Unit)? = null // the one-kind grid's next batch, when none is being read
+        private val autoRows = mutableListOf<AutoRow>()
+        private val autoPending = mutableSetOf<AiSection>()
+        private var autoPageOrder = 0
+        private var autoHeroSeeded = false
 
         private fun action(label: Int, icon: Int = 0, quiet: Boolean = false, large: Boolean = false, click: () -> Unit) =
             aiText(getString(label), if (large) 12.5f else 11.5f, face = semiBoldFace).apply {
@@ -1706,6 +1712,11 @@ class SearchActivity : ExploreScreen() {
             request++
             sections.forEach { it.cancel() }
             sections = emptyList()
+            if (autoRows.isNotEmpty()) resultsScroll.translationX = 0f
+            autoRows.clear()
+            autoPending.clear()
+            autoPageOrder = 0
+            autoHeroSeeded = false
         }
 
         private fun cancelWait() {
@@ -1729,6 +1740,8 @@ class SearchActivity : ExploreScreen() {
             cancelRequests()
             prompt = query
             show(AiStage.WAIT)
+            setListPictureEndMargin(SearchLayout.SIDE)
+            results.setPadding(0, 0, 0, dp(32))
             firstPoster = null
             NotifyMe.solved(this@SearchActivity)
             results.removeAllViews()
@@ -1752,10 +1765,9 @@ class SearchActivity : ExploreScreen() {
                 for (section in sections) section.load(main, searchPool, prompt) { first ->
                     firstPages[section] = first
                     if (firstPages.size != sections.size || isFinishing) return@load
+                    if (searched == AiKind.AUTO) addAutoRows(firstPages)
                     if (emptyResults()) return@load
-                    val grid = PosterGrid()
-                    if (searched != AiKind.AUTO) feed(grid, firstPages)
-                    else for (s in sections) addSection(grid, s, firstPages.getValue(s))
+                    if (searched != AiKind.AUTO) feed(PosterGrid(), firstPages)
                     showList(sortButton.view.takeIf { land })
                 }
             }
@@ -1764,85 +1776,251 @@ class SearchActivity : ExploreScreen() {
         private var firstPoster: View? = null
         // A continuation can finish with no matches while Ask Again is open. Reveal that only on returning.
         private fun emptyResults(): Boolean {
-            if (sections.any { it.count > 0 || it.keepsLooking || it.loading }) return false
+            if (searched == AiKind.AUTO && (autoPending.isNotEmpty() ||
+                autoRows.any { it.items.isNotEmpty() || it.sources.any { s -> s.more && s.failure == null } })) return false
+            if (searched != AiKind.AUTO && sections.any { it.count > 0 || it.keepsLooking || it.loading }) return false
             failed(sections.firstNotNullOfOrNull { it.failure })
             return true
         }
 
         private fun showList(target: View? = null) {
+            val poster = lastPoster ?: firstPoster ?: autoRows.firstNotNullOfOrNull { it.pageAction() } ?: heroButton
             show(AiStage.RESULTS)
             paint(sortButton, searched)
-            (target?.takeIf { it.isShown } ?: lastPoster ?: firstPoster ?: heroButton).requestFocus()
+            (target?.takeIf { it.isShown } ?: poster).requestFocus()
         }
 
-        /** Auto: a titled row per catalog ("Movies 50+"), Search's posters side-scrolling under the top section. */
-        private fun addSection(grid: PosterGrid, section: AiSection, first: List<Meta>) {
-            val c = section.catalog
-            val type = when (c.type) {
+        // Match the hero's unscaled horizontal bounds even when the text scale changes.
+        private val autoLeft get() = (dp(SearchLayout.SIDE) / grow + .5f).toInt()
+        private val autoInset get() = dp(SearchLayout.SIDE - 2) + dp(2) - autoLeft
+
+        private fun addAutoRows(firstPages: Map<AiSection, List<Meta>>) {
+            setListPictureEndMargin(AUTO_RIGHT)
+            resultsScroll.translationX = -autoInset.toFloat()
+            results.setPadding(0, 0, 0, 0)
+            val grid = PosterGrid()
+            for (section in sections) {
+                val page = firstPages.getValue(section)
+                val type = section.catalog.type
+                if (type != "all" && (section.more || section.failure != null || page.any { it.type == type })) autoRow(type, grid)
+                if (type == "all" && (section.more || section.failure != null)) {
+                    autoRow("movie", grid)
+                    autoRow("series", grid)
+                }
+                addAutoPage(grid, section, page, autoPageOrder++)
+            }
+            paintAutoRows()
+        }
+
+        private fun autoRow(type: String, grid: PosterGrid): AutoRow {
+            autoRows.firstOrNull { it.type == type }?.let { return it }
+            val order = listOf("movie", "series").indexOf(type).takeIf { it >= 0 } ?: 2
+            val at = autoRows.indexOfFirst { it.order > order }.takeIf { it >= 0 } ?: autoRows.size
+            return AutoRow(type, order, grid).also {
+                autoRows.add(at, it)
+                results.addView(it.rail.scroller, 2 * at, LinearLayout.LayoutParams(-1, -2).apply { marginEnd = (dp(AUTO_RIGHT) / grow + .5f).toInt() - dp(2) - autoInset })
+                results.addView(it.footer, 2 * at + 1, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(2) })
+            }
+        }
+
+        private fun addAutoPage(grid: PosterGrid, section: AiSection, items: List<Meta>, order: Int) {
+            CinemaOnly.note(items)
+            for ((position, meta) in items.withIndex()) {
+                autoRow(meta.type, grid).add(section, AutoHit(meta, order, position))
+            }
+        }
+
+        private fun paintAutoRows() {
+            autoRows.forEach { it.paint() }
+            firstPoster = autoRows.firstNotNullOfOrNull { it.rail.cards.getOrNull(1) }
+            if (!autoHeroSeeded) (firstPoster?.tag as? Meta)?.let {
+                autoHeroSeeded = true
+                showInfo(it)
+            }
+        }
+
+        /** Each catalog keeps its own offset. A mixed catalog's page is distributed once, by actual media type. */
+        private inner class AutoRow(val type: String, val order: Int, private val grid: PosterGrid) {
+            val sources = sections.filterTo(linkedSetOf()) { it.catalog.type == type || it.catalog.type == "all" }
+            val items = mutableMapOf<String, AutoHit>()
+            private var ordered: List<Meta>? = null
+            private val filters = AiRowFilters()
+            private val label = when (type) {
                 "movie" -> getString(R.string.tab_movies)
                 "series" -> getString(R.string.tab_shows)
-                "all" -> c.name
-                else -> typeTabName(screen, c.type)
+                else -> typeTabName(screen, type)
             }
-            val name = if (type != c.name && sections.any { it !== section && it.catalog.type == c.type }) "${c.name} · $type" else type
-            val counter = aiText("", 11f, TEXT_3, semiBoldFace)
-            val label = aiText(name, HomeStyle.ROW_TITLE, face = heavyFace)
-            // Titles 179 dp apart, the first at 278 (6 under the grid's top), its posters 27 under it.
-            results.addView(row(label, counter, gap = 6), LinearLayout.LayoutParams(-2, dp(22)).apply {
-                marginStart = dp(2); topMargin = dp(if (results.childCount > 0) 13 else AI_TITLE_ROOM)
-            })
-            val rail = HorizontalCardRail(screen, grid.gap, dp(2), dp(2), paddingEndPx = dp(8))
-            rail.scroller.tag = rail
-            rail.scroller.isFocusable = false
-            results.addView(rail.scroller, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3) })
+            private val budget = resources.displayMetrics.widthPixels - autoLeft - (dp(AUTO_RIGHT) / grow + .5f).toInt() - 9 * dp(8)
+            private val width = budget / 10
+            private val height = (budget * 3 + 10) / 20
+            // Spread rounding pixels over nine gaps so the tenth card meets the picture edge.
+            val rail = HorizontalCardRail(screen, dp(8), dp(2), dp(4),
+                gapAdjustment = { i -> (i * (budget % 10) + 4) / 9 }).apply {
+                scroller.tag = this
+                scroller.isFocusable = false
+            }
             val footer = LinearLayout(screen).apply { gravity = Gravity.CENTER_VERTICAL }
-            results.addView(footer, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(2) })
-            var loadedStart = 0
-            var loadedEnd = 0
-            fun loadWindow() {
-                // Keep the final full screen visible when there is no further room to scroll.
-                val start = (minOf(rail.selected, rail.cards.size - 8) - 2).coerceAtLeast(0)
-                val end = minOf(rail.cards.size, rail.selected + 11)
-                for (i in loadedStart until loadedEnd) if (i !in start until end) rail.cards[i].unload()
-                for (i in start until end) if (i !in loadedStart until loadedEnd) rail.cards[i].load()
-                loadedStart = start
-                loadedEnd = end
-            }
-            fun append(items: List<Meta>) {
-                footer.removeAllViews()
-                counter.text = section.label
-                fun load() {
-                    footer.removeAllViews()
-                    footer.addView(text(R.string.ai_more, SMALL, color = HomeStyle.PLOT))
-                    section.load(main, searchPool, prompt) { append(it) }
-                }
-                if (section.failure != null) {
-                    footer.addView(action(R.string.action_try_again) {
-                        lastPoster?.requestFocus()
-                        load()
-                    }, -2, dp(28))
-                } else if (section.count == 0) footer.addView(text(R.string.ai_row_empty, SMALL, color = TEXT_2))
-                CinemaOnly.note(items)
-                items.forEach { meta ->
-                    val index = rail.cards.size
-                    val card = grid.add(meta, rail = rail)
-                    if (firstPoster == null) {
-                        firstPoster = card
-                        // Give even the last rail room to scroll its heading to the viewport top.
-                        results.setPadding(0, 0, 0, maxOf(dp(32), resultsScroll.height - card.heightPx))
+            val tile = MediaCardView(screen, "", null, null, widthPx = width, heightPx = height,
+                dimAlpha = 0f, fadeIn = false, home = true)
+            private val look = HomeStyle.dressTile(screen, tile, label, "0")
+            private val count = (tile.getChildAt(0) as LinearLayout).let { words ->
+                // These ten-across tiles are narrower than Home. Keep the count above the filter mark.
+                val caption = words.getChildAt(0) as TextView
+                val layout = words.layoutParams as FrameLayout.LayoutParams
+                if (caption.paint.measureText(caption.text.toString()) > width - layout.leftMargin - layout.rightMargin) {
+                    layout.rightMargin = dp(5)
+                    caption.letterSpacing = 0f
+                    if (caption.paint.measureText(caption.text.toString()) > width - layout.leftMargin - layout.rightMargin) {
+                        layout.topMargin = tile.heightPx * 18 / 100
+                        caption.maxLines = 2
+                        caption.ellipsize = android.text.TextUtils.TruncateAt.END
                     }
-                    card.setOnFocusChanged { focused ->
-                        if (!focused) return@setOnFocusChanged
-                        showInfo(meta)
-                        rail.scrollToCard(index, snap = !animationsOn())
+                    words.layoutParams = layout
+                }
+                words.getChildAt(1) as TextView
+            }
+            private val loadingLabel = text(R.string.ai_more, SMALL, color = HomeStyle.PLOT)
+            private val emptyLabel = text(R.string.ai_row_empty, SMALL, color = TEXT_2)
+            private val retry = action(R.string.action_try_again) { more(failed = true) }
+            private val keepLooking = action(R.string.ai_keep_looking) { more() }
+            private var shown = emptyList<Meta>()
+            private var loaded = emptyList<MediaCardView>()
+            private var paused = false // an eligible page with no new matches leaves the next request to the viewer
+            private var repainting = false
+
+            init {
+                rail.appendCard(tile)
+                tile.setOnFocusChanged { focused ->
+                    look(if (focused) 2 else 0)
+                    if (focused) {
+                        lastPoster = tile
+                        rail.scrollToCard(0, snap = true)
                         loadWindow()
-                        if (section.more && !section.loading && section.failure == null && index + 10 >= rail.cards.size) load()
                     }
                 }
-                loadWindow()
-                if (items.isNotEmpty() && section.more && rail.scroller.hasFocus() && rail.selected + 10 >= rail.cards.size) load()
+                tile.setOnClickListener {
+                    filters.show(screen, providerOrder(), tile) { paintAutoRows() }
+                }
+                footer.addView(loadingLabel, -2, dp(28))
+                footer.addView(emptyLabel, -2, dp(28))
+                footer.addView(retry, -2, dp(28))
+                footer.addView(keepLooking, -2, dp(28))
             }
-            append(first)
+
+            fun pageAction() = listOf(retry, keepLooking).firstOrNull { it.visibility == View.VISIBLE }
+
+            fun add(section: AiSection, hit: AutoHit) {
+                sources.add(section)
+                val previous = items[hit.meta.id]
+                if (previous == null || hit.page < previous.page) {
+                    items[hit.meta.id] = hit
+                    ordered = null
+                }
+            }
+
+            private fun providerOrder() = ordered ?: items.values.sortedWith(compareBy(AutoHit::page, AutoHit::position))
+                .map { it.meta }.also { ordered = it }
+
+            private fun loadWindow() {
+                val start = (minOf(rail.selected, rail.cards.size - 10) - 2).coerceAtLeast(1)
+                val end = minOf(rail.cards.size, rail.selected + 12)
+                val window = rail.cards.subList(start, end).toList()
+                loaded.forEach { if (it !in window) it.unload() }
+                window.forEach { if (it !in loaded) it.load() }
+                loaded = window
+            }
+
+            fun paint() {
+                repainting = true
+                val next = filters.apply(providerOrder())
+                rail.scroller.visibility = if (items.isEmpty()) View.GONE else View.VISIBLE
+                if (next != shown) {
+                    val old = shown.getOrNull(rail.selected - 1)
+                    val focused = rail.scroller.hasFocus()
+                    val append = next.size >= shown.size && shown.indices.all { shown[it] === next[it] }
+                    val start = if (append) shown.size else 0
+                    val returnId = if (!append && !focused && rail.cards.any { it === lastPoster }) (lastPoster?.tag as? Meta)?.id else null
+                    if (!append) {
+                        if (focused) tile.requestFocus()
+                        for (i in rail.cards.lastIndex downTo 1) {
+                            forgetRailPoster(rail.cards[i])
+                            rail.removeCard(i)
+                        }
+                        loaded = emptyList()
+                    }
+                    shown = next
+                    for (i in start until shown.size) {
+                        val meta = shown[i]
+                        val card = grid.add(meta, focusIndex = 1, rail = rail, railWidth = width, railHeight = height)
+                        card.setOnFocusChanged { focused ->
+                            if (!focused) return@setOnFocusChanged
+                            showInfo(meta)
+                            val index = i + 1
+                            rail.scrollToCard(index, pinAt = if (index == 1) 0 else index,
+                                snap = repainting || !animationsOn(), remeasure = repainting)
+                            loadWindow()
+                            if (!repainting) nearEnd()
+                        }
+                    }
+                    if (!append) {
+                        val index = shown.indexOfFirst { it.id == old?.id } + 1
+                        // Show can retain a return target in this rail even though it does not have focus.
+                        if (returnId != null) lastPoster = rail.cards[shown.indexOfFirst { it.id == returnId } + 1]
+                        if (focused && index != 0) rail.cards[index].requestFocus()
+                        else rail.selectIndex(index)
+                    } else if (start == 0 && !focused && rail.cards.size > 1) rail.selectIndex(1)
+                    loadWindow()
+                }
+                val pending = sources.any { it in autoPending }
+                val failed = sources.any { it.failure != null }
+                val more = sources.any { it.more && it !in autoPending && it.failure == null }
+                val value = shown.size.toString() + if (shown.isNotEmpty() && (pending || sources.any { it.more })) "+" else ""
+                if (count.text != value) {
+                    count.text = value
+                    tile.contentDescription = "$label $value"
+                }
+                val focus = footer.findFocus()
+                fun display(view: View, on: Boolean) { view.visibility = if (on) View.VISIBLE else View.GONE }
+                display(loadingLabel, pending)
+                display(retry, failed)
+                display(keepLooking, more && (shown.isEmpty() || paused || filters.active))
+                display(emptyLabel, items.isNotEmpty() && shown.isEmpty() && !pending && !failed && !more)
+                if (focus != null && focus.visibility == View.GONE && (!rail.scroller.isShown || !rail.focusSelected())) {
+                    (pageAction() ?: firstPoster?.takeIf { it.isShown } ?: heroButton).requestFocus()
+                }
+                repainting = false
+            }
+
+            private fun nearEnd() {
+                if (mode == AiStage.RESULTS && rail.scroller.hasFocus() && rail.selected > 0 &&
+                    rail.selected + 10 >= rail.cards.size && !paused && !filters.active) more()
+            }
+
+            private fun more(failed: Boolean = false) {
+                val next = sources.filter { it.more && it !in autoPending && (it.failure != null) == failed }
+                if (next.isEmpty()) return
+                paused = false
+                autoPending += next
+                val pages = mutableMapOf<AiSection, List<Meta>>()
+                // Reserve page order before requests answer, including across independent batches feeding the same rail.
+                val order = next.associateWith { autoPageOrder++ }
+                for (s in next) s.load(main, searchPool, prompt) { page ->
+                    pages[s] = page
+                    if (pages.size != next.size) return@load
+                    autoPending.removeAll(next)
+                    val sizes = autoRows.associateWith { it.items.size }
+                    for (source in next) addAutoPage(grid, source, pages.getValue(source), order.getValue(source))
+                    for (row in autoRows) {
+                        if (row.sources.none { it in pages }) continue
+                        if (row.items.size != sizes[row]) row.paused = false
+                        else if (row === this || row.rail.scroller.hasFocus()) row.paused = true
+                    }
+                    paintAutoRows()
+                    if (mode == AiStage.RESULTS && emptyResults()) return@load
+                    autoRows.firstOrNull { it.rail.scroller.hasFocus() }?.nearEnd()
+                }
+                paintAutoRows()
+            }
         }
 
         private var holes: List<View>? = null // the one-kind grid's empty posters while its next pages are read
@@ -1960,9 +2138,13 @@ class SearchActivity : ExploreScreen() {
 
         private fun followRow() {
             val row = results.focusedChild ?: return
-            val previous = results.getChildAt(results.indexOfChild(row) - 1)
-            // A row's title (Auto) or a line of the grid at the grid's top, as its first.
-            val top = if (row.tag is HorizontalCardRail) previous.top - dp(AI_TITLE_ROOM) else row.top - dp(RING_ROOM)
+            if (autoRows.isNotEmpty()) {
+                val y = resultsScroll.scrollY
+                val bottom = row.bottom - resultsScroll.height
+                resultsScroll.scrollTo(0, y.coerceIn(bottom.coerceAtMost(row.top), row.top).coerceAtLeast(0))
+                return
+            }
+            val top = row.top - dp(RING_ROOM)
             resultsScroll.scrollTo(0, top.coerceAtLeast(0))
         }
 
@@ -1972,6 +2154,10 @@ class SearchActivity : ExploreScreen() {
                 if (event.repeatCount == 0) when (mode) {
                     AiStage.IDLE -> { cancelRequests(); finish() }
                     AiStage.TYPE, AiStage.LISTEN, AiStage.MIC -> if (returnAction == null) idle() else if (!emptyResults()) showList(returnAction)
+                    AiStage.RESULTS -> {
+                        val row = autoRows.firstOrNull { it.rail.scroller.hasFocus() || it.footer.hasFocus() }
+                        if (row != null && row.tile.isShown && !row.tile.isFocused) row.tile.requestFocus() else cancelWait()
+                    }
                     else -> cancelWait() // the wait, or results that can't come back: their reads stop
                 }
                 return true
@@ -2023,7 +2209,7 @@ class SearchActivity : ExploreScreen() {
                 val next = results.getChildAt(i)
                 val rail = next.tag as? HorizontalCardRail
                 if (rail != null) {
-                    if (rail.focusSelected()) return true
+                    if (next.isShown && rail.focusSelected()) return true
                 } else card(next, column)?.let { return it.requestFocus() }
                 if (rail == null && next.hasFocusable()) return next.requestFocus()
                 i += step
@@ -2477,7 +2663,7 @@ class SearchActivity : ExploreScreen() {
         private const val PICK_PROFILE = 391
         private const val ASK_AI = 392
         const val ARRIVAL_DROP = 40 // dp the page sits lower while the remote is in the top bar
-        const val AI_TITLE_ROOM = 6 // dp from the grid's top to Ask AI's first row title (Auto), at 278
+        private const val AUTO_RIGHT = 24 // right edge shared by the Auto rails and the hero picture
         const val ARRIVE_MS = 200L
         const val ACTION_PAD = 12 // Voice's and Keyboard's sides inside their focus pill
         const val CAPSULE_H = 30 // the top bar's Keyboard | Voice capsule, as tall as a page's name focused

@@ -716,6 +716,11 @@ abstract class ExploreScreen : Screen() {
         loadedBand = -1
     }
 
+    internal fun forgetRailPoster(card: MediaCardView) {
+        card.unload()
+        catalogueCards.remove(card)
+    }
+
     /** Close the one gap, retaining the neighbours' loaded pictures and their focus targets. */
     protected fun removeWatchlistPoster(index: Int, previousFocus: Int): Boolean {
         val total = shownWatchlist?.items?.size ?: return false
@@ -888,11 +893,12 @@ abstract class ExploreScreen : Screen() {
             }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(RING_ROOM); bottomMargin = rowGap })
         }
 
-        fun add(meta: Meta, at: Int = results.childCount, focusIndex: Int = 0, rail: HorizontalCardRail? = null): MediaCardView {
+        @JvmOverloads fun add(meta: Meta, at: Int = results.childCount, focusIndex: Int = 0, rail: HorizontalCardRail? = null,
+                railWidth: Int = width, railHeight: Int = railWidth * 3 / 2): MediaCardView {
             val saved = meta.savedPart
             val still = saved?.part?.episode != null
-            val cellWidth = if (still) width * 2 + gap else width
-            val cellHeight = if (still) cellWidth * 9 / 16 else width * 3 / 2
+            val cellWidth = if (still) railWidth * 2 + gap else railWidth
+            val cellHeight = if (still) cellWidth * 9 / 16 else railHeight
             var position = at
             if (sections != null) {
                 val next = saved?.section ?: R.string.section_titles
@@ -1420,6 +1426,14 @@ abstract class ExploreScreen : Screen() {
         clearPicture()
         clearWash()
         band.text = name
+    }
+
+    protected fun setListPictureEndMargin(end: Int) {
+        val layout = picture.layoutParams as FrameLayout.LayoutParams
+        if (layout.marginEnd != dp(end)) {
+            layout.marginEnd = dp(end)
+            picture.layoutParams = layout
+        }
     }
 
     /**
