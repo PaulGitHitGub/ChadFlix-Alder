@@ -220,30 +220,6 @@ class CastTest {
     }
 
     @Test
-    fun searchAndListCastKeepTheSameCentresAndGuttersAtLarge() {
-        for (density in listOf(2f, 2.3f)) { // 1080p, Text and Poster Size 100% and 115%
-            fun px(dp: Int) = (dp * density).toInt()
-            val step = px(SearchLayout.CAST_STEP)
-            val face = px(SearchLayout.CAST_FACE)
-            val name = px(SearchLayout.CAST_NAME)
-            val first = px(SearchLayout.SIDE) - px(SearchLayout.CAST_INSET)
-            assertEquals(px(SearchLayout.SIDE), first + (step - face) / 2)
-            assertEquals(px(56), step)
-            assertTrue(step - face >= px(12))
-            assertEquals(step - px(6), name) // retain all the room formerly available with end padding
-            assertEquals(3 * density, (name - face) / 2f, 0.5f)
-        }
-    }
-
-    @Test
-    fun listHeroUsesFourSlotsIfEvenTheFifthNameNeedsMoreRoom() {
-        val names = listOf("Tom Hanks", "Tim Allen", "Don Rickles", "Jim Varney", "Wallace Shawn")
-        assertEquals(5, SearchLayout.castSlots(names) { true })
-        for (long in names) assertEquals(4, SearchLayout.castSlots(names) { it != long })
-        assertEquals(4, SearchLayout.castSlots(names) { false })
-    }
-
-    @Test
     fun castNamesShareTheLargestSizeAtWhichEveryNameIsWhole() {
         // One "px" per letter at size 10, a 10 px line: "Castellaneta" (12) needs 8.33 or less, and every name gets it.
         val whole = { name: String, size: Float -> name.split(' ').all { it.length * size / 10f <= 10f } }

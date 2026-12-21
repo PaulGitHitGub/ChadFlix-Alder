@@ -2277,12 +2277,81 @@ public class VoiceTest {
             LinearLayout card = (LinearLayout) faces.getChildAt(i);
             assertEquals(View.VISIBLE, card.getVisibility());
             assertBounds(card, i * 144, 0, 128, 168);
+            assertNull("Static cast portraits should have no rectangular background", card.getBackground());
             assertBounds(card.getChildAt(0), 20, 12, 88, 88);
             TextView name = (TextView) card.getChildAt(1);
             assertEquals(112, name.getTop());
             assertEquals(22f, name.getTextSize(), 0.01f);
             assertEquals(2, name.getMaxLines());
             assertEquals(android.text.TextUtils.TruncateAt.END, name.getEllipsize());
+        }
+    }
+
+    /** Search from Home, from a More tile and from Calendar, at Normal and app Large: the same four-person cast row. */
+    @Test public void castRowOnSearchPages() throws Exception {
+        enableSpeech();
+        for (int scale : new int[]{100, 115}) {
+            app.getSharedPreferences("settings", 0).edit().putInt("uiScale", scale).commit();
+            CastRowTest.seed(art, "movie", "fixture0", CastRowTest.CAST, 4);
+            for (String route : new String[]{"search", "more", "calendar"}) {
+                Intent intent = new Intent(app, SearchActivity.class);
+                if (route.equals("more")) intent.putExtra("row", "new").putExtra("type", "movie");
+                if (route.equals("calendar")) intent.putExtra("calendar", true);
+                var page = Robolectric.buildActivity(SearchActivity.class, intent).create();
+                activity = page.get();
+                setField(activity, "searched", "");
+                page.start().resume().visible().windowFocusChanged(true);
+                advance(500);
+                var grid = activity.new PosterGrid();
+                String[] images = {"dune2","interstellar","shawshank","darkknight","inception","parasite","matrix","oppenheimer",
+                    "pulpfiction","arrival","whiplash","knivesout","yourname","getout"};
+                for (int i = 0; i < images.length; i++) {
+                    var item = new JSONObject().put("name", "Dune: Part Two").put("type", "movie").put("id", "tmdb:fixture" + i)
+                        .put("imdbRating", "8.4").put("releaseInfo", "2024").put("genres", new JSONArray().put("Science Fiction")).put("runtime", "167 min")
+                        .put("description", "Follow the mythic journey of Paul Atreides as he unites with Chani and the Fremen while on a path of revenge against the conspirators who destroyed his family.");
+                    if (art != null) item.put("poster", base() + "/" + images[i] + "-p.jpg").put("background", base() + "/dune2-b.jpg");
+                    grid.add(new Meta(item, null), ((LinearLayout) getField(activity, "results")).getChildCount(), 0, null).load(null);
+                }
+                advance(550);
+                if (art != null) Thread.sleep(550);
+                advance(500);
+                LinearLayout faces = getField(activity, "infoFaces");
+                until(() -> faces.getChildAt(0).getVisibility() == View.VISIBLE);
+                MediaCardView first = CastRowTest.firstPoster(getField(activity, "results"));
+                assertTrue(first.requestFocus());
+                advance(1000);
+                settle();
+                CastRowTest.shoot(activity, route + (scale == 100 ? "" : "-large"));
+                CastRowTest.assertRow(faces, 360, CastRowTest.CAST.subList(0, 4), scale != 100);
+                CastRowTest.assertAround(activity, faces, 12, 8, scale != 100);
+                assertFalse(faces.hasFocus());
+                page.pause().stop().destroy();
+            }
+        }
+    }
+
+    /** Ask AI at Normal and app Large: the same row, whose spacing the other pages copy. */
+    @Test public void castRowOnAiSearch() throws Exception {
+        for (int scale : new int[]{100, 115}) {
+            if (scale != 100) {
+                controller.pause().stop().destroy();
+                app.getSharedPreferences("settings", 0).edit().putInt("uiScale", scale).commit();
+                controller = Robolectric.buildActivity(SearchActivity.class, new Intent(app, SearchActivity.class)
+                    .putExtra("aiSearch", true)).setup();
+                activity = controller.get();
+                ai = getField(activity, "ai");
+                advance(750);
+            }
+            CastRowTest.seed(art, "movie", "fixture0", CastRowTest.CAST, 4);
+            mode = "grid";
+            ask("Slow-Burn Sci-Fi About Grief", false);
+            LinearLayout faces = getField(activity, "infoFaces");
+            until(() -> faces.getChildAt(0).getVisibility() == View.VISIBLE);
+            settle();
+            CastRowTest.shoot(activity, scale == 100 ? "ai" : "ai-large");
+            CastRowTest.assertRow(faces, 360, CastRowTest.CAST.subList(0, 4), scale != 100);
+            CastRowTest.assertAround(activity, faces, 16, 0, scale != 100);
+            assertFalse(faces.hasFocus());
         }
     }
 
