@@ -3101,6 +3101,10 @@ public class RoomPlayScenesTest {
     }
 
     private androidx.media3.ui.SubtitleView subs(Cue cue, Cue... more) {
+        return subs(0, cue, more);
+    }
+
+    private androidx.media3.ui.SubtitleView subs(long presentationTimeUs, Cue cue, Cue... more) {
         PlayerView v = getField(player, "view");
         androidx.media3.ui.SubtitleView sv = v.getSubtitleView();
         callInstanceMethod(player, "useSubtitleAppearance", ClassParameter.from(androidx.media3.ui.SubtitleView.class, sv)); // the app's look
@@ -3116,7 +3120,7 @@ public class RoomPlayScenesTest {
         List<Cue> cues = new ArrayList<>();
         if (cue != null) cues.add(cue);
         cues.addAll(Arrays.asList(more));
-        CueGroup group = new CueGroup(cues, 0);
+        CueGroup group = new CueGroup(cues, presentationTimeUs);
         decoder.currentCues = group;
         sv.setCues(group.cues);
         callInstanceMethod(player, "cuesCame", ClassParameter.from(List.class, group.cues));
@@ -3315,7 +3319,9 @@ public class RoomPlayScenesTest {
         // A foot cue so tall it starts above the middle: the chat keeps its corner.
         open(plain(false), false);
         window = getField(layer(), "chatWindow");
-        subs("We have to leave before the window closes.", "2", "3", "4", "5", "6", "7", "8", "9", "10");
+        // Dialogue prefixes preserve the file's ten lines through caption reflow.
+        subs("- We have to leave before the window closes.", "- Is the hatch ready?", "- Almost.", "- How much time?",
+            "- Ten seconds.", "- Check your helmet.", "- It’s locked.", "- Take my hand.", "- Ready?", "- Go.");
         assertTrue(layer().getSubsTouch());
         assertTrue("it starts above the middle " + layer().getTouchTop(), layer().getTouchTop() < 1080 / 2);
         RoomPlayUi.INSTANCE.show(play(people(false, W), null, null, null, List.of(), List.of(new Reaction(1, PRIYA_S, 1)), false, false));
@@ -3518,19 +3524,22 @@ public class RoomPlayScenesTest {
         done();
     }
 
-    /** The party over with a cue beside the chat up: it stays until it ends; the next one is the normal player's. */
+    /** The party over with a cue beside the chat up: an equal gapless update stays there; a new cue returns to the middle. */
     @Test public void theNextCueIsCentredWhenThePartyEnds() throws Exception {
         animations(false);
         open(plain(false), false);
         RoomPlayUi.INSTANCE.show(chatting(designChat(1)));
         idle(50);
-        androidx.media3.ui.SubtitleView sv = subs("We have to leave before the window closes.");
+        Cue first = new Cue.Builder().setText("We have to leave before the window closes.").build();
+        androidx.media3.ui.SubtitleView sv = subs(1_000_000L, first);
         int[] beside = ink(sv);
         assertTrue(beside[0] >= 640);
         RoomPlayUi.INSTANCE.show(null);
         idle(50);
         assertArrayEquals("the cue up stays", beside, ink(sv));
-        subs("We have to leave before the window closes.");
+        subs(4_000_000L, first.buildUpon().build());
+        assertArrayEquals("the equal cue without a gap stays", beside, ink(sv));
+        subs(7_000_000L, first.buildUpon().setText("We have to leave before the doors close.").build());
         assertCentred("the next one", ink(sv));
         host.finish();
     }
@@ -5473,7 +5482,8 @@ public class RoomPlayScenesTest {
         List<Cue> both = lowered(List.of(top, second));
         assertEquals("the higher under the pill row", at(row)[1] + row.getHeight() + 16, cueTopPx(sv, both.get(0)), 1);
         assertEquals("the spacing kept", 0.15f - 0.08f, both.get(1).line - both.get(0).line, 1e-4f);
-        callInstanceMethod(player, "showCues", ClassParameter.from(List.class, List.of(top)));
+        callInstanceMethod(player, "showCues", ClassParameter.from(List.class, List.of(top)),
+            ClassParameter.from(boolean.class, false));
         shot("top-subs-under-continue-without");
         // The wait over: back where the film puts it.
         RoomPlayUi.INSTANCE.show(plain(true));
@@ -5488,7 +5498,8 @@ public class RoomPlayScenesTest {
         assertEquals(View.VISIBLE, ((View) getField(layer(), "offNote")).getVisibility());
         moved = lowered(List.of(top));
         assertEquals("under the chip", at(stack)[1] + stack.getHeight() + 16, cueTopPx(sv, moved.get(0)), 1);
-        callInstanceMethod(player, "showCues", ClassParameter.from(List.class, List.of(top)));
+        callInstanceMethod(player, "showCues", ClassParameter.from(List.class, List.of(top)),
+            ClassParameter.from(boolean.class, false));
         shot("top-subs-under-face-chip");
         done();
         // The normal player: as the film places it.
@@ -5496,7 +5507,8 @@ public class RoomPlayScenesTest {
         subs("x");
         idle(50);
         assertSame(top, lowered(List.of(top)).get(0));
-        callInstanceMethod(player, "showCues", ClassParameter.from(List.class, List.of(top)));
+        callInstanceMethod(player, "showCues", ClassParameter.from(List.class, List.of(top)),
+            ClassParameter.from(boolean.class, false));
         shot("top-subs-normal-player"); // where the film puts it, for comparison
         host.finish();
     }

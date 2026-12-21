@@ -269,7 +269,11 @@ public class MyListsScenesTest {
         key(KeyEvent.KEYCODE_DPAD_CENTER);
         assertEquals("poster:0", tag());
         String list = words(view());
-        assertTrue(list, list.contains("Watchlist") && list.contains("1 of 87") && list.contains("87 Titles · 5 New · Updated 2 Hours Ago")
+        // The two-hour fixture is on the previous calendar day during overnight runs.
+        boolean sameDay = java.time.Instant.ofEpochMilli(now - 2 * 3_600_000L)
+            .atZone(java.time.ZoneId.systemDefault()).toLocalDate().equals(LocalDate.now());
+        String updated = sameDay ? "Updated 2 Hours Ago" : "Updated Yesterday";
+        assertTrue(list, list.contains("Watchlist") && list.contains("1 of 87") && list.contains("87 Titles · 5 New · " + updated)
             && list.contains("New"));
         shot("02-list-opened");
         shot("15-rail-list");

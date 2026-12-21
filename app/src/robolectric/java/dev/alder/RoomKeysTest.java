@@ -53,6 +53,7 @@ abstract class RoomActivityFixture extends RoomPlaybackFixture {
                     case "getBufferedPosition": return (runningFrom > 0 ? now() - runningFrom : position) + bufferedAhead;
                     case "isCurrentMediaItemLive": return false;
                     case "stop": stops++; playing = false; break;
+                    case "getCurrentCues": return androidx.media3.common.text.CueGroup.EMPTY_TIME_ZERO;
                     case "getCurrentTracks": return androidx.media3.common.Tracks.EMPTY;
                     case "getTrackSelectionParameters": return trackChoices;
                     case "setTrackSelectionParameters": trackChoices = (androidx.media3.common.TrackSelectionParameters) args[0]; break;
