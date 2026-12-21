@@ -4884,7 +4884,7 @@ class MainActivity : Screen() {
                 if (news == 0) return@apply
                 append(MyListsView.DOT)
                 val from = length
-                append(getString(R.string.lbx_new_count, news))
+                append(newCountLabel(news))
                 setSpan(android.text.style.ForegroundColorSpan(TUNGSTEN), from, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
             val updated = at.takeIf { it > 0 }?.let(::updatedLine).orEmpty()
@@ -5609,9 +5609,9 @@ class MainActivity : Screen() {
             screen = this@MainActivity,
             cardGapPx = dp(gap),
             paddingStartPx = inset,
-            paddingTopPx = dp(when { grid -> LIST_TOP_ROOM; hasCaption || parts -> LIST_ROW_TOP_ROOM; else -> ROW_TOP_ROOM }),
+            paddingTopPx = dp(when { grid -> LIST_TOP_ROOM; else -> ROW_TOP_ROOM }),
             paddingEndPx = endInset,
-            paddingBottomPx = when { parts -> dp(18); hasCaption -> dp(LIST_FACTS_GAP); compact -> dp(24); grid -> dp(GRID_ROW_BOTTOM); coverRow -> rowBottom - coverSlack; else -> rowBottom },
+            paddingBottomPx = when { hasCaption -> dp(LIST_FACTS_GAP); compact -> dp(24); grid -> dp(GRID_ROW_BOTTOM); coverRow -> rowBottom - coverSlack; else -> rowBottom },
             wideMotion = wide,
             rightFadePx = if (polishedRail) dp(30) else 0,
             cullLeft = !homeRow, // the card before the focused one peeks in at the left edge
