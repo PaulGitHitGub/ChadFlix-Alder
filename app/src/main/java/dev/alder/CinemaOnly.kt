@@ -288,6 +288,9 @@ object CinemaOnly {
         else if (root is android.view.ViewGroup) for (i in 0 until root.childCount) remark(root.getChildAt(i), focused)
     }
 
+    /** The regional check can change independently of the release slate and its dates. */
+    internal fun titleStatusVersion(id: String) = checks[id]
+
     /** The title page shows "In Theaters Only" or, with a date, "In Theaters Only · Streaming in 5 Days"; with a good copy, "In Theaters · Stream Available". */
     fun line(context: Context, id: String): String? {
         if (checks[id]?.let { early(it, today()) } == true) return context.getString(R.string.in_theaters_stream)

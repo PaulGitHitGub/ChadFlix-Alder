@@ -289,7 +289,7 @@ internal object HomeStyle {
 
     /** The Home facts line's gold "Ends at" into [view], [left] ms from now: "Ends at" in TUNGSTEN at 80%, medium; the time in
      *  TUNGSTEN, semibold, tabular; [lead] (the lobby's " • ") in white before it. False, the words left alone, when [left] is
-     *  unknown (0). The title page and the lobby both draw it here, so they can't drift apart. */
+     *  unknown (0). The title page reuses [clockTime] and [styleEndsTime]. */
     fun showEndsAt(view: TextView, left: Long, medium: android.graphics.Typeface, semiBold: android.graphics.Typeface, lead: String = ""): Boolean {
         view.setTextColor(Screen.TUNGSTEN and 0xCCFFFFFF.toInt())
         view.typeface = medium
@@ -298,13 +298,17 @@ internal object HomeStyle {
         val time = clockTime(view.context, System.currentTimeMillis() + left)
         val line = lead + view.context.getString(R.string.details_ends_at, time)
         if (view.text.toString() == line) return true // the same minute: nothing to redraw
-        val at = line.indexOf(time, lead.length)
         view.text = android.text.SpannableString(line).apply {
             if (lead.isNotEmpty()) setSpan(android.text.style.ForegroundColorSpan(WHITE), 0, lead.length, 0)
-            setSpan(android.text.style.ForegroundColorSpan(Screen.TUNGSTEN), at, at + time.length, 0)
-            if (android.os.Build.VERSION.SDK_INT >= 28) setSpan(android.text.style.TypefaceSpan(semiBold), at, at + time.length, 0)
+            styleEndsTime(this, time, semiBold, lead.length)
         }
         return true
+    }
+
+    internal fun styleEndsTime(words: android.text.Spannable, time: String, semiBold: android.graphics.Typeface, start: Int = 0) {
+        val at = android.text.TextUtils.indexOf(words, time, start)
+        words.setSpan(android.text.style.ForegroundColorSpan(Screen.TUNGSTEN), at, at + time.length, 0)
+        if (android.os.Build.VERSION.SDK_INT >= 28) words.setSpan(android.text.style.TypefaceSpan(semiBold), at, at + time.length, 0)
     }
 
     internal fun clockTime(c: Context, at: Long): String = android.text.format.DateFormat.format(
