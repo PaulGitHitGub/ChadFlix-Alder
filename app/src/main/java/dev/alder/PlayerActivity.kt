@@ -2703,7 +2703,9 @@ class PlayerActivity : Screen() {
         }
         val firstDown = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
         // A dedicated Stop press ends solo playback without opening Back's confirmation.
-        if (event.keyCode == KeyEvent.KEYCODE_MEDIA_STOP && !isTrailer && roomExit == null && room == null) {
+        if (event.keyCode == KeyEvent.KEYCODE_MEDIA_STOP && !isTrailer && roomExit == null) {
+            // A departed room can still be showing the Continue Alone notice.
+            room?.key(event, shown)?.let { return it || super.dispatchKeyEvent(event) }
             if (firstDown && !event.isCanceled && !isFinishing && !isDestroyed) {
                 if (::player.isInitialized) player.pause()
                 resolvingStreams?.cancel()
