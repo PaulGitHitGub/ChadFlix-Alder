@@ -2258,6 +2258,33 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertFalse(screen.isFinishing());
     }
 
+    @Test public void stopSilencesSoloPlaybackWhileContinueAloneNoticeIsAttached() {
+        playFilm();
+        RoomPlayLayer layer = mountLayer();
+        tick(1000);
+        assertTrue("the room started playback", playing);
+        timeline(6, "paused", "pause", 0, 1, 1, 1, now() + 1000, "watching", true);
+        tick(1000);
+        assertFalse("the room paused playback", playing);
+
+        press(KeyEvent.KEYCODE_BACK, false);
+        View continueAlone = find(layer, screen.getString(R.string.rp_continue_alone));
+        assertNotNull(continueAlone);
+        assertTrue(continueAlone.performClick());
+        assertTrue(session.getClosed());
+        assertNull(getField(screen, "roomExit"));
+        assertTrue("Continue Alone resumes playback", playing);
+        assertFalse(screen.isFinishing());
+        assertSame(layer, getField(screen, "room"));
+        assertTrue(layer.isAttachedToWindow());
+        assertEquals(NoticeKind.ALONE, playUI.getState().getNotice().getKind());
+
+        // Send key-down before the Continue Alone notice goes away.
+        assertTrue(screen.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_STOP)));
+        assertFalse("the first Stop down pauses the solo movie", playing);
+        assertTrue(screen.isFinishing());
+    }
+
     /** Fix 18: the host's End for Everyone in the movie ends the room and closes the player, with nothing left playing. */
     @Test public void endForEveryoneClosesTheHostsPlayerOnceTheRoomAnswers() {
         RoomPlayerBridge actions = playFilm();
