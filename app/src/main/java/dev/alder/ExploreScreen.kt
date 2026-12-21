@@ -66,14 +66,6 @@ internal object SearchLayout {
     const val LIST_GRID_TOP = 276
     const val LIST_HEADING = 32 // a list names itself on a line at the top (A-915): its hero and posters start this much lower
     const val CAST_FACE = 44
-    const val CAST_STEP = CAST_FACE + 12
-    const val CAST_NAME = CAST_STEP - 6 // same 50 dp for whole names, now 3 dp beyond each edge of the face
-    const val CAST_INSET = (CAST_STEP - CAST_FACE) / 2
-    const val CAST_FACES = 5
-    const val WIDE_NAME = 69
-
-    fun castSlots(names: List<String>, fits: (String) -> Boolean) =
-        if (names.all(fits)) CAST_FACES else CAST_FACES - 1
 }
 
 /**
@@ -771,9 +763,12 @@ abstract class ExploreScreen : Screen() {
         heading.translationY = if (mixed) dp(196 - 12 + SearchLayout.LIST_HEADING).toFloat() else 0f
         heading.translationX = if (mixed) -dp(12).toFloat() else 0f
         val controls = sortButton.view.parent as View
-        controls.translationX = if (mixed) dp(SearchLayout.SIDE - LIST_BLOCK_X).toFloat() else 0f
-        controls.translationY = if (mixed) dp(218 - LIST_BLOCK_TOP - LIST_BAND_H - LIST_BLOCK_GAP).toFloat() else 0f
+        controls.translationX = if (mixed) dp(SearchLayout.SIDE - CARDS_BLOCK_X).toFloat() else 0f
+        controls.translationY = if (mixed) dp(218 - CARDS_BLOCK_TOP - LIST_BAND_H - LIST_BLOCK_GAP).toFloat() else 0f
         infoFaces.visibility = if (mixed) View.GONE else View.VISIBLE
+        // With no cast row under it, a mixed list's plot keeps its fifth line.
+        infoOverview.maxLines = if (mixed) 5 else SEARCH_PLOT_LINES
+        infoOverview.layoutParams = infoOverview.layoutParams.apply { height = dp(if (mixed) 106 else 96) }
         val top = if (mixed) SearchLayout.LIST_GRID_TOP else SearchLayout.LIST_GRID_TOP + SearchLayout.LIST_HEADING
         resultsScroll.layoutParams = (resultsScroll.layoutParams as FrameLayout.LayoutParams).apply {
             topMargin = (dp(top) / grow).toInt() - dp(RING_ROOM)
@@ -1175,72 +1170,37 @@ abstract class ExploreScreen : Screen() {
         Images.load(person?.text("profile_path")?.let { "https://image.tmdb.org/t/p/w185$it" }, slot.getChildAt(0) as ImageView, dp(SearchLayout.CAST_FACE))
     }
 
+    /**
+     * The cast row every results page shares: four 64 x 84 dp places, 8 dp apart, that stay put while the remote moves.
+     * Round faces and names only, no card or border behind them (owner, 2026-12-21).
+     */
     private fun castFaces() = LinearLayout(this).apply {
-        val cards = !letterboxdList
-        repeat(if (cards) 4 else SearchLayout.CAST_FACES) { i ->
+        repeat(4) { i ->
             addView(column(Gravity.CENTER_HORIZONTAL).apply {
                 clipChildren = true
-                if (cards) {
-                    background = rounded(0x06FFFFFF, 7).apply { setStroke(dp(1), 0x29FFFFFF) }
-                    setPadding(0, dp(6), 0, 0)
-                }
+                setPadding(0, dp(6), 0, 0)
                 addView(FaceView(this@ExploreScreen).apply {
                     background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(PLACEHOLDER) }
                     clipToOutline = true
                 }, LinearLayout.LayoutParams(dp(SearchLayout.CAST_FACE), dp(SearchLayout.CAST_FACE)))
-                addView(text("", LIST_CAST_SP, color = HomeStyle.WHITE).onArt().apply {
-                    gravity = Gravity.CENTER_HORIZONTAL; maxLines = 2
-                    if (cards) { includeFontPadding = false; setLines(2) }
+                addView(text("", CAST_SP, color = HomeStyle.WHITE).onArt().apply {
+                    gravity = Gravity.CENTER_HORIZONTAL; includeFontPadding = false; setLines(2)
                     ellipsize = TextUtils.TruncateAt.END
                     hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
-                    breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE // as nameWhole measures
-                }, LinearLayout.LayoutParams(dp(if (cards) 58 else SearchLayout.CAST_NAME), -2).apply { topMargin = dp(if (cards) 6 else 4) })
+                    breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
+                }, LinearLayout.LayoutParams(dp(58), -2).apply { topMargin = dp(6) })
                 visibility = View.INVISIBLE
-            }, if (cards) LinearLayout.LayoutParams(dp(64), dp(84)).apply {
-                if (i > 0) marginStart = dp(8)
-            } else LinearLayout.LayoutParams(dp(SearchLayout.CAST_STEP), -2))
+            }, LinearLayout.LayoutParams(dp(64), dp(84)).apply { if (i > 0) marginStart = dp(8) })
         }
     }
 
-    /** Only lists adapt their face count and caption width to the names. */
     private fun faceNames(cast: List<JSONObject>) {
-        if (infoFaces.childCount == 0) return
-        if (!letterboxdList) {
-            for (i in 0 until infoFaces.childCount) {
-                val slot = infoFaces.getChildAt(i) as LinearLayout
-                val person = cast.getOrNull(i)
-                slot.visibility = if (person == null) View.INVISIBLE else View.VISIBLE
-                loadFace(slot, person)
-                (slot.getChildAt(1) as TextView).text = person?.text("name").orEmpty()
-            }
-            return
-        }
-        val names = cast.map { it.text("name").orEmpty() }
-        val paint = ((infoFaces.getChildAt(0) as LinearLayout).getChildAt(1) as TextView).paint
-        val slots = SearchLayout.castSlots(names) { nameWhole(it, paint, dp(SearchLayout.CAST_NAME), 2) }
-        val wide = slots < SearchLayout.CAST_FACES
-        val caption = dp(if (wide) SearchLayout.WIDE_NAME else SearchLayout.CAST_NAME)
-        val column = if (wide) caption else dp(SearchLayout.CAST_STEP)
-        val span = dp(SearchLayout.CAST_STEP * (SearchLayout.CAST_FACES - 1))
-        fun offset(i: Int) = (i * span + (slots - 1) / 2) / (slots - 1)
-        infoFaces.layoutParams = (infoFaces.layoutParams as LinearLayout.LayoutParams).apply {
-            marginStart = -(column - dp(SearchLayout.CAST_FACE)) / 2
-        }
         for (i in 0 until infoFaces.childCount) {
             val slot = infoFaces.getChildAt(i) as LinearLayout
-            val person = if (i < slots) cast.getOrNull(i) else null
-            slot.visibility = if (person == null) View.GONE else View.VISIBLE
-            slot.layoutParams = (slot.layoutParams as LinearLayout.LayoutParams).apply {
-                width = column
-                marginStart = if (i == 0) 0 else offset(i) - offset(i - 1) - column
-            }
+            val person = cast.getOrNull(i)
+            slot.visibility = if (person == null) View.INVISIBLE else View.VISIBLE
             loadFace(slot, person)
-            val label = slot.getChildAt(1) as TextView
-            label.layoutParams = label.layoutParams.apply { width = caption } // remeasure even after a one-line name
-            val name = names.getOrNull(i).orEmpty()
-            label.text = if (!wide) name else name.split(' ').joinToString(" ") {
-                TextUtils.ellipsize(it, paint, caption.toFloat(), TextUtils.TruncateAt.END)
-            }
+            (slot.getChildAt(1) as TextView).text = person?.text("name").orEmpty()
         }
     }
 
@@ -1274,7 +1234,7 @@ abstract class ExploreScreen : Screen() {
         }
         infoOverview = plotText("", HERO_OVERVIEW_SP).apply {
             ellipsize = TextUtils.TruncateAt.END
-            maxLines = if (letterboxdList) LIST_OVERVIEW_LINES else SEARCH_PLOT_LINES // the last ending in "…"
+            maxLines = SEARCH_PLOT_LINES // the last ending in "…"
         }
         val textW = dp(if (aiSearch) 416 else LIST_TEXT_W)
         infoFacts.maxWidth = textW * 2 / 3 // the genre is in it now (A-024); still room for the scores
@@ -1287,21 +1247,13 @@ abstract class ExploreScreen : Screen() {
                 addView(infoFacts, LinearLayout.LayoutParams(-2, -2))
                 addView(infoScores, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(14) })
             }, LinearLayout.LayoutParams(-2, dp(18)).apply { topMargin = dp(4) })
-            // Both Search layouts end the plot box at 173 dp, leaving 7 before the cast cards.
-            val plotHeight = when {
-                letterboxdList -> LIST_OVERVIEW_H
-                aiSearch -> 96 - AI_QUESTION_ROOM
-                else -> 96
-            }
+            // Every layout's plot box ends 7 dp before the cast row.
+            val plotHeight = if (aiSearch) 96 - AI_QUESTION_ROOM else 96
             addView(infoOverview, LinearLayout.LayoutParams(textW, dp(plotHeight)).apply { topMargin = dp(6) })
-            addView(infoFaces, LinearLayout.LayoutParams(-2, -2).apply {
-                if (letterboxdList) marginStart = -dp(SearchLayout.CAST_INSET) // keep the first face aligned with the plot
-                topMargin = dp(7)
-            })
+            addView(infoFaces, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(7) })
             visibility = View.INVISIBLE
         }
         val heroFull = FrameLayout(this).apply {
-            clipChildren = false // the first centred cast name extends past infoBody
             addView(picture, FrameLayout.LayoutParams(picture.widthPx, picture.heightPx, Gravity.END).apply {
                 marginEnd = dp(SearchLayout.SIDE); topMargin = dp(if (aiSearch) 12 else SearchLayout.LIST_PICTURE_TOP)
             })
@@ -1316,14 +1268,15 @@ abstract class ExploreScreen : Screen() {
             // The gold question and AI Search suffix, one line over the title, cut at the plot's width.
             if (aiSearch) addView(aiQuestion(aiPrompt().also { listName = it }),
                 FrameLayout.LayoutParams(textW, dp(16)).apply { marginStart = dp(SearchLayout.SIDE); topMargin = dp(11) })
-            // AI controls end level with the bottom of the cast cards.
+            // AI Search's and a list's controls end level with the bottom of the cast row.
+            val besideCards = aiSearch || letterboxdList
             val pillH = dp(LIST_BAND_H)
             addView(column(Gravity.START).apply {
                 addView(upper ?: View(this@ExploreScreen), LinearLayout.LayoutParams(-1, pillH))
                 addView(sort, LinearLayout.LayoutParams(-1, pillH).apply { topMargin = dp(LIST_BLOCK_GAP) })
             }, FrameLayout.LayoutParams(dp(if (aiSearch) AI_BLOCK_W else LIST_BLOCK_W), -2).apply {
-                leftMargin = dp(if (aiSearch) 324 else LIST_BLOCK_X)
-                topMargin = dp(if (aiSearch) 200 else LIST_BLOCK_TOP)
+                leftMargin = dp(if (besideCards) CARDS_BLOCK_X else LIST_BLOCK_X)
+                topMargin = dp(if (besideCards) CARDS_BLOCK_TOP else LIST_BLOCK_TOP)
             })
         }
         infoPanel = heroFull
@@ -2194,20 +2147,20 @@ abstract class ExploreScreen : Screen() {
         const val BLACK_FADE = 0xFF000000.toInt() // the pop-up's own black, under its arrows
         const val PLACEHOLDER = 0x14FFFFFF
         // A Letterboxd list's hero (design 5A, 1080p px ÷ 2): the band (the film's title) at 30 px, then (no title or
-        // logo under it) the facts at 106, up to five 41 px plot lines at 154, then 88 px faces at 380, 112 px
-        // apart, their names under them.
+        // logo under it) the facts at 106, up to four 41 px plot lines at 154, then the shared cast row's 128 x 168 px
+        // places at 424, 16 px apart.
         const val LIST_BAND_TOP = 15
         const val LIST_BODY_TOP = 49
         const val LIST_TEXT_W = 420
         const val LIST_LINE = 20.5f // dp from one plot line to the next
-        const val LIST_OVERVIEW_LINES = 5 // 5 × 20.5 = 102.5 dp of the 106
-        const val LIST_OVERVIEW_H = 106
         const val AI_QUESTION_ROOM = 11 // Ask AI's question line over the title moves the title, facts and plot down this much
-        const val LIST_CAST_SP = 11f
-        // Beside the cast (Neon's layout), a list's count or Search's Filters over Sort: one block 140 wide, 18 dp past
-        // the fifth face and 21 before the picture. Its top slot 196 to 222 on the faces' line (190 to 234; the count's
-        // words 206 to 222), Sort 12 under it, 234 to 260 on the names' line, 12 over the first row's focus ring (272).
-        const val LIST_BLOCK_X = SearchLayout.SIDE + (SearchLayout.CAST_FACES - 1) * SearchLayout.CAST_STEP + SearchLayout.CAST_FACE + 18 // 322
+        const val CAST_SP = 11f
+        // Beside the cast (Neon's layout), Search's Filters over Sort: one block 140 wide, 6 dp past the fourth place.
+        // Its top slot is 196 to 222, Sort 12 under it, 234 to 260. A list and Ask AI end their block with the cast row
+        // instead (180 to 264 before a list's heading), 8 dp past it.
+        const val LIST_BLOCK_X = 322
+        const val CARDS_BLOCK_X = 324
+        const val CARDS_BLOCK_TOP = 200
         const val LIST_BLOCK_W = 140
         const val AI_BLOCK_W = 128
         const val LIST_BLOCK_TOP = 196
