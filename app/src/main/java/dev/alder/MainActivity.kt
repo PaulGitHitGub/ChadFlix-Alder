@@ -3217,15 +3217,19 @@ class MainActivity : Screen() {
             val reason = failureOf(error)
             FailureLog.record(FailureLog.Operation.CATALOG, reason)
             val view = failed(failureMessage(if (p == Page.HOME || p == Page.LIBRARY || grid) R.string.library_load_failed else R.string.home_unreachable,
-                reason)) { showPage(page) }
+                reason)) { showPage(page); myLists?.enter() } // My Lists: the highlight waits on Filter for the answer
             failure = view
-            content.addView(view, 0, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(PAD) })
+            val lists = myLists // My Lists heads its list column with the card, so the arrows reach it
+            if (lists != null) lists.notice = view
+            else content.addView(view, 0, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(PAD) })
             continueSlot?.takeIf { it.parent == null }?.let { content.addView(it, 0) }
             openingSettled(continueToo = true) // nothing more to wait for: the message shows at once
-            view.post { if (view.isAttachedToWindow && !focusedSomething && !header.hasFocus()) view.getChildAt(1).requestFocus() }
+            // On My Lists a remote already moved is left where it is.
+            view.post { if (view.isAttachedToWindow && !focusedSomething && !(lists != null && touched) && !header.hasFocus()) view.getChildAt(1).requestFocus() }
         }
         fun clearFailure() {
             failure?.let(content::removeView)
+            myLists?.notice = null
             failure = null
         }
 
