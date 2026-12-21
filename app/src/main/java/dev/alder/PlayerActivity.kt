@@ -2702,6 +2702,16 @@ class PlayerActivity : Screen() {
                 "armed=$exitKeyDown canceled=${event.isCanceled}")
         }
         val firstDown = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
+        // A dedicated Stop press ends solo playback without opening Back's confirmation.
+        if (event.keyCode == KeyEvent.KEYCODE_MEDIA_STOP && !isTrailer && roomExit == null && room == null) {
+            if (firstDown && !event.isCanceled && !isFinishing && !isDestroyed) {
+                if (::player.isInitialized) player.pause()
+                resolvingStreams?.cancel()
+                resolvingStreams = null
+                finish()
+            }
+            return true
+        }
         if (firstDown && event.keyCode == KeyEvent.KEYCODE_MEDIA_STOP && highTrailer) {
             player.pause()
             resolvingStreams?.cancel()
