@@ -110,11 +110,15 @@ public class MyListsScenesTest {
 
     /** Letterboxd's lists, as the Stremboxd add-on's saved answers would give them. */
     private void letterboxd(MainActivity home) throws Exception {
-        JSONObject manifest = new JSONObject().put("id", "community.stremboxd").put("name", "Stremboxd").put("catalogs", new JSONArray());
-        Addon addon = new Addon(new JSONObject().put("manifest", manifest).put("transportUrl", "http://127.0.0.1/manifest.json"));
         String[][] specs = {{"letterboxd-watchlist", "Watchlist", "87"}, {"letterboxd-watchlist-anna", "Anna", "120"},
             {"letterboxd-watchlist-ben", "Ben", "92"}, {"letterboxd-list-horror", "Horror Essentials", "41"},
             {"letterboxd-list-criterion", "Criterion Gaps", "63"}, {"letterboxd-list-comfort", "Comfort Rewatches", "17"}};
+        letterboxd(home, specs);
+    }
+
+    private void letterboxd(MainActivity home, String[][] specs) throws Exception {
+        JSONObject manifest = new JSONObject().put("id", "community.stremboxd").put("name", "Stremboxd").put("catalogs", new JSONArray());
+        Addon addon = new Addon(new JSONObject().put("manifest", manifest).put("transportUrl", "http://127.0.0.1/manifest.json"));
         List<Pair<Addon.Catalog, List<Meta>>> lists = new ArrayList<>();
         for (String[] spec : specs) {
             List<Meta> metas = new ArrayList<>();
@@ -238,6 +242,206 @@ public class MyListsScenesTest {
 
     // ---------- scenes and keys ----------
 
+    @Test public void catalogueFilterChangesVisibleCards() throws Exception {
+        myLists(true, false);
+        String tag = "card:lbx:letterboxd-list-comfort";
+        assertNotNull(view().findViewWithTag(tag));
+        focusTag("pill:0");
+        key(KeyEvent.KEYCODE_DPAD_CENTER);
+        click(ShadowDialog.getLatestDialog(), "With Updates");
+        assertNull(view().findViewWithTag(tag));
+        assertNotNull(view().findViewWithTag("card:lbx:letterboxd-watchlist"));
+    }
+
+    @Test public void catalogueSortChangesVisibleOrder() throws Exception {
+        myLists(true, false);
+        focusTag("pill:1");
+        key(KeyEvent.KEYCODE_DPAD_CENTER);
+        click(ShadowDialog.getLatestDialog(), "A–Z");
+        View comfort = view().findViewWithTag("card:lbx:letterboxd-list-comfort");
+        View horror = view().findViewWithTag("card:lbx:letterboxd-list-horror");
+        int[] c = new int[2], h = new int[2];
+        comfort.getLocationOnScreen(c);
+        horror.getLocationOnScreen(h);
+        assertTrue(c[1] < h[1] || (c[1] == h[1] && c[0] < h[0]));
+    }
+
+    @Test public void disabledLetterboxdListDisappearsEvenWhenCachedAndPinned() throws Exception {
+        MainActivity home = myLists(true, false);
+        String id = "letterboxd-list-comfort";
+        HomeStyle.INSTANCE.setRowOn(home, "Lists:My Lists", "lbx:" + id, true);
+        HomeStyle.INSTANCE.setRowOn(home, "Letterboxd", id, false);
+        callInstanceMethod(home, "redrawLibrary");
+        idle(300);
+        assertNull(view().findViewWithTag("card:lbx:" + id));
+        assertNull(view().findViewWithTag("pin:lbx:" + id + ":0"));
+        assertNotNull(view().findViewWithTag("card:lbx:letterboxd-watchlist"));
+    }
+
+    private void redraw(MainActivity home) {
+        callInstanceMethod(home, "redrawLibrary");
+        idle(300);
+    }
+
+    private static int countTag(View root, String tag) {
+        int count = tag.equals(root.getTag()) ? 1 : 0;
+        if (root instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) root).getChildCount(); i++)
+            count += countTag(((ViewGroup) root).getChildAt(i), tag);
+        return count;
+    }
+
+    private void assertPinnedRailAndOneSoftRow() {
+        Object side = getField(view(), "side");
+        assertEquals(ListSource.PINNED, getField(side, "litGroup"));
+        List<?> rows = getField(side, "rows");
+        int soft = 0;
+        for (Object row : rows) if (Boolean.TRUE.equals(getField(row, "soft"))) {
+            soft++;
+            assertEquals(ListSource.PINNED, getField(row, "group"));
+        }
+        assertEquals("Only the current Pinned row is highlighted", 1, soft);
+    }
+
+    @Test public void compactPinsAppearOnceAndIndexReturnsFocusToTheirCards() throws Exception {
+        MainActivity home = myLists(true, false);
+        String id = "lbx:letterboxd-watchlist", other = "wl:Weekend Movies";
+        for (String pin : List.of(id, other)) HomeStyle.INSTANCE.setRowOn(home, "Lists:My Lists", pin, true);
+        HomeStyle.INSTANCE.saveRowOrder(home, "Lists:My Lists", List.of(id, other));
+        redraw(home);
+        assertEquals(1, countTag(view(), "head:PINNED"));
+        assertEquals(1, countTag(view(), "card:" + id));
+        assertEquals(1, countTag(view(), "card:" + other));
+        assertNull(view().findViewWithTag("pin:" + id + ":0"));
+        View card = view().findViewWithTag("card:" + id);
+        String metadata = words((View) card.getParent());
+        assertTrue(metadata, metadata.contains("87 Titles · 5 New") && metadata.contains("On My Lists") && metadata.contains("Updated"));
+        focusTag("card:" + id);
+        shot("17-compact-pins");
+        key(KeyEvent.KEYCODE_DPAD_LEFT);
+        assertEquals("src:PINNED", tag());
+        key(KeyEvent.KEYCODE_DPAD_CENTER);
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        assertEquals("sub:PINNED:" + id, tag());
+        assertNull(view().findViewWithTag("sub:LETTERBOXD:" + id));
+        shot("18-compact-pins-index");
+        key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertEquals("card:" + id, tag());
+        assertPinnedRailAndOneSoftRow();
+        key(KeyEvent.KEYCODE_DPAD_LEFT);
+        key(KeyEvent.KEYCODE_DPAD_DOWN);
+        assertEquals("sub:PINNED:" + other, tag());
+        key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertEquals("card:" + other, tag());
+        assertTrue("Index Right scrolls the second pin into view", focus().getGlobalVisibleRect(new android.graphics.Rect()));
+        key(KeyEvent.KEYCODE_DPAD_LEFT); // second card to first card
+        assertEquals("card:" + id, tag());
+        key(KeyEvent.KEYCODE_DPAD_LEFT); // first card to its Index sub-row
+        assertEquals("sub:PINNED:" + id, tag());
+        key(KeyEvent.KEYCODE_DPAD_CENTER);
+        assertEquals("poster:0", tag());
+        assertTrue(words(view()).contains("1 of 87")); // full list, beyond the old 20-title strip
+        assertPinnedRailAndOneSoftRow();
+        shot("19-compact-pin-opened");
+        key(KeyEvent.KEYCODE_BACK);
+        assertEquals("card:" + id, tag());
+    }
+
+    @Test public void unpinFromCompactCardRestoresSourceCardAndKeepsFocus() throws Exception {
+        MainActivity home = myLists(true, false);
+        String id = "wl:Weekend Movies";
+        HomeStyle.INSTANCE.setRowOn(home, "Lists:My Lists", id, true);
+        redraw(home);
+        focusTag("card:" + id);
+        hold();
+        android.app.Dialog menu = ShadowDialog.getLatestDialog();
+        assertTrue(words(menu.getWindow().getDecorView()).contains("Open"));
+        shot("20-compact-pin-actions");
+        click(menu, "Show on a Page…");
+        android.app.Dialog pages = ShadowDialog.getLatestDialog();
+        click(pages, "My Lists");
+        pages.dismiss();
+        idle(300);
+        assertFalse(HomeStyle.INSTANCE.rowsOn(home, "Lists:My Lists").optBoolean(id, false));
+        assertNull(view().findViewWithTag("head:PINNED"));
+        assertNull(view().findViewWithTag("src:PINNED"));
+        assertEquals(1, countTag(view(), "card:" + id));
+        assertEquals("card:" + id, tag());
+        key(KeyEvent.KEYCODE_DPAD_LEFT);
+        assertEquals("src:WATCHLISTS", tag());
+        key(KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertEquals("card:" + id, tag());
+        shot("21-unpinned-source-card");
+    }
+
+    @Test public void emptyPinHidesUntilPopulatedWithoutLosingPreference() throws Exception {
+        MainActivity home = myLists(false, false);
+        Watchlists lists = Settings.INSTANCE.watchlists$app(home);
+        lists.create("Empty Pin", null);
+        String id = "wl:Empty Pin";
+        HomeStyle.INSTANCE.setRowOn(home, "Lists:My Lists", id, true);
+        redraw(home);
+        assertNull(view().findViewWithTag("head:PINNED"));
+        assertNull(view().findViewWithTag("src:PINNED"));
+        assertNull(view().findViewWithTag("card:" + id));
+        assertTrue(HomeStyle.INSTANCE.rowsOn(home, "Lists:My Lists").optBoolean(id, false));
+        shot("22-empty-pin-hidden");
+        WatchTitle title = title("tt8999999", "movie", "Added Later", "2025");
+        lists.toggle("Empty Pin", title);
+        redraw(home);
+        assertNotNull(view().findViewWithTag("head:PINNED"));
+        assertEquals(1, countTag(view(), "card:" + id));
+        focusTag("card:" + id);
+        shot("23-empty-pin-populated");
+        lists.toggle("Empty Pin", title);
+        redraw(home);
+        assertNull(view().findViewWithTag("head:PINNED"));
+        assertNull(view().findViewWithTag("src:PINNED"));
+        assertNull(view().findViewWithTag("card:" + id));
+        assertTrue(HomeStyle.INSTANCE.rowsOn(home, "Lists:My Lists").optBoolean(id, false));
+        assertNotNull("Removing the focused pin leaves usable focus", focus());
+        assertTrue("Focus remains attached", focus().isAttachedToWindow());
+        shot("24-pin-emptied-again");
+    }
+
+    @Test public void letterboxdLikedAndDiaryToggleOffAndOnWithCachedPins() throws Exception {
+        MainActivity home = myLists(true, false);
+        String[] ids = {"letterboxd-liked", "letterboxd-liked-films", "letterboxd-diary"};
+        letterboxd(home, new String[][] {{ids[0], "Liked Movies", "8"}, {ids[1], "Liked Movies", "9"}, {ids[2], "Recent Diary", "7"}});
+        Object cached = getField(home, "lbxLists");
+        for (String id : ids) HomeStyle.INSTANCE.setRowOn(home, "Lists:My Lists", "lbx:" + id, true);
+        redraw(home);
+        for (String id : ids) {
+            assertEquals(1, countTag(view(), "card:lbx:" + id));
+            HomeStyle.INSTANCE.setRowOn(home, "Letterboxd", id, false);
+            redraw(home);
+            assertNull(view().findViewWithTag("card:lbx:" + id));
+            for (String other : ids) if (!other.equals(id)) assertEquals(1, countTag(view(), "card:lbx:" + other));
+            assertTrue(HomeStyle.INSTANCE.rowsOn(home, "Lists:My Lists").optBoolean("lbx:" + id, false));
+            shot("25-" + id + "-off");
+            HomeStyle.INSTANCE.setRowOn(home, "Letterboxd", id, true);
+            redraw(home);
+            assertSame("Re-enabling uses the existing cache", cached, getField(home, "lbxLists"));
+            assertEquals(1, countTag(view(), "card:lbx:" + id));
+            focusTag("card:lbx:" + id);
+            shot("26-" + id + "-on");
+        }
+        // Source cards obey the same toggles when these lists are no longer pinned.
+        for (String id : ids) HomeStyle.INSTANCE.setRowOn(home, "Lists:My Lists", "lbx:" + id, false);
+        redraw(home);
+        assertNull(view().findViewWithTag("src:PINNED"));
+        for (String id : ids) {
+            HomeStyle.INSTANCE.setRowOn(home, "Letterboxd", id, false);
+            redraw(home);
+            assertNull(view().findViewWithTag("card:lbx:" + id));
+            HomeStyle.INSTANCE.setRowOn(home, "Letterboxd", id, true);
+            redraw(home);
+            assertEquals(1, countTag(view(), "card:lbx:" + id));
+        }
+        assertSame(cached, getField(home, "lbxLists"));
+        focusTag("card:lbx:letterboxd-diary");
+        shot("27-letterboxd-source-toggles-restored");
+    }
+
     @Test public void catalogueRailIndexAndOpenedList() throws Exception {
         MainActivity home = myLists(true, false);
         key(KeyEvent.KEYCODE_DPAD_DOWN); // from the top bar to the bar's first pill
@@ -315,22 +519,19 @@ public class MyListsScenesTest {
         String rows = words(menu.getWindow().getDecorView());
         assertTrue(rows, rows.contains("Open") && rows.contains("Show on a Page…") && rows.contains("Rename") && rows.contains("Delete"));
         shot("11-hold-ok-menu");
-        menu.dismiss();
-        idle(200);
-        // Show on a Page: My Lists on; the list is pinned at the top, with a Pinned source.
-        callInstanceMethod(screen, "showListOnPage", ClassParameter.from(ListEntry.class, findEntry("wl:Weekend Movies")), ClassParameter.from(int.class, 0));
-        idle(300);
+        click(menu, "Show on a Page…");
         shot("04-show-on-a-page");
         android.app.Dialog pages = ShadowDialog.getLatestDialog();
         String pageRows = words(pages.getWindow().getDecorView());
         assertTrue(pageRows, !pageRows.contains("Home\n") && pageRows.contains("Movies") && pageRows.contains("Weekend Movies")
             && pageRows.contains("Customize Home…"));
-        HomeStyle.INSTANCE.setRowOn(screen, "Lists:My Lists", "wl:Weekend Movies", true);
+        click(pages, "My Lists");
+        assertTrue(HomeStyle.INSTANCE.rowsOn(screen, "Lists:My Lists").optBoolean("wl:Weekend Movies"));
+        shot("04b-my-lists-pinned");
         pages.dismiss();
-        callInstanceMethod(screen, "redrawLibrary");
         idle(300);
         assertNotNull(view().findViewWithTag("src:PINNED"));
-        focusTag("pin:wl:Weekend Movies:0");
+        focusTag("card:wl:Weekend Movies");
         shot("12-pinned-row");
     }
 
