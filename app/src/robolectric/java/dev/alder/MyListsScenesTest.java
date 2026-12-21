@@ -160,10 +160,10 @@ public class MyListsScenesTest {
         idle(300);
         View lists = view();
         assertNotNull("My Lists is on screen", lists);
-        // Offline here, so the page also says it couldn't load the Stremio library: hidden, as with a signed-in account.
-        ViewGroup content = getField(home, "content");
-        View slot = getField(home, "librarySlot");
-        for (int i = 0; i < content.getChildCount(); i++) if (content.getChildAt(i) != slot) content.getChildAt(i).setVisibility(View.GONE);
+        // Offline here, so the page also says it couldn't load the Stremio library: taken away, as with a signed-in account.
+        for (int i = 0; i < 100 && view().getNotice() == null; i++) { idle(50); Thread.sleep(20); }
+        view().setNotice(null);
+        idle(100);
         Map<Object, View> nav = getField(home, "navItems");
         Object page = getStaticField(Class.forName("dev.alder.MainActivity$Page"), "LIBRARY");
         assertTrue(nav.get(page).requestFocus()); // the remote starts on My Lists in the top bar
