@@ -207,6 +207,7 @@ abstract class Screen : Activity() {
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
+        ProgramCache.start(this)
         if (Http.saved != null) return
         // Pictures load many at a time from a few hosts: keep enough connections open to reuse (Android keeps 5).
         System.setProperty("http.maxConnections", "16")
@@ -263,6 +264,7 @@ abstract class Screen : Activity() {
     override fun onResume() {
         super.onResume()
         resumedNow = true
+        ProgramCache.awaitFrame(window.decorView)
         NotifyMe.screen = this
         CinemaOnly.onChange = cinemaChanged
         Watched.hiding = Settings.hideWatched(this) // ChadFlix: Settings › Hide Watched Movies, this profile's
