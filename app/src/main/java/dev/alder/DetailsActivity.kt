@@ -8,9 +8,11 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.TransitionDrawable
 import android.os.Bundle
 import android.text.SpannableStringBuilder
+import android.text.TextPaint
 import android.text.TextUtils
 import android.text.format.DateFormat
 import android.text.style.ForegroundColorSpan
+import android.text.style.MetricAffectingSpan
 import android.text.style.TypefaceSpan
 import android.view.Gravity
 import android.view.KeyEvent
@@ -2847,8 +2849,16 @@ class DetailsActivity : Screen() {
         endsAt.text = SpannableStringBuilder(line).apply {
             fun accent(start: Int, end: Int) {
                 setSpan(ForegroundColorSpan(TUNGSTEN), start, end, 0)
-                if (separator.isNotEmpty() && android.os.Build.VERSION.SDK_INT >= 28)
-                    setSpan(TypefaceSpan(semiBoldFace), start, end, 0)
+                if (separator.isNotEmpty()) {
+                    val face = semiBoldFace
+                    val weight = if (android.os.Build.VERSION.SDK_INT >= 28) TypefaceSpan(face)
+                    else object : MetricAffectingSpan() {
+                        // Older TypefaceSpan constructors cannot take the app's Inter face.
+                        override fun updateMeasureState(paint: TextPaint) { paint.typeface = face }
+                        override fun updateDrawState(paint: TextPaint) { paint.typeface = face }
+                    }
+                    setSpan(weight, start, end, 0)
+                }
             }
             if (time != null) HomeStyle.styleEndsTime(this, time, semiBoldFace)
             if (separator.isNotEmpty()) setSpan(ForegroundColorSpan(TEXT_3), first!!.length, first.length + separator.length, 0)
