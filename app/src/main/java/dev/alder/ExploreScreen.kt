@@ -1175,10 +1175,18 @@ abstract class ExploreScreen : Screen() {
      * Round faces and names only, no card or border behind them (owner, 2026-12-21).
      */
     private fun castFaces() = LinearLayout(this).apply {
+        var over = dp(6) // the room over a face, and under it
+        var under = dp(6)
+        // The TV's larger text (1.15, 1.3): two lines of a name still fit the place. The gap under the face gives way first.
+        if (resources.configuration.fontScale > 1f) {
+            val spare = dp(84) - dp(SearchLayout.CAST_FACE) - 2 * text("", CAST_SP).paint.getFontMetricsInt(null)
+            under = (spare - over).coerceIn(dp(2), dp(6))
+            over = (spare - under).coerceIn(0, dp(6))
+        }
         repeat(4) { i ->
             addView(column(Gravity.CENTER_HORIZONTAL).apply {
                 clipChildren = true
-                setPadding(0, dp(6), 0, 0)
+                setPadding(0, over, 0, 0)
                 addView(FaceView(this@ExploreScreen).apply {
                     background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(PLACEHOLDER) }
                     clipToOutline = true
@@ -1188,7 +1196,7 @@ abstract class ExploreScreen : Screen() {
                     ellipsize = TextUtils.TruncateAt.END
                     hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
                     breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
-                }, LinearLayout.LayoutParams(dp(58), -2).apply { topMargin = dp(6) })
+                }, LinearLayout.LayoutParams(dp(CAST_NAME_W), -2).apply { topMargin = under })
                 visibility = View.INVISIBLE
             }, LinearLayout.LayoutParams(dp(64), dp(84)).apply { if (i > 0) marginStart = dp(8) })
         }
@@ -1200,8 +1208,19 @@ abstract class ExploreScreen : Screen() {
             val person = cast.getOrNull(i)
             slot.visibility = if (person == null) View.INVISIBLE else View.VISIBLE
             loadFace(slot, person)
-            (slot.getChildAt(1) as TextView).text = person?.text("name").orEmpty()
+            val name = person?.text("name").orEmpty()
+            val label = slot.getChildAt(1) as TextView
+            label.text = wholeWords(name, label.paint)
+            label.contentDescription = name // all of it, where a word is cut
         }
+    }
+
+    /**
+     * No line breaks inside a word: each word too wide for the name box is cut with "…" on its own, a hyphenated one too
+     * (Android splits it mid-word rather than at its hyphen). Measured once a title, when its cast arrives after the rest.
+     */
+    private fun wholeWords(name: String, paint: android.text.TextPaint) = name.split(' ').joinToString(" ") {
+        TextUtils.ellipsize(it, paint, dp(CAST_NAME_W).toFloat(), TextUtils.TruncateAt.END)
     }
 
     /**
@@ -2155,6 +2174,7 @@ abstract class ExploreScreen : Screen() {
         const val LIST_LINE = 20.5f // dp from one plot line to the next
         const val AI_QUESTION_ROOM = 11 // Ask AI's question line over the title moves the title, facts and plot down this much
         const val CAST_SP = 11f
+        const val CAST_NAME_W = 64 // the whole place; the 8 dp between places keeps neighbouring names apart
         // Beside the cast (Neon's layout), Search's Filters over Sort: one block 140 wide, 6 dp past the fourth place.
         // Its top slot is 196 to 222, Sort 12 under it, 234 to 260. A list and Ask AI end their block with the cast row
         // instead (180 to 264 before a list's heading), 8 dp past it.
