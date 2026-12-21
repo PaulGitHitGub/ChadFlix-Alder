@@ -42,19 +42,19 @@ internal class AiPoster(val title: String, path: String, val focus: Float, val t
 }
 
 // Pin the selected TMDB shots: the still feeds the page's wash, the four posters the card, in the order the list reads.
-// [kind]: what the card's titles are, which its search asks for whatever the Search pill says.
-internal class AiExample(val name: Int, val kind: AiKind, path: String, vararg val posters: AiPoster) {
+// A neutral example uses the same default or manual selection as a typed prompt.
+internal class AiExample(val name: Int, val kind: AiKind?, path: String, vararg val posters: AiPoster) {
     val art = "https://image.tmdb.org/t/p/w300$path" // only the page wash uses it, at 120 px
     val titles = posters.joinToString(" / ") { it.title }
 }
 
 internal val aiExamples = listOf(
-    AiExample(R.string.ai_sci_fi, AiKind.AUTO, "/8sNiAPPYU14PUepFNeSNGUTiHW.jpg",
+    AiExample(R.string.ai_sci_fi, null, "/8sNiAPPYU14PUepFNeSNGUTiHW.jpg",
         AiPoster("Her", "/eCOtqtfvn7mxGl6nfmq4b1exJRc.jpg", .36f, 0f, .75f),
         AiPoster("Dark", "/wiiyc3m6HKaQhFBYeuM7ySCNQsG.jpg", .50f, 0f, .79f),
         AiPoster("Interstellar", "/yQvGrMoipbRoddT0ZR8tPoR7NfX.jpg", .62f, 0f, .84f),
         AiPoster("Arrival", "/pEzNVQfdzYDzVK0XqxERIw2x2se.jpg", .27f, 0f, .86f)),
-    AiExample(R.string.ai_mysteries, AiKind.SHOWS, "/jB3CQHS4zBzD00yZG936WmsH6P4.jpg",
+    AiExample(R.string.ai_mysteries, null, "/jB3CQHS4zBzD00yZG936WmsH6P4.jpg",
         AiPoster("Poirot", "/6f4IVfbn8knb7RjdZlGLuW5guDc.jpg", .22f, 0f, .80f),
         AiPoster("Cadfael", "/gZUCGw4DOJZXMVcPnoUQi7cfY3n.jpg", .30f, 0f, .79f),
         AiPoster("Midsomer Murders", "/pz7tsWxe0TTdfJnWPjZAEnrSl5M.jpg", .22f, 0f, .64f),
@@ -194,18 +194,19 @@ internal fun Screen.promptCard(example: AiExample, mode: AiStage, artHeight: Int
     return card
 }
 
-/** Ask AI's question as its own line (13 sp semibold), before "Ask AI" ([aiQuestion]). */
-internal fun Screen.aiPrompt(words: String = "") = text(words, Screen.SORT_SP, bold = true, color = Screen.TEXT).apply {
+/** The query before the AI Search label ([aiQuestion]). */
+internal fun Screen.aiPrompt(words: String = "") = text(words, Screen.SORT_SP, bold = true, color = Screen.TUNGSTEN).apply {
     setSingleLine(); ellipsize = TextUtils.TruncateAt.END; includeFontPadding = false
 }
 
-/** The line over the title: [prompt], then "Ask AI" in the plot's grey 12 dp after it, cut with "…" so "Ask AI" stays. */
+/** Only the query gives way when the line is long. */
 internal fun Screen.aiQuestion(prompt: View) = FrameLayout(this).apply {
     addView(LinearLayout(context).apply {
         gravity = Gravity.CENTER_VERTICAL
         addView(prompt, LinearLayout.LayoutParams(-2, -2, 1f))
-        addView(text(R.string.ask_ai, Screen.SORT_SP, color = HomeStyle.PLOT).apply { setSingleLine(); includeFontPadding = false },
-            LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(12) })
+        addView(text(HomeStyle.SEP + getString(R.string.ask_ai), Screen.SORT_SP, color = HomeStyle.PLOT).apply {
+            setSingleLine(); includeFontPadding = false
+        })
     }, FrameLayout.LayoutParams(-2, -1))
 }
 
@@ -238,7 +239,7 @@ internal fun Screen.aiWait(host: FrameLayout, prompt: String, cancel: View): Val
     }
     val side = SearchLayout.SIDE
     val width = ExploreScreen.LIST_TEXT_W
-    place(aiQuestion(aiPrompt(prompt)), side, 13, width, 15)
+    place(aiQuestion(aiPrompt(prompt)), side, 11, width, 16)
     val steps = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; clipChildren = false }
     val dots = Array(3) { HomeStyle.pill(HomeStyle.TRACK) }
     val labels = listOf(R.string.ai_reading, R.string.ai_finding, R.string.ai_building).mapIndexed { index, id ->
@@ -247,23 +248,23 @@ internal fun Screen.aiWait(host: FrameLayout, prompt: String, cancel: View): Val
             steps.addView(it, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(5) })
         }
     }
-    place(steps, side, 31, -2, 14)
+    place(steps, side, 37, -2, 14)
     val sweep = View(this).apply { background = HomeStyle.pill(Screen.TUNGSTEN) }
     place(FrameLayout(this).apply {
         background = HomeStyle.pill(HomeStyle.AVATAR)
         addView(sweep, dp(167), -1)
-    }, side, 55, width, 3)
-    place(aiText(getString(R.string.ai_wait), 11f, HomeStyle.LABEL_GREY), side, 66, -2, 14)
+    }, side, 59, width, 3)
+    place(aiText(getString(R.string.ai_wait), 11f, HomeStyle.LABEL_GREY), side, 70, -2, 14)
     // Disjoint shapes, each pulsing with no offscreen layer.
     val skeletons = mutableListOf<View>()
     fun skeleton(i: Int, round: Boolean = false) = aiSkeleton(i, round).also(skeletons::add)
     listOf(410, 395, 420, 260).forEachIndexed { i, w ->
         place(AiSkeleton(this).apply { background = rounded(0x1affffff, 5); skeletons += this }, side, 93 + i * 41 / 2, w, 10)
     }
-    repeat(SearchLayout.CAST_FACES) { place(skeleton(it, round = true), side + it * SearchLayout.CAST_STEP, 190, SearchLayout.CAST_FACE, SearchLayout.CAST_FACE) }
-    place(cancel, ExploreScreen.LIST_BLOCK_X, ExploreScreen.LIST_BLOCK_TOP, ExploreScreen.LIST_BLOCK_W, Screen.LIST_BAND_H)
-    host.addView(skeleton(0), FrameLayout.LayoutParams(dp(HomeStyle.WIDE_W), dp(HomeStyle.CARD_H), Gravity.END).apply {
-        marginEnd = dp(side); topMargin = dp(SearchLayout.LIST_PICTURE_TOP)
+    repeat(4) { place(skeleton(it, round = true), side + 10 + it * 72, 186, SearchLayout.CAST_FACE, SearchLayout.CAST_FACE) }
+    place(cancel, 324, 200, 128, Screen.LIST_BAND_H)
+    host.addView(skeleton(0), FrameLayout.LayoutParams(dp(448), dp(252), Gravity.END).apply {
+        marginEnd = dp(side); topMargin = dp(12)
     })
     repeat(2) { row ->
         host.addView(LinearLayout(this).apply {

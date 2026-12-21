@@ -116,7 +116,7 @@
     <string name="lbx_expired">साइन आउट होने पर दोस्त छिपे रहते हैं · stremboxd.com/configure पर फिर से जुड़ें</string>
     <string name="nav_profile">प्रोफ़ाइल</string>
     <string name="nav_search">खोजें</string>
-    <string name="ask_ai">एआई से पूछें</string>
+    <string name="ask_ai">एआई खोज</string>
     <string name="ai_hint">मूड, कहानी या शैली बोलें</string>
     <string name="ai_mic_required">माइक्रोफ़ोन की अनुमति ज़रूरी है</string>
     <string name="ai_mic_help">टीवी की सेटिंग में ChadFlix को माइक्रोफ़ोन इस्तेमाल करने की अनुमति दें, फिर कोशिश करें — या नीचे सवाल टाइप करें।</string>
@@ -133,7 +133,7 @@
     <string name="ai_building">नतीजों की कतारें बना रहे हैं</string>
     <string name="ai_and_more">और भी</string>
     <string name="ai_examples">ये सवाल पूछें</string>
-    <string name="ai_sci_fi">दुख पर धीमी गति वाली साइंस फ़िक्शन फ़िल्में</string>
+    <string name="ai_sci_fi">दुख पर धीमी गति वाली साइंस फ़िक्शन</string>
     <string name="ai_mysteries">90 के दशक की हल्की-फुल्की ब्रिटिश रहस्य कथाएँ</string>
     <string name="ai_heist">डकैती की फ़िल्में जिनमें योजना बिगड़ जाती है</string>
     <string name="ai_animated">आर्केन जैसे वयस्कों के लिए एनिमेटेड शो</string>
@@ -143,7 +143,7 @@
     <string name="ai_finding">नतीजे खोज रहे हैं…</string>
     <string name="ai_wait">एआई सर्च में आम तौर पर 10 से 30 सेकंड लगते हैं।</string>
     <string name="ai_empty">इस सवाल के लिए कोई नतीजा नहीं</string>
-    <string name="ai_unavailable">एआई उपलब्ध नहीं है · %1$s</string>
+    <string name="ai_unavailable">एआई खोज उपलब्ध नहीं है · %1$s</string>
     <string name="ai_rephrase">दूसरे शब्दों में या कम जानकारी के साथ पूछें।</string>
     <string name="ai_timeout">BingeCat ने समय पर जवाब नहीं दिया। कनेक्शन जाँचें और कुछ देर बाद फिर कोशिश करें।</string>
     <string name="ai_row_empty">इस पंक्ति में कोई नतीजा नहीं।</string>

@@ -60,4 +60,13 @@ class ImageSizeTest {
         assertEquals(rated, plainPoster("kitsu:1", rated))
         assertEquals(null, plainPoster("tt2", null))
     }
+
+    @Test fun aiCardsNeverFallBackToPrintedRatings() {
+        val rated = "https://bingecat.com/p/tt2.webp"
+        val clean = "https://image.tmdb.org/t/p/w342/a.jpg"
+        assertEquals(metahubPoster("tt2"), aiPoster("tt2", rated))
+        assertEquals(null, aiPoster("tmdb:12", rated))
+        assertEquals(clean, aiPoster("tt2", clean))
+        assertEquals(null, aiPoster("tt2", null))
+    }
 }

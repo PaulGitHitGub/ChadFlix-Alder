@@ -1252,13 +1252,13 @@ class SearchActivity : ExploreScreen() {
         private lateinit var suggestions: LinearLayout
         private var art = aiExamples.first().art
         val listeningStage get() = mode == AiStage.LISTEN
-        // Movies · Shows · Auto: Movies on every visit. The words can move it ([kindFor]); the results keep the kind they
-        // were asked for ([searched]), which their Search pill names.
+        // Movies · Shows · Auto: Movies on every visit. The words can override it ([kindFor]); the results keep the kind they
+        // were asked for ([searched]), which their Show pill names.
         private var kind = AiKind.MOVIES
         private var searched = AiKind.MOVIES
         private var types: Set<String>? = null // the AI catalogs' types once read: a kind without one isn't offered
         private val kindWords by lazy { AiKindWords.of(screen) }
-        private var idlePill: Pill? = null // the start page's Search pill
+        private var idlePill: Pill? = null // the start page's Show pill
         private lateinit var askAgain: Pill // the results' Ask Again, in Search's Filters slot (Search's Sort is the kind)
         private var holesMotion: ValueAnimator? = null // the one-kind grid's empty posters' pulse, held while hidden
         private var gridMore: (() -> Unit)? = null // the one-kind grid's next batch, when none is being read
@@ -1311,7 +1311,7 @@ class SearchActivity : ExploreScreen() {
         private fun again() = action(R.string.ai_again, R.drawable.ic_ai_mic) { listen() }
 
         /** Filters' look for Ask Again: OK listens again, Down goes to [below], Up to the top bar; Left and Right stay. */
-        private fun askAgainPill(below: () -> View) = actionPill(getString(R.string.ai_again), R.drawable.ic_ai_mic).apply {
+        private fun askAgainPill(below: () -> View) = actionPill(getString(R.string.ai_again), R.drawable.ic_mic).apply {
             view.setOnClickListener { listen() }
             view.setOnKeyListener { _, code, event ->
                 val press = event.action == KeyEvent.ACTION_DOWN
@@ -1327,10 +1327,10 @@ class SearchActivity : ExploreScreen() {
         private fun offered(k: AiKind) = k.type == null || types?.contains(k.type) != false
 
         /**
-         * Search's Sort pill naming the kind, "Search Movies ⌄": OK opens the kinds' list ([pickKind]), beside it or, on the
+         * Search's Sort pill naming the kind, "Show Movies ⌄": OK opens the kinds' list ([pickKind]), beside it or, on the
          * start page ([below]), under it. Right stays; Left too, but on the start page (back to Keyboard).
          */
-        private fun kindPill(below: Boolean) = sortPill(getString(R.string.nav_search)).apply {
+        private fun kindPill(below: Boolean) = sortPill(getString(R.string.tab_show)).apply {
             view.gravity = Gravity.CENTER
             view.setOnFocusChangeListener { _, _ -> stylePill(this, chosen = false, edge = false) }
             view.setOnClickListener { pickKind(this, below) }
@@ -1339,7 +1339,7 @@ class SearchActivity : ExploreScreen() {
 
         /** [p] names [k]; with one kind offered (the add-on's AI catalogs), there's nothing to pick and no pill. */
         private fun paint(p: Pill, k: AiKind) {
-            fitSort(getString(k.label), p)
+            fitSort(getString(k.label), p, if (p === idlePill) LIST_BLOCK_W else AI_BLOCK_W)
             p.view.visibility = if (AiKind.values().count(::offered) > 1) View.VISIBLE else View.GONE
         }
 
@@ -1351,25 +1351,22 @@ class SearchActivity : ExploreScreen() {
         }
 
         /**
-         * Sort's list for the kinds, headed "Search": the kind [p] names ticked and the remote on it, kinds with no catalog
+         * Sort's list for the kinds, headed "Show": the kind [p] names ticked and the remote on it, kinds with no catalog
          * left out. On the start page a pick is kept for the next search; over results or No Matches a different kind asks
          * the same words again at once, and the results land on the pill.
          */
         private fun pickKind(p: Pill, below: Boolean) {
             val kinds = AiKind.values().filter(::offered)
             val now = if (mode == AiStage.IDLE) kind else searched
-            chooseSort(kinds.map { getString(it.label) }, kinds.indexOf(now), title = getString(R.string.nav_search), pill = p.view, below = below) {
+            chooseSort(kinds.map { getString(it.label) }, kinds.indexOf(now), title = getString(R.string.tab_show), pill = p.view, below = below) {
                 val picked = kinds[it]
-                if (picked == now) return@chooseSort
                 kind = picked
+                if (picked == now) return@chooseSort
                 if (mode == AiStage.IDLE) paint(p, kind) else search(prompt, picked, land = true)
             }
         }
 
-        /**
-         * The kind these words search, from the catalogs just read: one kind named moves a Movies or Shows switch to it with a
-         * note (on Auto, only this search); both named search both this once, saying so, and leave the switch where it was.
-         */
+        /** Explicit requests affect only these results. Neutral requests use the manual choice, initially Movies. */
         private fun kindFor(words: String) = when (val said = kindWords.kindOf(words)?.takeIf(::offered)) {
             null -> kind
             AiKind.AUTO -> AiKind.AUTO.also {
@@ -1377,7 +1374,6 @@ class SearchActivity : ExploreScreen() {
             }
             else -> said.also {
                 if (kind != AiKind.AUTO && kind != it) {
-                    kind = it
                     screen.toast(getString(R.string.ai_switched, getString(it.label)))
                 }
             }
@@ -1405,7 +1401,7 @@ class SearchActivity : ExploreScreen() {
             askAgain = askAgainPill { sortButton.view.takeIf { it.isShown } ?: lastPoster ?: firstPoster ?: results }
             heroButton = askAgain.view
             hero = listHero(root, "", sortUp = heroButton, upper = heroButton) { pickKind(sortButton, below = false) }
-            sortButton.key.text = getString(R.string.nav_search)
+            sortButton.key.text = getString(R.string.tab_show)
             listGrid(root)
             resultsScroll.isFocusable = false
             refreshRail = addResultsRail(root, { resultsScroll.translationY.toInt() }) { arrival == arrivalTo && mode == AiStage.RESULTS }
@@ -1676,19 +1672,19 @@ class SearchActivity : ExploreScreen() {
 
         /**
          * No Matches, at Search's places with no film: the question line, the heading where the title goes and the advice
-         * under it, then Ask Again over the Search pill at the left, and Try Asking under them as on the start page.
+         * under it, then Ask Again over the Show pill, and Try Asking under them as on the start page.
          */
         private fun noMatches() {
             show(AiStage.EMPTY)
-            place(aiQuestion(aiPrompt(prompt)), SearchLayout.SIDE, 13, LIST_TEXT_W, 15)
+            place(aiQuestion(aiPrompt(prompt)), SearchLayout.SIDE, 11, LIST_TEXT_W, 16)
             place(aiText(getString(R.string.ai_empty), HomeStyle.ROW_TITLE, face = heavyFace).apply { textScaleX = BAND_TEXT_SCALE },
-                SearchLayout.SIDE, LIST_BAND_TOP + AI_QUESTION_ROOM, LIST_TEXT_W, LIST_BAND_H)
-            place(aiText(getString(R.string.ai_rephrase), HERO_OVERVIEW_SP, TEXT_2).apply { maxLines = 2 }, SearchLayout.SIDE, 58, LIST_TEXT_W)
+                SearchLayout.SIDE, 33, LIST_TEXT_W, LIST_BAND_H)
+            place(aiText(getString(R.string.ai_rephrase), HERO_OVERVIEW_SP, TEXT_2).apply { maxLines = 2 }, SearchLayout.SIDE, 66, LIST_TEXT_W)
             val kinds = kindPill(below = false).also { paint(it, searched) }
             actions = column(Gravity.START)
-            actions.addView(askAgainPill { kinds.view.takeIf { it.isShown } ?: suggestions }.view, LinearLayout.LayoutParams(dp(LIST_BLOCK_W), dp(LIST_BAND_H)))
-            actions.addView(kinds.view, LinearLayout.LayoutParams(dp(LIST_BLOCK_W), dp(LIST_BAND_H)).apply { topMargin = dp(LIST_BLOCK_GAP) })
-            place(actions, SearchLayout.SIDE, 96)
+            actions.addView(askAgainPill { kinds.view.takeIf { it.isShown } ?: suggestions }.view, LinearLayout.LayoutParams(dp(AI_BLOCK_W), dp(LIST_BAND_H)))
+            actions.addView(kinds.view, LinearLayout.LayoutParams(dp(AI_BLOCK_W), dp(LIST_BAND_H)).apply { topMargin = dp(LIST_BLOCK_GAP) })
+            place(actions, 324, 200)
             gallery()
             actions.getChildAt(0).requestFocus()
         }
@@ -1725,7 +1721,7 @@ class SearchActivity : ExploreScreen() {
         /**
          * [chosen] comes from a card, a manual pick or a retry. If unavailable, Auto keeps mixed catalogs intact.
          * Typed and spoken prompts use [kindFor] once the catalogs are read.
-         * [land]: the results take the remote on the Search pill (a pick there), not the first poster.
+         * [land]: the results take the remote on the Show pill (a pick there), not the first poster.
          */
         private fun search(words: String, chosen: AiKind?, land: Boolean = false) {
             val query = words.trim()
@@ -1992,7 +1988,7 @@ class SearchActivity : ExploreScreen() {
             if (mode != AiStage.RESULTS) {
                 if (headerBar.hasFocus() && down) return if (mode == AiStage.TYPE) firstKey!!.requestFocus() else actions.getChildAt(0).requestFocus()
                 if (mode == AiStage.EMPTY && actions.hasFocus()) {
-                    // Ask Again over the Search pill: Ask Again's own keys ([askAgainPill]); the pill's Up and Down here.
+                    // Ask Again over the Show pill: Ask Again's own keys ([askAgainPill]); the pill's Up and Down here.
                     if (!actions.getChildAt(1).isFocused) return false
                     if (up) actions.getChildAt(0).requestFocus() else suggestions.requestFocus()
                     return true

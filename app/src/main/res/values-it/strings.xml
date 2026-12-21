@@ -117,7 +117,7 @@
     <string name="lbx_expired">Amici nascosti quando sei disconnesso · Riconnettiti su stremboxd.com/configure</string>
     <string name="nav_profile">Profilo</string>
     <string name="nav_search">Cerca</string>
-    <string name="ask_ai">Chiedi all’IA</string>
+    <string name="ask_ai">Ricerca IA</string>
     <string name="ai_hint">Indica un’atmosfera, una trama o un genere</string>
     <string name="ai_mic_required">Accesso al microfono necessario</string>
     <string name="ai_mic_help">Consenti a ChadFlix di usare il microfono nelle impostazioni della TV, poi riprova — oppure scrivi una richiesta qui sotto.</string>
@@ -144,7 +144,7 @@
     <string name="ai_finding">Ricerca in corso…</string>
     <string name="ai_wait">La ricerca IA richiede in genere da 10 a 30 secondi.</string>
     <string name="ai_empty">Nessun risultato per questa richiesta</string>
-    <string name="ai_unavailable">IA non disponibile · %1$s</string>
+    <string name="ai_unavailable">Ricerca IA non disponibile · %1$s</string>
     <string name="ai_rephrase">Prova a riformulare o a fornire meno dettagli.</string>
     <string name="ai_timeout">BingeCat non ha risposto in tempo. Controlla la connessione e riprova tra poco.</string>
     <string name="ai_row_empty">Nessun risultato in questa riga.</string>

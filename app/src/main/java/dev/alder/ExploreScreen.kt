@@ -260,7 +260,7 @@ abstract class ExploreScreen : Screen() {
         view.removeView(chevron)
         if (icon != 0) {
             chevron.setImageResource(icon)
-            view.addView(chevron, 0, LinearLayout.LayoutParams(dp(11), dp(11)).apply { marginEnd = dp(SORT_GAP) })
+            view.addView(chevron, 0, LinearLayout.LayoutParams(dp(12), dp(12)).apply { marginEnd = dp(SORT_GAP) })
         }
         view.gravity = Gravity.CENTER
         view.setOnFocusChangeListener { _, _ -> styleFilters(this) }
@@ -898,10 +898,14 @@ abstract class ExploreScreen : Screen() {
             val column = band.childCount
             val listed = meta.letterboxdPoster?.picture ?: meta.poster
             // A watchlist shows a rated poster saved from Ask AI plain, as Home does, falling back to it.
-            val poster = if (watchlist != null) Images.shownPoster(meta.id, listed) else listed
+            val poster = when {
+                aiSearch -> aiPoster(meta.id, listed)
+                watchlist != null -> Images.shownPoster(meta.id, listed)
+                else -> listed
+            }
             val card = MediaCardView(this@ExploreScreen,meta.name,poster,null,widthPx = cellWidth,heightPx = cellHeight,
                 dimAlpha = 0f,fadeIn = false,home = true).apply {
-                posterFallback = meta.letterboxdPoster?.wrapper ?: listed.takeIf { it != poster }
+                if (!aiSearch) posterFallback = meta.letterboxdPoster?.wrapper ?: listed.takeIf { it != poster }
                 saved?.part?.let(::showPart)
                 if (watchlist != null) bindWatchState(this, meta)
                 // ChadFlix: "In Cinemas" or "Watched" (a Letterboxd list, a watchlist, a filmography)
@@ -1166,29 +1170,51 @@ abstract class ExploreScreen : Screen() {
         }
     }
 
-    /** Up to five top-billed faces under the plot, with two lines for each name. */
+    /** Bind or clear the portrait when focus moves. */
+    private fun loadFace(slot: LinearLayout, person: JSONObject?) {
+        Images.load(person?.text("profile_path")?.let { "https://image.tmdb.org/t/p/w185$it" }, slot.getChildAt(0) as ImageView, dp(SearchLayout.CAST_FACE))
+    }
+
     private fun castFaces() = LinearLayout(this).apply {
-        repeat(SearchLayout.CAST_FACES) {
+        val cards = !letterboxdList
+        repeat(if (cards) 4 else SearchLayout.CAST_FACES) { i ->
             addView(column(Gravity.CENTER_HORIZONTAL).apply {
                 clipChildren = true
+                if (cards) {
+                    background = rounded(0x06FFFFFF, 7).apply { setStroke(dp(1), 0x29FFFFFF) }
+                    setPadding(0, dp(6), 0, 0)
+                }
                 addView(FaceView(this@ExploreScreen).apply {
                     background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(PLACEHOLDER) }
                     clipToOutline = true
                 }, LinearLayout.LayoutParams(dp(SearchLayout.CAST_FACE), dp(SearchLayout.CAST_FACE)))
                 addView(text("", LIST_CAST_SP, color = HomeStyle.WHITE).onArt().apply {
                     gravity = Gravity.CENTER_HORIZONTAL; maxLines = 2
+                    if (cards) { includeFontPadding = false; setLines(2) }
                     ellipsize = TextUtils.TruncateAt.END
                     hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
                     breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE // as nameWhole measures
-                }, LinearLayout.LayoutParams(dp(SearchLayout.CAST_NAME), -2).apply { topMargin = dp(4) })
+                }, LinearLayout.LayoutParams(dp(if (cards) 58 else SearchLayout.CAST_NAME), -2).apply { topMargin = dp(if (cards) 6 else 4) })
                 visibility = View.INVISIBLE
-            }, LinearLayout.LayoutParams(dp(SearchLayout.CAST_STEP), -2))
+            }, if (cards) LinearLayout.LayoutParams(dp(64), dp(84)).apply {
+                if (i > 0) marginStart = dp(8)
+            } else LinearLayout.LayoutParams(dp(SearchLayout.CAST_STEP), -2))
         }
     }
 
-    /** Keep 11 sp. If any name needs more room, spread four faces between the same two end points. */
+    /** Only lists adapt their face count and caption width to the names. */
     private fun faceNames(cast: List<JSONObject>) {
         if (infoFaces.childCount == 0) return
+        if (!letterboxdList) {
+            for (i in 0 until infoFaces.childCount) {
+                val slot = infoFaces.getChildAt(i) as LinearLayout
+                val person = cast.getOrNull(i)
+                slot.visibility = if (person == null) View.INVISIBLE else View.VISIBLE
+                loadFace(slot, person)
+                (slot.getChildAt(1) as TextView).text = person?.text("name").orEmpty()
+            }
+            return
+        }
         val names = cast.map { it.text("name").orEmpty() }
         val paint = ((infoFaces.getChildAt(0) as LinearLayout).getChildAt(1) as TextView).paint
         val slots = SearchLayout.castSlots(names) { nameWhole(it, paint, dp(SearchLayout.CAST_NAME), 2) }
@@ -1208,7 +1234,7 @@ abstract class ExploreScreen : Screen() {
                 width = column
                 marginStart = if (i == 0) 0 else offset(i) - offset(i - 1) - column
             }
-            Images.load(person?.text("profile_path")?.let { "https://image.tmdb.org/t/p/w185$it" }, slot.getChildAt(0) as ImageView, dp(SearchLayout.CAST_FACE))
+            loadFace(slot, person)
             val label = slot.getChildAt(1) as TextView
             label.layoutParams = label.layoutParams.apply { width = caption } // remeasure even after a one-line name
             val name = names.getOrNull(i).orEmpty()
@@ -1250,7 +1276,7 @@ abstract class ExploreScreen : Screen() {
             ellipsize = TextUtils.TruncateAt.END
             maxLines = if (letterboxdList) LIST_OVERVIEW_LINES else SEARCH_PLOT_LINES // the last ending in "…"
         }
-        val textW = dp(LIST_TEXT_W)
+        val textW = dp(if (aiSearch) 416 else LIST_TEXT_W)
         infoFacts.maxWidth = textW * 2 / 3 // the genre is in it now (A-024); still room for the scores
         infoOverview.includeFontPadding = false
         infoOverview.setLineSpacing(LIST_LINE * resources.displayMetrics.density - infoOverview.paint.getFontMetricsInt(null), 1f)
@@ -1261,33 +1287,44 @@ abstract class ExploreScreen : Screen() {
                 addView(infoFacts, LinearLayout.LayoutParams(-2, -2))
                 addView(infoScores, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(14) })
             }, LinearLayout.LayoutParams(-2, dp(18)).apply { topMargin = dp(4) })
-            // Ask AI's question line takes AI_QUESTION_ROOM from the plot's room: the cast stays where Search has it.
-            addView(infoOverview, LinearLayout.LayoutParams(textW, dp(LIST_OVERVIEW_H - if (aiSearch) AI_QUESTION_ROOM else 0)).apply { topMargin = dp(6) })
+            // Both Search layouts end the plot box at 173 dp, leaving 7 before the cast cards.
+            val plotHeight = when {
+                letterboxdList -> LIST_OVERVIEW_H
+                aiSearch -> 96 - AI_QUESTION_ROOM
+                else -> 96
+            }
+            addView(infoOverview, LinearLayout.LayoutParams(textW, dp(plotHeight)).apply { topMargin = dp(6) })
             addView(infoFaces, LinearLayout.LayoutParams(-2, -2).apply {
-                marginStart = -dp(SearchLayout.CAST_INSET) // keep the first face aligned with the plot
+                if (letterboxdList) marginStart = -dp(SearchLayout.CAST_INSET) // keep the first face aligned with the plot
                 topMargin = dp(7)
             })
             visibility = View.INVISIBLE
         }
         val heroFull = FrameLayout(this).apply {
             clipChildren = false // the first centred cast name extends past infoBody
-            addView(picture, FrameLayout.LayoutParams(dp(HomeStyle.WIDE_W), dp(HomeStyle.CARD_H), Gravity.END).apply {
-                marginEnd = dp(SearchLayout.SIDE); topMargin = dp(SearchLayout.LIST_PICTURE_TOP)
+            addView(picture, FrameLayout.LayoutParams(picture.widthPx, picture.heightPx, Gravity.END).apply {
+                marginEnd = dp(SearchLayout.SIDE); topMargin = dp(if (aiSearch) 12 else SearchLayout.LIST_PICTURE_TOP)
             })
             // The band's size is fixed (the width between its margins), so a new title in it never lays out the page again.
             val below = if (aiSearch) AI_QUESTION_ROOM else 0
-            addView(band, FrameLayout.LayoutParams(-1, dp(LIST_BAND_H)).apply { marginStart = dp(SearchLayout.SIDE); marginEnd = dp(HomeStyle.WIDE_W + SearchLayout.SIDE + 16); topMargin = dp(LIST_BAND_TOP + below) })
+            addView(band, FrameLayout.LayoutParams(-1, dp(LIST_BAND_H)).apply {
+                marginStart = dp(SearchLayout.SIDE)
+                marginEnd = picture.widthPx + dp(SearchLayout.SIDE + if (aiSearch) 24 else 16)
+                topMargin = dp(if (aiSearch) 33 else LIST_BAND_TOP)
+            })
             addView(infoBody, FrameLayout.LayoutParams(textW, -2).apply { marginStart = dp(SearchLayout.SIDE); topMargin = dp(LIST_BODY_TOP + below) })
-            // Ask AI: the question, then "Ask AI" in the plot's grey, one line over the title, cut at the plot's width.
+            // The gold question and AI Search suffix, one line over the title, cut at the plot's width.
             if (aiSearch) addView(aiQuestion(aiPrompt().also { listName = it }),
-                FrameLayout.LayoutParams(textW, dp(15)).apply { marginStart = dp(SearchLayout.SIDE); topMargin = dp(13) })
-            // One block between the fifth face and the picture (Neon's layout): Search's Filters on the cast faces' line,
-            // or nothing there on a list; Sort 12 dp under it on the names' line, as wide.
+                FrameLayout.LayoutParams(textW, dp(16)).apply { marginStart = dp(SearchLayout.SIDE); topMargin = dp(11) })
+            // AI controls end level with the bottom of the cast cards.
             val pillH = dp(LIST_BAND_H)
             addView(column(Gravity.START).apply {
                 addView(upper ?: View(this@ExploreScreen), LinearLayout.LayoutParams(-1, pillH))
                 addView(sort, LinearLayout.LayoutParams(-1, pillH).apply { topMargin = dp(LIST_BLOCK_GAP) })
-            }, FrameLayout.LayoutParams(dp(LIST_BLOCK_W), -2).apply { leftMargin = dp(LIST_BLOCK_X); topMargin = dp(LIST_BLOCK_TOP) })
+            }, FrameLayout.LayoutParams(dp(if (aiSearch) AI_BLOCK_W else LIST_BLOCK_W), -2).apply {
+                leftMargin = dp(if (aiSearch) 324 else LIST_BLOCK_X)
+                topMargin = dp(if (aiSearch) 200 else LIST_BLOCK_TOP)
+            })
         }
         infoPanel = heroFull
         return heroFull
@@ -1337,8 +1374,8 @@ abstract class ExploreScreen : Screen() {
             }
         }
         // The film's backdrop in Home's widened card, which the trailer preview already knows how to play in.
-        val artWidth = dp(HomeStyle.WIDE_W)
-        picture = MediaCardView(this, "", null, null, widthPx = artWidth, heightPx = dp(HomeStyle.CARD_H), dimAlpha = 0f,
+        val artWidth = dp(if (aiSearch) 448 else HomeStyle.WIDE_W)
+        picture = MediaCardView(this, "", null, null, widthPx = artWidth, heightPx = dp(if (aiSearch) 252 else HomeStyle.CARD_H), dimAlpha = 0f,
             home = true, wideW = artWidth).apply {
             isFocusable = false
             onImageFailed = { clearPicture(); clearWash() }
@@ -1385,8 +1422,8 @@ abstract class ExploreScreen : Screen() {
     }
 
     /** Sort's name whole if the pill fits the block; else without the word "Sort"; else cut, ending in "…". */
-    @JvmOverloads protected fun fitSort(name: String, p: Pill = sortButton) {
-        val room = dp(LIST_BLOCK_W)
+    @JvmOverloads protected fun fitSort(name: String, p: Pill = sortButton, width: Int = if (aiSearch) AI_BLOCK_W else LIST_BLOCK_W) {
+        val room = dp(width)
         stylePill(p, chosen = false, edge = false)
         p.value.text = name
         val gap = p.value.layoutParams as LinearLayout.LayoutParams
@@ -1419,7 +1456,11 @@ abstract class ExploreScreen : Screen() {
         heroMeta = meta
         heroImdb = null
         val exact = aiSearch && meta.type != "movie" && meta.type != "series"
-        val art = meta.background ?: if (exact || meta.savedPart != null) meta.poster else Images.backgroundFor(meta.id)
+        val art = meta.background ?: when {
+            !exact && meta.savedPart == null -> Images.backgroundFor(meta.id)
+            aiSearch -> aiPoster(meta.id, meta.poster)
+            else -> meta.poster
+        }
         if (aiSearch) picture.fitArtwork(exact && meta.background == null)
         if (art == null) {
             clearPicture()
@@ -2168,6 +2209,7 @@ abstract class ExploreScreen : Screen() {
         // words 206 to 222), Sort 12 under it, 234 to 260 on the names' line, 12 over the first row's focus ring (272).
         const val LIST_BLOCK_X = SearchLayout.SIDE + (SearchLayout.CAST_FACES - 1) * SearchLayout.CAST_STEP + SearchLayout.CAST_FACE + 18 // 322
         const val LIST_BLOCK_W = 140
+        const val AI_BLOCK_W = 128
         const val LIST_BLOCK_TOP = 196
         const val LIST_BLOCK_GAP = 12
     }

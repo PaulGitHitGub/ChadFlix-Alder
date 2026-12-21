@@ -221,7 +221,8 @@ class SearchCinemaTest {
                 poster.setPixels(px, 0, poster.width, 0, 0, poster.width, poster.height)
             }
             val key: String = callInstanceMethod(Images, "key", ClassParameter.from(String::class.java, card.posterUrl),
-                ClassParameter.from(Int::class.javaPrimitiveType, card.widthPx), ClassParameter.from(Images.Look::class.java, look))
+                ClassParameter.from(Int::class.javaPrimitiveType, card.widthPx), ClassParameter.from(Images.Look::class.java, look),
+                ClassParameter.from(Boolean::class.javaPrimitiveType, false))
             memory.put(key, poster)
         }
     }

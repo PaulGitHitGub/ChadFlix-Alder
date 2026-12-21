@@ -118,7 +118,7 @@
     <string name="lbx_expired">Friends Are Hidden While Signed Out · Reconnect at stremboxd.com/configure</string>
     <string name="nav_profile">Profile</string>
     <string name="nav_search">Search</string>
-    <string name="ask_ai">Ask AI</string>
+    <string name="ask_ai">AI Search</string>
     <string name="ai_hint">Say a Mood, Plot, or Genre</string>
     <string name="ai_mic_required">Microphone Access Required</string>
     <string name="ai_mic_help">Allow ChadFlix to use the microphone in your TV settings, then try again — or type a prompt below.</string>
@@ -145,7 +145,7 @@
     <string name="ai_finding">Finding Matches…</string>
     <string name="ai_wait">AI search usually takes 10 to 30 seconds.</string>
     <string name="ai_empty">No Matches for This Prompt</string>
-    <string name="ai_unavailable">Ask AI Is Unavailable · %1$s</string>
+    <string name="ai_unavailable">AI Search Is Unavailable · %1$s</string>
     <string name="ai_rephrase">Try phrasing it differently or with fewer details.</string>
     <string name="ai_timeout">BingeCat didn’t respond in time. Check your connection and try again in a moment.</string>
     <string name="ai_row_empty">No matches in this row.</string>
@@ -1096,7 +1096,7 @@
     <!-- Ask AI: words that ask for a kind (AiKindWords). One idea an item, its forms split by "|"; "^" only as the
          prompt's first words. Accents and Arabic vowel marks don't matter. -->
     <string-array name="ai_words_shows">
-        <item>tv show|tv shows|tv program|tv programs|tv programme|tv programmes|television show|television shows|television series|television program|television programs</item>
+        <item>tv|television|tv show|tv shows|tv program|tv programs|tv programme|tv programmes|television show|television shows|television series|television program|television programs</item>
         <item>show|shows</item>
         <item>series|tv series|web series</item>
         <item>sitcom|sitcoms</item>
@@ -1108,13 +1108,13 @@
         <item>episode|episodes</item>
     </string-array>
     <string-array name="ai_words_movies">
-        <item>movie|movies|tv movie|tv movies</item>
-        <item>film|films|feature film|feature films</item>
+        <item>movie|movies|tv movie|tv movies|television movie|television movies</item>
+        <item>film|films|feature film|feature films|tv film|tv films|television film|television films</item>
         <item>flick|flicks</item>
         <item>film series|movie series|film franchise|movie franchise</item>
     </string-array>
     <string-array name="ai_words_ignore">
-        <item>show me|show us|^show|^please show|^can you show|^could you show|^just show</item>
+        <item>show me|show us|^show|^please show|^can you show|^could you show|^just show|apple tv|google tv|fire tv|youtube tv|pluto tv|roku tv|android tv</item>
         <item>holiday season|holidays season|spooky season|christmas season|festive season|awards season|summer season|winter season|halloween season|this season</item>
     </string-array>
     <string-array name="ai_words_not">
@@ -1136,7 +1136,7 @@
         <item>like|similar to|such as|in the style of</item>
     </string-array>
     <string-array name="ai_words_topic">
-        <item>about|with|starring|featuring|where|that|based on|set in</item>
+        <item>about|with|starring|featuring|where|that|based on|set in|history of</item>
     </string-array>
     <string-array name="ai_words_or">
         <item>and|or|plus|as well as|and also|or maybe|and or</item>

@@ -116,7 +116,7 @@
     <string name="lbx_expired">Freunde sind abgemeldet ausgeblendet · Erneut anmelden auf stremboxd.com/configure</string>
     <string name="nav_profile">Profil</string>
     <string name="nav_search">Suche</string>
-    <string name="ask_ai">KI fragen</string>
+    <string name="ask_ai">KI-Suche</string>
     <string name="ai_hint">Nenne eine Stimmung, Handlung oder ein Genre</string>
     <string name="ai_mic_required">Mikrofonzugriff erforderlich</string>
     <string name="ai_mic_help">Erlaube ChadFlix in den TV-Einstellungen den Zugriff auf das Mikrofon und versuche es erneut — oder gib unten eine Anfrage ein.</string>

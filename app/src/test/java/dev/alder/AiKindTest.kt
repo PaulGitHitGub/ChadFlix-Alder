@@ -32,6 +32,17 @@ class AiKindTest {
         "short episodes", "a 90s sitcom", "a miniseries about a heist", "a docuseries on cults", "anime series with mechs",
         "the best show of 2020", "Show me a show about lawyers", "an HBO mini-series", "a docu-series")
 
+    @Test fun standaloneTvNamesShowsUnlessPartOfAMoviePhrase() {
+        check(AiKind.SHOWS, "TV", "television", "show me some TV", "show me some television")
+        check(null, "show me something funny", "show me something on Apple TV+", "something on Google TV")
+        check(AiKind.MOVIES, "TV movie", "television movie", "TV films", "television film", "show me movies on Apple TV")
+        check(AiKind.SHOWS, "TV shows on Apple TV+", "TV about space", "something with three seasons")
+        check(null, "show me something about TV repair", "a documentary about the history of television",
+            "a documentary about radio and TV history", "a documentary on the history of television")
+        check(AiKind.SHOWS, "I would like to watch some TV", "I’d like to watch some television")
+        check(AiKind.AUTO, "movies or TV about space")
+    }
+
     @Test fun movieWords() = check(AiKind.MOVIES,
         "a movie about grief", "movies from the 80s", "a film like Heat", "foreign films", "a feel-good flick",
         "a TV movie for Christmas", "TV movies", "a film series to binge", "a movie series like Bourne",

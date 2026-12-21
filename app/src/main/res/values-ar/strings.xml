@@ -128,7 +128,7 @@
     <string name="lbx_expired">الأصدقاء مخفيون أثناء تسجيل الخروج · أعد الاتصال على stremboxd.com/configure</string>
     <string name="nav_profile">الملف الشخصي</string>
     <string name="nav_search">بحث</string>
-    <string name="ask_ai">اسأل الذكاء الاصطناعي</string>
+    <string name="ask_ai">بحث بالذكاء الاصطناعي</string>
     <string name="ai_hint">اذكر أجواءً أو حبكةً أو نوعًا</string>
     <string name="ai_mic_required">يلزم السماح باستخدام الميكروفون</string>
     <string name="ai_mic_help">اسمح لتطبيق ChadFlix باستخدام الميكروفون في إعدادات التلفزيون، ثم حاول مجددًا — أو اكتب طلبًا أدناه.</string>
@@ -155,7 +155,7 @@
     <string name="ai_finding">جارٍ البحث عن نتائج…</string>
     <string name="ai_wait">يستغرق البحث بالذكاء الاصطناعي عادةً من 10 إلى 30 ثانية.</string>
     <string name="ai_empty">لا نتائج لهذا السؤال</string>
-    <string name="ai_unavailable">الذكاء الاصطناعي غير متاح · %1$s</string>
+    <string name="ai_unavailable">البحث بالذكاء الاصطناعي غير متاح · %1$s</string>
     <string name="ai_rephrase">جرّب صياغة مختلفة أو تفاصيل أقل.</string>
     <string name="ai_timeout">لم يستجب BingeCat في الوقت المحدد. تحقق من اتصالك وحاول مجددًا بعد قليل.</string>
     <string name="ai_row_empty">لا نتائج في هذا الصف.</string>

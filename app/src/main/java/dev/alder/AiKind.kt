@@ -50,6 +50,7 @@ internal class AiKindWords(shows: List<String>, hints: List<String>, movies: Lis
     fun kindOf(prompt: String): AiKind? {
         val tokens = words(prompt)
         val asked = mutableListOf<Hit>() // the request's own kind words; those in its subject or a title don't count
+        var topicSeen = false
         var inSubject = false
         var titled = false // the subject is a title
         var negated = false
@@ -76,6 +77,7 @@ internal class AiKindWords(shows: List<String>, hints: List<String>, movies: Lis
                 Role.OR -> { joined = true; reach = if (inSubject && !titled) 1 else 0; negated = false }
                 Role.NOT_AFTER -> last?.takeIf { it.end == start }?.let { it.kind = other(it.kind) }
                 Role.LIKE, Role.TOPIC -> {
+                    if (p.role == Role.TOPIC) topicSeen = true
                     if (asked.isNotEmpty()) { inSubject = true; titled = p.role == Role.LIKE }
                     negated = false
                     joined = false
@@ -85,7 +87,9 @@ internal class AiKindWords(shows: List<String>, hints: List<String>, movies: Lis
                     val kind = if ((p.role == Role.MOVIES) != negated) AiKind.MOVIES else AiKind.SHOWS
                     val hit = Hit(kind, p.role == Role.HINT || negated && passed, joined, i)
                     if (joined) { inSubject = false; last?.joined = true }
-                    if (!inSubject) asked += hit
+                    // Bare TV can be the subject ("about the history of television") without a format request.
+                    val tvTopic = topicSeen && (asked.isEmpty() || !joined) && p.words.size == 1 && (tokens[start] == "tv" || tokens[start] == "television")
+                    if (!inSubject && !tvTopic) asked += hit
                     last = hit
                     negated = false
                     joined = false

@@ -458,6 +458,10 @@ private val ratedPoster = Regex("""^https?://(?:api\.ratingposterdb\.com|api\.to
 internal fun plainPoster(id: String, url: String?): String? =
     if (url == null || !ratedPoster.containsMatchIn(url)) url else metahubPoster(id) ?: url
 
+/** AI cards never redisplay a baked-in score strip, even on a miss. Keep Meta.poster for saves. */
+internal fun aiPoster(id: String, listed: String?): String? =
+    if (listed != null && ratedPoster.containsMatchIn(listed)) metahubPoster(id) else listed
+
 /** ChadFlix: MetaHub's own poster for an IMDb title (Cinemeta's address, fetched as the large copy, [sharpImageUrl]); null for any other id. */
 internal fun metahubPoster(id: String): String? =
     id.substringBefore(':').takeIf(imdbMovie::matches)?.let { "https://images.metahub.space/poster/small/$it/img" }

@@ -125,6 +125,18 @@ public class VoiceTest {
         advance(300);
     }
 
+    @Test public void exactAiResultWithoutBackdropUsesPlainHeroArt() throws Exception {
+        submit("rated");
+        String rated = "https://bingecat.com/poster/tt0000000.jpg";
+        Meta channel = new Meta(new JSONObject().put("name", "Fixture").put("type", "tv")
+            .put("id", "tt0000000").put("poster", rated), null);
+        callInstanceMethod(activity, "listArt", ClassParameter.from(Meta.class, channel),
+            ClassParameter.from(boolean.class, false), ClassParameter.from(boolean.class, false));
+        MediaCardView picture = getField(activity, "picture");
+        assertEquals("https://images.metahub.space/poster/small/tt0000000/img", picture.getArtUrl());
+        assertEquals(rated, channel.getPoster());
+    }
+
     /**
      * cwposter (owner, .25; fix 2): what's saved from Ask AI keeps the poster it came with on every real save path, so a MetaHub
      * poster that turns out missing still has the working one behind it: Like and the title page's list button (each a new library
@@ -144,6 +156,9 @@ public class VoiceTest {
             View first = focus();
             assertEquals("tt0000000", ((Meta) first.getTag()).getId());
             assertEquals(rated, ((Meta) first.getTag()).getPoster());
+            assertEquals("7.9", ((Meta) first.getTag()).getRating());
+            assertEquals(plain, ((MediaCardView) first).getPosterUrl());
+            assertNull(((MediaCardView) first).getPosterFallback());
 
             // OK to the title page and on to the player, before anything is saved for the title: the player creates its entry
             // from the poster it's given.
@@ -395,7 +410,7 @@ public class VoiceTest {
         assertText("Stop Listening");
     }
 
-    /** The focused button's words; a pill's are its shown parts ("Ask Again", "Search Movies"). */
+    /** The focused button's words; a pill's are its shown parts ("Ask Again", "Show Movies"). */
     private void assertText(String words) {
         View f = focus();
         if (f instanceof LinearLayout) {
@@ -620,14 +635,15 @@ public class VoiceTest {
         assertEquals("Cozy mysteries set in a rainy village", input.getText().toString());
         press(KEYCODE_DPAD_RIGHT);
         press(KEYCODE_DPAD_RIGHT);
-        assertText("Ask AI");
+        assertText("AI Search");
         mode = "empty";
         input.setText("Silent Underwater Musicals from 1952");
         focus().performClick();
         until(() -> getField(ai,"mode") == AiStage.EMPTY);
-        // Round 2: Ask Again over the Search pill (no Refine Prompt); Up from Ask Again is the top bar, Left and Right stay.
+        // Round 2: Ask Again over the Show pill (no Refine Prompt); Up from Ask Again is the top bar, Left and Right stay.
         assertText("Ask Again");
         assertNull(inStage("Refine Prompt"));
+        assertAiControls(getField(ai, "actions"));
         frame(6);
         View again = focus();
         press(KEYCODE_DPAD_LEFT);
@@ -648,7 +664,7 @@ public class VoiceTest {
         catalogs("movie","series");
         auto();
         mode = "delayed";
-        focus().performClick();
+        callInstanceMethod(ai, "ask", ClassParameter.from(String.class, "Slow-Burn Sci-Fi About Grief"));
         until(() -> received.getCount() == 0);
         assertText("Cancel");
         advance(3500);
@@ -677,7 +693,7 @@ public class VoiceTest {
         press(KEYCODE_DPAD_DOWN);
         assertEquals("series", ((Meta)focus().getTag()).getType());
         press(KEYCODE_DPAD_UP);
-        // Round 2: Up from the first row is the Search pill, Up again Ask Again; Left and Right stay on either.
+        // Round 2: Up from the first row is the Show pill, Up again Ask Again; Left and Right stay on either.
         press(KEYCODE_DPAD_UP);
         assertSame(pill(), focus());
         asked.clear();
@@ -907,6 +923,7 @@ public class VoiceTest {
             assertHomeTabs(homeBar(false),activity);
             LinearLayout faces = getField(activity,"infoFaces");
             until(() -> faces.getChildAt(0).getVisibility() == View.VISIBLE);
+            assertCastCards(faces);
             assertEquals(actors.get(0), ((TextView)((LinearLayout)faces.getChildAt(0)).getChildAt(1)).getText().toString());
             LinearLayout controls = (LinearLayout)((View)getField(activity,"heroButton")).getParent();
             assertEquals(644,controls.getLeft());
@@ -937,14 +954,20 @@ public class VoiceTest {
             assertEquals(movies.getId(), voice.getNextFocusRightId());
             movies.getLocationOnScreen(xy);
             assertEquals(anchor, xy[0]);
-            for (int count : new int[]{5,4}) {
+            for (int count : new int[]{5,4,2}) {
                 var people = new ArrayList<JSONObject>();
-                for (int i=0;i<5;i++) people.add(new JSONObject().put("name",
-                    count == 4 && i == 1 ? "Benedict Cumberbatch" : "Tom Hanks"));
+                for (int i=0;i<count;i++) people.add(new JSONObject().put("name",
+                    count == 4 && i == 1 ? "Malea Emma Tjandrawidjaja" : "Tom Hanks"));
                 callInstanceMethod(activity,"faceNames",ClassParameter.from(List.class,people));
-                for (int i=0;i<5;i++) {
+                advance(100);
+                if (count >= 4) assertCastCards(faces);
+                if (count == 4) {
+                    TextView name = (TextView)((LinearLayout)faces.getChildAt(1)).getChildAt(1);
+                    assertTrue(name.getLayout().getEllipsisCount(1) > 0);
+                }
+                for (int i=0;i<4;i++) {
                     LinearLayout slot = (LinearLayout)faces.getChildAt(i);
-                    assertEquals(i < count ? View.VISIBLE : View.GONE,slot.getVisibility());
+                    assertEquals(i < count ? View.VISIBLE : View.INVISIBLE,slot.getVisibility());
                     assertEquals(22f,((TextView)slot.getChildAt(1)).getTextSize(),0.1f);
                 }
             }
@@ -1410,8 +1433,8 @@ public class VoiceTest {
     private AiKind kind() { return getField(ai, "kind"); }
     private AiKind searched() { return getField(ai, "searched"); }
     private void auto() { setField(ai, "kind", AiKind.AUTO); } // rows by kind, as before round 2
-    private View pill() { return getField(getField(activity, "sortButton"), "view"); } // the results' Search pill
-    private View pill(LinearLayout column) { return column.getChildAt(1); } // No Matches' Search pill, under Ask Again
+    private View pill() { return getField(getField(activity, "sortButton"), "view"); } // the results' Show pill
+    private View pill(LinearLayout column) { return column.getChildAt(1); } // No Matches' Show pill, under Ask Again
     private Object idlePill() { return getField(ai, "idlePill"); }
     private String value(Object pill) { return ((TextView)getField(pill, "value")).getText().toString(); }
     private String say(View pill) { return ((TextView)((LinearLayout)pill).getChildAt(0)).getText() + " " + ((TextView)((LinearLayout)pill).getChildAt(1)).getText(); }
@@ -1451,7 +1474,7 @@ public class VoiceTest {
         return (TextView)found.stream().filter(View::isFocusable).findFirst().get();
     }
 
-    /** OK on the focused Search pill, then [words]'s row. */
+    /** OK on the focused Show pill, then [words]'s row. */
     private void pick(String words) {
         focus().performClick();
         advance(100);
@@ -1529,7 +1552,7 @@ public class VoiceTest {
         return types;
     }
 
-    /** From the start page's gallery to its Search pill: Up to Voice, then Right past Keyboard. */
+    /** From the start page's gallery to its Show pill: Up to Voice, then Right past Keyboard. */
     private void toPill() {
         assertEquals(AiStage.IDLE, getField(ai, "mode"));
         press(KEYCODE_DPAD_UP);
@@ -1572,12 +1595,12 @@ public class VoiceTest {
         return false;
     }
 
-    /** The start page's Search pill: Movies on every visit, Search's Sort look; its list is Sort's, and a pick waits for the words. */
+    /** The start page's Show pill: Movies on every visit, Search's Sort look; its list is Sort's, and a pick waits for the words. */
     @Test public void kindPillStartsOnMoviesEveryVisit() throws Exception {
         assertEquals(AiKind.MOVIES, kind());
         View view = getField(idlePill(), "view");
         assertEquals(View.VISIBLE, view.getVisibility());
-        assertEquals("Search Movies", say(view));
+        assertEquals("Show Movies", say(view));
         assertEquals(280, view.getWidth());
         assertEquals(64, view.getHeight()); // as tall as Voice and Keyboard, and as far from Keyboard as they are apart
         View keyboard = ((LinearLayout)view.getParent()).getChildAt(1);
@@ -1600,7 +1623,7 @@ public class VoiceTest {
         assertText("Voice");
         press(KEYCODE_DPAD_RIGHT);
         press(KEYCODE_DPAD_RIGHT);
-        // OK: Sort's list under the pill, headed Search, the kind ticked and the remote on it.
+        // OK: Sort's list under the pill, headed Show, the kind ticked and the remote on it.
         view.performClick();
         advance(100);
         var dialog = list();
@@ -1617,7 +1640,7 @@ public class VoiceTest {
         row(dialog, "Shows").performClick();
         advance(200);
         assertEquals(AiKind.SHOWS, kind());
-        assertEquals("Search Shows", say(view));
+        assertEquals("Show Shows", say(view));
         assertSame(view, focus());
         assertEquals(AiStage.IDLE, getField(ai, "mode"));
         assertTrue(asked.isEmpty());
@@ -1627,7 +1650,24 @@ public class VoiceTest {
         assertEquals("Movies", value(idlePill()));
     }
 
-    @Test public void wordsFlipThePillAndItStays() throws Exception {
+    @Test public void manualShowsAppliesToNeutralPromptsAndPresets() throws Exception {
+        toPill();
+        pick("Shows");
+        mode = "shots";
+        LinearLayout gallery = getField(ai, "suggestions");
+        ((LinearLayout)gallery.getChildAt(1)).getChildAt(0).performClick();
+        until(() -> getField(ai, "mode") == AiStage.RESULTS);
+        assertEquals(AiKind.SHOWS, searched());
+        ask("a movie on Apple TV", false);
+        assertEquals(AiKind.MOVIES, searched());
+        press(KEYCODE_BACK);
+        assertEquals("Shows", value(idlePill()));
+        ask("show me something about TV repair", false);
+        assertEquals(AiKind.SHOWS, searched());
+        assertEquals(Set.of("all", "series"), askedTypes());
+    }
+
+    @Test public void wordsOverrideThePillForOneRequest() throws Exception {
         mode = "shots";
         // Movies: movie words search movies, the "all" row kept to them; nothing is said, and one kind is one grid.
         ask("Heist Movies Where the Plan Goes Wrong", false);
@@ -1637,32 +1677,34 @@ public class VoiceTest {
         assertEquals(Set.of("all", "movie"), sectionTypes());
         assertFalse(railsShown());
         assertEquals(10, lines().stream().mapToLong(this::cards).sum()); // the "all" row kept to movies found none
-        assertEquals("Search Movies", say(pill()));
+        assertEquals("Show Movies", say(pill()));
         assertNull(org.robolectric.shadows.ShadowToast.getTextOfLatestToast());
+        ask("a documentary about the history of television", false);
+        assertEquals(AiKind.MOVIES, searched());
         // A show request flips to Shows and says so; the pill names it.
         ask("a tv show about dragons", true);
-        assertEquals(AiKind.SHOWS, kind());
+        assertEquals(AiKind.MOVIES, kind());
         assertEquals(AiKind.SHOWS, searched());
         assertEquals("Switched to Shows", org.robolectric.shadows.ShadowToast.getTextOfLatestToast());
         assertEquals(Set.of("all", "series"), askedTypes());
-        assertEquals("Search Shows", say(pill()));
-        // It stays on Shows while the words name no kind.
+        assertEquals("Show Shows", say(pill()));
+        // Only explicit TV intent switches to Shows. A neutral follow-up defaults to Movies.
         org.robolectric.shadows.ShadowToast.reset();
-        ask("something slow and sad", false);
-        assertEquals(AiKind.SHOWS, kind());
-        assertEquals(AiKind.SHOWS, searched());
-        assertEquals(Set.of("all", "series"), askedTypes());
+        ask("show me something slow and sad", false);
+        assertEquals(AiKind.MOVIES, kind());
+        assertEquals(AiKind.MOVIES, searched());
+        assertEquals(Set.of("all", "movie"), askedTypes());
         assertNull(org.robolectric.shadows.ShadowToast.getTextOfLatestToast());
-        // Both kinds named: both this once (rows by kind), said so; the pill names Auto, the next words go back to Shows.
+        // Both kinds named: both this once (rows by kind), said so; the pill names Auto, the next words go back to Movies.
         ask("movies and shows about space", false);
-        assertEquals(AiKind.SHOWS, kind());
+        assertEquals(AiKind.MOVIES, kind());
         assertEquals(AiKind.AUTO, searched());
         assertTrue(railsShown());
         assertEquals("Searching Movies and Shows", org.robolectric.shadows.ShadowToast.getTextOfLatestToast());
         assertEquals(Set.of("all", "movie", "series"), askedTypes());
-        assertEquals("Search Auto", say(pill()));
+        assertEquals("Show Auto", say(pill()));
         ask("something slow and sad", false);
-        assertEquals(AiKind.SHOWS, searched());
+        assertEquals(AiKind.MOVIES, searched());
         // A hand pick after a both-kinds search asks for that kind at once.
         ask("films or series about lawyers", false);
         assertEquals(AiKind.AUTO, searched());
@@ -1737,7 +1779,7 @@ public class VoiceTest {
         assertEquals(Set.of("all", "series"), askedTypes());
         assertNull(org.robolectric.shadows.ShadowToast.getTextOfLatestToast());
         assertSame(pill(), focus());
-        assertEquals("Search Shows", say(pill()));
+        assertEquals("Show Shows", say(pill()));
         // Fix r2-1: the first show fills the top section with the remote still on the pill.
         assertEquals("Arrival", ((TextView)getField(activity, "band")).getText().toString());
         assertEquals(View.VISIBLE, ((View)getField(activity, "infoBody")).getVisibility());
@@ -1996,7 +2038,9 @@ public class VoiceTest {
         assertEquals(AiStage.WAIT, getField(ai, "mode"));
         var shapes = new ArrayList<View>();
         collectShapes(getField(ai, "stage"), shapes);
-        assertEquals(28, shapes.stream().filter(v -> !v.getHasOverlappingRendering()).count()); // plot, faces, trailer, posters
+        assertBounds(focus(), 648, 400, 256, 52);
+        assertBounds(shapes.stream().filter(v -> v.getWidth() == 896).findFirst().get(), 952, 24, 896, 504);
+        assertEquals(27, shapes.stream().filter(v -> !v.getHasOverlappingRendering()).count()); // plot, faces, trailer, posters
         // The first pages go; the next waits on a new gate.
         CountDownLatch first = gate;
         gate = new CountDownLatch(1);
@@ -2048,10 +2092,10 @@ public class VoiceTest {
         if (v instanceof android.view.ViewGroup) for (int i = 0; i < ((android.view.ViewGroup)v).getChildCount(); i++) collectShapes(((android.view.ViewGroup)v).getChildAt(i), into);
     }
 
-    /** Fix r2-1 (Fable S1): a Try Asking card searches what its titles are, whatever the pill says, and leaves the pill. */
+    /** Neutral cards default to Movies. Explicit examples search their own kind without moving the idle pill. */
     @Test public void tryAskingCardsSearchTheirOwnKind() throws Exception {
         LinearLayout gallery = getField(ai, "suggestions");
-        AiKind[] expected = {AiKind.AUTO, AiKind.SHOWS, AiKind.MOVIES, AiKind.SHOWS};
+        AiKind[] expected = {AiKind.MOVIES, AiKind.MOVIES, AiKind.MOVIES, AiKind.SHOWS};
         for (int i = 0; i < 4; i++) {
             if (getField(ai, "mode") != AiStage.IDLE) { press(KEYCODE_BACK); gallery = getField(ai, "suggestions"); }
             asked.clear();
@@ -2060,7 +2104,7 @@ public class VoiceTest {
             until(() -> getField(ai, "mode") == AiStage.RESULTS);
             assertEquals(expected[i], searched());
             assertEquals(AiKind.MOVIES, kind());
-            assertEquals(expected[i] == AiKind.AUTO ? Set.of("all", "movie", "series") : Set.of("all", expected[i].getType()), askedTypes());
+            assertEquals(Set.of("all", expected[i].getType()), askedTypes());
         }
     }
 
@@ -2068,7 +2112,7 @@ public class VoiceTest {
         catalogs("movie", "all"); // Shows disappeared after the start page opened.
         mode = "mixed";
         LinearLayout gallery = getField(ai, "suggestions");
-        ((LinearLayout)gallery.getChildAt(1)).getChildAt(1).performClick(); // British Mysteries
+        ((LinearLayout)gallery.getChildAt(2)).getChildAt(1).performClick(); // Animated Shows
         until(() -> getField(ai, "mode") == AiStage.RESULTS);
         assertEquals(AiKind.AUTO, searched());
         assertEquals(AiKind.MOVIES, kind());
@@ -2136,10 +2180,12 @@ public class VoiceTest {
         for (String[] types : List.of(new String[]{"series", "all"}, new String[]{"all"})) {
             catalogs(types);
             reopen();
+            until(() -> getField(ai, "types") != null);
+            assertEquals(Set.of(types), getField(ai, "types"));
             View view = getField(idlePill(), "view");
             if (types.length == 1) { assertEquals(View.GONE, view.getVisibility()); continue; }
             assertEquals(View.VISIBLE, view.getVisibility());
-            assertEquals("Search Auto", say(view)); // Movies isn't there: Auto
+            assertEquals("Show Auto", say(view)); // Movies isn't there: Auto
             toPill();
             focus().performClick();
             advance(100);
@@ -2179,6 +2225,38 @@ public class VoiceTest {
         if (art != null) { Thread.sleep(600); advance(2500); }
     }
 
+    private void assertBounds(View v, int left, int top, int width, int height) {
+        assertEquals(left, v.getLeft());
+        assertEquals(top, v.getTop());
+        assertEquals(width, v.getWidth());
+        assertEquals(height, v.getHeight());
+    }
+
+    private void assertAiControls(LinearLayout controls) {
+        assertBounds(controls, 648, 400, 256, 128);
+        assertBounds(controls.getChildAt(0), 0, 0, 256, 52);
+        View microphone = ((LinearLayout)controls.getChildAt(0)).getChildAt(0);
+        assertTrue(microphone instanceof android.widget.ImageView);
+        assertEquals(24, microphone.getWidth());
+        assertEquals(24, microphone.getHeight());
+        assertBounds(controls.getChildAt(1), 0, 76, 256, 52);
+    }
+
+    private void assertCastCards(LinearLayout faces) {
+        assertEquals(4, faces.getChildCount());
+        for (int i = 0; i < 4; i++) {
+            LinearLayout card = (LinearLayout) faces.getChildAt(i);
+            assertEquals(View.VISIBLE, card.getVisibility());
+            assertBounds(card, i * 144, 0, 128, 168);
+            assertBounds(card.getChildAt(0), 20, 12, 88, 88);
+            TextView name = (TextView) card.getChildAt(1);
+            assertEquals(112, name.getTop());
+            assertEquals(22f, name.getTextSize(), 0.01f);
+            assertEquals(2, name.getMaxLines());
+            assertEquals(android.text.TextUtils.TruncateAt.END, name.getEllipsize());
+        }
+    }
+
     /** Round 2's twelve scenes (airesults-20261216/round2/imp/shots), 1920 × 1080, from fixture data. */
     @Test public void round2Scenes() throws Exception {
         seedCast("movie", List.of("Timothée Chalamet", "Zendaya", "Rebecca Ferguson", "Josh Brolin"), "dune2-c");
@@ -2189,6 +2267,19 @@ public class VoiceTest {
         until(() -> faces.getChildAt(0).getVisibility() == View.VISIBLE);
         settle();
         assertSame(getField(ai, "firstPoster"), focus());
+        assertCastCards(faces);
+        int[] xy = new int[2];
+        faces.getLocationOnScreen(xy);
+        assertArrayEquals(new int[]{72, 360}, xy);
+        assertAiControls((LinearLayout) pill().getParent());
+        assertBounds(getField(activity, "picture"), 952, 24, 896, 504);
+        TextView query = getField(activity, "listName");
+        assertEquals(22, ((View) query.getParent().getParent()).getTop());
+        assertEquals(66, ((View) getField(activity, "band")).getTop());
+        assertEquals(0xfff3d9b1, query.getCurrentTextColor());
+        TextView suffix = (TextView) ((LinearLayout) query.getParent()).getChildAt(1);
+        assertEquals(HomeStyle.SEP + "AI Search", suffix.getText().toString());
+        assertEquals(0xffcfcfcf, suffix.getCurrentTextColor());
         shot("r2-01-movies", false);
         press(KEYCODE_DPAD_UP);
         assertSame(pill(), focus());
@@ -2269,7 +2360,7 @@ public class VoiceTest {
         assertText("Ask Again");
         settle();
         shot("r2-10-no-matches", false);
-        // A long question, cut at the plot's width with "Ask AI" kept.
+        // A long question, cut at the plot's width with "AI Search" kept.
         mode = "grid";
         callInstanceMethod(ai, "ask", ClassParameter.from(String.class,
             "Slow-Burn Sci-Fi About Grief Where a Scientist Tries to Reach Her Lost Daughter Through Old Radio Signals"));

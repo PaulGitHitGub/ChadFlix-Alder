@@ -117,7 +117,7 @@
     <string name="lbx_expired">Amigos ocultos sin sesión iniciada · Vuelve a conectarte en stremboxd.com/configure</string>
     <string name="nav_profile">Perfil</string>
     <string name="nav_search">Buscar</string>
-    <string name="ask_ai">Preguntar a la IA</string>
+    <string name="ask_ai">Búsqueda con IA</string>
     <string name="ai_hint">Di un estado de ánimo, una trama o un género</string>
     <string name="ai_mic_required">Se necesita acceso al micrófono</string>
     <string name="ai_mic_help">Permite que ChadFlix use el micrófono en los ajustes del televisor y vuelve a intentarlo — o escribe una consulta abajo.</string>
@@ -144,7 +144,7 @@
     <string name="ai_finding">Buscando coincidencias…</string>
     <string name="ai_wait">La búsqueda con IA suele tardar de 10 a 30 segundos.</string>
     <string name="ai_empty">Sin coincidencias para esta consulta</string>
-    <string name="ai_unavailable">La IA no está disponible · %1$s</string>
+    <string name="ai_unavailable">Búsqueda con IA no disponible · %1$s</string>
     <string name="ai_rephrase">Prueba a decirlo de otra forma o con menos detalles.</string>
     <string name="ai_timeout">BingeCat no respondió a tiempo. Comprueba la conexión y vuelve a intentarlo en un momento.</string>
     <string name="ai_row_empty">No hay coincidencias en esta fila.</string>
