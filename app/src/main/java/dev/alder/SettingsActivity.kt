@@ -99,7 +99,8 @@ object Settings {
         listOf(
             "release", "dub", "audioLang", "audioFallback", "subLang", "subPref", "hidden", "blurThumbnails",
             "hiddenRows", "hiddenRowsMoved", "startTab", "showMovies", "showShows", "showLive", "showLibrary",
-            "watchlists", "likedParts", "quickSettings", "joinRoom", "tabOrder", "featuredHome", "recentSubLangs", "recentAudioLangs", "hideWatched", "foreignVotes", EPISODE_ALERTS,
+            "watchlists", "likedParts", "quickSettings", "joinRoom", "tabOrder", "featuredHome", "recentSubLangs", "recentAudioLangs", "hideWatched", "foreignVotes", EPISODE_ALERTS, NotifyKinds.NOTIFY, NotifyKinds.LOGGED_UPDATE,
+            FriendAlerts.ON, FriendAlerts.WHO, FriendAlerts.WHAT, FriendAlerts.SEEN, FriendAlerts.KNOWN, FriendAlerts.OUT,
         ).forEach { remove("$it@$profileId") }
         prefs.all.keys.filter { (it.startsWith("title:") || it.startsWith("showTab:") || it.startsWith("rowOrder:") ||
             it.startsWith("rowsOn:") || it.startsWith("rowsKnown:") || it.startsWith("showing:") ||
@@ -336,9 +337,12 @@ internal fun isSettingSwitch(values: List<Pair<Any, String>>, on: String, off: S
     values.size == 2 && (true to on) in values && (false to off) in values
 
 class SettingsActivity : Screen() {
-    /** [hints]: one help per value, each quoting that value's label (%1$s), in place of [hint] (A-710). */
+    /**
+     * [hints]: one help per value, each quoting that value's label (%1$s), in place of [hint] (A-710). [marked]: the value
+     * whose name the pick list ends with "(Default)" (Pop-up Banner).
+     */
     private class Choice(val key: String, val label: String, val hint: String, val values: List<Pair<Any, String>>, val perProfile: Boolean = false,
-                         val hints: List<Int> = emptyList(), val shortLabel: String = label) {
+                         val hints: List<Int> = emptyList(), val shortLabel: String = label, val marked: Any? = null) {
         init { require(values.isNotEmpty() && values.all { it.first.javaClass == values[0].first.javaClass }) }
     }
     private enum class Group(val words: Int, val icon: Int) {
@@ -348,6 +352,7 @@ class SettingsActivity : Screen() {
         SUBTITLES(R.string.group_subtitles, R.drawable.ic_subtitles),
         LANGUAGE(R.string.group_language, R.drawable.ic_language), // ChadFlix: app, audio and dubbing languages together
         CUSTOMIZE(R.string.customize_home, R.drawable.ic_home), // ChadFlix: General (Home's settings), then each page's rows
+        NOTIFICATIONS(R.string.notif_title, R.drawable.ic_bell), // ChadFlix: what reaches the bell and the banner (notifideas-20261219)
         PROFILE(R.string.group_profile_addons, R.drawable.ic_person), // ChadFlix: who's watching and their add-ons
         ADVANCED(R.string.group_advanced, R.drawable.ic_settings), // ChadFlix: what most people never need to change
         ABOUT(R.string.group_about, R.drawable.ic_info),
@@ -546,10 +551,12 @@ class SettingsActivity : Screen() {
         profileName.text = Profiles.active(this)?.name?.let { getString(R.string.settings_profile_name, it) } ?: ""
         // Rebuilt for a new Text and poster size: back on the same page, on the row that changed it.
         val reopened = savedInstanceState?.getString("group")?.let { name -> Group.entries.firstOrNull { it.name == name } }
+        // The Notification Center's gear asks for its page ("group"), the remote on the menu.
+        val asked = intent.getStringExtra("group")?.let { name -> Group.entries.firstOrNull { it.name == name } }
         // My Lists' gear (and its Connect Letterboxd card) open Customize Home on that pill.
         val pill = if (reopened == null) when (intent.getStringExtra(CUSTOMIZE_EXTRA)) { "mylists" -> 6; "letterboxd" -> 5; else -> 0 } else 0
         if (pill != 0) customizeStartTab = pill
-        val start = reopened?.takeIf { groupViews.getValue(it).visibility == View.VISIBLE }
+        val start = (reopened ?: asked)?.takeIf { groupViews.getValue(it).visibility == View.VISIBLE }
             ?: if (pill != 0) Group.CUSTOMIZE else if (quick.ids.isEmpty()) Group.STREAMS else Group.QUICK
         showGroup(start)
         // Now, not posted: otherwise Android gives first focus to the Streams button, and focus on a page button opens it.
@@ -685,7 +692,8 @@ class SettingsActivity : Screen() {
         groupDots[group] = dot
         groupLabels[group] = label
         groupBadges[group] = badge
-        groups.addView(row, LinearLayout.LayoutParams(-1, dp(34)).apply { bottomMargin = dp(1) })
+        // Large Text: 30 dp items, so ten (Quick Settings shown) still fit the panel, as the Customize pills tighten.
+        groups.addView(row, LinearLayout.LayoutParams(-1, dp(if (Settings.uiScale(this) > 1f) 30 else 34)).apply { bottomMargin = dp(1) })
     }
 
     private fun showGroup(group: Group) {
@@ -712,6 +720,7 @@ class SettingsActivity : Screen() {
             Group.PICTURE -> R.string.hint_picture
             Group.SUBTITLES -> R.string.hint_subtitles
             Group.CUSTOMIZE -> R.string.hint_home_display // General opens first
+            Group.NOTIFICATIONS -> R.string.hint_notifications
             Group.PROFILE -> R.string.hint_profile_addons
             Group.LANGUAGE -> R.string.hint_language
             Group.ADVANCED -> R.string.hint_advanced
@@ -719,7 +728,7 @@ class SettingsActivity : Screen() {
         })
         when (group) {
             Group.QUICK -> quickSettingsRows()
-            Group.STREAMS, Group.PICTURE, Group.LANGUAGE -> drawSettings(group)
+            Group.STREAMS, Group.PICTURE, Group.LANGUAGE, Group.NOTIFICATIONS -> drawSettings(group)
             Group.SUBTITLES -> { drawSettings(group); subtitlePreview() } // the rows first: the small TV goes beside the last four
             Group.CUSTOMIZE -> customizeHome()
             Group.PROFILE -> {
@@ -856,6 +865,22 @@ class SettingsActivity : Screen() {
                         write = { Profiles.setSharesStreams(this, me.id, it == true) })
                 }
             }
+            // Off: that kind is neither in the bell nor a banner; Notify Me and Home's Ready row never change ([NotifyKinds]).
+            // New Episodes is Customize Home's old New Episode Alerts (same value). Letterboxd Friends needs its add-on: without
+            // it the row is greyed and says how to add it; Which Friends and Which Activity show only while it's on.
+            Group.NOTIFICATIONS -> {
+                option(Choice(NotifyKinds.NOTIFY, getString(R.string.notify_me), getString(R.string.notif_notify_hint), onOff(), perProfile = true))
+                option(Choice(EPISODE_ALERTS, getString(R.string.new_episodes), getString(R.string.notif_episodes_hint), onOff(), perProfile = true))
+                if (!FriendAlerts.addon(this)) add(FriendAlerts.ON, ::friendsAddonRow) else {
+                    option(Choice(FriendAlerts.ON, getString(R.string.notif_friends), getString(R.string.notif_friends_hint), onOff(), perProfile = true))
+                    add(FriendAlerts.WHO, ::whichFriendsRow)
+                    add(FriendAlerts.WHAT, ::whichActivityRow)
+                }
+                option(Choice(NotifyKinds.UPDATES, getString(R.string.notif_updates), getString(R.string.notif_updates_hint), onOff()))
+                option(Choice(NotifyKinds.BANNER, getString(R.string.notif_banner), getString(R.string.notif_banner_hint),
+                    NotifyKinds.BANNERS.zip(listOf(R.string.notif_banner_all, R.string.notif_banner_default, R.string.notif_banner_bell))
+                        .map { (value, words) -> value to getString(words) }, marked = NotifyKinds.BANNER_DEFAULT))
+            }
             Group.ADVANCED -> {
                 advanced.take(3).forEach(::option) // HDR, Audio Output, Match Frame Rate
                 add("videoPlayer") { choiceRow(playerChoice) }
@@ -889,8 +914,6 @@ class SettingsActivity : Screen() {
                     listOf(true to on, false to off), perProfile = true)) // ChadFlix
                 option(Choice("blurThumbnails", getString(R.string.blur_thumbnails), getString(R.string.blur_thumbnails_hint),
                     listOf(false to off, true to on), perProfile = true))
-                option(Choice(EPISODE_ALERTS, getString(R.string.episode_alerts), getString(R.string.episode_alerts_hint),
-                    listOf(true to on, false to off), perProfile = true))
                 option(Choice("episodeBadges", getString(R.string.episode_badges), getString(R.string.episode_badges_hint),
                     listOf("aired" to getString(R.string.episode_badges_aired), "season" to getString(R.string.episode_badges_season), "off" to off)))
                 option(Choice("featuredHome", getString(R.string.featured_home), getString(R.string.featured_home_hint),
@@ -930,6 +953,81 @@ class SettingsActivity : Screen() {
             else -> Unit
         }
         return rows
+    }
+
+    /** A Letterboxd Friends row under it: shown only while the switch is on (the switch redraws the page's values). */
+    private fun underFriends(row: View) {
+        val key = Settings.profileKey(this, FriendAlerts.ON)
+        fun show() { row.visibility = if (prefs.getBoolean(key, true)) View.VISIBLE else View.GONE }
+        refresh += ::show
+        show()
+    }
+
+    /** Which Friends: All Friends, or "2 of 7 Friends"; [friendsMenu] over the friends the feed last had. */
+    private fun whichFriendsRow() {
+        val key = Settings.profileKey(this, FriendAlerts.WHO)
+        val profile = Profiles.active(this)?.id.toString()
+        fun picked() = FriendAlerts.lines(prefs.getString(key, null))
+        fun names() = (FriendAlerts.known(prefs, profile) + picked()).distinct()
+        lateinit var value: TextView
+        fun draw() {
+            val p = picked()
+            value.text = if (p.isEmpty()) getString(R.string.notif_all_friends) else getString(R.string.notif_n_friends, p.size, names().size)
+        }
+        value = actionRow(getString(R.string.notif_which_friends), "", getString(R.string.notif_which_friends_hint), perProfile = true,
+            openOnRight = true) {
+            val picked = picked()
+            friendsMenu(getString(R.string.notif_which_friends), "${getString(R.string.notif_all_friends)} ${getString(R.string.showing_default)}",
+                names(), picked) {
+                prefs.edit().putString(key, picked.joinToString("\n")).apply()
+                draw()
+            }
+        }
+        underFriends(detailRows.getChildAt(detailRows.childCount - 1))
+        refresh += ::draw
+        draw()
+    }
+
+    /** Which Activity: "3 of 6 On"; the same ticked list as Home's Showing menu, without its Friends line, All and Clear. */
+    private fun whichActivityRow() {
+        val key = Settings.profileKey(this, FriendAlerts.WHAT)
+        val profile = Profiles.active(this)?.id.toString()
+        lateinit var value: TextView
+        fun draw() { value.text = getString(R.string.notif_n_on, FriendAlerts.what(prefs, profile).size, FriendAlerts.ACTIVITIES.size) }
+        value = actionRow(getString(R.string.notif_which_activity), "", getString(R.string.notif_which_activity_hint), perProfile = true,
+            openOnRight = true) {
+            val on = FriendAlerts.what(prefs, profile).toMutableSet()
+            val codes = FriendAlerts.ACTIVITIES
+            var rows = emptyList<TextView>()
+            choose(getString(R.string.notif_which_activity), FriendAlerts.WORDS.map(::getString), stay = true,
+                checkedRows = codes.indices.filter { codes[it] in on }.toSet(), focus = 0, boxed = codes.indices, shown = { rows = it }) { i ->
+                if (!on.remove(codes[i])) on += codes[i]
+                rows[i].mark(codes[i] in on)
+                prefs.edit().putString(key, codes.filter { it in on }.joinToString("\n")).apply() // none ticked is kept as none
+                draw()
+            }
+        }
+        underFriends(detailRows.getChildAt(detailRows.childCount - 1))
+        refresh += ::draw
+        draw()
+    }
+
+    /** Letterboxd Friends without the add-on (scene 4): greyed but reachable; OK says how to add it (scene 4b). */
+    private fun friendsAddonRow() {
+        val value = text(getString(R.string.notif_addon_needed), BODY, color = TEXT_2).apply {
+            opens()
+            val lock = getDrawable(R.drawable.ic_lock)!!.mutate().apply { setTint(TEXT_2); setBounds(0, 0, dp(12), dp(12)) }
+            setCompoundDrawablesRelative(lock, null, compoundDrawablesRelative[2], null)
+        }
+        val row = settingRow(getString(R.string.notif_friends), value, getString(R.string.notif_lbx_needed_hint), perProfile = true,
+            openOnRight = true) {
+            choose(getString(R.string.notif_lbx_needed), listOf(getString(R.string.notif_open_profile), getString(R.string.action_ok)),
+                getString(R.string.notif_addon_message)) { i ->
+                if (i == 0) main.post { groupViews.getValue(Group.PROFILE).requestFocus() } // the menu on Profile & Add-ons
+            }
+        }
+        row.name?.setTextColor(TEXT_3)
+        row.profileTag?.alpha = 0.5f
     }
 
     private fun drawSettings(group: Group) {
@@ -1085,6 +1183,7 @@ class SettingsActivity : Screen() {
         /** A help that follows the value shown (A-702, A-710). */
         fun swapHelp(words: String) { help = words; showHint() }
         var name: TextView? = null
+        var profileTag: View? = null // THIS PROFILE, on a per-profile row
         /** Pin option A: a gold pin 8 dp after the name of a setting in Quick Settings, but not inside it (every row there is). */
         fun showPinned() {
             val pinned = selectedGroup != Group.QUICK && tag in quick.ids
@@ -1098,6 +1197,11 @@ class SettingsActivity : Screen() {
     private fun settingRow(label: String, value: View, help: String, perProfile: Boolean = false,
                            openOnRight: Boolean = false, focus: (Boolean) -> Unit = {}, click: () -> Unit): SettingView {
         val nameView = text(label, BODY, bold = true).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
+        val tagView = if (perProfile) text(getString(R.string.this_profile).uppercase(), TAG_SP, color = TUNGSTEN).apply {
+            letterSpacing = TAG_TRACK
+            setPadding(dp(5), dp(2), dp(5), dp(2))
+            background = glass(6)
+        } else null
         val line = object : LinearLayout(this) {
             // The name takes what the tag and value leave, on up to two lines (A-709's narrower rows), never pushing the value off.
             override fun onMeasure(widthSpec: Int, heightSpec: Int) {
@@ -1116,11 +1220,7 @@ class SettingsActivity : Screen() {
         }.apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(nameView, LinearLayout.LayoutParams(-2, -2))
-            if (perProfile) addView(text(getString(R.string.this_profile).uppercase(), TAG_SP, color = TUNGSTEN).apply {
-                letterSpacing = TAG_TRACK
-                setPadding(dp(5), dp(2), dp(5), dp(2))
-                background = glass(6)
-            }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
+            if (tagView != null) addView(tagView, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
             addView(View(this@SettingsActivity), LinearLayout.LayoutParams(0, 1, 1f))
             addView(value, LinearLayout.LayoutParams(-2, -2))
             setPadding(dp(12), 0, dp(12), 0)
@@ -1128,6 +1228,7 @@ class SettingsActivity : Screen() {
         val chevron = (value as? TextView)?.compoundDrawablesRelative?.get(2)
         val row = SettingView(label, openOnRight, help).apply {
             name = nameView
+            profileTag = tagView
             addView(line, FrameLayout.LayoutParams(-1, -1))
             rowFocus { has ->
                 showHint()
@@ -2411,6 +2512,7 @@ class SettingsActivity : Screen() {
         else if (c.key == "subSize") Settings.subtitleSize(this) // Medium even though the list starts at Small
         else if (c.key == "subPosition") Settings.subtitlePosition(this)
         else if (c.key == "foreignVotes") Settings.foreignVotes(this)
+        else if (c.key == NotifyKinds.BANNER) NotifyKinds.banner(prefs) // Notify Me and Episodes, the middle one
         else when (val default = c.values[0].first) {
         is Boolean -> prefs.getBoolean(key(c), default)
         is String -> prefs.getString(key(c), default).orEmpty()
@@ -2462,7 +2564,8 @@ class SettingsActivity : Screen() {
             if (isSwitch) select(1 - current())
             else {
                 val values = if (c.key == "subPosition") positionOptions(c.values, blackBarFits(Settings.subtitleSize(this))) else c.values
-                choose(c.label, values.map { it.second }, checked = current(), pick = ::select)
+                choose(c.label, values.map { if (it.first == c.marked) "${it.second} ${getString(R.string.showing_default)}" else it.second },
+                    checked = current(), pick = ::select)
                 if (c.key.startsWith("sub")) keepSampleVisible()
             }
         }

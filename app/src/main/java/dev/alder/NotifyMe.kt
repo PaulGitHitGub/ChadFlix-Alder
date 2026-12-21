@@ -288,7 +288,9 @@ internal fun Screen.notifyEpisodeMenu(card: NotifyFilm, header: Boolean, open: (
 internal fun Screen.nowWatchable(arrivals: List<NotifyFilm>) {
     if (center?.open == true) return // the center has shown it come in ([notifyChecked]): no banner
     // Not on the film's own title page, which has already turned to Play (design C notes, scene 5).
-    val films = arrivals.filterNot { (this as? DetailsActivity)?.showsFilm(it) == true }
+    // Only the kinds Settings › Notifications lets pop up ([NotifyKinds.pops]).
+    val store = NotifyMe.store(this)
+    val films = arrivals.filter { NotifyKinds.pops(store, it) && (this as? DetailsActivity)?.showsFilm(it) != true }
     val f = films.firstOrNull() ?: return
     val banner = LinearLayout(this).apply {
         background = rounded(0xff181512.toInt(), 8).apply { setStroke(dp(1), Screen.GLASS_EDGE) }
@@ -297,7 +299,7 @@ internal fun Screen.nowWatchable(arrivals: List<NotifyFilm>) {
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
         accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         isFocusable = false
-        val poster = f.cardPoster
+        val poster = f.friend?.pic ?: f.cardPoster
         if (poster != null) addView(ImageView(context).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
             background = rounded(HomeStyle.PLACEHOLDER, 4)
@@ -310,15 +312,16 @@ internal fun Screen.nowWatchable(arrivals: List<NotifyFilm>) {
         text = value
         setSingleLine(); ellipsize = TextUtils.TruncateAt.END
     })
-    // "● NOW AVAILABLE": a red dot, tungsten words (design C 5).
-    val heading = getString(if (f.episode == null) R.string.notify_now else R.string.new_episode).uppercase(java.util.Locale.getDefault())
+    // "● NOW AVAILABLE": a red dot, tungsten words (design C 5). A friend's row or a sign-in problem (All Alerts): the center's words.
+    val own = if (f.friend != null || f.id == FriendAlerts.SIGNIN) notifyWords(listOf(f)) else null
+    val heading = (own?.first ?: getString(if (f.episode == null) R.string.notify_now else R.string.new_episode)).uppercase(java.util.Locale.getDefault())
     line(android.text.SpannableString("●  $heading").apply {
         setSpan(android.text.style.ForegroundColorSpan(HomeStyle.LIST_RED), 0, 1, 0)
     }, 8.5f, true, Screen.TUNGSTEN)
     line(f.name, 13f, true, Screen.TEXT)
-    val detail = f.episode?.let { listOfNotNull(episodeCode(it.season, it.number), it.title).joinToString(" · ") }
+    val detail = own?.second ?: f.episode?.let { listOfNotNull(episodeCode(it.season, it.number), it.title).joinToString(" · ") }
         ?: f.tier?.let { getString(R.string.notify_found, it) } ?: getString(R.string.notify_found_any)
-    line(detail, 10f, false, Screen.TEXT_2)
+    if (detail.isNotEmpty()) line(detail, 10f, false, Screen.TEXT_2)
     line(if (films.size == 1) getString(R.string.notif_link)
         else resources.getQuantityString(R.plurals.notif_link_more, films.size - 1, films.size - 1), 9f, true, Screen.TUNGSTEN)
     banner.addView(words, -1, -2)

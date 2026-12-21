@@ -52,7 +52,12 @@ object Profiles {
         return profile
     }
 
+    // Main-thread only. Even the same account can be added back into a just-deleted slot.
+    private val removalCounts = mutableMapOf<String, Int>()
+    internal fun removalCount(id: String) = removalCounts[id] ?: 0
+
     fun remove(context: Context, id: String) {
+        removalCounts[id] = removalCount(id) + 1
         NotifyChecks.cancel()
         NotifyChecks.refreshed()
         Library.listDates(context, id).edit().clear().apply()

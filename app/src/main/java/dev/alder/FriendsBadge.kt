@@ -18,18 +18,25 @@ internal object FriendsBadge {
     fun key(film: Meta): String? = if (film.activity?.name == null || film.description == null) null
         else film.id + "\t" + film.description.substringBefore('\n').trim()
 
-    private fun keys(feed: List<Meta>): Set<String> =
+    fun keys(feed: List<Meta>): Set<String> =
         if (feed.any { Stremboxd.expired(it.id) || isAddonMessage(it.name) }) emptySet()
         else feed.mapNotNullTo(linkedSetOf(), ::key)
 
     fun unseen(feed: List<Meta>, seen: String?): Set<String> =
         if (seen == null) emptySet() else keys(feed) - seen.lineSequence().toSet()
 
-    fun update(feed: List<Meta>, seen: String?, entered: Boolean): Update {
-        if (seen != null && !entered) return Update(unseen(feed, seen).size)
-        val keys = keys(feed)
+    // The cache queue can finish a refresh before main has saved the preceding row visit.
+    // Only redo the small set comparison if that marker changed. Never rescan the feed on main.
+    class Pending(feed: List<Meta>, private val seen: String?, private val entered: Boolean) {
+        private val keys = FriendsBadge.keys(feed)
+        private val prepared = calculate(keys, seen, entered)
+        fun resolve(current: String?) = if (current == seen) prepared else calculate(keys, current, entered)
+    }
+
+    private fun calculate(keys: Set<String>, seen: String?, entered: Boolean): Update {
         if (keys.isEmpty()) return Update(0)
         val previous = seen?.lineSequence()?.filter { it.isNotEmpty() }?.toSet().orEmpty()
+        if (seen != null && !entered) return Update(keys.count { it !in previous })
         // Seed once, then advance only on real row entry. Keep newest first across page churn.
         val save = (keys + previous).take(200).joinToString("\n")
         return Update(0, save.takeUnless { it == seen })
