@@ -1259,4 +1259,14 @@
     <string name="notif_hours_ago">قبل %1$d س</string>
     <string name="notif_days_ago">قبل %1$d ي</string>
     <string name="notif_episode_range">م%1$d ح%2$d – ح%3$d</string>
+    <string name="side_genres">الأنواع</string>
+    <string name="side_display">التنقل في الصفحة</string>
+    <string name="side_classic_ticks">علامات تقليدية</string>
+    <string name="side_index">فهرس جانبي</string>
+    <string name="side_icons_only">الأيقونات فقط</string>
+    <string name="side_display_tip">مع الفهرس الجانبي، اضغط على السهم الأيسر عند الملصق الأول للتنقل بين الصفوف.</string>
+    <string name="side_genres_setting">الأنواع في القائمة الجانبية</string>
+    <string name="side_genres_grouped">مجمّعة</string>
+    <string name="side_genres_each">كل نوع</string>
+    <string name="side_genres_tip">مع «كل نوع» يحصل كل صف أنواع على أيقونته الخاصة في القائمة الجانبية.</string>
 </resources>

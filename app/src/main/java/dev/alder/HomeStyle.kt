@@ -553,7 +553,7 @@ internal object HomeStyle {
         genres.firstOrNull { row.isEmpty() || factsGenreName(it) !in row }
 
     const val A24_COMPANY = 41077
-    private const val A24 = "A24"
+    const val A24 = "A24"
     private val defaultMovieGenres = movieGenres.take(10).map { it.second }.toSet()
     // Home uses the negative company id as a row key, separate from positive TMDb genre ids and 0 (All).
     private val movieRows = movieGenres.toMutableList().apply { add(defaultMovieGenres.size, -A24_COMPANY to A24) }
@@ -582,7 +582,28 @@ internal object HomeStyle {
 
     /** What the page's rows depend on in Customize Home, to tell when coming back that they changed. */
     fun signature(c: Context, page: String) = rowsOn(c, page).toString() + rowOrder(c, page) +
-        if (page in hideTogglePages || page == "Discover") Settings.foreignVotes(c) else 0
+        (if (page in hideTogglePages || page == "Discover") Settings.foreignVotes(c) else 0) +
+        (if (page == "Movies" || page == "Shows") genresEach(c, page).toString() else "")
+
+    enum class Navigation { CLASSIC, INDEX, ICONS }
+
+    // Plain .29 clears the showing: prefix on profile deletion. Use a separate segment
+    // from the existing per-page genre source settings, with the same profile suffix.
+    fun navigation(c: Context, page: String) = when {
+        prefs(c).getBoolean(Settings.profileKey(c, "showing:navigation:sideIndex:$page"), false) -> Navigation.INDEX
+        prefs(c).getBoolean(Settings.profileKey(c, "showing:navigation:iconsOnly:$page"), false) -> Navigation.ICONS
+        else -> Navigation.CLASSIC
+    }
+
+    fun setNavigation(c: Context, page: String, style: Navigation) =
+        prefs(c).edit().putBoolean(Settings.profileKey(c, "showing:navigation:sideIndex:$page"), style == Navigation.INDEX)
+            .putBoolean(Settings.profileKey(c, "showing:navigation:iconsOnly:$page"), style == Navigation.ICONS).apply()
+
+    /** rail-pages round 2: Movies' or Shows' side menu gives every genre row its own icon (Each Genre), or groups them. */
+    fun genresEach(c: Context, page: String) = prefs(c).getBoolean(Settings.profileKey(c, "showing:navigation:genresEach:$page"), false)
+
+    fun setGenresEach(c: Context, page: String, each: Boolean) =
+        prefs(c).edit().putBoolean(Settings.profileKey(c, "showing:navigation:genresEach:$page"), each).apply()
 
     /**
      * [items] in this page's saved order ([orderedRows]); platform rows that order has never seen (an order saved before

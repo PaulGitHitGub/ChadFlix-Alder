@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ChadFlix: the side menu's glyph for Genres (grouped) and All Genres (rail-pages, render 27): stroke 2.2 on the 24 grid, as the rail's others -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path android:fillColor="#00000000" android:pathData="M5.5,3.5 h3 a2,2 0 0,1 2,2 v3 a2,2 0 0,1 -2,2 h-3 a2,2 0 0,1 -2,-2 v-3 a2,2 0 0,1 2,-2 Z" android:strokeColor="#FFFFFFFF" android:strokeLineCap="round" android:strokeLineJoin="round" android:strokeWidth="2.2" />
+    <path android:fillColor="#00000000" android:pathData="M15.5,3.5 h3 a2,2 0 0,1 2,2 v3 a2,2 0 0,1 -2,2 h-3 a2,2 0 0,1 -2,-2 v-3 a2,2 0 0,1 2,-2 Z" android:strokeColor="#FFFFFFFF" android:strokeLineCap="round" android:strokeLineJoin="round" android:strokeWidth="2.2" />
+    <path android:fillColor="#00000000" android:pathData="M5.5,13.5 h3 a2,2 0 0,1 2,2 v3 a2,2 0 0,1 -2,2 h-3 a2,2 0 0,1 -2,-2 v-3 a2,2 0 0,1 2,-2 Z" android:strokeColor="#FFFFFFFF" android:strokeLineCap="round" android:strokeLineJoin="round" android:strokeWidth="2.2" />
+    <path android:fillColor="#00000000" android:pathData="M15.5,13.5 h3 a2,2 0 0,1 2,2 v3 a2,2 0 0,1 -2,2 h-3 a2,2 0 0,1 -2,-2 v-3 a2,2 0 0,1 2,-2 Z" android:strokeColor="#FFFFFFFF" android:strokeLineCap="round" android:strokeLineJoin="round" android:strokeWidth="2.2" />
+</vector>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ChadFlix: the side menu's glyph for Romance (rail-pages, render 27): stroke 2.2 on the 24 grid, as the rail's others -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path android:fillColor="#00000000" android:pathData="M12 20s-7.5 -4.5 -7.5 -10A4.2,4.2 0 0,1 12,7.7 4.2,4.2 0 0,1 19.5,10c0 5.5 -7.5 10 -7.5 10z" android:strokeColor="#FFFFFFFF" android:strokeLineCap="round" android:strokeLineJoin="round" android:strokeWidth="2.2" />
+    <path android:fillColor="#00000000" android:pathData="M5.5 18.5L20.5 3.5M16.5 3.5h4v4" android:strokeColor="#FFFFFFFF" android:strokeLineCap="round" android:strokeLineJoin="round" android:strokeWidth="2.2" />
+</vector>

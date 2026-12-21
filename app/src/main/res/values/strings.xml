@@ -1163,4 +1163,14 @@
     <string name="notif_hours_ago">%1$dh Ago</string>
     <string name="notif_days_ago">%1$dd Ago</string>
     <string name="notif_episode_range">S%1$d E%2$d – E%3$d</string>
+    <string name="side_genres">Genres</string>
+    <string name="side_display">Page Navigation</string>
+    <string name="side_classic_ticks">Classic Ticks</string>
+    <string name="side_index">Side Index</string>
+    <string name="side_icons_only">Icons Only</string>
+    <string name="side_display_tip">With Side Index, press Left from the first poster to jump between rows.</string>
+    <string name="side_genres_setting">Genres in the Side Menu</string>
+    <string name="side_genres_grouped">Grouped</string>
+    <string name="side_genres_each">Each Genre</string>
+    <string name="side_genres_tip">Each Genre gives every genre row its own icon in the side menu.</string>
 </resources>

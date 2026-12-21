@@ -1158,4 +1158,14 @@
     <string name="notif_hours_ago">%1$d घं. पहले</string>
     <string name="notif_days_ago">%1$d दिन पहले</string>
     <string name="notif_episode_range">S%1$d E%2$d – E%3$d</string>
+    <string name="side_genres">शैलियाँ</string>
+    <string name="side_display">पेज नेविगेशन</string>
+    <string name="side_classic_ticks">क्लासिक निशान</string>
+    <string name="side_index">साइड इंडेक्स</string>
+    <string name="side_icons_only">सिर्फ़ आइकन</string>
+    <string name="side_display_tip">साइड इंडेक्स से पंक्तियाँ बदलने के लिए पहले पोस्टर पर बायाँ बटन दबाएँ।</string>
+    <string name="side_genres_setting">साइड मेन्यू में शैलियाँ</string>
+    <string name="side_genres_grouped">समूह में</string>
+    <string name="side_genres_each">हर शैली</string>
+    <string name="side_genres_tip">\"हर शैली\" से हर शैली की पंक्ति को साइड मेन्यू में अपना आइकन मिलता है।</string>
 </resources>

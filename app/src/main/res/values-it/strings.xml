@@ -1166,4 +1166,14 @@
     <string name="notif_hours_ago">%1$d h fa</string>
     <string name="notif_days_ago">%1$d g fa</string>
     <string name="notif_episode_range">S%1$d E%2$d – E%3$d</string>
+    <string name="side_genres">Generi</string>
+    <string name="side_display">Navigazione nella pagina</string>
+    <string name="side_classic_ticks">Indicatori classici</string>
+    <string name="side_index">Indice laterale</string>
+    <string name="side_icons_only">Solo icone</string>
+    <string name="side_display_tip">Con l’indice laterale, premi Sinistra dalla prima locandina per cambiare riga.</string>
+    <string name="side_genres_setting">Generi nel menu laterale</string>
+    <string name="side_genres_grouped">Raggruppati</string>
+    <string name="side_genres_each">Ogni genere</string>
+    <string name="side_genres_tip">Con «Ogni genere» ogni fila di genere ha la sua icona nel menu laterale.</string>
 </resources>

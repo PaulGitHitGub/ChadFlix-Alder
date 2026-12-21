@@ -661,6 +661,12 @@ class MainActivity : Screen() {
     private var search: ImageView? = null
     private val rows = mutableListOf<Row>()
     private lateinit var scrollRail: ScrollRailView
+    // Movies and Shows can use a glass rail over the left of the poster rows.
+    private var sideLayer: FrameLayout? = null
+    private var navigation = HomeStyle.Navigation.CLASSIC
+    private var browseIndex: BrowseIndex<Row>? = null
+    private var sideShift = 0 // how far the rows and their info start right of the usual inset, beside the rail
+    private val sideRefresh = Runnable { refreshSide() }
     private var railRows = emptyList<Row>()
     private var railRowsChanged = true
     private var registeredRailRows = 0
@@ -675,6 +681,7 @@ class MainActivity : Screen() {
     }
 
     private fun updateRailPosition() {
+        if (browseIndex != null) return
         val at = railRows.indexOfFirst { it.view.hasFocus() }
         val total = railTotal
         if (at >= 0 || currentFocus != null || total == 0)
@@ -689,6 +696,41 @@ class MainActivity : Screen() {
         registeredRailRows = rows.size
         extraRailRows = railRows.count { it.continueRow || it.items.firstOrNull()?.cover != null }
         updateRailPosition()
+        refreshSideSoon()
+    }
+
+    private fun refreshSideSoon() {
+        if (browseIndex != null) { main.removeCallbacks(sideRefresh); main.postDelayed(sideRefresh, 150) }
+    }
+
+    /** The side Index follows the page's rows (as they come in, or Customize Home changed them); rebuilt only on a change. */
+    private fun refreshSide() {
+        val bi = browseIndex ?: return
+        if (bi.side.isOpen) return // keep focus while late rows arrive; refresh on close
+        val movie = page == Page.MOVIES
+        val genres = HomeStyle.genres(movie)
+        val lines = railRows.map { r ->
+            val kind = when {
+                r.continueRow -> BrowseIndex.Kind.CONTINUE
+                r.title == HomeStyle.CALENDAR -> BrowseIndex.Kind.CALENDAR
+                r.title == HomeStyle.A24 -> BrowseIndex.Kind.STUDIO
+                r.title == HomeStyle.ALL_GENRES || r.title == HomeStyle.ANIME || genres.any { it.second == r.title } -> BrowseIndex.Kind.GENRE
+                else -> BrowseIndex.Kind.OTHER
+            }
+            val name = if (r.continueRow) r.title
+                else HomeStyle.titleCase(HomeStyle.rowName(this, r.title))
+            val news = r.continueRow && r.items.any { it.newEpisodeCount > 0 }
+            BrowseIndex.Line(r, r.title, name, kind, news)
+        }
+        bi.update(lines, HomeStyle.genresEach(this, page.label))
+        bi.center(if (slideAnim != null) slideTarget else scroller.scrollY)
+        window.decorView.findFocus()?.let { f -> if (!bi.inside(f)) bi.light(rowAt(f)) }
+    }
+
+    /** The row [v] is in (index loop: runs on focus changes). */
+    private fun rowAt(v: View): Row? {
+        for (i in 0 until rows.size) if (isInside(v, rows[i].view)) return rows[i]
+        return null
     }
     private var focusedSomething = false
     private val metas = mutableMapOf<String, Meta>() // full details, cached with fetch time for series TTL refresh
@@ -1054,6 +1096,7 @@ class MainActivity : Screen() {
                 // Room inside the block for the focused Resume to grow into (it was cut flat on the left).
                 leftMargin = dp(HomeStyle.INSET - FOCUS_ROOM); bottomMargin = heroBottom
             })
+            sideLayer = FrameLayout(context).apply { clipChildren = false }.also { addView(it, FrameLayout.LayoutParams(-1, -1)) }
             addView(stage(), FrameLayout.LayoutParams(-1, -1))
             // ChadFlix: no genre chips on Movies and Shows, whose rows sit right under the top bar.
             genreStrip = object : HorizontalScrollView(context) {
@@ -1077,8 +1120,13 @@ class MainActivity : Screen() {
             if (page.hasGenreShortcuts && now is MediaCardView && old != null && isInside(old, header)) main.post(::updateImages)
             // Rows held back for the first one go in once the remote leaves the bar: a quick second Down never waits.
             if (deferredRows.isNotEmpty() && old != null && isInside(old, header) && now != null && !isInside(now, header)) releaseLowerRows()
-            if (now != null && now !is MediaCardView) scrollRail.showRow(railTotal, 0, true, false)
-            rows.filter { it.active && (now == null || !isInside(now, it.view)) }.forEach { it.light(false) }
+            if (browseIndex == null && now != null && now !is MediaCardView) scrollRail.showRow(railTotal, 0, true, false)
+            // The side Index opens with the remote in it; the row it came from stays as it was (nothing moves on opening).
+            val inIndex = browseIndex?.let { bi -> bi.focusChanged(now); now != null && bi.inside(now) } == true
+            if (!inIndex) {
+                browseIndex?.let { bi -> bi.light(now?.let { v -> bi.litRow?.takeIf { isInside(v, it.view) } ?: rowAt(v) }) }
+                rows.filter { it.active && (now == null || !isInside(now, it.view)) }.forEach { it.light(false) }
+            }
             if (mode == Mode.CINEMA) chrome() // the top bar shows only while the remote is on it
             // The caption names the focused card: none while the remote is up in the top bar.
             if (now !is MediaCardView) {
@@ -1250,7 +1298,8 @@ class MainActivity : Screen() {
             return
         }
         // Kept answers hold the films left out too ([withLeftOut]): the rebuild alone brings them back or leaves them out.
-        if (hiddenRowsChanged || (page == Page.HOME && featured != lastFeaturedHome) || Watched.hiding != lastHideWatched) {
+        val indexChanged = page.hasGenreShortcuts && HomeStyle.navigation(this, page.label) != navigation
+        if (indexChanged || hiddenRowsChanged || (page == Page.HOME && featured != lastFeaturedHome) || Watched.hiding != lastHideWatched) {
             lastFeaturedHome = featured
             showPage(page)
         } else {
@@ -1564,7 +1613,7 @@ class MainActivity : Screen() {
             val item = (card.payload as? Item)?.takeIf { it.resume } ?: return@forEach
             card.stampEnds()
             val count = newEpisodeCount(item.id, metas[item.id])
-            if (count != item.newEpisodeCount) { item.newEpisodeCount = count; card.setNewEpisodes(count) }
+            if (count != item.newEpisodeCount) { item.newEpisodeCount = count; card.setNewEpisodes(count); refreshSideSoon() }
         } }
         if (Updates.due(this)) background({ Updates.latest(applicationContext) }) { r ->
             val release = r.getOrNull()?.takeIf { newerVersion(it.version, Updates.mine(this)) } ?: return@background
@@ -1634,6 +1683,12 @@ class MainActivity : Screen() {
     }
 
     @Volatile private var pauses = 0 // work that must not run on off screen (the Movies week count) stops at a pause
+
+    override fun onDestroy() {
+        main.removeCallbacks(sideRefresh)
+        browseIndex?.cancel()
+        super.onDestroy()
+    }
 
     override fun onPause() {
         pauses++
@@ -1722,6 +1777,16 @@ class MainActivity : Screen() {
                 return true
             }
             if (!ok) return true
+        }
+        if (mode == Mode.BROWSE && navigation == HomeStyle.Navigation.INDEX) browseIndex?.let { bi ->
+            if (!bi.side.isOpen && event.keyCode != KeyEvent.KEYCODE_DPAD_LEFT) return@let
+            val f = window.decorView.findFocus()
+            if (f != null && bi.inside(f)) { if (bi.key(event, f)) return true }
+            // Left on a row's first poster opens the Index; a held Left (a run back along the row) never does.
+            else if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
+                bi.shown && f is MediaCardView) {
+                for (i in 0 until rows.size) if (rows[i].cards.firstOrNull() === f) { bi.open(f, rows[i]); return true }
+            }
         }
         // Back from the rows goes up, not out: to the chips on a page that has them (a genre jump left you deep in
         // the page), else to the open page's name. Back from there leaves as usual.
@@ -2210,9 +2275,16 @@ class MainActivity : Screen() {
         fill(item)
     }
 
+    private fun pageRails() {
+        // Destination navigation belongs to the incoming cards, never the retained posters.
+        val hide = mode == Mode.CINEMA || (page.hasGenreShortcuts && pageHold.holding)
+        scrollRail.visibility = if (hide || browseIndex != null) View.INVISIBLE else View.VISIBLE
+        sideLayer?.visibility = if (hide) View.INVISIBLE else View.VISIBLE
+    }
+
     /** What's on screen for the mode. */
     private fun chrome() {
-        scrollRail.visibility = if (mode == Mode.CINEMA) View.INVISIBLE else View.VISIBLE
+        pageRails()
         val cinemaOn = mode == Mode.CINEMA
         val headerOn = !cinemaOn || header.hasFocus()
         header.animate().alpha(if (headerOn) 1f else 0f).setDuration(ENTER_MS).start()
@@ -2983,6 +3055,29 @@ class MainActivity : Screen() {
         }
         notifyHome = null
         page = p
+        browseIndex?.cancel()
+        browseIndex = null
+        main.removeCallbacks(sideRefresh)
+        sideLayer?.removeAllViews()
+        navigation = if (p.hasGenreShortcuts) HomeStyle.navigation(this, p.label) else HomeStyle.Navigation.CLASSIC
+        if (navigation != HomeStyle.Navigation.CLASSIC) sideLayer?.let { layer -> // rail-pages: the rail where the row dots were, the rows beside it
+            val w = resources.displayMetrics.widthPixels
+            browseIndex = BrowseIndex<Row>(this, 142 * w / 1920, resources.displayMetrics.heightPixels, scroller) { it.cards.firstOrNull() }.apply {
+                addTo(layer)
+                follow = ::sideFollow
+                go = { r -> r.focusFirst() }
+                toNav = { navItems[page]?.requestFocus(); slideRows(0); heroTop.run() }
+                onOpen = { on ->
+                    if (on) { // the trailer stops (it starts again after a rest on the card), the words go with it
+                        fetchTitleSoon(null)
+                        browseInfo.animate().cancel()
+                        browseInfo.alpha = 0f
+                    } else { showInfo(); main.post(sideRefresh) }
+                }
+            }
+        }
+        val previousShift = sideShift
+        sideShift = browseIndex?.let { it.side.contentX - dp(HomeStyle.INSET) } ?: 0
         val grid = p.isGrid
         scrollRail.layoutParams = (scrollRail.layoutParams as FrameLayout.LayoutParams).apply {
             gravity = Gravity.LEFT or (if (grid) Gravity.TOP else Gravity.CENTER_VERTICAL)
@@ -3011,7 +3106,7 @@ class MainActivity : Screen() {
         browseInfo.animate().cancel()
         if (!keepWords) browseInfo.alpha = 0f
         browseInfo.layoutParams = (browseInfo.layoutParams as FrameLayout.LayoutParams).apply {
-            leftMargin = dp((if (grid) PAD else HomeStyle.INSET) - FOCUS_ROOM)
+            leftMargin = dp((if (grid) PAD else HomeStyle.INSET) - FOCUS_ROOM) + sideShift
             gravity = if (grid) Gravity.TOP else Gravity.BOTTOM
             topMargin = if (grid) dp(GRID_HERO_TOP + 12) else 0
             bottomMargin = if (grid) 0 else heroBottom
@@ -3069,6 +3164,9 @@ class MainActivity : Screen() {
         if (hold && !holdPage(artGoes)) { // nothing on screen to keep: cleared at once, as before
             if (artGoes) resetArt()
             browseInfo.alpha = 0f
+        } else if (keepWords) {
+            // Cancel just the margin change, including successive switches in one hold. Row.pin places the new words.
+            browseInfo.translationX += previousShift - sideShift
         }
         content.removeAllViews()
         warningHost.removeAllViews()
@@ -5061,7 +5159,8 @@ class MainActivity : Screen() {
         if (!page.isBrowse || page == Page.LIBRARY || held) return
         val visible = rows.filter { it.view.isAttachedToWindow }.sortedBy { offsetIn(it.view) }
         // No row in use (the remote is on the chips or the top bar): the row sitting in the band counts.
-        val active = visible.indexOfFirst { it.active }.takeIf { it >= 0 }
+        val following = browseIndex?.side?.isOpen == true
+        val active = visible.indexOfFirst { if (following) it.view === browseAnchor else it.active }.takeIf { it >= 0 }
             ?: visible.indexOfFirst { offsetIn(it.view) >= scroller.scrollY - dp(2) }.coerceAtLeast(0)
         // Rows below the active one keep their names hidden: one peeking in at the bottom sat under the caption.
         // The hint on the right names the next row instead.
@@ -5191,6 +5290,7 @@ class MainActivity : Screen() {
         if (isDestroyed) return
         if (heldArtReset) { heldArtReset = false; resetArt() }
         if (reason == null) return
+        if (page.hasGenreShortcuts) pageRails()
         if (header.hasFocus()) {
             main.removeCallbacks(heroTop)
             heroTop.run()
@@ -5266,17 +5366,18 @@ class MainActivity : Screen() {
         var loaded = false
         private var posterBuffer = -1
 
-        private val inset = when {
+        private val endInset = when {
             grid -> (artW - cardWidth * LIST_COLUMNS - dp(gap) * (LIST_COLUMNS - 1)) / 2
             homeRow || compact -> dp(HomeStyle.INSET)
             else -> dp(PAD)
         }
+        private val inset get() = endInset + if (homeRow) sideShift else 0
         val rail = HorizontalCardRail(
             screen = this@MainActivity,
             cardGapPx = dp(gap),
             paddingStartPx = inset,
             paddingTopPx = dp(when { grid -> LIST_TOP_ROOM; hasCaption || parts -> LIST_ROW_TOP_ROOM; else -> ROW_TOP_ROOM }),
-            paddingEndPx = inset,
+            paddingEndPx = endInset,
             paddingBottomPx = when { parts -> dp(18); hasCaption -> dp(LIST_FACTS_GAP); compact -> dp(24); grid -> dp(GRID_ROW_BOTTOM); coverRow -> rowBottom - coverSlack; else -> rowBottom },
             wideMotion = wide,
             rightFadePx = if (polishedRail) dp(30) else 0,
@@ -5711,7 +5812,7 @@ class MainActivity : Screen() {
                 }
                 scrollRail.enteringRow(homeRow && scroller.scrollX > 0)
                 val at = railRows.indexOf(this)
-                if (at >= 0) scrollRail.showRow(railTotal, at, false, true)
+                if (browseIndex == null && at >= 0) scrollRail.showRow(railTotal, at, false, true)
             }
             rail.selectIndex(index)
             if (!rail.held && !verticalHeld) main.post { if (!verticalHeld) loadMoreSections?.invoke() }
@@ -6128,12 +6229,23 @@ class MainActivity : Screen() {
         return (top - inset).coerceIn(0, (content.height - scroller.height).coerceAtLeast(0))
     }
 
+    /** The page behind the side Index follows it to [row]: as Down would, but a jump of more than two rows lands at once. */
+    private fun sideFollow(row: Row) {
+        browseAnchor = row.view
+        row.peek(true)
+        val target = browseRowTarget(row.view)
+        if (kotlin.math.abs(target - scroller.scrollY) <= 2 * browseRowBlock) return slideRows(target)
+        slideAnim.also { slideAnim = null }?.cancel()
+        scroller.scrollTo(0, target)
+        scrollRail.rowsSettled()
+    }
+
     private var slideAnim: android.animation.ValueAnimator? = null
     private var slideTarget = -1
 
     /** ChadFlix: the info line fades back in once the rows have stopped. */
     private fun showInfo() {
-        if (heroItem != null && mode == Mode.BROWSE && slideAnim == null && !held) {
+        if (heroItem != null && mode == Mode.BROWSE && slideAnim == null && !held && browseIndex?.side?.isOpen != true) {
             pendingHeroFacts?.also { pendingHeroFacts = null }?.invoke()
             browseInfo.animate().alpha(1f).setDuration(INFO_IN_MS).setInterpolator(EASE_OUT).start()
         }
@@ -6145,6 +6257,7 @@ class MainActivity : Screen() {
      */
     private fun slideRows(target: Int) {
         if (slideAnim != null && target == slideTarget) return // already going there (Left/Right mid-slide)
+        browseIndex?.center(target)
         if (scroller.scrollY == target && slideAnim == null) return
         slideAnim.also { slideAnim = null }?.cancel()
         browseInfo.animate().cancel()
