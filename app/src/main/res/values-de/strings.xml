@@ -241,9 +241,6 @@
 
     <!-- Title page -->
     <string name="details_load_failed">Titel konnte nicht geladen werden</string>
-    <string name="details_premiere">Premiere  ·  %1$s läuft am %2$s</string>
-    <string name="details_up_to_date">Auf dem neuesten Stand  ·  %1$s läuft am %2$s</string>
-    <string name="details_airs_soon">bald</string>
     <string name="airs_on">Läuft am %1$s</string>
     <string name="details_more_episodes">Weitere Folgen</string>
     <string name="action_start_over">Von vorn</string>

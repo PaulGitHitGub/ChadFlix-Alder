@@ -270,9 +270,6 @@
 
     <!-- Title page -->
     <string name="details_load_failed">Couldn\'t Load This Title</string>
-    <string name="details_premiere">Premiere  ·  %1$s Airs %2$s</string>
-    <string name="details_up_to_date">Up to Date  ·  %1$s Airs %2$s</string>
-    <string name="details_airs_soon">Soon</string>
     <string name="airs_on">Airs %1$s</string>
     <string name="details_more_episodes">More Episodes</string>
     <string name="action_start_over">Start Over</string>
