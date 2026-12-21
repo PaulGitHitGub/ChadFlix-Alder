@@ -51,6 +51,15 @@ public class SettingsOrderTest {
         }
     }
 
+    @Test public void letterboxdsLikedFilmsNeverShareTheLibrarysName() {
+        for (String tag : new String[]{"en", "es", "pt-BR", "fr", "de", "it", "hi", "ar"}) {
+            android.content.res.Configuration c = new android.content.res.Configuration(RuntimeEnvironment.getApplication().getResources().getConfiguration());
+            c.setLocale(java.util.Locale.forLanguageTag(tag));
+            Context words = RuntimeEnvironment.getApplication().createConfigurationContext(c);
+            org.junit.Assert.assertNotEquals(tag, words.getString(R.string.saved_movies), words.getString(R.string.lbx_liked_films));
+        }
+    }
+
     @Test public void everyPageListsItsRowsInTheOwnersOrder() throws Exception {
         new android.app.Instrumentation().setInTouchMode(false);
         Context app = RuntimeEnvironment.getApplication();
