@@ -191,15 +191,11 @@
     <string name="list_sort">Sort</string>
     <string name="list_sort_recent">Recently Added</string>
     <string name="list_sort_name">A–Z</string>
-    <string name="list_sort_unwatched">Unwatched First</string>
     <string name="saved_movies">Liked Movies</string>
     <string name="saved_shows">Liked Shows</string>
     <string name="saved_seasons">Liked Seasons</string>
-    <string name="saved_episodes">Liked Episodes</string>
-    <string name="add_liked_seasons">Add to Liked Seasons</string>
-    <string name="add_liked_episodes">Add to Liked Episodes</string>
-    <string name="remove_liked_seasons">Remove from Liked Seasons</string>
-    <string name="remove_liked_episodes">Remove from Liked Episodes</string>
+    <string name="add_liked">Add to Liked</string>
+    <string name="remove_liked">Remove from Liked</string>
     <string name="section_titles">Titles</string>
     <string name="section_seasons">Seasons</string>
     <string name="section_episodes">Episodes</string>
@@ -246,7 +242,6 @@
     <string name="show_fps_hint">A frames-per-second counter in the top-left corner of the home pages.</string>
     <string name="customize_home">Customize Home</string>
     <string name="customize_general">General</string>
-    <string name="always_first">Always First</string>
     <string name="hint_customize">Choose which rows appear on this page and set their order for this profile.</string>
     <string name="showing_default">(Default)</string>
     <string name="showing_trending">Trending</string>
@@ -1160,4 +1155,91 @@
     <string name="notif_hours_ago">%1$dh Ago</string>
     <string name="notif_days_ago">%1$dd Ago</string>
     <string name="notif_episode_range">S%1$d E%2$d – E%3$d</string>
+    <!-- My Lists (mylists-20261219) -->
+    <string name="mylists_pinned">Pinned</string>
+    <string name="mylists_default">Default</string>
+    <string name="mylists_filter">Filter</string>
+    <string name="mylists_all_lists">All Lists</string>
+    <string name="mylists_with_updates_option">With Updates</string>
+    <string name="mylists_recently_updated">Recently Updated</string>
+    <string name="mylists_most_titles">Most Titles</string>
+    <string name="mylists_ready_first">Ready First</string>
+    <string name="mylists_date_added">Date Added</string>
+    <string name="mylists_year">Year</string>
+    <string name="mylists_show_on_page">Show on a Page</string>
+    <string name="mylists_show_on_page_dots">Show on a Page…</string>
+    <string name="mylists_show_on_page_help">Pick the pages where this list appears as a row. New rows go to the bottom. Reorder them in Customize Home.</string>
+    <string name="mylists_customize_home_dots">Customize Home…</string>
+    <string name="mylists_row_of">Row %1$d of %2$d</string>
+    <string name="mylists_off">Off</string>
+    <string name="mylists_on_page">On %1$s</string>
+    <string name="mylists_position">%1$d of %2$d</string>
+    <string name="mylists_sort_groups">Sort Within Each Group</string>
+    <string name="mylists_nothing_in_list">Nothing in This List Yet</string>
+    <string name="mylists_nothing_here">Nothing Here Yet</string>
+    <string name="mylists_nothing_to_notify">Nothing to Notify Yet</string>
+    <string name="mylists_press_bell">Press the Bell on a Title Page</string>
+    <string name="mylists_first_one">Make Your First One</string>
+    <string name="mylists_save_to_watch">Save Titles to Watch Next</string>
+    <string name="mylists_start_empty">Start an Empty List</string>
+    <string name="mylists_nothing_liked">Nothing Liked Yet</string>
+    <string name="mylists_press_like">Press Like on a Title Page</string>
+    <string name="mylists_press_save">Press Save on a Title Page</string>
+    <string name="mylists_connect_lbx">Connect Letterboxd</string>
+    <string name="mylists_stremboxd_needed">Stremboxd Add-on Needed</string>
+    <string name="mylists_set_up_in_customize">Set Up in Customize Home</string>
+    <string name="side_genres">Genres</string>
+    <string name="side_genres_setting">Genres in the Side Menu</string>
+    <string name="side_genres_grouped">Grouped</string>
+    <string name="side_genres_each">Each Genre</string>
+    <string name="side_genres_tip">Each Genre gives every genre row its own icon in the side menu.</string>
+    <string name="mylists_updated_just_now">Updated Just Now</string>
+    <string name="mylists_updated_today">Updated Today</string>
+    <string name="mylists_updated_yesterday">Updated Yesterday</string>
+    <string name="mylists_updated_last_week">Updated Last Week</string>
+    <string name="mylists_new_tag">New</string>
+    <string name="mylists_no_matches">No Matches</string>
+    <string name="mylists_syncing">Syncing Letterboxd…</string>
+    <string name="mylists_connect_lbx_how">Install the Stremboxd Add-on in Stremio, Then Turn On Letterboxd in Customize Home</string>
+    <plurals name="mylists_updated_hours">
+        <item quantity="one">Updated %1$d Hour Ago</item>
+        <item quantity="other">Updated %1$d Hours Ago</item>
+    </plurals>
+    <plurals name="mylists_updated_days">
+        <item quantity="one">Updated %1$d Day Ago</item>
+        <item quantity="other">Updated %1$d Days Ago</item>
+    </plurals>
+    <plurals name="mylists_updated_weeks">
+        <item quantity="one">Updated %1$d Week Ago</item>
+        <item quantity="other">Updated %1$d Weeks Ago</item>
+    </plurals>
+    <string name="mylists_whole_seasons">Whole Seasons</string>
+    <string name="mylists_some_episodes">Some Episodes</string>
+    <plurals name="liked_count">
+        <item quantity="one">%1$d Liked</item>
+        <item quantity="other">%1$d Liked</item>
+    </plurals>
+    <plurals name="mylists_with_some_episodes">
+        <item quantity="one">%1$d With Some Episodes</item>
+        <item quantity="other">%1$d With Some Episodes</item>
+    </plurals>
+    <string name="mylists_add_on_lbx">Add Titles on Letterboxd</string>
+    <string name="mylists_to_watch_today">To Watch Today</string>
+    <string name="mylists_next">Next %1$s</string>
+    <string name="mylists_open">Open</string>
+    <string name="mylists_sync_now">Sync Now</string>
+    <string name="rows_hint_off">Press OK to turn on %1$s.</string>
+    <plurals name="mylists_with_updates">
+        <item quantity="one">%1$d With Updates</item>
+        <item quantity="other">%1$d With Updates</item>
+    </plurals>
+    <plurals name="mylists_on_pages">
+        <item quantity="one">On %1$d Page</item>
+        <item quantity="other">On %1$d Pages</item>
+    </plurals>
+    <string name="mylists_part_of_notify">Part of Notify Me</string>
+    <plurals name="mylists_views">
+        <item quantity="one">%1$d View</item>
+        <item quantity="other">%1$d Views</item>
+    </plurals>
 </resources>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ChadFlix: the side menu's glyph for Science Fiction, Sci-Fi & Fantasy (rail-pages, render 27): stroke 2.2 on the 24 grid, as the rail's others -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path android:fillColor="#00000000" android:pathData="M7.5 10.5a4.5,4.5 0 0,1 9,0" android:strokeColor="#FFFFFFFF" android:strokeLineCap="round" android:strokeLineJoin="round" android:strokeWidth="2.2" />
+    <path android:fillColor="#00000000" android:pathData="M2.5,12.5 a9.5,3 0 1,0 19,0 a9.5,3 0 1,0 -19,0 Z" android:strokeColor="#FFFFFFFF" android:strokeLineCap="round" android:strokeLineJoin="round" android:strokeWidth="2.2" />
+    <path android:fillColor="#00000000" android:pathData="M8 16.5l-1.5 4M12 17v4M16 16.5l1.5 4" android:strokeColor="#FFFFFFFF" android:strokeLineCap="round" android:strokeLineJoin="round" android:strokeWidth="2.2" />
+</vector>

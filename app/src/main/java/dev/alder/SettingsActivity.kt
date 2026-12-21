@@ -546,11 +546,15 @@ class SettingsActivity : Screen() {
         profileName.text = Profiles.active(this)?.name?.let { getString(R.string.settings_profile_name, it) } ?: ""
         // Rebuilt for a new Text and poster size: back on the same page, on the row that changed it.
         val reopened = savedInstanceState?.getString("group")?.let { name -> Group.entries.firstOrNull { it.name == name } }
+        // My Lists' gear (and its Connect Letterboxd card) open Customize Home on that pill.
+        val pill = if (reopened == null) when (intent.getStringExtra(CUSTOMIZE_EXTRA)) { "mylists" -> 6; "letterboxd" -> 5; else -> 0 } else 0
+        if (pill != 0) customizeStartTab = pill
         val start = reopened?.takeIf { groupViews.getValue(it).visibility == View.VISIBLE }
-            ?: if (quick.ids.isEmpty()) Group.STREAMS else Group.QUICK
+            ?: if (pill != 0) Group.CUSTOMIZE else if (quick.ids.isEmpty()) Group.STREAMS else Group.QUICK
         showGroup(start)
         // Now, not posted: otherwise Android gives first focus to the Streams button, and focus on a page button opens it.
         groupViews[start]?.requestFocus()
+        if (pill != 0) firstDetail?.requestFocus()
         if (reopened != null) detailRows.post {
             val row = savedInstanceState?.getString("focusChoice")?.let { detailRows.findViewWithTag<View>(it) }
             (row ?: firstDetail)?.requestFocus()
@@ -1229,7 +1233,10 @@ class SettingsActivity : Screen() {
      * order, Back puts it back where it was.
      */
     private fun customizeHome() {
-        var tab = customizeStartTab.also { customizeStartTab = 0 } // 0 General, 1 Tabs, 2 Movies, 3 Shows, 4 Services, 5 Letterboxd
+        var tab = customizeStartTab.also { customizeStartTab = 0 } // 0 General, 1 Tabs, 2 Movies, 3 Shows, 4 Services, 5 Letterboxd, 6 My Lists
+        // My Lists' rows are list ids; their names and sources as My Lists last wrote them.
+        val myLists = runCatching { org.json.JSONObject(prefs.getString(Settings.profileKey(this, MY_LISTS_NAMES), null)!!) }.getOrNull()
+        fun myList(id: String) = myLists?.optJSONObject(id)
         var letterboxdNames = emptyMap<String, String>()
         var availableTabs = searchTabs(this)
         var movie = true
@@ -1237,16 +1244,19 @@ class SettingsActivity : Screen() {
         var offRows = listOf<String>()
         val onViews = mutableListOf<View>()
         val offViews = mutableListOf<View>()
-        var lockRow: View? = null // Continue Watching's locked line
+        var genresRow: View? = null // Movies and Shows: "Genres in the Side Menu", between the pills and the columns
         val tabs = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         // General, Tabs, then one pill per page; one line each, closer together at Large text (A-729).
         val pad = dp(if (Settings.uiScale(this) > 1f) 12 else 18)
-        val tabViews = listOf(R.string.customize_general, R.string.tabs, R.string.tab_movies, R.string.tab_shows, R.string.tab_services, R.string.tab_letterboxd).map { words ->
+        val tabViews = listOf(R.string.customize_general, R.string.tabs, R.string.tab_movies, R.string.tab_shows, R.string.tab_services,
+            R.string.tab_letterboxd, R.string.tab_my_list).map { words ->
             text(words, BODY, bold = true).apply {
                 id = View.generateViewId(); gravity = Gravity.CENTER; isFocusable = true; isSingleLine = true; setPadding(pad, 0, pad, 0)
             }
         }
-        val letterboxdTab = tabViews.last().apply { visibility = View.GONE }
+        val letterboxdTab = tabViews[5].apply { visibility = View.GONE }
+        val shownOrder = listOf(0, 1, 2, 3, 6, 4, 5).map(tabViews::get) // My Lists after Shows
+        if (myLists == null) tabViews[6].visibility = View.GONE // My Lists never opened on this profile: nothing to list yet
         var tabsRefreshAddons: ((List<String>) -> Unit)? = null
         fun showLetterboxdTab(addons: List<Addon>) {
             val installed = addons.filter { Stremboxd.installed(it.id) }
@@ -1283,9 +1293,34 @@ class SettingsActivity : Screen() {
                     LinearLayout.LayoutParams(0, -2, 1f).apply { if (i == 1) marginStart = dp(8) })
             }
         }
-        fun page() = listOf("Movies", "Shows", HomeStyle.SERVICES, LETTERBOXD)[tab - 2] // the page's label in MainActivity
-        fun label(t: String) = if (tab == 5) letterboxdNames[t] ?: t else HomeStyle.rowName(this, t)
+        fun page() = listOf("Movies", "Shows", HomeStyle.SERVICES, LETTERBOXD, LISTS_ON_MY_LISTS)[tab - 2] // the page's label in MainActivity
+        fun label(t: String) = when (tab) {
+            5 -> letterboxdNames[t] ?: t
+            6 -> myList(t)?.optString("name") ?: t
+            else -> HomeStyle.rowName(this, t)
+        }
+        /** A My Lists row's source at its end, as small capitals with the source's icon: "WATCHLIST", "LETTERBOXD". */
+        fun sourceTag(t: String): TextView? {
+            val source = myList(t)?.optString("source")?.let { s -> ListSource.entries.firstOrNull { it.name == s } } ?: return null
+            val (words, icon) = when (source) {
+                ListSource.NOTIFY -> R.string.notify_me to R.drawable.ic_bell
+                ListSource.LIKED -> R.string.lbx_liked to R.drawable.ic_heart_line
+                ListSource.LETTERBOXD -> R.string.tab_letterboxd to R.drawable.ic_letterboxd_tab
+                else -> R.string.saved_watchlist to R.drawable.ic_save // a watchlist of yours: "WATCHLIST"
+            }
+            return text(getString(words).uppercase(java.util.Locale.getDefault()), SMALL, bold = true, color = 0x80FFFFFF.toInt()).apply {
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, resources.displayMetrics.widthPixels * 21f / 1920 * if (largeText) 1.3f else 1f)
+                letterSpacing = 0.06f; maxLines = 1
+                setCompoundDrawablesRelative(getDrawable(icon)!!.mutate().apply { setTint(0x80FFFFFF.toInt()); setBounds(0, 0, dp(12), dp(12)) }, null, null, null)
+                compoundDrawablePadding = dp(6)
+            }
+        }
         fun save() = HomeStyle.saveRowOrder(this, page(), order.shown + offRows)
+        /** The Off column: in My Lists' page order (the names' order), else by name. */
+        fun offSorted(rows: List<String>): List<String> = if (tab == 6) {
+            val pageOrder = myLists?.keys()?.asSequence()?.toList().orEmpty()
+            rows.sortedBy { pageOrder.indexOf(it).let { i -> if (i < 0) Int.MAX_VALUE else i } }
+        } else rows.sortedBy { label(it).lowercase() }
         /**
          * The Tabs editor's pick-up look at [f] (0 resting, 1 carried): everything else at 42%, the carried row raised 1.03×
          * (a full-width row at a tab's 1.06× would grow 17 dp and run into the column's scroll bar).
@@ -1293,7 +1328,6 @@ class SettingsActivity : Screen() {
         fun applyMoveVisuals(f: Float) {
             val dim = 1f - 0.58f * f
             columns.getChildAt(1)?.alpha = dim // the Off column, header and all
-            lockRow?.alpha = dim
             for (i in 0 until onViews.size) { // no iterator per frame
                 val v = onViews[i]
                 val here = i == order.focusedBarIndex
@@ -1319,15 +1353,12 @@ class SettingsActivity : Screen() {
         var swallowUp = false // a held OK's release: it clicks nothing
         var focusedName: TextView? = null // the focused row's name, for the hint
         var focusedOn = false // ... and whether it's an On row
-        /** The focused row's hint: its full name when the row cuts it (A-717), then the carry keys or the page's help. */
+        /** The focused row's hint, naming it in full (A-717): the carry keys, or what OK and hold OK do there. */
         fun rowHint() {
             val name = focusedName ?: return
-            // Cut with "…", or only just too wide once focus makes it bold (A-717)
-            val cut = name.layout?.let { it.lineCount > 0 && it.getEllipsisCount(0) > 0 } == true ||
-                name.paint.measureText(name.text, 0, name.length()) > name.width - name.totalPaddingLeft - name.totalPaddingRight
             hint.text = if (order.moving) getString(R.string.rows_hint_moving, name.text)
                 else if (focusedOn) getString(R.string.rows_hint_on, name.text) // the whole name, and how to pick it up
-                else listOfNotNull(name.text.takeIf { cut }, getString(R.string.hint_customize).takeIf { !cut }).joinToString("\n")
+                else getString(R.string.rows_hint_off, name.text) // decision 7: an Off row says what OK does, with its whole name
         }
         fun pickUp(i: Int) {
             if (!order.pickUp(i)) return
@@ -1373,6 +1404,7 @@ class SettingsActivity : Screen() {
         fun row(title: String, isOn: Boolean): View {
             val name = text(label(title), BODY).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
             val grip = if (isOn) ImageView(this).apply { setImageResource(R.drawable.ic_grip) } else null
+            val source = if (tab == 6) sourceTag(title) else null
             // Carried, the grip becomes the Tabs editor's arrows turned upright (‹ › → ˄ ˅), each hidden at its end.
             val arrows = if (isOn) LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; visibility = View.GONE
@@ -1390,6 +1422,7 @@ class SettingsActivity : Screen() {
                 if (android.os.Build.VERSION.SDK_INT >= 26) defaultFocusHighlightEnabled = false // no grey box behind the pill
                 setPadding(dp(12), 0, dp(14), 0)
                 addView(name, LinearLayout.LayoutParams(0, -2, 1f))
+                source?.let { addView(it, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6); marginEnd = if (isOn) dp(4) else 0 }) }
                 grip?.let { addView(it, LinearLayout.LayoutParams(dp(14), dp(14))) }
                 arrows?.let { addView(it, LinearLayout.LayoutParams(dp(14), -2)) }
             }
@@ -1398,13 +1431,14 @@ class SettingsActivity : Screen() {
                 val i = at()
                 val up = isOn && order.moving && i == order.focusedBarIndex
                 style(v, name, grip, v.isFocused, isOn, up)
+                source?.let { t -> (if (v.isFocused || up) 0x99000000.toInt() else 0x80FFFFFF.toInt()).let { c -> t.setTextColor(c); t.compoundDrawablesRelative[0]?.setTint(c) } }
                 if (arrows != null) {
                     grip?.visibility = if (up) View.GONE else View.VISIBLE
                     arrows.visibility = if (up) View.VISIBLE else View.GONE
                     arrows.getChildAt(0).visibility = if (i > 0) View.VISIBLE else View.INVISIBLE
                     arrows.getChildAt(1).visibility = if (i < order.shown.lastIndex) View.VISIBLE else View.INVISIBLE
                 }
-                if (isOn) v.nextFocusUpId = if (i == 0) openPill().id else View.NO_ID // Up from the top row: the page's pill
+                if (isOn) v.nextFocusUpId = if (i == 0) (genresRow ?: openPill()).id else View.NO_ID // Up from the top row: the page's pill
                 v.contentDescription = if (up)
                     "${getString(R.string.tabs_moving, name.text)}, ${getString(R.string.tabs_position, i + 1, order.shown.size)}" else null
             }
@@ -1419,7 +1453,7 @@ class SettingsActivity : Screen() {
                     order.moving -> if (isOn && index == order.focusedBarIndex) drop() // OK places the carried row; no other row acts
                     isOn -> { // off: out of the order, into Off
                         HomeStyle.setRowOn(this, page(), title, false)
-                        order.shown.removeAt(index); offRows = (offRows + title).sortedBy { label(it).lowercase() }; save()
+                        order.shown.removeAt(index); offRows = offSorted(offRows + title); save()
                         render(false, offRows.indexOf(title), true) // the remote follows the row (A-714)
                     }
                     else -> { // on: at the bottom of On
@@ -1468,36 +1502,33 @@ class SettingsActivity : Screen() {
         render = { inOn, at, refocus ->
             if (refocus) openPill().requestFocus() // focus waits on the panel's own pill while the lists are rebuilt
             onList.removeAllViews(); offList.removeAllViews(); onViews.clear(); offViews.clear(); restyles.clear()
-            lockRow = if (tab < 4) LinearLayout(this).apply { // Continue Watching: always first, can't move or turn off (not on Services)
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(12), dp(6), dp(14), dp(6))
-                minimumHeight = dp(34)
-                addView(ImageView(context).apply { setImageResource(R.drawable.ic_lock); imageTintList = ColorStateList.valueOf(0x80FFFFFF.toInt()) },
-                    LinearLayout.LayoutParams(dp(13), dp(13)))
-                // Locked, so nothing else says what it is: the whole line, wrapping at Large text, never cut.
-                addView(text("${getString(R.string.row_continue)}  ·  ${getString(R.string.always_first)}", SMALL, color = 0x99FFFFFF.toInt()),
-                    LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(10) })
-            }.also { onList.addView(it, LinearLayout.LayoutParams(-1, -2)) } else null
             order.shown.forEach { t -> row(t, true).also { onViews += it; onList.addView(it, LinearLayout.LayoutParams(-1, dp(34))) } }
             offRows.forEach { t -> row(t, false).also { offViews += it; offList.addView(it, LinearLayout.LayoutParams(-1, dp(34))) } }
             if (offRows.isEmpty()) offList.addView(text(getString(R.string.nothing_off), SMALL, color = 0x99FFFFFF.toInt()).apply { // A-716
                 gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), 0, dp(14), 0)
             }, LinearLayout.LayoutParams(-1, dp(34)))
             // Up from the top of either column goes to the open list's pill.
-            offViews.firstOrNull()?.nextFocusUpId = openPill().id // On's top row: in its restyle
+            offViews.firstOrNull()?.nextFocusUpId = (genresRow ?: openPill()).id // On's top row: in its restyle
             if (refocus) ((if (inOn) onViews else offViews).let { it.getOrNull(at.coerceAtMost(it.size - 1)) }
                 ?: (if (inOn) offViews else onViews).firstOrNull())?.requestFocus()
             restyles.forEach { it() } // the arrows' ends, now every row is in its list
         }
         fun load() {
-            val known = if (tab == 5) letterboxdNames.keys.toList() else HomeStyle.knownRows(this, page(), movie)
+            val known = when (tab) {
+                5 -> letterboxdNames.keys.toList()
+                6 -> myLists?.keys()?.asSequence()?.toList().orEmpty()
+                else -> HomeStyle.knownRows(this, page(), movie)
+            }
             val all = HomeStyle.ordered(this, page(), movie, known) { it }
             val state = HomeStyle.rowsOn(this, page())
-            val (enabled, disabled) = all.partition { t -> if (tab == 5) state.optBoolean(t, true)
-                else HomeStyle.isOn(state, t, movie, services = tab == 4) }
+            val (enabled, disabled) = all.partition { t -> when (tab) {
+                5 -> state.optBoolean(t, true)
+                6 -> state.optBoolean(t, false) // a list shows on My Lists only once turned on
+                else -> HomeStyle.isOn(state, t, movie, services = tab == 4)
+            } }
             lift.cancel()
             order = PickUpOrder(enabled)
-            offRows = disabled.sortedBy { label(it).lowercase() }
+            offRows = offSorted(disabled)
             render(true, 0, false) // the remote stays where it is (a pill, or the menu)
             lift.show(0f)
         }
@@ -1530,6 +1561,15 @@ class SettingsActivity : Screen() {
                     detailRows.addView(handle.root, LinearLayout.LayoutParams(-1, -2))
                 }
                 else -> {
+                    genresRow = if (tab == 2 || tab == 3) genresInSideMenu(page(), tabViews[tab].text.toString(), openPill()).apply {
+                        setOnKeyListener { _, code, event -> // Down: On's first row (not the nearest, which can be Off's)
+                            code == android.view.KeyEvent.KEYCODE_DPAD_DOWN && event.action == android.view.KeyEvent.ACTION_DOWN &&
+                                (onViews.firstOrNull() ?: offViews.firstOrNull())?.requestFocus() == true
+                        }
+                    } else null
+                    // The columns give the row its height (42 + 8 dp), so the tip under them stays clear.
+                    val listH = if (genresRow != null) colH - dp(50) else colH
+                    for (sc in listOf(onScroll, offScroll)) if (sc.layoutParams.height != listH) sc.layoutParams = sc.layoutParams.apply { height = listH }
                     detailRows.addView(columns, LinearLayout.LayoutParams(-1, -2))
                     load()
                     onScroll.scrollTo(0, 0); offScroll.scrollTo(0, 0) // each pill opens at the top of both columns (A-726)
@@ -1551,7 +1591,7 @@ class SettingsActivity : Screen() {
                 when (tab) {
                     0 -> detailRows.getChildAt(1)
                     1 -> tabsFirstFocus?.invoke()
-                    else -> onViews.firstOrNull() ?: offViews.firstOrNull()
+                    else -> genresRow ?: onViews.firstOrNull() ?: offViews.firstOrNull()
                 }?.requestFocus()
             }
             t.setOnKeyListener { _, code, event ->
@@ -1559,21 +1599,21 @@ class SettingsActivity : Screen() {
                     android.view.KeyEvent.KEYCODE_DPAD_DOWN -> t.callOnClick()
                     android.view.KeyEvent.KEYCODE_DPAD_UP -> true // nothing above the pills (Android would pick a menu page and open it)
                     android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                        val visible = tabViews.filter { it.visibility == View.VISIBLE }
+                        val visible = shownOrder.filter { it.visibility == View.VISIBLE }
                         val idx = visible.indexOf(t)
                         if (idx in 0 until visible.lastIndex) visible[idx + 1].requestFocus()
                         true
                     }
                     android.view.KeyEvent.KEYCODE_DPAD_LEFT -> {
-                        val visible = tabViews.filter { it.visibility == View.VISIBLE }
+                        val visible = shownOrder.filter { it.visibility == View.VISIBLE }
                         val idx = visible.indexOf(t)
                         if (idx > 0) { visible[idx - 1].requestFocus(); true } else false
                     }
                     else -> false
                 }
             }
-            tabs.addView(t, LinearLayout.LayoutParams(-2, dp(30)).apply { marginEnd = dp(8) })
         }
+        shownOrder.forEach { t -> tabs.addView(t, LinearLayout.LayoutParams(-2, dp(30)).apply { marginEnd = dp(8) }) }
         // A language too long for the panel scrolls the pills rather than squeezing the last one.
         detailRows.addView(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(tabs) },
             LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(12); bottomMargin = dp(8) })
@@ -2269,6 +2309,33 @@ class SettingsActivity : Screen() {
     }
 
     /** [chevron] false for a row that changes in place (D24): the value alone. */
+    /**
+     * rail-pages round 2: Movies' or Shows' side menu, Grouped (the default) or Each Genre (every genre row its own icon),
+     * picked in a [choose] panel; the page is built again with it on the way back ([HomeStyle.signature]).
+     */
+    private fun genresInSideMenu(page: String, pageName: String, pill: View): View {
+        val names = listOf(getString(R.string.side_genres_grouped), getString(R.string.side_genres_each))
+        val shown = text(names[if (HomeStyle.genresEach(this, page)) 1 else 0], BODY, color = TEXT_2).apply { opens() }
+        lateinit var row: SettingView
+        row = settingRow(getString(R.string.side_genres_setting), shown,
+            getString(R.string.side_genres_tip), openOnRight = true, focus = { has ->
+                row.background = if (has) HomeStyle.pill(HomeStyle.WHITE) else null
+                row.name?.setTextColor(if (has) HomeStyle.BLACK else TEXT)
+                shown.setTextColor(if (has) HomeStyle.BLACK else TEXT_2)
+                shown.compoundDrawablesRelative[2]?.setTint(if (has) HomeStyle.BLACK else TEXT_2)
+            }) {
+            choose(getString(R.string.side_genres_setting), names, message = pageName, checked = if (HomeStyle.genresEach(this, page)) 1 else 0) { i ->
+                HomeStyle.setGenresEach(this, page, i == 1)
+                shown.text = names[i]
+            }
+        }
+        return detailRows.getChildAt(detailRows.childCount - 1).apply {
+            id = View.generateViewId()
+            nextFocusUpId = pill.id
+            (layoutParams as LinearLayout.LayoutParams).bottomMargin = dp(8)
+        }
+    }
+
     private fun actionRow(label: String, value: String, help: String, perProfile: Boolean = false,
                           openOnRight: Boolean = false, chevron: Boolean = true, click: () -> Unit): TextView {
         val display = text(value, BODY, color = TEXT_2)

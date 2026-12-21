@@ -35,6 +35,29 @@ class ImageSizeTest {
     }
 
     @Test
+    fun listEntryShowsPlainPosterAndKeepsTheSavedFallback() {
+        val rated = "https://bingecat.com/p/tt2.webp"
+        val title = ListTitle("tt2", "movie", "Film", rated, null)
+        val entry = ListEntry("wl:test", ListSource.WATCHLISTS, "Test", "Test", listOf(title), "", "", "")
+        assertEquals("https://images.metahub.space/poster/small/tt2/img", entry.titles.single().poster)
+        assertEquals(rated, title.posterFallback)
+        assertEquals(null, ListTitle("tt2", "movie", "Film", original, null).posterFallback)
+    }
+
+    @Test
+    fun notifyCoverSkipsMissingArtAndUsesSeriesIdForMissingShowPoster() {
+        val show = ShowAlert("tt2", null, "Show", null, false, 0).card()
+        assertEquals("https://images.metahub.space/poster/small/tt2/img", show.cardPoster)
+        val movie = NotifyFilm("tt3", "Film", 0, path = "/film.jpg")
+        assertEquals(movie.poster, movie.cardPoster)
+        val titles = listOf(NotifyFilm("tmdb:1", "Missing", 0), show, movie).map {
+            ListTitle(it.id, "movie", it.name, it.cardPoster, null)
+        }
+        val entry = ListEntry("notify", ListSource.NOTIFY, "Notify", "", titles, "", "", "")
+        assertEquals(titles.drop(1), entry.coverTitles)
+    }
+
+    @Test
     fun onlyRatedPostersGiveWayToMetahubs() {
         val plain = "https://images.metahub.space/poster/small/tt2/img"
         // Rated-poster services, matched from the address's start, whatever the query carries: MetaHub's for the IMDb title.

@@ -493,8 +493,8 @@ internal object HomeStyle {
     fun rowOrder(c: Context, page: String): List<String> =
         runCatching { org.json.JSONArray(prefs(c).getString(key(c, page), "[]")).strings() }.getOrDefault(emptyList())
             .let { when (page) {
-                "Movies" -> { val on by lazy { rowsOn(c, page) }; withCalendar(withA24(allGenresFirst(it)) { t -> isOn(on, t, true) }) }
-                "Shows" -> allGenresFirst(it); else -> it } }
+                "Movies" -> { val on by lazy { rowsOn(c, page) }; withContinue(withCalendar(withA24(allGenresFirst(it)) { t -> isOn(on, t, true) })) }
+                "Shows" -> withContinue(allGenresFirst(it)); else -> it } }
 
     fun saveRowOrder(c: Context, page: String, titles: List<String>) =
         prefs(c).edit().putString(key(c, page), org.json.JSONArray(titles).toString()).apply()
@@ -549,7 +549,7 @@ internal object HomeStyle {
         genres.firstOrNull { row.isEmpty() || factsGenreName(it) !in row }
 
     const val A24_COMPANY = 41077
-    private const val A24 = "A24"
+    const val A24 = "A24"
     private val defaultMovieGenres = movieGenres.take(10).map { it.second }.toSet()
     // Home uses the negative company id as a row key, separate from positive TMDb genre ids and 0 (All).
     private val movieRows = movieGenres.toMutableList().apply { add(defaultMovieGenres.size, -A24_COMPANY to A24) }
@@ -563,7 +563,7 @@ internal object HomeStyle {
         return saved.toMutableList().apply { add(at + 1, A24) }
     }
 
-    private fun onByDefault(title: String, movie: Boolean) = title == ALL_GENRES ||
+    private fun onByDefault(title: String, movie: Boolean) = title == ALL_GENRES || title == CONTINUE ||
         if (movie) title == CALENDAR || title == A24 || title in defaultMovieGenres else showGenres.take(9).any { it.second == title }
 
     /** This page's on/off choices by row title; a row never chosen is on only if it's a default genre. */
@@ -578,7 +578,13 @@ internal object HomeStyle {
 
     /** What the page's rows depend on in Customize Home, to tell when coming back that they changed. */
     fun signature(c: Context, page: String) = rowsOn(c, page).toString() + rowOrder(c, page) +
-        if (page in hideTogglePages || page == "Discover") Settings.foreignVotes(c) else 0
+        (if (page in hideTogglePages || page == "Discover") Settings.foreignVotes(c) else 0) + genresEach(c, page)
+
+    /** rail-pages round 2: Movies' or Shows' side menu gives every genre row its own icon (Each Genre), or groups them. */
+    fun genresEach(c: Context, page: String) = prefs(c).getBoolean(Settings.profileKey(c, "genresEach:$page"), false)
+
+    fun setGenresEach(c: Context, page: String, each: Boolean) =
+        prefs(c).edit().putBoolean(Settings.profileKey(c, "genresEach:$page"), each).apply()
 
     /**
      * [items] in this page's saved order ([orderedRows]); platform rows that order has never seen (an order saved before
@@ -655,12 +661,24 @@ internal object HomeStyle {
     fun setRowOn(c: Context, page: String, title: String, on: Boolean) =
         setRowOn(prefs(c), Settings.profileKey(c, "rowsOn:$page"), title, on)
 
+    /** A list renamed ([new], its new id) or deleted (null): its row keeps its place and its on or off, or goes, on [page]. */
+    fun renameRow(c: Context, page: String, old: String, new: String?) {
+        val state = rowsOn(c, page)
+        val order = rowOrder(c, page)
+        if (!state.has(old) && old !in order) return
+        val was = state.opt(old)
+        state.remove(old)
+        if (new != null && was != null) state.put(new, was)
+        prefs(c).edit().putString(Settings.profileKey(c, "rowsOn:$page"), state.toString())
+            .putString(key(c, page), org.json.JSONArray(order.mapNotNull { if (it == old) new else it }).toString()).apply()
+    }
+
     /** Every row the page could show, on or off, for Customize Home; kept when the page is built. */
     fun rememberRows(c: Context, page: String, titles: List<String>) =
         prefs(c).edit().putString(Settings.profileKey(c, "rowsKnown:$page"), org.json.JSONArray(titles).toString()).apply()
 
     fun knownRows(c: Context, page: String, movie: Boolean): List<String> =
-        known(c, page, movie).let { if (movie) withCalendar(it) else it }
+        known(c, page, movie).let { if (movie) withCalendar(it) else it }.let { if (page == "Movies" || page == "Shows") withContinue(it) else it }
 
     private fun known(c: Context, page: String, movie: Boolean): List<String> {
         val known = runCatching { org.json.JSONArray(prefs(c).getString(Settings.profileKey(c, "rowsKnown:$page"), null)!!).strings() }
@@ -685,12 +703,16 @@ internal object HomeStyle {
     /** The All Genres row's title as its on/off, order and hidden choices know it, whatever the app's language. */
     const val ALL_GENRES = "All Genres"
     const val CALENDAR = "Coming This Week"
+    /** Continue Watching on Movies and Shows: a row like the others (owner 2026-12-19), on and first until moved or turned off. */
+    const val CONTINUE = "Continue Watching"
+    private fun withContinue(titles: List<String>) = if (titles.isEmpty() || CONTINUE in titles) titles else listOf(CONTINUE) + titles
     // Designs B and C 6: the calendar is the first of Movies' rows.
     private fun withCalendar(titles: List<String>) = if (titles.isEmpty() || CALENDAR in titles) titles
         else listOf(CALENDAR) + titles
 
     /** A row's name as shown: All Genres and TMDb's genre rows in the app's language (their English names stay the keys). */
-    fun rowName(c: Context, title: String): String = genreWords[title]?.let(c::getString) ?: dev.alder.rowName(title, c.getString(R.string.row_all_genres))
+    fun rowName(c: Context, title: String): String = if (title == CONTINUE) c.getString(R.string.row_continue)
+        else genreWords[title]?.let(c::getString) ?: dev.alder.rowName(title, c.getString(R.string.row_all_genres))
     /** A TMDb genre's name in the app's language, as its row shows it; any other name as it is. */
     fun genreName(c: Context, name: String): String = genreWords[name]?.let(c::getString) ?: name
     private val genreWords = mapOf(CALENDAR to R.string.cal_coming, "Action" to R.string.genre_action, "Comedy" to R.string.genre_comedy, "Drama" to R.string.genre_drama,
@@ -863,7 +885,7 @@ internal object HomeStyle {
      * row (both grey, no mark). A new tile starts as 0.
      */
     fun dressTile(screen: Screen, card: MediaCardView, label: String, list: String, activityTile: Boolean = false,
-                  sub: String? = null): (Int) -> Unit {
+                  sub: String? = null, topPx: Int? = null, mark: Boolean = true): (Int) -> Unit { // My Lists: words from [topPx], no mark
         val pad = px(screen, 12f).toInt()
         card.contentDescription = listOfNotNull(label, list, sub).joinToString(" ").trim()
         // All Activity's tile (design 1B) is a way in, not a setting: its title and a chevron, then the grey count under it.
@@ -894,22 +916,22 @@ internal object HomeStyle {
         }
         val name = words.getChildAt(if (activityTile) 0 else 1) as TextView
         card.addView(words, 0, FrameLayout.LayoutParams(-1, -2, if (activityTile) Gravity.CENTER_VERTICAL else Gravity.TOP).apply {
-            leftMargin = pad; rightMargin = pad; if (!activityTile) topMargin = card.heightPx * 32 / 100
+            leftMargin = pad; rightMargin = pad; if (!activityTile) topMargin = topPx ?: (card.heightPx * 32 / 100)
         })
         val size = px(screen, 10f).toInt()
-        val mark = object : View(screen) {
+        val filterMark = object : View(screen) {
             private val paint = android.graphics.Paint().apply { color = LIST_RED }
             override fun onDraw(canvas: android.graphics.Canvas) { // three short lines
                 val h = height / 7f
                 for (i in 0 until 3) canvas.drawRect(0f, (1 + 2 * i) * h, width.toFloat(), (2 + 2 * i) * h, paint)
             }
         }.apply { visibility = View.INVISIBLE }
-        card.addView(mark, 1, FrameLayout.LayoutParams(size, size, Gravity.TOP).apply { leftMargin = pad; topMargin = card.heightPx * 80 / 100 - size / 2 })
+        if (mark) card.addView(filterMark, 1, FrameLayout.LayoutParams(size, size, Gravity.TOP).apply { leftMargin = pad; topMargin = card.heightPx * 80 / 100 - size / 2 })
         // ChadFlix: the filter in use always shows, from any row and on every page, not only on the row in use.
         return { state ->
             name.setTextColor(if (state == 2) WHITE else if (activityTile) PLOT else LABEL_GREY)
             chevron?.setTint(name.currentTextColor)
-            mark.visibility = if (state == 2 && !activityTile) View.VISIBLE else View.INVISIBLE
+            filterMark.visibility = if (state == 2 && !activityTile && mark) View.VISIBLE else View.INVISIBLE
         }
     }
 

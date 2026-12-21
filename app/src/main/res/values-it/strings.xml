@@ -185,15 +185,11 @@
     <string name="list_sort">Ordina</string>
     <string name="list_sort_recent">Aggiunti di recente</string>
     <string name="list_sort_name">A–Z</string>
-    <string name="list_sort_unwatched">Prima i non visti</string>
     <string name="saved_movies">Film che mi piacciono</string>
     <string name="saved_shows">Serie che mi piacciono</string>
     <string name="saved_seasons">Stagioni preferite</string>
-    <string name="saved_episodes">Episodi preferiti</string>
-    <string name="add_liked_seasons">Aggiungi alle stagioni preferite</string>
-    <string name="add_liked_episodes">Aggiungi agli episodi preferiti</string>
-    <string name="remove_liked_seasons">Rimuovi dalle stagioni preferite</string>
-    <string name="remove_liked_episodes">Rimuovi dagli episodi preferiti</string>
+    <string name="add_liked">Aggiungi ai Piaciuti</string>
+    <string name="remove_liked">Rimuovi dai Piaciuti</string>
     <string name="section_titles">Titoli</string>
     <string name="section_seasons">Stagioni</string>
     <string name="section_episodes">Episodi</string>
@@ -856,7 +852,6 @@
     <string name="show_fps_hint">Un contatore di fotogrammi al secondo in alto a sinistra nelle pagine Home.</string>
     <string name="customize_home">Personalizza Home</string>
     <string name="customize_general">Generale</string>
-    <string name="always_first">Sempre per primo</string>
     <string name="hint_customize">Scegli quali righe compaiono in questa pagina e il loro ordine per questo profilo.</string>
     <string name="showing_default">(Predefinito)</string>
     <string name="showing_trending">Di tendenza</string>
@@ -1163,4 +1158,91 @@
     <string name="notif_hours_ago">%1$d h fa</string>
     <string name="notif_days_ago">%1$d g fa</string>
     <string name="notif_episode_range">S%1$d E%2$d – E%3$d</string>
+    <!-- My Lists (mylists-20261219) -->
+    <string name="mylists_pinned">Fissate</string>
+    <string name="mylists_default">Predefinito</string>
+    <string name="mylists_filter">Filtro</string>
+    <string name="mylists_all_lists">Tutte le liste</string>
+    <string name="mylists_with_updates_option">Con novità</string>
+    <string name="mylists_recently_updated">Aggiornate di recente</string>
+    <string name="mylists_most_titles">Più titoli</string>
+    <string name="mylists_ready_first">Pronti per primi</string>
+    <string name="mylists_date_added">Data di aggiunta</string>
+    <string name="mylists_year">Anno</string>
+    <string name="mylists_show_on_page">Mostra in una pagina</string>
+    <string name="mylists_show_on_page_dots">Mostra in una pagina…</string>
+    <string name="mylists_show_on_page_help">Scegli le pagine in cui questa lista appare come riga. Le nuove righe vanno in fondo. Riordinale in Personalizza Home.</string>
+    <string name="mylists_customize_home_dots">Personalizza Home…</string>
+    <string name="mylists_row_of">Riga %1$d di %2$d</string>
+    <string name="mylists_off">Disattivata</string>
+    <string name="mylists_on_page">In %1$s</string>
+    <string name="mylists_position">%1$d di %2$d</string>
+    <string name="mylists_sort_groups">Ordina in ogni gruppo</string>
+    <string name="mylists_nothing_in_list">Ancora niente in questa lista</string>
+    <string name="mylists_nothing_here">Ancora niente qui</string>
+    <string name="mylists_nothing_to_notify">Ancora niente da notificare</string>
+    <string name="mylists_press_bell">Premi la campanella nella pagina di un titolo</string>
+    <string name="mylists_first_one">Crea la prima</string>
+    <string name="mylists_save_to_watch">Salva titoli da guardare dopo</string>
+    <string name="mylists_start_empty">Inizia una lista vuota</string>
+    <string name="mylists_nothing_liked">Ancora nessun Mi piace</string>
+    <string name="mylists_press_like">Premi Mi piace nella pagina di un titolo</string>
+    <string name="mylists_press_save">Premi Salva nella pagina di un titolo</string>
+    <string name="mylists_connect_lbx">Collega Letterboxd</string>
+    <string name="mylists_stremboxd_needed">Serve il componente Stremboxd</string>
+    <string name="mylists_set_up_in_customize">Configuralo in Personalizza Home</string>
+    <string name="side_genres">Generi</string>
+    <string name="side_genres_setting">Generi nel menu laterale</string>
+    <string name="side_genres_grouped">Raggruppati</string>
+    <string name="side_genres_each">Ogni genere</string>
+    <string name="side_genres_tip">Con «Ogni genere» ogni fila di genere ha la sua icona nel menu laterale.</string>
+    <string name="mylists_updated_just_now">Aggiornata ora</string>
+    <string name="mylists_updated_today">Aggiornata oggi</string>
+    <string name="mylists_updated_yesterday">Aggiornata ieri</string>
+    <string name="mylists_updated_last_week">Aggiornata la settimana scorsa</string>
+    <string name="mylists_new_tag">Nuovo</string>
+    <string name="mylists_no_matches">Nessun risultato</string>
+    <string name="mylists_syncing">Sincronizzazione di Letterboxd…</string>
+    <string name="mylists_connect_lbx_how">Installa il componente Stremboxd in Stremio, poi attiva Letterboxd in Personalizza Home</string>
+    <plurals name="mylists_updated_hours">
+        <item quantity="one">Aggiornata %1$d ora fa</item>
+        <item quantity="other">Aggiornata %1$d ore fa</item>
+    </plurals>
+    <plurals name="mylists_updated_days">
+        <item quantity="one">Aggiornata %1$d giorno fa</item>
+        <item quantity="other">Aggiornata %1$d giorni fa</item>
+    </plurals>
+    <plurals name="mylists_updated_weeks">
+        <item quantity="one">Aggiornata %1$d settimana fa</item>
+        <item quantity="other">Aggiornata %1$d settimane fa</item>
+    </plurals>
+    <string name="mylists_whole_seasons">Stagioni intere</string>
+    <string name="mylists_some_episodes">Alcuni episodi</string>
+    <plurals name="liked_count">
+        <item quantity="one">%1$d piaciuto</item>
+        <item quantity="other">%1$d piaciuti</item>
+    </plurals>
+    <plurals name="mylists_with_some_episodes">
+        <item quantity="one">%1$d con alcuni episodi</item>
+        <item quantity="other">%1$d con alcuni episodi</item>
+    </plurals>
+    <string name="mylists_add_on_lbx">Aggiungi titoli su Letterboxd</string>
+    <string name="mylists_to_watch_today">Da guardare oggi</string>
+    <string name="mylists_next">Prossimo: %1$s</string>
+    <string name="mylists_open">Apri</string>
+    <string name="mylists_sync_now">Sincronizza ora</string>
+    <string name="rows_hint_off">Premi OK per attivare %1$s.</string>
+    <plurals name="mylists_with_updates">
+        <item quantity="one">%1$d con novità</item>
+        <item quantity="other">%1$d con novità</item>
+    </plurals>
+    <plurals name="mylists_on_pages">
+        <item quantity="one">In %1$d pagina</item>
+        <item quantity="other">In %1$d pagine</item>
+    </plurals>
+    <string name="mylists_part_of_notify">Parte di Avvisami</string>
+    <plurals name="mylists_views">
+        <item quantity="one">%1$d vista</item>
+        <item quantity="other">%1$d viste</item>
+    </plurals>
 </resources>

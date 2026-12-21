@@ -1473,24 +1473,3 @@ internal class HorizontalCardRail(
         return false
     }
 }
-
-/**
- * Notify Me's divider between ready and waiting posters (design C 4): a hairline in the middle of the [gap] before the next
- * poster and [label] ("WAITING · 3") over it. No width of its own, so the row's steps stay even; it draws past its bounds.
- */
-internal class WaitingDivider(screen: Screen, private val gap: Int, private val cardHeight: Int, private val label: String) : View(screen) {
-    private val line = android.graphics.Paint().apply { color = 0x33F3EEE6 } // reads as C's 14% rule beside the focus ring
-    private val words = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-        color = Screen.TEXT_3
-        typeface = screen.heavyFace
-        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 9f, screen.resources.displayMetrics)
-        letterSpacing = 0.09f
-    }
-    private val above = screen.dp(12).toFloat()
-
-    override fun onDraw(canvas: android.graphics.Canvas) {
-        val x = gap / 2f
-        canvas.drawRect(x, 0f, x + 1f, cardHeight.toFloat(), line)
-        canvas.drawText(label, gap.toFloat(), -above, words)
-    }
-}

@@ -164,6 +164,8 @@ public class RowPickScenesTest {
         for (int i = 0; i <= java.util.Arrays.asList(PAGES).indexOf(page) + 1; i++) key(KeyEvent.KEYCODE_DPAD_RIGHT); // Tabs, then the pages
         assertEquals(page, ((TextView) focus()).getText().toString());
         key(KeyEvent.KEYCODE_DPAD_DOWN); // the first On row
+        // Movies and Shows: "Genres in the Side Menu" first, between the pills and the columns (rail-pages round 2).
+        if (page.equals("Movies") || page.equals("Shows")) key(KeyEvent.KEYCODE_DPAD_DOWN);
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(300));
         assertTrue(focus().getTag() instanceof String);
         return (ViewGroup) focus().getParent();
