@@ -214,6 +214,38 @@ public class NotifyCenterScenesTest {
 
     // ---------- behaviour ----------
 
+    @Test public void returningThroughAllActivityRefreshesReadyRowAndBell() throws Exception {
+        MainActivity home = home("home.png", false);
+        assertNotNull("Ready row", getField(home, "notifyHome"));
+        assertTrue(String.valueOf(bell().getView().getContentDescription()).contains("New"));
+        JSONObject manifest = new JSONObject().put("id", "community.stremboxd").put("name", "Stremboxd");
+        Addon addon = new Addon(new JSONObject().put("manifest", manifest).put("transportUrl", "http://127.0.0.1:9/manifest.json"));
+        callInstanceMethod(home, "openActivityFeed", ClassParameter.from(Addon.Catalog.class,
+            new Addon.Catalog(addon, "movie", "friends", "All Activity", false, List.of(), Map.of())));
+        idle(300);
+
+        // Another screen takes everything out of Notify Me and reads the center, then the viewer comes back to this one.
+        controller.pause().stop();
+        NotifyStore store = NotifyMe.INSTANCE.store(home, KEY);
+        assertTrue(store.write(new NotifyList(List.of(), now, 0, 0, Map.of(), List.of(), List.of())));
+        assertTrue(writeLog(store, List.of()));
+        View focused = focus();
+        int generation = getField(home, "generation");
+        controller.restart().resume();
+        idle(300);
+        assertNotNull("All Activity stays open", getField(home, "activityCatalog"));
+        assertSame(focused, focus());
+        assertEquals(generation, (int) getField(home, "generation"));
+
+        key(KeyEvent.KEYCODE_BACK);
+        Object page = getStaticField(Class.forName("dev.alder.MainActivity$Page"), "HOME");
+        callInstanceMethod(home, "showPage", ClassParameter.from((Class<Object>) page.getClass(), page));
+        idle(300);
+        assertNull(getField(home, "activityCatalog"));
+        assertNull("stale Ready row", getField(home, "notifyHome"));
+        assertEquals("Notifications", String.valueOf(bell().getView().getContentDescription()));
+    }
+
     @Test public void theCountIsOnTheBellNotTheCalendarTab() throws Exception {
         MainActivity home = home("home.png", true);
         View bellView = bell().getView();
