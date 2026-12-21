@@ -1308,7 +1308,7 @@ class SearchActivity : ExploreScreen() {
             @Suppress("DEPRECATION") overridePendingTransition(0, 0)
         }
 
-        private fun again() = action(R.string.ai_again, R.drawable.ic_ai_mic) { listen() }
+        private fun again() = action(R.string.ai_again, R.drawable.ic_mic) { listen() }
 
         /** Filters' look for Ask Again: OK listens again, Down goes to [below], Up to the top bar; Left and Right stay. */
         private fun askAgainPill(below: () -> View) = actionPill(getString(R.string.ai_again), R.drawable.ic_mic).apply {

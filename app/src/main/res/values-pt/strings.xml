@@ -77,7 +77,7 @@
     <string name="lbx_popular_group">Popular no Letterboxd</string>
     <string name="lbx_watchlist">Para assistir no Letterboxd</string>
     <string name="lbx_diary">Diário recente</string>
-    <string name="lbx_liked_films">Filmes curtidos</string>
+    <string name="lbx_liked_films">Filmes favoritos</string>
     <string name="lbx_recommended">Recomendados</string>
     <string name="lbx_popular_week">Popular esta semana</string>
     <string name="lbx_top250">Top 250</string>
@@ -279,8 +279,8 @@
     <string name="timing_earlier">%1$+.2f s  antes</string>
     <string name="timing_later">%1$+.2f s  depois</string>
     <string name="player_loading">Carregando</string>
-    <string name="player_broken_link_next">Falha na reprodução. Tentando a próxima fonte</string>
-    <string name="player_source_failed_next">Falha na reprodução. Tentando a próxima fonte</string>
+    <string name="player_broken_link_next">Falha na reprodução. Tentando a próxima fonte.</string>
+    <string name="player_source_failed_next">Falha na reprodução. Tentando a próxima fonte.</string>
     <string name="player_source_failed_choose">Falha na reprodução. Escolha outra fonte.</string>
     <string name="player_switch_prompt">Mudar para %1$dp?</string>
     <string name="player_switch_desc">Esta fonte %1$dp parou 3 vezes em um minuto. Um arquivo menor pode rodar melhor a partir de %2$s.</string>
@@ -348,7 +348,7 @@
     <string name="hint_language">Escolha o idioma em que o Alder aparece.</string>
     <string name="hint_about">Sobre o Alder.</string>
     <string name="play_press">Quando eu aperto Assistir</string>
-    <string name="play_press_hint">Assistir e Continuar podem escolher uma fonte ou exibir a lista. Segure OK para ver todas as fontes.</string>
+    <string name="play_press_hint">Assistir e Continuar podem escolher uma fonte ou exibir a lista. Segure Assistir ou Continuar para ver todas as fontes.</string>
     <string name="play_best_source">Melhor fonte</string>
     <string name="play_show_sources">Mostrar fontes</string>
     <string name="source_list">Lista de fontes</string>
@@ -1212,7 +1212,7 @@
     <string name="mylists_press_save">Pressione Salvar na página de um título</string>
     <string name="mylists_connect_lbx">Conectar Letterboxd</string>
     <string name="mylists_stremboxd_needed">É preciso o complemento Stremboxd</string>
-    <string name="mylists_set_up_in_customize">Configure em Personalizar início</string>
+    <string name="mylists_set_up_in_customize">Adicione no Stremio</string>
     <string name="side_genres_setting">Gêneros no menu lateral</string>
     <string name="side_genres_grouped">Agrupados</string>
     <string name="side_genres_each">Cada gênero</string>

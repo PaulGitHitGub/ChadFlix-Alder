@@ -279,8 +279,8 @@
     <string name="timing_earlier">%1$+.2f s  plus tôt</string>
     <string name="timing_later">%1$+.2f s  plus tard</string>
     <string name="player_loading">Chargement</string>
-    <string name="player_broken_link_next">Échec de la lecture. Essai de la source suivante</string>
-    <string name="player_source_failed_next">Échec de la lecture. Essai de la source suivante</string>
+    <string name="player_broken_link_next">Échec de la lecture. Essai de la source suivante.</string>
+    <string name="player_source_failed_next">Échec de la lecture. Essai de la source suivante.</string>
     <string name="player_source_failed_choose">Échec de la lecture. Choisissez une autre source.</string>
     <string name="player_switch_prompt">Passer en %1$dp ?</string>
     <string name="player_switch_desc">Cette source %1$dp s’est arrêtée 3 fois en une minute. Un fichier plus léger pourrait être plus fluide à partir de %2$s.</string>
@@ -348,7 +348,7 @@
     <string name="hint_language">Choisissez la langue d’Alder.</string>
     <string name="hint_about">À propos d’Alder.</string>
     <string name="play_press">Quand j’appuie sur Lecture</string>
-    <string name="play_press_hint">Lecture et Reprendre peuvent choisir une source ou afficher la liste. Maintenez OK pour voir toutes les sources.</string>
+    <string name="play_press_hint">Lecture et Reprendre peuvent choisir une source ou afficher la liste. Maintenez Lecture ou Reprendre pour voir toutes les sources.</string>
     <string name="play_best_source">Meilleure source</string>
     <string name="play_show_sources">Afficher les sources</string>
     <string name="source_list">Liste des sources</string>
@@ -1212,7 +1212,7 @@
     <string name="mylists_press_save">Appuyez sur Enregistrer sur la page d’un titre</string>
     <string name="mylists_connect_lbx">Connecter Letterboxd</string>
     <string name="mylists_stremboxd_needed">Module Stremboxd requis</string>
-    <string name="mylists_set_up_in_customize">À configurer dans Personnaliser l\'accueil</string>
+    <string name="mylists_set_up_in_customize">À ajouter dans Stremio</string>
     <string name="side_genres_setting">Genres dans le menu latéral</string>
     <string name="side_genres_grouped">Groupés</string>
     <string name="side_genres_each">Chaque genre</string>

@@ -278,8 +278,8 @@
     <string name="timing_earlier">%1$+.2f s  prima</string>
     <string name="timing_later">%1$+.2f s  dopo</string>
     <string name="player_loading">Caricamento</string>
-    <string name="player_broken_link_next">Riproduzione non riuscita. Provo la fonte successiva</string>
-    <string name="player_source_failed_next">Riproduzione non riuscita. Provo la fonte successiva</string>
+    <string name="player_broken_link_next">Riproduzione non riuscita. Provo la fonte successiva.</string>
+    <string name="player_source_failed_next">Riproduzione non riuscita. Provo la fonte successiva.</string>
     <string name="player_source_failed_choose">Riproduzione non riuscita. Scegli un’altra fonte.</string>
     <string name="player_switch_prompt">Passare a %1$dp?</string>
     <string name="player_switch_desc">Questa fonte %1$dp si è fermata 3 volte in un minuto. Un file più leggero potrebbe essere più fluido da %2$s.</string>
@@ -347,7 +347,7 @@
     <string name="hint_language">Scegli la lingua in cui appare Alder.</string>
     <string name="hint_about">Informazioni su Alder.</string>
     <string name="play_press">Quando premo Riproduci</string>
-    <string name="play_press_hint">Riproduci e Riprendi possono scegliere una fonte o mostrare la lista. Tieni premuto OK per vedere tutte le fonti.</string>
+    <string name="play_press_hint">Riproduci e Riprendi possono scegliere una fonte o mostrare la lista. Tieni premuto Riproduci o Riprendi per vedere tutte le fonti.</string>
     <string name="play_best_source">Fonte migliore</string>
     <string name="play_show_sources">Mostra le fonti</string>
     <string name="source_list">Elenco delle fonti</string>
@@ -1211,7 +1211,7 @@
     <string name="mylists_press_save">Premi Salva nella pagina di un titolo</string>
     <string name="mylists_connect_lbx">Collega Letterboxd</string>
     <string name="mylists_stremboxd_needed">Serve il componente Stremboxd</string>
-    <string name="mylists_set_up_in_customize">Configuralo in Personalizza Home</string>
+    <string name="mylists_set_up_in_customize">Aggiungilo in Stremio</string>
     <string name="side_genres_setting">Generi nel menu laterale</string>
     <string name="side_genres_grouped">Raggruppati</string>
     <string name="side_genres_each">Ogni genere</string>
