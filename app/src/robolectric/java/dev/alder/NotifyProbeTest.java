@@ -932,12 +932,17 @@ public class NotifyProbeTest {
         var a = column("tt1",false);
         LinearLayout facts = getField(a,"heroMetadata");
         View line = facts.getChildAt(0);
+        TextView dateLine = callInstanceMethod(a,"getEndsAt");
+        String previousDate = dateLine.getText().toString();
         slates().put("tt9",new CinemaOnly.Slate(true,today+2,null));
         callInstanceMethod(a,"verdictsChanged$app");
         assertSame(line,facts.getChildAt(0));
+        assertEquals(previousDate, dateLine.getText().toString());
         slates().put("tt1",new CinemaOnly.Slate(true,today+6,today-1));
         callInstanceMethod(a,"verdictsChanged$app");
-        assertNotSame(line,facts.getChildAt(0));
+        // The title date now changes in place, independently of ratings and facts.
+        assertSame(line,facts.getChildAt(0));
+        assertFalse(previousDate.equals(dateLine.getText().toString()));
         TextView ends = callInstanceMethod(a,"getEndsAt");
         assertTrue(ends.getText().toString(),ends.getText().toString().contains(java.time.LocalDate.ofEpochDay(today+6).getDayOfMonth()+""));
         slates().remove("tt1"); slates().remove("tt9");

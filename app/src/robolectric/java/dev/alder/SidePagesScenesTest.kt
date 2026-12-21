@@ -59,6 +59,8 @@ class SidePagesScenesTest {
         app.getSharedPreferences("account", 0).edit().putString("profiles", profiles.toString()).putString("active", "p1")
             .putString("authKey", "sp-fixture").commit()
         app.getSharedPreferences("settings", 0).edit().putString("appLanguage", "en-US").commit()
+        HomeStyle.setNavigation(app, "Movies", Navigation.INDEX)
+        HomeStyle.setNavigation(app, "Shows", Navigation.INDEX)
         Http.saved = File(app.cacheDir, "sp_http")
         api = Stremio.API
         Stremio.API = "http://127.0.0.1:9/api/" // nothing answers
@@ -350,6 +352,8 @@ class SidePagesScenesTest {
         idle(300)
         repeat(3) { key(KeyEvent.KEYCODE_DPAD_RIGHT) } // General, Tabs, Movies
         assertEquals("Movies", (focus() as TextView).text.toString())
+        key(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertTrue(words(focus()!!).contains("Page Navigation"))
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         val row = focus()!!
         assertTrue(words(row), words(row).contains("Genres in the Side Menu") && words(row).contains("Grouped"))
