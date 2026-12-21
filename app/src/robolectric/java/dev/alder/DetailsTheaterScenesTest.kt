@@ -4,10 +4,13 @@ import android.app.Application
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.os.Build
 import android.os.Looper
 import android.provider.Settings.System
 import android.text.Spanned
+import android.text.TextPaint
 import android.text.style.ForegroundColorSpan
+import android.text.style.MetricAffectingSpan
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -99,6 +102,77 @@ class DetailsTheaterScenesTest {
         assertTrue(words, text.getSpans(start, start + words.length, ForegroundColorSpan::class.java).any {
             it.foregroundColor == color && text.getSpanStart(it) == start && text.getSpanEnd(it) == start + words.length
         })
+    }
+
+    @Test fun compoundWeightsUseTheExistingFacesOnTheLegacyBranch() = compoundWeights(27)
+
+    @Test fun compoundWeightsKeepTheModernTypefaceSpans() = compoundWeights(29)
+
+    private fun compoundWeights(sdk: Int) {
+        verdict(CinemaOnly.HIDDEN, days = 2, awaiting = true, opens = null)
+        val page = page(100)
+        val root: View = getField(page, "root")
+        val top = line(page)
+        val medium = page.mediumFace
+        val semiBold = page.semiBoldFace
+        val height = top.height
+
+        fun scene(name: String): Spanned {
+            top.text = "" // Rebind the same title state through the requested SDK branch.
+            val runtimeSdk = Build.VERSION.SDK_INT
+            setStaticField(Build.VERSION::class.java, "SDK_INT", sdk)
+            try {
+                callInstanceMethod<Unit>(page, "showEnds")
+            } finally {
+                setStaticField(Build.VERSION::class.java, "SDK_INT", runtimeSdk)
+            }
+            layout(root)
+            assertSame(medium, top.typeface)
+            assertEquals(height, top.height)
+            assertEquals(1, top.lineCount)
+            assertEquals(0, top.layout.getEllipsisCount(0))
+            assertFalse(top.isFocusable)
+            assertAccent(top, HomeStyle.SEP, Screen.TEXT_3)
+            capture(root, "weights-$sdk-$name")
+            return top.text as Spanned
+        }
+
+        val dated = scene("dated")
+        val upcoming = "Upcoming"
+        val releaseStart = upcoming.length + HomeStyle.SEP.length
+        assertTrue(dated.toString(), dated.startsWith(upcoming + HomeStyle.SEP + "Out "))
+        verdict(CinemaOnly.HIDDEN, awaiting = true, opens = null)
+        page.verdictsChanged()
+        val tbd = scene("tbd")
+        assertEquals(upcoming + HomeStyle.SEP + "Release Date TBD", tbd.toString())
+        assertEquals(0xCCF3D9B1.toInt(), top.currentTextColor)
+        verdict(CinemaOnly.EARLY, days = 2)
+        page.verdictsChanged()
+        val clock = scene("clock")
+        val clockEnd = clock.indexOf(HomeStyle.SEP)
+        assertTrue(clock.toString(), clock.startsWith("Ends at "))
+        assertEquals("In Theaters · Stream Available", clock.substring(clockEnd + HomeStyle.SEP.length))
+        assertEquals("tnum", top.fontFeatureSettings)
+
+        fun assertFaceRanges(text: Spanned, vararg ranges: Pair<Int, Int>) {
+            val spans = text.getSpans(0, text.length, MetricAffectingSpan::class.java)
+                .sortedBy { text.getSpanStart(it) }
+            assertEquals(text.toString(), ranges.toList(), spans.map { text.getSpanStart(it) to text.getSpanEnd(it) })
+            for (span in spans) {
+                val measure = TextPaint(top.paint).apply { typeface = medium }
+                val draw = TextPaint(measure)
+                span.updateMeasureState(measure)
+                span.updateDrawState(draw)
+                assertSame(text.toString(), semiBold, measure.typeface)
+                assertSame(text.toString(), semiBold, draw.typeface)
+            }
+        }
+
+        assertFaceRanges(dated, 0 to upcoming.length, releaseStart to dated.length)
+        assertFaceRanges(tbd, 0 to upcoming.length)
+        val verdictRange = clockEnd + HomeStyle.SEP.length to clock.length
+        if (sdk < 28) assertFaceRanges(clock, verdictRange)
+        else assertFaceRanges(clock, "Ends at ".length to clockEnd, verdictRange)
     }
 
     @Test fun regionalDateOnlyChangeUpdatesTheSameClockSlotAndLeavesInfoInPlace() {
