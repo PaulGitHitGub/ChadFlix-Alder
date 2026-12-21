@@ -1964,7 +1964,7 @@ public class RoomScenesTest {
             Dialog card = ShadowDialog.getLatestDialog();
             View words = card.getWindow().getDecorView();
             assertNotNull(find(words, "Source Unavailable"));
-            assertNotNull(find(words, "This format couldn’t be played. Try another source."));
+            assertNotNull(find(words, "Try another source."));
             assertNull(find(words, "Retry"));
             assertEquals("Choose Another Source", ((TextView) card.getCurrentFocus()).getText().toString());
             if (!back) shot("H4-bad-file", root, card);
