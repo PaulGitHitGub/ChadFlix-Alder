@@ -865,7 +865,9 @@ internal class NotifyCenter(private val s: Screen) {
         val store = NotifyMe.store(s)
         if (all) {
             NotifyLog.clear(store, NotifyLog.panelIds(gone.map { it.cards } + pending))
-            list.removeAllViews(); rows.clear(); pending.clear(); counts(); openNotifyMe.requestFocus()
+            // A full panel can hide older notices in the other history.
+            fill(seed = false)
+            (rows.firstOrNull()?.view ?: openNotifyMe).requestFocus()
             return
         }
         NotifyLog.clear(store, gone.single().cards.mapTo(HashSet()) { it.id })
@@ -874,6 +876,11 @@ internal class NotifyCenter(private val s: Screen) {
         val at = rows.indexOf(r)
         if (at < 0) return
         val next = rows.getOrNull(at + 1) ?: rows.getOrNull(at - 1)
+        if (rows.sumOf { it.cards.size } == NotifyLog.MAX) {
+            next?.view?.requestFocus()
+            refresh(seed = false)
+            return
+        }
         rows.remove(r)
         if (next != null) next.view.requestFocus()
         else { counts(); openNotifyMe.requestFocus() } // the empty state first: a hidden pill can't take the remote

@@ -214,7 +214,7 @@ public class NotifyProbeTest {
         assertTrue(words(host).contains("Ready from Notify Me"));
         assertNull(host.findViewWithTag("notify:tt1"));
         assertTrue(store.write(store.getList().read("tt2")));
-        NotifyLog.INSTANCE.seen(store,null); // and in the center, whose read state is its own (owner 2026-12-17)
+        NotifyLog.INSTANCE.seen(store, NotifyLog.INSTANCE.panelIds(NotifyLog.INSTANCE.rows(store))); // and in the center, whose read state is its own (owner 2026-12-17)
         callInstanceMethod(home,"readNotify");
         callInstanceMethod(home,"drawNotifyHome");
         assertNull(tab.getCompoundDrawablesRelative()[2]);

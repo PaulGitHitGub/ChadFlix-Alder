@@ -241,7 +241,7 @@ public class NotifyCenterScenesTest {
         assertTrue(store.write(store.getList().read("tt9000001")));
         changed(home);
         assertEquals("3", badge.getText().toString());
-        NotifyLog.INSTANCE.seen(store, null);
+        NotifyLog.INSTANCE.seen(store, NotifyLog.INSTANCE.panelIds(NotifyLog.INSTANCE.rows(store)));
         changed(home);
         assertEquals(View.INVISIBLE, badge.getVisibility());
         assertEquals("Notifications", bellView.getContentDescription().toString());
@@ -616,6 +616,67 @@ public class NotifyCenterScenesTest {
         assertEquals(MainActivity.class.getName(), lists.getComponent().getClassName());
         assertEquals("My Alder", lists.getStringExtra("page"));
         assertFalse(center().getOpen());
+    }
+
+    private NotifyStore openFriendsOverFullStockHistory() throws Exception {
+        MainActivity home = home("home-plain.png", true);
+        NotifyStore store = NotifyMe.INSTANCE.store(home, KEY);
+        List<NotifyFilm> cards = new ArrayList<>();
+        for (int i = 0; i < 50; i++) {
+            String id = "tt" + (9200000 + i);
+            cards.add(film(id, "Stock " + i, "godzilla", now - 1000 - i, true, "4K · Web"));
+            cards.add(friend(id, "Friend " + i, "inception", now - i, true, note("Maya", "rated", id, "★★★★", null, false)));
+        }
+        assertTrue(writeLog(store, cards));
+        List<List<NotifyFilm>> visible = NotifyLog.INSTANCE.rows(store);
+        assertEquals(50, visible.size());
+        assertTrue(visible.stream().flatMap(List::stream).allMatch(card -> card.getFriend() != null));
+        assertTrue(bell().getView().performClick());
+        assertTrue(center().getOpen());
+        // Act before the panel builds its delayed rows so the bulk action must include pending IDs.
+        List<?> pending = getField(center(), "pending");
+        assertFalse(pending.isEmpty());
+        assertEquals(50, rows().size() + pending.size());
+        assertEquals("Friend 0", rowTitle(0));
+        return store;
+    }
+
+    private String rawStockHistory(NotifyStore store) {
+        String raw = store.getPrefs().getString("showing:Releases:notify:log@p1", null);
+        assertNotNull(raw);
+        List<NotifyFilm> stock = NotifyLog.INSTANCE.readStock(new NotifyStore(store.getPrefs(), KEY), false);
+        assertEquals(50, stock.size());
+        assertTrue(stock.stream().allMatch(card -> card.getFriend() == null && card.getUnread()));
+        return raw;
+    }
+
+    @Test public void markAllReadLeavesStockHistoryOutsideThePanelUnread() throws Exception {
+        NotifyStore store = openFriendsOverFullStockHistory();
+        String before = rawStockHistory(store);
+        TextView action = text(root(), "Mark All Read");
+        assertNotNull(action);
+        assertTrue(action.performClick());
+        assertEquals(before, rawStockHistory(store));
+        List<NotifyFilm> visible = NotifyLog.INSTANCE.read(store);
+        assertEquals(50, visible.size());
+        assertTrue(visible.stream().allMatch(card -> card.getFriend() != null && !card.getUnread()));
+    }
+
+    @Test public void clearAllLeavesStockHistoryOutsideThePanelIntact() throws Exception {
+        NotifyStore store = openFriendsOverFullStockHistory();
+        String before = rawStockHistory(store);
+        TextView action = text(root(), "Clear All");
+        assertNotNull(action);
+        assertTrue(action.performClick());
+        assertEquals(before, rawStockHistory(store));
+        List<NotifyFilm> exposed = NotifyLog.INSTANCE.read(store);
+        assertEquals(50, exposed.size());
+        assertTrue(exposed.stream().allMatch(card -> card.getFriend() == null && card.getUnread()));
+        List<?> pending = getField(center(), "pending");
+        assertEquals(50, rows().size() + pending.size());
+        assertEquals("Stock 0", rowTitle(0));
+        assertEquals("9+", ((TextView) getField(bell(), "badge")).getText().toString());
+        assertTrue(text(root(), "Mark All Read").isShown());
     }
 
     @Test public void emptyStateWithNothingYet() throws Exception {

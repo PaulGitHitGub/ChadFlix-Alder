@@ -252,7 +252,7 @@ public class ReleasesTest {
         Bell homeBell = getField(home,"bell");
         for (int count : new int[]{3,0}) {
             if (count == 0) {
-                NotifyLog.INSTANCE.seen(store,null); // read in the center (owner 2026-12-17: its own state)
+                NotifyLog.INSTANCE.seen(store, NotifyLog.INSTANCE.panelIds(NotifyLog.INSTANCE.rows(store))); // read in the center (owner 2026-12-17: its own state)
                 callInstanceMethod(home,"readNotify");
             }
             header.measure(View.MeasureSpec.makeMeasureSpec(1920,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(152,View.MeasureSpec.EXACTLY));
@@ -322,7 +322,7 @@ public class ReleasesTest {
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100));
         assertEquals("1",badge.getText().toString());
         assertNull(activity.getIntent().getStringExtra("notifyBadge")); // nothing passed on any more
-        NotifyLog.INSTANCE.seen(shared,null);
+        NotifyLog.INSTANCE.seen(shared, NotifyLog.INSTANCE.panelIds(NotifyLog.INSTANCE.rows(shared)));
         controller.pause().stop().restart().start().resume();
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100));
         assertEquals(View.INVISIBLE,badge.getVisibility());

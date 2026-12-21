@@ -467,7 +467,7 @@ public class VoiceTest {
         int red = b.getPixel(at[0] + 3, at[1] + badge.getHeight() / 2); // the circle's left edge, over the bell's white pill
         assertTrue(Integer.toHexString(red), android.graphics.Color.red(red) > 180 && android.graphics.Color.green(red) < 120);
         // The last notice read in the center: no circle, the plain name; the bell stays.
-        NotifyLog.INSTANCE.seen(store,null);
+        NotifyLog.INSTANCE.seen(store, NotifyLog.INSTANCE.panelIds(NotifyLog.INSTANCE.rows(store)));
         controller.pause().resume();
         advance(200);
         assertEquals(View.INVISIBLE,badge.getVisibility());

@@ -72,7 +72,7 @@ class NotifyCenterTest {
         assertEquals(2, NotifyLog.unread(store)) // the drop still has two unread
         NotifyLog.seen(store, e.mapTo(HashSet()) { it.episode.key })
         assertEquals(1, NotifyLog.unread(store))
-        NotifyLog.seen(store) // Mark All Read
+        NotifyLog.seen(store, NotifyLog.panelIds(NotifyLog.rows(store))) // Mark All Read
         assertEquals(0, NotifyLog.unread(store))
         NotifyLog.clear(store, setOf("tt1"))
         assertEquals(1, NotifyLog.rows(store).size)
@@ -291,7 +291,7 @@ class NotifyCenterTest {
         assertEquals(listOf("tt1"), NotifyLog.read(store, seed = false).map { it.id })
     }
 
-    @Test fun clearAllReachesBothStoresWithoutClearingKindsSwitchedOff() {
+    @Test fun clearingThePanelIdsLeavesTheKindThatsSwitchedOffInStorage() {
         NotifyLog.add(store, (1..50).map { found("tt$it", now + it) })
         NotifyLog.add(store, (1..50).map { n ->
             found("tt$n", now + 100 + n).copy(id = "friend:tt$n:Maya", friend = FriendNote("Maya", "rated", "tt$n"))
@@ -299,12 +299,46 @@ class NotifyCenterTest {
         prefs.edit().putBoolean(notificationProfileKey(FriendAlerts.ON, "1"), false).apply()
         assertTrue(NotifyLog.rows(store).flatten().all { it.friend == null })
         assertEquals(50, NotifyLog.rows(store).size)
-        NotifyLog.clearVisible(store)
+        NotifyLog.clear(store, NotifyLog.panelIds(NotifyLog.rows(store)))
         assertTrue(NotifyLog.readStock(store).isEmpty())
         assertTrue(NotifyLog.rows(store).isEmpty())
         prefs.edit().putBoolean(notificationProfileKey(FriendAlerts.ON, "1"), true).apply()
         assertEquals(50, NotifyLog.rows(store).size)
-        NotifyLog.clearVisible(store)
+        NotifyLog.clear(store, NotifyLog.panelIds(NotifyLog.rows(store)))
         assertTrue(NotifyLog.read(store).isEmpty())
+    }
+
+    @Test fun firstBellReadWithNotifyMeOffDoesNotReplayTheFilmAfterTurningItOn() {
+        val film = found("tt1", now)
+        assertSuppressedArrivalDoesNotReseed(notificationProfileKey(NotifyKinds.NOTIFY, "1"),
+            NotifyList(films = listOf(film)), film)
+    }
+
+    @Test fun firstBellReadWithNewEpisodesOffDoesNotReplayAnUnfollowedEpisodeAfterTurningItOn() {
+        val notice = EpisodeNotice(episode(1), now)
+        assertSuppressedArrivalDoesNotReseed("$EPISODE_ALERTS@1",
+            NotifyList(episodes = listOf(notice)), notice.card())
+    }
+
+    private fun assertSuppressedArrivalDoesNotReseed(switchKey: String, subscriptions: NotifyList, arrival: NotifyFilm) {
+        prefs.edit().putBoolean(switchKey, false).apply()
+        assertTrue(store.write(subscriptions))
+        val rawSubscriptions = prefs.getString(store.key, null)
+        assertNotNull(rawSubscriptions)
+        assertFalse(NotifyKinds.logs(store, arrival))
+        NotifyLog.add(store, listOf(arrival)) // The eligibility gate used by the normal arrival path.
+        assertFalse(prefs.contains(logKey))
+
+        assertEquals(0, NotifyLog.unread(store)) // The ordinary, seeding Home bell read.
+        assertEquals("[]", prefs.getString(logKey, null))
+        prefs.edit().putBoolean(switchKey, true).apply()
+        val reopened = NotifyStore(prefs, store.key)
+        assertTrue(NotifyKinds.logs(reopened, arrival))
+        assertEquals(0, NotifyLog.unread(reopened))
+        assertTrue(NotifyLog.rows(reopened).isEmpty())
+        assertEquals("[]", prefs.getString(logKey, null))
+        assertEquals(rawSubscriptions, prefs.getString(store.key, null))
+        assertEquals(NotifyList.decode(rawSubscriptions), reopened.list)
+        assertEquals(1, reopened.list!!.unread)
     }
 }
