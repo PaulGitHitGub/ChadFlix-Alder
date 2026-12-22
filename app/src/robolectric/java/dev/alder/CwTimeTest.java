@@ -57,6 +57,14 @@ public class CwTimeTest {
         return e;
     }
 
+    @Test public void designPicturesAtLarge() throws Exception {
+        org.robolectric.RuntimeEnvironment.getApplication().getSharedPreferences("settings", 0).edit().putInt("uiScale", 115).commit();
+        String was = System.getProperty("cwFrame");
+        System.setProperty("cwFrame", "cw-row-large.png");
+        try { restingPostersShowNoTimeAndTheWidenedCardKeepsIt(); }
+        finally { if (was == null) System.clearProperty("cwFrame"); else System.setProperty("cwFrame", was); }
+    }
+
     @Test public void restingPostersShowNoTimeAndTheWidenedCardKeepsIt() throws Exception {
         MainActivity home = Robolectric.buildActivity(MainActivity.class).get();
         setField(home, "profile", new Profile("1", "Alice", 0, "fixture", null));
@@ -102,6 +110,16 @@ public class CwTimeTest {
 
         String dir = System.getProperty("voiceFrames");
         if (dir != null) {
+            // The TV stamps "Ends at" only on a focused card on screen (stampEnds): put it on for the picture.
+            LinearLayout stack = ((Lazy<LinearLayout>) getField(wide, "wideMade")).getValue();
+            TextView ends = (TextView) stack.getChildAt(1);
+            ends.setText(HomeStyle.INSTANCE.endsAt(home, java.time.LocalDate.of(2026, 12, 21).atTime(21, 40)
+                .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()));
+            ends.setVisibility(View.VISIBLE);
+            unscroll(wide);
+            wide.measure(View.MeasureSpec.makeMeasureSpec(wide.getWidth(), View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(wide.getHeight(), View.MeasureSpec.EXACTLY));
+            wide.layout(wide.getLeft(), wide.getTop(), wide.getRight(), wide.getBottom());
             File out = new File(dir);
             out.mkdirs();
             save(new File(out, System.getProperty("cwFrame", "cw-row.png")), frame(cards));
@@ -149,7 +167,8 @@ public class CwTimeTest {
         LinearLayout wide = (LinearLayout) ((Lazy<?>) getField(card, "wideMade")).getValue();
         assertEquals(View.VISIBLE, wide.getVisibility());
         assertEquals(1f, wide.getAlpha(), 0f);
-        assertEquals("3 New · 1h 23m Left", ((TextView) wide.getChildAt(0)).getText().toString());
+        assertEquals("3 New  •  1h 23m Left", ((TextView) wide.getChildAt(0)).getText().toString());
+        assertEquals("Ends at is gold outside the player (design rule 6)", Screen.TUNGSTEN, ((TextView) wide.getChildAt(1)).getCurrentTextColor());
         assertTrue(!left.isInitialized() || ((View) left.getValue()).getVisibility() != View.VISIBLE);
         assertEquals(View.INVISIBLE, count.getVisibility());
 

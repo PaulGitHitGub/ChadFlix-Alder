@@ -1967,7 +1967,7 @@ class MainActivity : Screen() {
         header.addView(settingsGear, FrameLayout.LayoutParams(dp(44), dp(32), Gravity.END or Gravity.CENTER_VERTICAL))
         bell = Bell(this, header, settingsGear) { has -> if (has) styleNav() else main.post { styleNav() } } // as the gear's
         val dot = View(this).apply {
-            background = rounded(TUNGSTEN, 4)
+            background = rounded(HomeStyle.LIST_RED, 4)
             elevation = dp(4).toFloat()
             visibility = if (Updates.hasUpdate(this@MainActivity)) View.VISIBLE else View.GONE
         }
@@ -2909,7 +2909,7 @@ class MainActivity : Screen() {
             else meta?.runtime
         val captionText = item.timeLeft
             ?: getString(R.string.player_next_episode).takeIf { item.nextEpisodePending }
-            ?: if (page == Page.HOME) null else listOfNotNull(item.name, detail).joinToString(DOT)
+            ?: if (page == Page.HOME) null else listOfNotNull(item.name, detail).joinToString(HomeStyle.SEP)
         if (captionText == null) {
             cardCaption.visibility = View.GONE
             placeCaption()
@@ -4392,7 +4392,7 @@ class MainActivity : Screen() {
     }
 
     private fun friendsHeading(title: Int, count: Int): CharSequence {
-        return if (count == 0) getString(title) else HomeStyle.rowTitle(getString(title), newCountLabel(count), HomeStyle.LIST_RED)
+        return if (count == 0) getString(title) else HomeStyle.detailTitle(getString(title), newCountLabel(count), HomeStyle.LIST_RED)
     }
 
     /** The lists' rails in Customize Home's order: those before Friends Activity in [hosts]' first, the rest in its second. */
@@ -4569,7 +4569,7 @@ class MainActivity : Screen() {
     private fun notifyInTheaters(f: NotifyFilm) = localEpochDay().let { today -> CinemaOnly.slate(f.id)?.takeIf { it.on(today) }?.opens?.let { it <= today } == true }
 
     /**
-     * The caption under a focused Notify Me poster (design C 4, tbd-C d2): "Now Available · 4K · Web · 2026", or
+     * The caption under a focused Notify Me poster (design C 4, tbd-C d2): "Ready Now  •  4K · Web  •  2026", or
      * "In Theaters Only · Digital Release TBD · 2026", its status in tungsten.
      */
     private fun notifyFacts(f: NotifyFilm): CharSequence {
@@ -4577,7 +4577,7 @@ class MainActivity : Screen() {
         f.episode?.let { return factsLine(getString(R.string.new_episode), episodeCode(it.season, it.number), it.title) }
         val today = localEpochDay()
         val (status, detail) = when {
-            f.verified -> getString(R.string.notify_now) to f.tier
+            f.verified -> getString(R.string.notify_ready_now) to f.tier
             f.ready -> getString(R.string.notify_last_found) to f.tier // kept, not reconfirmed since
             f.day != null && f.day >= today -> (if (notifyInTheaters(f)) getString(R.string.in_cinemas) else getString(R.string.notify_upcoming)) to
                 getString(R.string.notify_digital, digitalDate(f.day, today))
@@ -4715,22 +4715,22 @@ class MainActivity : Screen() {
             getString(R.string.mylists_nothing_to_notify), "", emptyList(), getString(R.string.mylists_press_bell), "", "",
             dashed = R.drawable.ic_bell, inert = true)), "0", false, single = true)
         val next = waiting.mapNotNull { it.day }.filter { it >= day }.minOrNull()
-        /** "4 Titles · 3 Ready": the count, then what is ready or next in tungsten. */
-        fun line(count: Int, lit: String?) = android.text.SpannableStringBuilder(plural(R.plurals.saved_titles, count)).apply {
+        /** "4 Titles · 3 Ready": the count, then what is next in tungsten, or how many are ready in red (design rule 5). */
+        fun line(count: Int, lit: String?, color: Int = TUNGSTEN) = android.text.SpannableStringBuilder(plural(R.plurals.saved_titles, count)).apply {
             if (lit == null) return@apply
             append(MyListsView.DOT)
             val at = length
             append(lit)
-            setSpan(android.text.style.ForegroundColorSpan(TUNGSTEN), at, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            setSpan(android.text.style.ForegroundColorSpan(color), at, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         val part = getString(R.string.mylists_part_of_notify)
         // Notify Me checks its titles every day: it is always "Updated Today" (owner note 8).
         val today = getString(R.string.mylists_updated_today)
-        /** "4 Titles · 3 Ready · 1 Waiting · Updated Today", the ready count in tungsten. */
-        val counts = line(titles.size, plural(R.plurals.notify_ready, ready.size)).append(MyListsView.DOT).append(plural(R.plurals.notify_waiting, waiting.size))
+        /** "4 Titles · 3 Ready · 1 Waiting · Updated Today", the ready count in red. */
+        val counts = line(titles.size, plural(R.plurals.notify_ready, ready.size), HomeStyle.LIST_RED).append(MyListsView.DOT).append(plural(R.plurals.notify_waiting, waiting.size))
             .append(MyListsView.DOT).append(today)
         val entries = listOf(
-            ListEntry("notify", ListSource.NOTIFY, name, name, titles, line(titles.size, plural(R.plurals.notify_ready, ready.size).takeIf { ready.isNotEmpty() }),
+            ListEntry("notify", ListSource.NOTIFY, name, name, titles, line(titles.size, plural(R.plurals.notify_ready, ready.size).takeIf { ready.isNotEmpty() }, HomeStyle.LIST_RED),
                 plural(R.plurals.notify_waiting, waiting.size) + MyListsView.DOT + today, counts, news = news,
                 emptyLine = getString(R.string.mylists_press_bell)),
             ListEntry("notify:ready", ListSource.NOTIFY, getString(R.string.notify_ready_now), getString(R.string.notify_ready_now), ready.map(::title),
@@ -4907,13 +4907,13 @@ class MainActivity : Screen() {
                 tag = newTag.takeIf { m.id in fresh }, tagStart = true) }
             val count = plural(R.plurals.saved_titles, metas.size)
             val news = fresh.size
-            /** "87 Titles · 5 New", the new count in tungsten. */
+            /** "87 Titles · 5 New", the new count in red (design rule 5). */
             val counted = android.text.SpannableStringBuilder(count).apply {
                 if (news == 0) return@apply
                 append(MyListsView.DOT)
                 val from = length
                 append(newCountLabel(news))
-                setSpan(android.text.style.ForegroundColorSpan(TUNGSTEN), from, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                setSpan(android.text.style.ForegroundColorSpan(HomeStyle.LIST_RED), from, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
             val updated = at.takeIf { it > 0 }?.let(::updatedLine).orEmpty()
             val meta = android.text.SpannableStringBuilder(counted).apply { if (updated.isNotEmpty()) append(MyListsView.DOT).append(updated) }
@@ -5039,7 +5039,7 @@ class MainActivity : Screen() {
     private val myListsHost = object : MyListsView.Host {
         override fun openTitle(t: ListTitle, on: Screen) {
             when (val p = t.payload) {
-                is Item -> if (p.notify?.needsId == true) on.notifyMenu(watchTitle(p), header = false) { play(p, on = on) } else openDetails(p, on)
+                is Item -> if (p.notify?.needsId == true) on.notifyMenu(watchTitle(p)) { play(p, on = on) } else openDetails(p, on)
                 is WatchTitle -> { leftForTitle = true; on.startActivity(if (p.part != null) guideIntent(p) else homeDetailsIntent(p.type, p.id, p.name, p.poster, p.background, null, null)) }
                 is List<*> -> (p.firstOrNull() as? WatchTitle)?.let { leftForTitle = true; on.startActivity(guideIntent(it)) } // Liked Seasons
                 is Meta -> { leftForTitle = true; on.startActivity(homeDetailsIntent(p.type, p.id, p.name, p.poster, p.background, null, p.logo)) }
@@ -5056,8 +5056,8 @@ class MainActivity : Screen() {
                             getString(if (film.show.muted) R.string.notify_me else R.string.notify_stop)), header = false) {
                             if (it == 0) openDetails(p, on) else NotifyMe.set(on, watchTitle(p), film.show.tmdb, film.show.muted)
                         }
-                        film?.episode != null -> on.notifyEpisodeMenu(film, header = false) { openDetails(p, on) }
-                        film != null -> on.notifyMenu(watchTitle(p), header = false) { play(p, on = on) }
+                        film?.episode != null -> on.notifyEpisodeMenu(film) { openDetails(p, on) }
+                        film != null -> on.notifyMenu(watchTitle(p)) { play(p, on = on) }
                         else -> this@MainActivity.listMenu(p, on)
                     }
                 }
@@ -5301,7 +5301,7 @@ class MainActivity : Screen() {
     private fun rowMenu(row: Row, item: Item, continueRow: Boolean) {
         val actions = menuActions(row, item, continueRow)
         choose(if (item.canSave) named(watchTitle(item)) else item.name.ifEmpty { HomeStyle.rowName(this, row.title) },
-            actions.map { it.first }, header = !page.hasGenreShortcuts) { actions[it].second() }
+            actions.map { it.first }, header = false) { actions[it].second() }
     }
 
     /** What [rowMenu] offers a card: the poster menu (A-910), then the row's own; the Hold OK tip names the same. */
@@ -5721,14 +5721,14 @@ class MainActivity : Screen() {
         private val shownTitle = if (page == Page.LETTERBOXD) title else HomeStyle.titleCase(HomeStyle.rowName(this@MainActivity, title)) // All Genres in the app's language
         private val quietTitle = if (first.firstOrNull()?.notify != null)
             // "Notify Me · 2 Ready": the name bold, the count red (design C 4 and 5).
-            android.text.SpannableString(if (subtitle.isNullOrEmpty()) shownTitle else HomeStyle.rowTitle(shownTitle, subtitle, HomeStyle.LIST_RED)).apply {
+            android.text.SpannableString(if (subtitle.isNullOrEmpty()) shownTitle else HomeStyle.detailTitle(shownTitle, subtitle, HomeStyle.LIST_RED)).apply {
                 setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, shownTitle.length, 0)
             }
         else if (compact) android.text.SpannableString("$shownTitle  •  $subtitle").apply {
             setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, shownTitle.length, 0)
             setSpan(android.text.style.ForegroundColorSpan(TEXT_2), shownTitle.length, length, 0)
             setSpan(android.text.style.RelativeSizeSpan(0.76f), shownTitle.length, length, 0)
-        } else list?.let { HomeStyle.rowTitle(shownTitle, it, if (subtitle != null) TEXT_2 else null) }
+        } else list?.let { if (subtitle != null) HomeStyle.detailTitle(shownTitle, it, TEXT_3) else HomeStyle.rowTitle(shownTitle, it, null) }
         private val litTitle = if (subtitle != null) quietTitle else list?.let { HomeStyle.rowTitle(shownTitle, it, HomeStyle.LIST_RED) }
         /** The row's name as its heading reads ("All Genres · Trending"), for its hold menu's Hide (A-918). */
         val headingName = if (subtitle == null && list != null) "$shownTitle · $list" else shownTitle
@@ -5917,7 +5917,7 @@ class MainActivity : Screen() {
             // A channel has no title page to show: OK plays it, and holding OK lists its sources. ChadFlix: a movie in
             // Continue Watching resumes straight away too. A show opens its title page.
             setOnClickListener {
-                if (film?.needsId == true) notifyMenu(watchTitle(item), header = !page.hasGenreShortcuts) { play(item) }
+                if (film?.needsId == true) notifyMenu(watchTitle(item)) { play(item) }
                 else if (item.feedCatalog != null) openActivityFeed(item.feedCatalog)
                 else if (more) startSearch(item)
                 else if (HomeStyle.isTile(item.id)) showingMenu(this@Row)
@@ -5931,11 +5931,11 @@ class MainActivity : Screen() {
                 usedHoldOk()
                 when {
                     film?.show != null -> choose(item.name, listOf(getString(R.string.notify_open),
-                        getString(if (film.show.muted) R.string.notify_me else R.string.notify_stop)), header = !page.hasGenreShortcuts) { // the poster menu's words
+                        getString(if (film.show.muted) R.string.notify_me else R.string.notify_stop)), header = false) { // the poster menu's words
                         if (it == 0) openDetails(item) else NotifyMe.set(this@MainActivity, watchTitle(item), film.show.tmdb, film.show.muted)
                     }
-                    film?.episode != null -> notifyEpisodeMenu(film, header = !page.hasGenreShortcuts) { openDetails(item) }
-                    film != null -> notifyMenu(watchTitle(item), header = !page.hasGenreShortcuts) { play(item) }
+                    film?.episode != null -> notifyEpisodeMenu(film) { openDetails(item) }
+                    film != null -> notifyMenu(watchTitle(item)) { play(item) }
                     (compact || feed) && HomeStyle.isTile(item.id) -> showingMenu(this@Row)
                     page == Page.LIBRARY -> listMenu(item)
                     else -> rowMenu(this@Row, item, continueRow)

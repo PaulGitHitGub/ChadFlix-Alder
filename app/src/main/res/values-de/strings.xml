@@ -866,9 +866,7 @@
     <string name="notify_on">Aktiv</string>
     <string name="notify_off">Inaktiv</string>
     <string name="notify_stop">Deaktivieren</string>
-    <string name="notify_watch">Jetzt ansehen</string>
     <string name="notify_wait">Ausstehend</string>
-    <string name="notify_now">Jetzt verfügbar</string>
     <string name="notify_home">Jetzt verfügbar aus Benachrichtigungen</string>
     <string name="notify_release_tbd">Starttermin offen</string>
     <string name="notify_upcoming">Demnächst</string>
@@ -894,7 +892,7 @@
     <string name="notify_play_now">Jetzt abspielen</string>
     <string name="notify_move">In Merkliste verschieben</string>
     <string name="notify_ready_note">Jetzt verfügbar (%1$s). Verschwindet nach dem Ansehen automatisch aus Benachrichtigen.</string>
-    <string name="notify_found">%1$s · Quelle ohne Mitschnitt gefunden</string>
+    <string name="notify_found">%1$s\u0020\u0020•\u0020\u0020Quelle ohne Mitschnitt gefunden</string>
     <string name="notify_found_any">Quelle ohne Mitschnitt gefunden</string>
     <string name="notify_last_found">Zuletzt gefunden</string>
     <string name="notify_last_note">Zuletzt gefunden: %1$s. Seitdem nicht bestätigt.</string>

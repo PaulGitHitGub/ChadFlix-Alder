@@ -875,9 +875,7 @@
     <string name="notify_on">Aviso activo</string>
     <string name="notify_off">Aviso desactivado</string>
     <string name="notify_stop">Dejar de avisar</string>
-    <string name="notify_watch">Ver ahora</string>
     <string name="notify_wait">En espera</string>
-    <string name="notify_now">Ya disponible</string>
     <string name="notify_home">Ya disponible en Avisarme</string>
     <string name="notify_release_tbd">Fecha de estreno por confirmar</string>
     <string name="notify_upcoming">Próximamente</string>
@@ -903,7 +901,7 @@
     <string name="notify_play_now">Reproducir ahora</string>
     <string name="notify_move">Mover a una lista</string>
     <string name="notify_ready_note">Disponible ahora (%1$s). Sale de Avisarme automáticamente al verlo.</string>
-    <string name="notify_found">%1$s · Fuente sin grabación en sala encontrada</string>
+    <string name="notify_found">%1$s\u0020\u0020•\u0020\u0020Fuente sin grabación en sala encontrada</string>
     <string name="notify_found_any">Fuente sin grabación en sala encontrada</string>
     <string name="notify_last_found">Última encontrada</string>
     <string name="notify_last_note">Última encontrada: %1$s. Aún sin confirmar de nuevo.</string>

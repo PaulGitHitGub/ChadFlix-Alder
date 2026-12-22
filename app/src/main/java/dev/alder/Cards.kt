@@ -266,11 +266,11 @@ internal class MediaCardView(
         }) }
     }
     private val countView by countMade
-    // ChadFlix: the widened card's "1h 56m Left" (SemiBold 14) over "Ends at 10:36 PM" (Medium 12, TEXT_2), right on the
+    // ChadFlix: the widened card's "1h 56m Left" (SemiBold 14) over "Ends at 10:36 PM" (Medium 12, gold: design rule 6), right on the
     // bar and clear of the logo. As wide as the widened card, so the widening never re-measures it.
     private val wideMade = lazy {
         // Each line as wide as the stack, its words at its end: a new minute's text then needs no layout.
-        val ends = screen.footText(Screen.SMALL, false, Screen.TEXT_2).apply { gravity = Gravity.END }
+        val ends = screen.footText(Screen.SMALL, false, Screen.TUNGSTEN).apply { gravity = Gravity.END }
         object : LinearLayout(screen) { override fun hasOverlappingRendering() = false }.apply { // fades with a trailer: no layer
             orientation = LinearLayout.VERTICAL
             visibility = View.INVISIBLE
@@ -665,7 +665,7 @@ internal class MediaCardView(
     private fun bindTab() {
         val time = leftLabel
         val count = if (shownNewEpisodes > 0) screen.newCountLabel(shownNewEpisodes) else null
-        fullTimeLabel = if (count != null && time != null) "$count · $time" else time
+        fullTimeLabel = if (count != null && time != null) "$count${HomeStyle.SEP}$time" else time
         if (wideMade.isInitialized()) (wideTime.getChildAt(0) as TextView).let {
             if (!TextUtils.equals(it.text, fullTimeLabel.orEmpty())) it.text = fullTimeLabel
         }
@@ -1029,7 +1029,7 @@ internal class MediaCardView(
 
     /**
      * A Notify Me poster (design C 4): a waiting film grey, with a smoked bell badge at the top left and its date, or TBD, in
-     * the corner; a ready one in colour, Watch Now over its source, and a red dot while unread.
+     * the corner; a ready one in colour, Ready Now over its source, and a red dot while unread.
      */
     fun showNotify(f: NotifyFilm, status: String, detail: String) {
         notifyWaiting = f.show?.muted ?: !f.ready
@@ -1049,11 +1049,13 @@ internal class MediaCardView(
         contentDescription = listOf(titleName, status, detail).joinToString(", ")
     }
 
-    /** Two lines in the top-right corner ("Dec 15" over "Tomorrow", Watch Now over its source): Continue Watching's own time stack, never replaced by a playback time. */
-    fun cornerLines(first: String, second: String, secondColor: Int = Screen.TUNGSTEN) {
+    /** Two lines in the top-right corner ("Dec 15" over "Tomorrow", Ready Now over its source): Continue Watching's own time stack, never replaced by a playback time. */
+    fun cornerLines(first: String, second: String, secondColor: Int = Screen.TUNGSTEN, normal: Float = 0f) {
         val corner = linesView // its own stack: focus never hides it, as it does the time left's
         corner.visibility = View.VISIBLE
-        (corner.getChildAt(0) as TextView).text = first
+        val head = corner.getChildAt(0) as TextView
+        if (normal > 0f) head.setTextSize(TypedValue.COMPLEX_UNIT_PX, normal) // a nine-across grid keeps its words' Normal size
+        screen.cornerWords(head, first) // two lines when one is too short, never cut
         (corner.getChildAt(1) as TextView).apply { text = second; setTextColor(secondColor) }
     }
 
@@ -1080,7 +1082,7 @@ internal class MediaCardView(
             background = if (!isNew) pill else android.graphics.drawable.LayerDrawable(arrayOf(pill,
                 GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
-                    setColor(HomeStyle.RED)
+                    setColor(HomeStyle.LIST_RED)
                     setStroke(screen.dp(1), HomeStyle.BLACK)
                 })).apply {
                     setLayerSize(1, screen.dp(9), screen.dp(9))

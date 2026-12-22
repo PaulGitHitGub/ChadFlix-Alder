@@ -439,6 +439,16 @@ public class CalendarTvTest {
      * Scenes s3, s8 and top-2…top-4: Shows I'm Watching, three shows (large, text beside); the pills on two lines with Blur Spoilers
      * (owner, 2026-12-17) with its focus order; cast A for a show; no Notify Me pill; Filters' TV rows.
      */
+    @Test public void designPicturesAtLarge() throws Exception {
+        app.getSharedPreferences("settings",0).edit().putInt("uiScale",115).commit();
+        imdbNext = "tt11280740";
+        watching();
+        movies(new JSONArray());
+        launch(true);
+        toTv();
+        shot("design-calendar-tv-large");
+    }
+
     @Test public void watchingWeek() throws Exception {
         imdbNext = "tt11280740";
         watching();
@@ -504,12 +514,12 @@ public class CalendarTvTest {
         assertEquals("Severance",focused());
         assertEquals(192,focus().getWidth());
         assertArrayEquals(new int[]{800,104},at(focus()));
-        assertEquals(800 + 192 + 24,at(text(root,"S2 · E5 · Apple TV"))[0]); // the words 24 after the poster
-        assertEquals("S2 · E5 · Trojan’s Horse",hero("facts"));
+        assertEquals(800 + 192 + 24,at(text(root,"S2 E5  •  Apple TV"))[0]); // the words 24 after the poster
+        assertEquals("S2 E5  •  Trojan’s Horse",hero("facts"));
         assertEquals("Apple TV",hero("network"));
         assertEquals(SEVERANCE,hero("plot"));
         assertArrayEquals(new int[]{96,48},at(getField(activity,"art")));
-        assertNotNull(text(root,"S2 · E1 · FX"));
+        assertNotNull(text(root,"S2 E1  •  FX"));
         assertNotNull(text(root,"Season Premiere"));
         assertNotNull(text(root,"Finale"));
         assertNull(text(root,"1 Show")); // no counts per date
@@ -784,7 +794,7 @@ public class CalendarTvTest {
         assertArrayEquals(new int[]{800,104},at(focus()));
         assertNotNull(text(root,"Season Premiere"));
         assertNotNull(text(root,"Finale"));
-        assertNotNull(text(root,"S5 · E4"));
+        assertNotNull(text(root,"S5 E4"));
         await(() -> faces().getChildAt(8).getVisibility() == View.VISIBLE);
         shot("s11");
     }
@@ -842,7 +852,7 @@ public class CalendarTvTest {
         assertEquals(192,focus().getWidth());
         to("Arcane");
         assertArrayEquals(new int[]{800 + 3*208,104},at(focus()));
-        assertEquals("S1 · E1 · Welcome to the Playground",hero("facts"));
+        assertEquals("S1 E1  •  Welcome to the Playground",hero("facts"));
         assertEquals("Netflix",hero("network"));
         assertNotNull(text(root,"Series Premiere"));
         await(() -> !(boolean)getField(activity,"loading") && faces().getChildAt(8).getVisibility() == View.VISIBLE);
@@ -1251,7 +1261,7 @@ public class CalendarTvTest {
         toTv();
         ok();
         assertEquals("Severance",focused());
-        assertNotNull(text(activity.getWindow().getDecorView(),"S2 · E5 · Apple TV"));
+        assertNotNull(text(activity.getWindow().getDecorView(),"S2 E5  •  Apple TV"));
         assertNotNull(text(activity.getWindow().getDecorView(),"Trojan’s Horse  +1 More"));
         focus().performClick();
         android.content.Intent opened = shadowOf(activity).getNextStartedActivity();

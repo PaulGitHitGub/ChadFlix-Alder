@@ -66,7 +66,7 @@ private fun Screen.sourceParts(s: Stream) = listOfNotNull(when (s.height) { 2160
 internal fun Screen.sourceTier(s: Stream) = sourceParts(s).joinToString(" · ").ifEmpty { null }
 
 internal fun Screen.sourceLabel(addon: Addon, s: Stream): String {
-    val label = sourceParts(s).joinToString(" ").ifEmpty { getString(R.string.notify_watch) }
+    val label = sourceParts(s).joinToString(" ").ifEmpty { getString(R.string.notify_ready_now) }
     val provider = addonShortName(addon.name).takeIf(providerName::matches) ?: return label
     return getString(R.string.notify_from, label, provider)
 }

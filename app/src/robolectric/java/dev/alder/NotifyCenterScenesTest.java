@@ -362,14 +362,14 @@ public class NotifyCenterScenesTest {
         assertSame(rowView(0), focus());
         assertEquals("Godzilla Minus Zero", rowTitle(0));
         assertEquals("The Bear", rowTitle(1)); // three episodes the same day: one row
-        assertNotNull(text(root(), "New Episodes · S5 E1 – E3"));
-        assertNotNull(text(root(), "Now Available · 4K · Web"));
-        assertNotNull(text(root(), "New Episode · S2 E7 · Convergence"));
+        assertNotNull(text(root(), "New Episodes  •  S5 E1 – E3"));
+        assertNotNull(text(root(), "Ready Now  •  4K  •  Web"));
+        assertNotNull(text(root(), "New Episode  •  S2 E7  •  Convergence"));
         assertNotNull(text(root(), "12m Ago"));
         assertNotNull(text(root(), "Yesterday"));
         assertNotNull(text(root(), "Today"));
         assertNotNull(text(root(), "Earlier"));
-        assertNotNull(text(root(), "• 3 New")); // as the bell and the dots: rows
+        assertNotNull(text(root(), "· 3 New")); // as the bell and the dots: rows
         shot("03-center-open");
         key(KeyEvent.KEYCODE_DPAD_LEFT); // nothing to the left: the bar is out of reach
         assertSame(rowView(0), focus());
@@ -595,7 +595,7 @@ public class NotifyCenterScenesTest {
         assertEquals(50, NotifyLog.INSTANCE.rows(demoStore()).size());
         bell().getView().requestFocus();
         key(KeyEvent.KEYCODE_DPAD_CENTER);
-        assertEquals("• 4 New", ((TextView) getField(center(), "count")).getText().toString());
+        assertEquals("· 4 New", ((TextView) getField(center(), "count")).getText().toString());
         idle(1_000);
         assertEquals(50, rows().size());
         for (int i = 0; i < 49; i++) key(KeyEvent.KEYCODE_DPAD_DOWN);
@@ -718,7 +718,7 @@ public class NotifyCenterScenesTest {
         bell().getView().requestFocus();
         key(KeyEvent.KEYCODE_DPAD_CENTER);
         assertEquals("Open Notify Me", ((TextView) focus()).getText().toString());
-        assertNotNull(text(root(), "Now Available films, new episodes and friend activity show up here."));
+        assertNotNull(text(root(), "Titles that are ready, new episodes and friend activity show up here."));
         assertNull(text(root(), "Clear All"));
         View panel = getField(center(), "panel");
         assertTrue(panel.getHeight() < 600); // wraps its content
@@ -854,7 +854,7 @@ public class NotifyCenterScenesTest {
         idle(300);
         assertEquals("The Bear", rowTitle(0));
         assertSame(rowView(0), focus());
-        assertNotNull(text(root(), "• 2 New"));
+        assertNotNull(text(root(), "· 2 New"));
         assertEquals("2", ((TextView) getField(bell(), "badge")).getText().toString());
         assertEquals(2, NotifyLog.INSTANCE.unread(store));
     }
@@ -1057,7 +1057,7 @@ public class NotifyCenterScenesTest {
             long floor = System.nanoTime() - t2; // a frame with nothing new, for scale
             System.out.printf("OPENCOST rows=%d pass=%d plainFrame=%.1fms%n", size, warm, floor / 1e6);
             assertEquals(Math.min(size, 8), rows().size()); // a first screenful; the rest after the slide-in
-            assertEquals(size > 8 ? "• 17 New" : "• 3 New", ((TextView) getField(center(), "count")).getText().toString()); // all counted
+            assertEquals(size > 8 ? "· 17 New" : "· 3 New", ((TextView) getField(center(), "count")).getText().toString()); // all counted
             long chunkWorst = 0;
             while (rows().size() < size) { // what the frames after the slide-in run: six rows each
                 long r0 = System.nanoTime();
@@ -1200,7 +1200,7 @@ public class NotifyCenterScenesTest {
         bell().getView().requestFocus();
         key(KeyEvent.KEYCODE_DPAD_CENTER);
         assertEquals("ChadFlix 1.4-chadflix.33", rowTitle(0));
-        assertNotNull(text(root(), "Update Available · Install from Settings"));
+        assertNotNull(text(root(), "Update Available  •  Install from Settings"));
         key(KeyEvent.KEYCODE_DPAD_CENTER);
         Intent next = shadowOf(home).getNextStartedActivity();
         assertEquals(SettingsActivity.class.getName(), next.getComponent().getClassName());
@@ -1217,7 +1217,7 @@ public class NotifyCenterScenesTest {
         changed(home);
         bell().getView().requestFocus();
         key(KeyEvent.KEYCODE_DPAD_CENTER);
-        assertNotNull(text(root(), "Update Available · Install from Settings"));
+        assertNotNull(text(root(), "Update Available  •  Install from Settings"));
     }
 
     /** Review S3: a profile that never used Notify Me still sees the bell count an update's row. */
@@ -1275,16 +1275,16 @@ public class NotifyCenterScenesTest {
         bell().getView().requestFocus();
         key(KeyEvent.KEYCODE_DPAD_CENTER);
         assertEquals("Inception", rowTitle(0));
-        assertNotNull(text(root(), "Maya Rated · 4½ Stars"));
-        assertNotNull(text(root(), "On Your Watchlist · Priya Watched It"));
-        assertNotNull(text(root(), "Theo Reviewed · “Gorgeous and bleak.”"));
+        assertNotNull(text(root(), "Maya Rated  •  4½ Stars"));
+        assertNotNull(text(root(), "On Your Watchlist  •  Priya Watched It"));
+        assertNotNull(text(root(), "Theo Reviewed  •  “Gorgeous and bleak.”"));
         shot("05-center-new-types");
         for (int i = 0; i < rows().size() - 1; i++) key(KeyEvent.KEYCODE_DPAD_DOWN);
         assertEquals("Letterboxd", rowTitle(rows().size() - 1));
         assertSame(rowView(rows().size() - 1), focus());
         assertNotNull(text(root(), "Jordan"));
-        assertNotNull(text(root(), "Rated 4 Films · Past Lives and 3 More"));
-        assertNotNull(text(root(), "Signed Out · Sign In to Keep Checking"));
+        assertNotNull(text(root(), "Rated 4 Films  •  Past Lives and 3 More"));
+        assertNotNull(text(root(), "Signed Out  •  Sign In to Keep Checking"));
         shot("05b-center-scrolled");
         // OK: the sign-in row opens Profile & Add-ons.
         key(KeyEvent.KEYCODE_DPAD_CENTER);

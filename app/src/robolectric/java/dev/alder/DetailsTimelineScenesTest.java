@@ -105,7 +105,7 @@ public class DetailsTimelineScenesTest {
             var stack = panel(scale, new JSONArray().put(previous).put(next), next, 1);
             assertEquals(3, stack.getChildCount());
             var line = (TextView) stack.getChildAt(1);
-            assertEquals("Next Episode\u2002S2 E8\u2002·\u2002March 4", line.getText().toString());
+            assertEquals("Next Episode\u2002S2 E8  •  March 4", line.getText().toString());
             assertEquals("Next Episode, S2 E8, March 4", line.getContentDescription().toString());
             assertFalse(line.isFocusable());
             assertFalse(line.isClickable());
@@ -120,7 +120,7 @@ public class DetailsTimelineScenesTest {
             var colors = text.getSpans(0, text.length(), ForegroundColorSpan.class);
             assertEquals(3, colors.length);
             assertSpan(text, "Next Episode", Screen.TEXT_2);
-            assertSpan(text, "·", Screen.TEXT_3);
+            assertSpan(text, "•", Screen.TEXT_3);
             assertSpan(text, "March 4", Screen.TUNGSTEN);
             assertFocusAndCapture(stack, "More Episodes", "dated-" + scale);
         }

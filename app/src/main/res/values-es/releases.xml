@@ -63,7 +63,6 @@
     <string name="cal_season_premiere">Estreno de temporada</string>
     <string name="cal_finale">Final</string>
     <string name="cal_aired">%1$s el %2$s</string>
-    <string name="cal_episode">T%1$d · E%2$d</string>
     <string name="cal_tv_partial">Aún no se encontró nada</string>
     <string name="cal_blur_spoilers">Difuminar spoilers</string>
 </resources>

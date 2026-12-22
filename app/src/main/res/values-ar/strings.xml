@@ -931,9 +931,7 @@
     <string name="notify_on">التنبيه مفعّل</string>
     <string name="notify_off">التنبيه متوقف</string>
     <string name="notify_stop">إيقاف التنبيهات</string>
-    <string name="notify_watch">شاهد الآن</string>
     <string name="notify_wait">قيد الانتظار</string>
-    <string name="notify_now">متاح الآن</string>
     <string name="notify_home">متاح في أبلغني</string>
     <string name="notify_release_tbd">تاريخ الإصدار غير محدد</string>
     <string name="notify_upcoming">قريبًا</string>
@@ -967,7 +965,7 @@
     <string name="notify_play_now">شغّل الآن</string>
     <string name="notify_move">انقل إلى قائمة مشاهدة</string>
     <string name="notify_ready_note">متاح للمشاهدة الآن (%1$s). يُزال من أبلغني تلقائيًا بعد مشاهدته.</string>
-    <string name="notify_found">%1$s · وُجد مصدر غير مصوَّر</string>
+    <string name="notify_found">%1$s\u0020\u0020•\u0020\u0020وُجد مصدر غير مصوَّر</string>
     <string name="notify_found_any">وُجد مصدر غير مصوَّر</string>
     <string name="notify_last_found">آخر ما وُجد</string>
     <string name="notify_last_note">آخر ما وُجد: %1$s. لم يُؤكَّد منذ ذلك الحين.</string>

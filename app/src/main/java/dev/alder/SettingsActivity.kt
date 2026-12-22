@@ -677,7 +677,7 @@ class SettingsActivity : Screen() {
         }
         val label = text(group.words, BODY, bold = true, color = TEXT_2)
         val badge = View(this).apply {
-            background = rounded(TUNGSTEN, 3)
+            background = rounded(HomeStyle.LIST_RED, 3)
             visibility = if (group == Group.ABOUT && Updates.hasUpdate(this@SettingsActivity)) View.VISIBLE else View.GONE
         }
         val row = LinearLayout(this).apply {
@@ -1129,7 +1129,7 @@ class SettingsActivity : Screen() {
     private fun quickMenu(id: String, label: String) {
         val remove = id in quick.ids
         val action = getString(if (remove) R.string.quick_remove else R.string.quick_add)
-        choose(label, listOf(action)) {
+        choose(label, listOf(action), header = false) {
             if (selectedGroup == Group.QUICK) removeQuick(id)
             else {
                 if (remove) quick.remove(id) else quick.add(id)

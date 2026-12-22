@@ -13,7 +13,7 @@ class NotifyCenterTest {
     private val logKey = "$NOTIFY_KEY:log@1"
 
     private fun found(id: String, at: Long, unread: Boolean = true) = NotifyFilm(id, "Film $id", at, path = "/p$id.jpg",
-        attempt = at, checked = at, match = at, alerted = true, unread = unread, source = "Torrentio", tier = "4K · Web")
+        attempt = at, checked = at, match = at, alerted = true, unread = unread, source = "Torrentio", savedTier = "4K · Web")
     private fun episode(n: Int, show: String = "tt900", season: Int = 2, title: String? = "Part $n") =
         TvEpisode(show, 900, "The Show", "/show.jpg", season, n, title, LocalDate.ofEpochDay(20_000))
 
@@ -51,7 +51,8 @@ class NotifyCenterTest {
         val raw = prefs.getString(logKey, null)!!
         assertFalse(raw, "Torrentio" in raw || "://" in raw || "source" in raw)
         val back = NotifyLog.read(store)
-        assertEquals("4K · Web", back[0].tier)
+        assertEquals("4K · Web", back[0].savedTier) // kept as saved
+        assertEquals("4K  •  Web", back[0].tier) // and shown with the large dot
         assertEquals("https://image.tmdb.org/t/p/w342/ptt1.jpg", back[0].poster)
         assertEquals("Convergence", back[1].episode?.title)
         // A damaged entry is skipped, the rest stay; a bad address is refused.

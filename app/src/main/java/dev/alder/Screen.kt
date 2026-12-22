@@ -1106,7 +1106,7 @@ abstract class Screen : Activity() {
         val like = profile?.let { likeLabel(title.type, false) to { setLiked(it, title, !liked) } }
         val actions = posterActions(title, like, first, tmdb, watching, changed)
         var likeRow: TextView? = null
-        choose(named(title), actions.map { it.first }, shown = { rows ->
+        choose(named(title), actions.map { it.first }, header = false, shown = { rows ->
             if (like != null) likeRow = rows[1].apply {
                 text = likeLabel(title.type, true); measure(0, 0); minWidth = measuredWidth; text = like.first
             }

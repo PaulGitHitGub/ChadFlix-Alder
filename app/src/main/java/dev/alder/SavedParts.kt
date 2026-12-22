@@ -23,7 +23,7 @@ internal fun Context.guideIntent(title: WatchTitle) = requireNotNull(title.part)
         .putExtra("savedSeason", part.season).putExtra("savedEpisode", part.episode ?: -1)
 }
 
-internal fun partHeading(name: String, count: String) = SpannableString("$name  •  $count").apply {
+internal fun partHeading(name: String, count: String) = SpannableString("$name${Screen.DOT}$count").apply {
     setSpan(ForegroundColorSpan(HomeStyle.LABEL_GREY), name.length, length, 0)
     setSpan(RelativeSizeSpan(Screen.BODY / HomeStyle.ROW_TITLE), name.length, length, 0)
 }

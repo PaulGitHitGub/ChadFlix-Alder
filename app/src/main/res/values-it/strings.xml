@@ -874,9 +874,7 @@
     <string name="notify_on">Avviso attivo</string>
     <string name="notify_off">Avviso disattivato</string>
     <string name="notify_stop">Disattiva avviso</string>
-    <string name="notify_watch">Guarda ora</string>
     <string name="notify_wait">In attesa</string>
-    <string name="notify_now">Ora disponibile</string>
     <string name="notify_home">Disponibili in Avvisami</string>
     <string name="notify_release_tbd">Data di uscita da definire</string>
     <string name="notify_upcoming">In arrivo</string>
@@ -902,7 +900,7 @@
     <string name="notify_play_now">Riproduci ora</string>
     <string name="notify_move">Sposta in una lista</string>
     <string name="notify_ready_note">Ora disponibile (%1$s). Esce da Avvisami da solo dopo la visione.</string>
-    <string name="notify_found">%1$s · Fonte non cam trovata</string>
+    <string name="notify_found">%1$s\u0020\u0020•\u0020\u0020Fonte non cam trovata</string>
     <string name="notify_found_any">Fonte non cam trovata</string>
     <string name="notify_last_found">Ultima trovata</string>
     <string name="notify_last_note">Ultima trovata: %1$s. Non ancora riconfermata.</string>

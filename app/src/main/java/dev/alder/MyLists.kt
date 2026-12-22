@@ -354,7 +354,7 @@ internal class MyListsView(private val s: Screen, val host: Host, topPx: Int, he
                     append(DOT)
                     val at = length
                     append(s.resources.getQuantityString(R.plurals.mylists_with_updates, updates, updates))
-                    setSpan(ForegroundColorSpan(Screen.TUNGSTEN), at, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    setSpan(ForegroundColorSpan(HomeStyle.LIST_RED), at, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
             }
         val defaults = s.getString(R.string.mylists_default)

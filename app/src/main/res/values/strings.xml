@@ -871,9 +871,7 @@
     <string name="notify_on">Notifying</string>
     <string name="notify_off">Not Notifying</string>
     <string name="notify_stop">Stop Notifying</string>
-    <string name="notify_watch">Watch Now</string>
     <string name="notify_wait">Waiting</string>
-    <string name="notify_now">Now Available</string>
     <string name="notify_home">Ready from Notify Me</string>
     <string name="notify_release_tbd">Release Date TBD</string>
     <string name="notify_upcoming">Upcoming</string>
@@ -899,7 +897,7 @@
     <string name="notify_play_now">Play Now</string>
     <string name="notify_move">Move to Watchlist</string>
     <string name="notify_ready_note">Watchable now (%1$s). Leaves Notify Me automatically once watched.</string>
-    <string name="notify_found">%1$s · Non-Cam Source Found</string>
+    <string name="notify_found">%1$s\u0020\u0020•\u0020\u0020Non-Cam Source Found</string>
     <string name="notify_found_any">Non-Cam Source Found</string>
     <string name="notify_last_found">Last Found</string>
     <string name="notify_last_note">Last found %1$s. Not confirmed since.</string>
@@ -1158,7 +1156,7 @@
     <string name="notif_settings">Notification Settings</string>
     <string name="notif_update_available">Update Available</string>
     <string name="notif_install_settings">Install from Settings</string>
-    <string name="notif_empty">Now Available films, new episodes and friend activity show up here.</string>
+    <string name="notif_empty">Titles that are ready, new episodes and friend activity show up here.</string>
     <string name="notif_link">Notifications ›</string>
     <plurals name="notif_link_more">
         <item quantity="one">+%1$d More · Notifications ›</item>

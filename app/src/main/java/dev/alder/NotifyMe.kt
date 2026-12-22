@@ -193,11 +193,11 @@ internal fun Screen.digitalDate(day: Long, today: Long): String {
 internal fun Screen.opensLine(id: String, today: Long): String? = CinemaOnly.slate(id)?.opens?.takeIf { it > today }
     ?.let { getString(R.string.cal_on, getString(R.string.notify_in_theaters), digitalDate(it, today)) }
 
-/** A saved film's two poster corner lines (design C 4, tbd-C d2): Watch Now over its source, else its date or status. */
+/** A saved film's two poster corner lines (design C 4, tbd-C d2): Ready Now over its source, else its date or status. */
 internal fun Screen.notifyCorner(f: NotifyFilm, inTheaters: Boolean, today: Long = localEpochDay()): Pair<String, String> = when {
     f.show != null -> getString(f.show.status) to getString(R.string.notify_me)
     f.episode != null -> getString(R.string.new_episode) to episodeCode(f.episode.season, f.episode.number)
-    f.verified -> getString(R.string.notify_watch) to (f.tier ?: getString(R.string.notify_non_cam))
+    f.verified -> getString(R.string.notify_ready_now) to (f.tier ?: getString(R.string.notify_non_cam))
     f.ready -> getString(R.string.notify_last_found) to (f.tier ?: getString(R.string.notify_non_cam)) // not reconfirmed yet
     f.day != null && f.day >= today -> java.time.LocalDate.ofEpochDay(f.day).releaseDate("MMMd") to
         (relativeDay(f.day, today) ?: "")
@@ -253,7 +253,7 @@ internal fun Screen.notifyPlayed(id: String) {
  * A My Lists Notify Me poster's hold menu (design C 4): Play Now, Move to Watchlist and Remove from Notify Me once it's ready;
  * Open Details and Stop Notifying while it waits.
  */
-internal fun Screen.notifyMenu(title: WatchTitle, header: Boolean, play: () -> Unit) {
+internal fun Screen.notifyMenu(title: WatchTitle, play: () -> Unit) {
     val store = NotifyMe.store(this)
     val old = store.list?.find(title.id) ?: return
     fun remove() {
@@ -276,13 +276,13 @@ internal fun Screen.notifyMenu(title: WatchTitle, header: Boolean, play: () -> U
     }
     val message = old.takeIf { it.ready }?.let { getString(if (it.verified) R.string.notify_ready_note else R.string.notify_last_note,
         it.tier ?: getString(R.string.notify_non_cam)) }
-    choose(old.name, actions.map { it.first }, message, header = header && message == null) { actions[it].second() }
+    choose(old.name, actions.map { it.first }, message, header = false) { actions[it].second() }
 }
 
-internal fun Screen.notifyEpisodeMenu(card: NotifyFilm, header: Boolean, open: () -> Unit) {
+internal fun Screen.notifyEpisodeMenu(card: NotifyFilm, open: () -> Unit) {
     val store = NotifyMe.store(this)
     val actions = listOf(getString(R.string.notify_open), getString(R.string.remove_from_list, getString(R.string.notify_me)))
-    choose(card.name, actions, header = header) { index ->
+    choose(card.name, actions, header = false) { index ->
         if (index == 0) open() else store.list?.let {
             if (store.write(it.readEpisode(card.id, remove = true))) notifyChanged()
         }
@@ -316,14 +316,14 @@ internal fun Screen.nowWatchable(arrivals: List<NotifyFilm>) {
         text = value
         setSingleLine(); ellipsize = TextUtils.TruncateAt.END
     })
-    // "● NOW AVAILABLE": a red dot, tungsten words (design C 5). A friend's row or a sign-in problem (All Alerts): the center's words.
+    // "● READY NOW": a red dot, tungsten words (design C 5). A friend's row or a sign-in problem (All Alerts): the center's words.
     val own = if (f.friend != null || f.id == FriendAlerts.SIGNIN) notifyWords(listOf(f)) else null
-    val heading = (own?.first ?: getString(if (f.episode == null) R.string.notify_now else R.string.new_episode)).uppercase(java.util.Locale.getDefault())
+    val heading = (own?.first ?: getString(if (f.episode == null) R.string.notify_ready_now else R.string.new_episode)).uppercase(java.util.Locale.getDefault())
     line(android.text.SpannableString("●  $heading").apply {
         setSpan(android.text.style.ForegroundColorSpan(HomeStyle.LIST_RED), 0, 1, 0)
     }, 8.5f, true, Screen.TUNGSTEN)
     line(f.name, 13f, true, Screen.TEXT)
-    val detail = own?.second ?: f.episode?.let { listOfNotNull(episodeCode(it.season, it.number), it.title).joinToString(" · ") }
+    val detail = own?.second ?: f.episode?.let { listOfNotNull(episodeCode(it.season, it.number), it.title).joinToString(HomeStyle.SEP) }
         ?: f.tier?.let { getString(R.string.notify_found, it) } ?: getString(R.string.notify_found_any)
     if (detail.isNotEmpty()) line(detail, 10f, false, Screen.TEXT_2)
     line(if (films.size == 1) getString(R.string.notif_link)

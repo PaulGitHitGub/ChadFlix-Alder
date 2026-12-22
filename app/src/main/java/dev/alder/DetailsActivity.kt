@@ -1032,11 +1032,11 @@ class DetailsActivity : Screen() {
         val label = getString(R.string.player_next_episode)
         val code = episodeLabel(video)
         // En spaces give the spans the timeline's 6 dp gaps at SMALL, including when text is scaled.
-        val words = SpannableStringBuilder("$label\u2002$code\u2002·\u2002$date")
-        val dot = label.length + code.length + 2
+        val words = SpannableStringBuilder("$label\u2002$code${HomeStyle.SEP}$date")
+        val dot = label.length + code.length + 3
         words.setSpan(ForegroundColorSpan(TEXT_2), 0, label.length, 0)
         words.setSpan(ForegroundColorSpan(TEXT_3), dot, dot + 1, 0)
-        words.setSpan(ForegroundColorSpan(TUNGSTEN), dot + 2, words.length, 0)
+        words.setSpan(ForegroundColorSpan(TUNGSTEN), dot + 3, words.length, 0)
         if (android.os.Build.VERSION.SDK_INT >= 28) {
             words.setSpan(TypefaceSpan(mediumFace), 0, label.length, 0)
             words.setSpan(TypefaceSpan(mediumFace), dot, dot + 1, 0)
@@ -1903,8 +1903,8 @@ class DetailsActivity : Screen() {
                 bindStory(video, spoils)
                 val aired = isEpisodeAired(video.released)
                 val airs = if (aired) null else airDay(video.released)?.let { getString(R.string.airs_on, it) }
-                shut = listOfNotNull(episodeLabel(video), airs).joinToString(DOT)
-                opened = listOfNotNull(episodeLabel(video), airs ?: airDay(video.released, year = true)).joinToString(DOT)
+                shut = listOfNotNull(episodeLabel(video), airs).joinToString(HomeStyle.SEP)
+                opened = listOfNotNull(episodeLabel(video), airs ?: airDay(video.released, year = true)).joinToString(HomeStyle.SEP)
                 savedMark(video)
                 open(position == guideRows.selectedItemPosition)
                 mark(episodeCorner(seen, if (started) timeLeft(duration, resume) else null, getString(R.string.card_watched)),
@@ -2008,7 +2008,7 @@ class DetailsActivity : Screen() {
         val part = SavedPart(metaId, video.season, video.episode, video.id, name, showPoster = meta?.poster ?: poster)
         options += R.string.add_to_a_watchlist
         options += part.likeLabel(part.id in likedParts)
-        choose(title, options.map(::getString), message = message, header = true, wideHeading = true, inlineMessage = true) { selected ->
+        choose(title, options.map(::getString), message = message, header = false, wideHeading = true, inlineMessage = true) { selected ->
             when (options[selected]) {
                 R.string.action_choose_source -> {
                     val next = videos.getOrNull(videos.indexOf(video) + 1)?.id
@@ -2063,7 +2063,7 @@ class DetailsActivity : Screen() {
         val option = plural(if (allWatched) R.plurals.mark_episodes_unwatched else R.plurals.mark_episodes_watched, changes)
         val labels = listOf(option, getString(R.string.add_to_a_watchlist), getString(part.likeLabel(part.id in likedParts)),
             getString(R.string.action_cancel))
-        choose(title, labels, focus = labels.lastIndex, guideMenu = true) { selected ->
+        choose(title, labels, focus = labels.lastIndex, header = false, guideMenu = true) { selected ->
             if (selected == labels.lastIndex) return@choose
             if (selected == 0) markSeasonWatched(season, !allWatched)
             else background({ Tmdb.savedSeason(metaId, season) }) { result ->
@@ -2425,7 +2425,7 @@ class DetailsActivity : Screen() {
                     dim(!has)
                     if (has) {
                         rail.scrollToCard(index)
-                        val yearStr = title.year?.take(4)?.let { "  ·  $it" } ?: ""
+                        val yearStr = title.year?.take(4)?.let { HomeStyle.SEP + it } ?: ""
                         captionPill.text = "${title.name}$yearStr"
                         captionPill.visibility = View.VISIBLE
                     }

@@ -205,7 +205,7 @@ class OpenedListActivity : ExploreScreen() {
     private fun heading() {
         val e = entry!!
         listName.text = e.name
-        count.text = e.meta
+        countAfterName(e.meta)
     }
 
     /**
@@ -341,7 +341,10 @@ class OpenedListActivity : ExploreScreen() {
         val label = getString(listOf(R.string.filter_all, R.string.notify_ready_now, R.string.notify_wait)[showing])
         val look = HomeStyle.dressTile(this, card, getString(R.string.showing), label + MyListsView.DOT + titles.size,
             sub = resources.getQuantityString(R.plurals.notify_ready, ready, ready), topPx = dp(15), mark = false)
-        (card.getChildAt(0) as ViewGroup).let { words -> for (i in 0 until words.childCount) (words.getChildAt(i) as TextView).asNormal() }
+        (card.getChildAt(0) as ViewGroup).let { words ->
+            for (i in 0 until words.childCount) (words.getChildAt(i) as TextView).asNormal()
+            if (ready > 0) (words.getChildAt(2) as TextView).setTextColor(HomeStyle.LIST_RED) // a ready count is red (design rule 5)
+        }
         look(0)
         card.tag = TILE
         card.setOnClickListener { showing = (showing + 1) % 3; draw(-1) }
@@ -365,7 +368,9 @@ class OpenedListActivity : ExploreScreen() {
         host.dress(card, t, false)
         card.setOnClickListener { titleOf[meta]?.let { lists?.host?.openTitle(it, this) ?: finish() } }
         card.setOnLongClickListener { titleOf[meta]?.let { lists?.host?.titleMenu(it, entry, this) ?: finish() }; true }
-        t.tag?.let { label ->
+        // A status or date: plain words over the corner shade, as Home's posters have them (design rule 2). "New" stays a tag.
+        t.tag?.takeUnless { t.tagStart }?.let { card.cornerLines(it, "", normal = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, SMALL, resources.displayMetrics) / grow) }
+        t.tag?.takeIf { t.tagStart }?.let { label ->
             card.addView(text(label, 10f, bold = true).apply {
                 tag = TAG
                 typeface = heavyFace
@@ -397,7 +402,7 @@ class OpenedListActivity : ExploreScreen() {
     /** "New" moves to the bottom corner while its poster is marked "Watched" or "In Theaters Only" at the top. */
     private fun placeTag(card: MediaCardView, t: ListTitle) {
         val tag = card.findViewWithTag<View>(TAG) ?: return
-        val gravity = if (!t.tagStart) Gravity.TOP or Gravity.END else if (card.markWord == null) Gravity.TOP or Gravity.START else Gravity.BOTTOM or Gravity.START
+        val gravity = if (card.markWord == null) Gravity.TOP or Gravity.START else Gravity.BOTTOM or Gravity.START
         card.footTag = gravity and Gravity.VERTICAL_GRAVITY_MASK == Gravity.BOTTOM
         val at = tag.layoutParams as FrameLayout.LayoutParams
         if (at.gravity != gravity) { at.gravity = gravity; tag.layoutParams = at }

@@ -92,7 +92,7 @@ class LetterboxdListActivity : ExploreScreen() {
 
     /** The heading after the list's name: owner and [films], "Films" capitalised in English as the card's "Left" is. */
     private fun headingCount(films: String?) {
-        count.text = listOfNotNull(owner, films?.let { localizedLeft(it, Locale.getDefault()) }).joinToString(DOT)
+        countAfterName(listOfNotNull(owner, films?.let { localizedLeft(it, Locale.getDefault()) }).joinToString(DOT))
     }
 
     /** Page one uses Home’s saved answer. Subsequent requests use the add-on’s skip offset. */

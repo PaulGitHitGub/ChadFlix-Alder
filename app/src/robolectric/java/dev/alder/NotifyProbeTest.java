@@ -202,7 +202,7 @@ public class NotifyProbeTest {
         assertEquals("tt1", notify.getTitles().get(1).getKey());
         assertTrue(notify.getTitles().get(0).getReady());
         assertTrue(notify.getTitles().get(1).getWaiting());
-        assertTrue(String.valueOf(notify.getTitles().get(0).getLine2()).contains("4K · Web"));
+        assertTrue(String.valueOf(notify.getTitles().get(0).getLine2()).contains("4K  •  Web"));
         assertEquals("Movie One", notify.getTitles().get(1).getName());
         setField(home,"page",getStaticField(pageClass,"HOME"));
         var host = new FrameLayout(home);
@@ -212,6 +212,9 @@ public class NotifyProbeTest {
         setField(home,"notifyHome",host);
         callInstanceMethod(home,"drawNotifyHome");
         assertTrue(words(host).contains("Ready from Notify Me"));
+        // Design rule 4: a heading's detail is smaller, after the small dot.
+        String heading = words(host);
+        assertTrue(heading, heading.contains("Ready from Notify Me  ·  ") && !heading.contains("Ready from Notify Me · "));
         assertNull(host.findViewWithTag("notify:tt1"));
         assertTrue(store.write(store.getList().read("tt2")));
         NotifyLog.INSTANCE.seen(store, NotifyLog.INSTANCE.panelIds(NotifyLog.INSTANCE.rows(store))); // and in the center, whose read state is its own (owner 2026-12-17)
@@ -389,7 +392,7 @@ public class NotifyProbeTest {
         assertTrue(String.valueOf(card.getLine2()), String.valueOf(card.getLine2()).contains("New Episode") && String.valueOf(card.getLine2()).contains("S3 E4"));
         NotifyMeKt.nowWatchable(home,List.of(entry.card()));
         String banner = words(home.findViewById(android.R.id.content));
-        assertTrue(banner,banner.contains("NEW EPISODE") && banner.contains("S3 E4 · Another Day"));
+        assertTrue(banner,banner.contains("NEW EPISODE") && banner.contains("S3 E4  •  Another Day"));
         MyListsView.Host lists = getField(home,"myListsHost");
         lists.openTitle(card, home); // OK on its poster in My Lists
         Intent details = shadowOf(home).getNextStartedActivity();
@@ -411,9 +414,9 @@ public class NotifyProbeTest {
         var root = home.findViewById(android.R.id.content);
         NotifyMeKt.nowWatchable(home,List.of(ready,ready));
         assertTrue(focus.hasFocus());
-        assertTrue(words(root).contains("NOW AVAILABLE") && words(root).contains("+1"));
+        assertTrue(words(root).contains("READY NOW") && words(root).contains("+1"));
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(6));
-        assertFalse(words(root).contains("NOW AVAILABLE"));
+        assertFalse(words(root).contains("READY NOW"));
         assertTrue(focus.hasFocus());
     }
 
@@ -768,7 +771,7 @@ public class NotifyProbeTest {
         // My Lists' Play Now: the same.
         var home = Robolectric.buildActivity(TestScreen.class).setup().get();
         boolean[] played = {false};
-        NotifyMeKt.notifyMenu(home,new WatchTitle("tt2","movie","Movie Two",null,null,"2026",null,List.of(),null,null,null,null), true,
+        NotifyMeKt.notifyMenu(home,new WatchTitle("tt2","movie","Movie Two",null,null,"2026",null,List.of(),null,null,null,null),
             () -> { played[0] = true; return kotlin.Unit.INSTANCE; });
         click(ShadowDialog.getLatestDialog().getWindow().getDecorView(),"Play Now");
         assertTrue(played[0]);
@@ -854,10 +857,10 @@ public class NotifyProbeTest {
         var unfinished = new NotifyFilm("tt2","Movie Two",now,"2026",null,null,null,now+1,now,now,true,false,null,"4K · Web");
         assertTrue(ready.getVerified());
         assertTrue(changed.getLastKnown() && unfinished.getLastKnown());
-        assertEquals("Watch Now",NotifyMeKt.notifyCorner(home,ready,false,today).getFirst());
+        assertEquals("Ready Now",NotifyMeKt.notifyCorner(home,ready,false,today).getFirst());
         kotlin.Pair<String,String> corner = NotifyMeKt.notifyCorner(home,changed,false,today);
         assertEquals("Last Found",corner.getFirst());
-        assertEquals("4K · Web",corner.getSecond());
+        assertEquals("4K  •  Web",corner.getSecond());
         var a = Robolectric.buildActivity(DetailsActivity.class,new Intent().putExtra("id","tt2")).get();
         slates().put("tt2",new CinemaOnly.Slate(true,today+5,today-1));
         setField(a,"notifyFilm",ready);
@@ -869,7 +872,7 @@ public class NotifyProbeTest {
         slates().remove("tt2");
         callInstanceMethod(a,"movieLayout");
         kotlin.Pair<String,Integer> note = callInstanceMethod(a,"movieNote");
-        assertEquals("Last found 4K · Web. Not confirmed since.",note.getFirst());
+        assertEquals("Last found 4K  •  Web. Not confirmed since.",note.getFirst());
     }
 
     /**
@@ -910,6 +913,34 @@ public class NotifyProbeTest {
         assertNull(shadowOf(a).getNextStartedActivity());
     }
 
+    /** Design rule 7: a Hold OK menu's heading sits at the left, in line with its choices. */
+    @Test public void holdMenuHeadingsSitLeft() throws Exception {
+        var home = Robolectric.buildActivity(TestScreen.class).setup().get();
+        assertTrue(own(home).write(new NotifyList(List.of(waiting),0,0,0,Map.of())));
+        var title = new WatchTitle("tt1","movie","Movie One",null,null,"2026",null,List.of(),null,null,null,null);
+        NotifyMeKt.notifyMenu(home,title,() -> kotlin.Unit.INSTANCE);
+        assertHeadingLeft("Movie One");
+        NotifyMeKt.notifyEpisodeMenu(home,waiting,() -> kotlin.Unit.INSTANCE);
+        assertHeadingLeft("Movie One");
+        home.holdMenu$app(title,null,null,() -> kotlin.Unit.INSTANCE,null);
+        assertHeadingLeft("Movie One");
+    }
+
+    private static void assertHeadingLeft(String name) {
+        var dialog = ShadowDialog.getLatestDialog();
+        var queue = new java.util.ArrayDeque<View>(List.of(dialog.getWindow().getDecorView()));
+        while (!queue.isEmpty()) {
+            View v = queue.remove();
+            if (v instanceof TextView && ((TextView)v).getText().toString().startsWith(name)) {
+                assertNotEquals(android.view.Gravity.CENTER_HORIZONTAL, ((TextView)v).getGravity() & android.view.Gravity.HORIZONTAL_GRAVITY_MASK);
+                dialog.dismiss();
+                return;
+            }
+            if (v instanceof ViewGroup) for (int i=0; i<((ViewGroup)v).getChildCount(); i++) queue.add(((ViewGroup)v).getChildAt(i));
+        }
+        fail("no heading " + name);
+    }
+
     /** Recheck must-fix 6: a hit not reconfirmed (Last Found) is no Ready count, dot, Ready from Notify Me or Play Now. */
     @Test public void aLastFoundHitClaimsNothing() throws Exception {
         var home = Robolectric.buildActivity(TestScreen.class).setup().get();
@@ -918,11 +949,11 @@ public class NotifyProbeTest {
         assertEquals(1,list.getUnread()); // ready's alone
         assertSame(ready,list.sorted().get(0));
         assertTrue(own(home).write(list));
-        NotifyMeKt.notifyMenu(home,new WatchTitle("tt4","movie","Movie Four",null,null,"2026",null,List.of(),null,null,null,null), true,
+        NotifyMeKt.notifyMenu(home,new WatchTitle("tt4","movie","Movie Four",null,null,"2026",null,List.of(),null,null,null,null),
             () -> kotlin.Unit.INSTANCE);
         String menu = words(ShadowDialog.getLatestDialog().getWindow().getDecorView());
         assertFalse(menu,menu.contains("Play Now"));
-        assertTrue(menu,menu.contains("Last found 4K · Web. Not confirmed since."));
+        assertTrue(menu,menu.contains("Last found 4K  •  Web. Not confirmed since."));
     }
 
     /** Review must-fix 5: another film's verdict leaves this column alone; this film's own new date redraws its lines. */

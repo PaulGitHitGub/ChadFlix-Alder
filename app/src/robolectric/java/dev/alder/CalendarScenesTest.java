@@ -269,6 +269,13 @@ public class CalendarScenesTest {
     private String hero(String field) { return ((TextView)getField(activity,field)).getText().toString(); }
 
     /** Scenes s1, s5 and s6: the busy week, three lines of six; Right follows Saturday over the break; Down by column. */
+    @Test public void designPicturesAtLarge() throws Exception {
+        app.getSharedPreferences("settings",0).edit().putInt("uiScale",115).commit();
+        busy();
+        launch();
+        shot("design-calendar-large");
+    }
+
     @Test public void busyWeek() throws Exception {
         busy();
         launch();
@@ -279,7 +286,7 @@ public class CalendarScenesTest {
         assertArrayEquals(new int[]{800,104},at(focus())); // under its date's head at 48
         assertArrayEquals(new int[]{96,48},at(getField(activity,"art"))); // the agenda's top: the switch went down to Filters
         assertArrayEquals(new int[]{96,440},at(getField(activity,"name")));
-        assertEquals("2024 · Science Fiction · 2h 46m · PG-13",hero("facts"));
+        assertEquals("2024  •  Science Fiction  •  2h 46m  •  PG-13",hero("facts"));
         assertEquals(3,((TextView)getField(activity,"plot")).getMaxLines()); // cast A: three lines of plot
         assertNull(text(root,"6 Movies")); // no counts per date
         assertNull(text(root,"1 Movie"));
@@ -293,6 +300,11 @@ public class CalendarScenesTest {
         assertEquals(View.GONE,((View)getField(activity,"blur")).getVisibility()); // Blur Spoilers: TV only
         assertEquals(688,((TextView)getField(activity,"week")).getMaxWidth()); // the line's own: to 8 short of the agenda
         assertEquals("Upcoming",((TextView)getField(activity,"week")).getText().toString());
+        // Design rule 8: the Dates menu's pill has a down arrow (a square glyph); Filters opens a panel and keeps the right one.
+        android.graphics.Rect menu=((TextView)getField(activity,"week")).getCompoundDrawablesRelative()[2].getBounds();
+        android.graphics.Rect panel=((TextView)getField(activity,"filter")).getCompoundDrawablesRelative()[2].getBounds();
+        assertEquals(menu.width(),menu.height());
+        assertTrue(panel.width()<panel.height());
         assertFalse(focus().getDefaultFocusHighlightEnabled());
         shot("s1");
         shot("top-1");
@@ -310,7 +322,7 @@ public class CalendarScenesTest {
         assertArrayEquals(new int[]{800,768},at(focus()));
         key(KeyEvent.KEYCODE_DPAD_RIGHT);
         assertEquals("The Shawshank Redemption",focused());
-        assertEquals("1994 · Drama · 2h 22m · R",hero("facts"));
+        assertEquals("1994  •  Drama  •  2h 22m  •  R",hero("facts"));
         shot("s6");
         // Left walks back over the break; Left from a line's first that isn't the same date: Filters.
         keys(KeyEvent.KEYCODE_DPAD_LEFT,2);

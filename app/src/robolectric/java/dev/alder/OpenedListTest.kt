@@ -339,9 +339,20 @@ class OpenedListTest {
         val s = if (large) "-large" else ""
         myLists(large)
         assertTrue(words(view()).contains("87 Titles · 5 New"))
+        // Design rule 5: counts of something new or newly ready are red, as are the Index's dots.
+        for (count in listOf("5 New", "3 Ready", "With Updates")) {
+            val colors = texts(view()).mapNotNull { t -> (t.text as? android.text.Spanned)?.let { s ->
+                val at = s.toString().indexOf(count)
+                if (at < 0) null else s.getSpans(at, at + count.length, android.text.style.ForegroundColorSpan::class.java).single().foregroundColor } }
+            assertTrue(count, colors.isNotEmpty() && colors.all { it == HomeStyle.LIST_RED })
+        }
+        val dots = getField<Any>(view(), "side").let { getField<List<Any>>(it, "rows") }.mapNotNull { getField<View?>(it, "dot") }
+        assertTrue(dots.isNotEmpty() && dots.all { (it.background as android.graphics.drawable.GradientDrawable).color!!.defaultColor == HomeStyle.LIST_RED })
         openFrom("lbx:letterboxd-watchlist")
         assertEquals("Dune: Part Two", where())
         assertEquals("1 of 87", position())
+        // Design rule 4: the list's count after its name takes the small dot.
+        assertTrue(getField<android.widget.TextView>(page, "count").text.toString().startsWith("  ·  "))
         val all = text()
         assertTrue(all, all.contains("Letterboxd Watchlist") && all.contains("87 Titles") && !all.contains("Show on a Page"))
         for (id in listOf("lbx:letterboxd-watchlist", "liked:seasons", "wl:Weekend Picks", "notify")) {
@@ -361,6 +372,64 @@ class OpenedListTest {
             assertEquals("card:$id", where())
         }
     }
+
+    private fun draw(v: View, name: String) {
+        if (dir == null) return
+        val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
+        Canvas(b).apply { drawColor(Screen.BASE); v.draw(this) }
+        dir.mkdirs()
+        File(dir, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun menuPicture(name: String) { val d = menu(); idle(400); draw(d.window!!.decorView, name); d.dismiss(); idle(300) }
+
+    private fun heading(row: Any): View = callInstanceMethod<View>(row, "getView").let { texts(it).first { t -> t.text.isNotBlank() } }
+
+    private fun design(large: Boolean) {
+        val s = if (large) "large" else "normal"
+        myLists(large)
+        shot("design-mylists-$s")
+        openFrom("notify")
+        shot("design-notify-$s")
+        hold()
+        menuPicture("design-notify-hold-$s")
+        key(KeyEvent.KEYCODE_BACK); home()
+        openFrom("lbx:letterboxd-watchlist")
+        shot("design-letterboxd-$s")
+        key(KeyEvent.KEYCODE_BACK); home()
+        openFrom("wl:Weekend Picks")
+        shot("design-mixed-$s")
+        key(KeyEvent.KEYCODE_BACK); home()
+        openFrom("liked:seasons")
+        shot("design-seasons-$s")
+        key(KeyEvent.KEYCODE_BACK); home()
+        // Home's own pieces, drawn by the code Home uses: its two headings with a detail, a Hold OK menu and the Showing tile.
+        val width = home.window.decorView.width
+        val density = home.resources.displayMetrics.density
+        val board = LinearLayout(home).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Screen.BASE); setPadding(0, 16, 0, 16) }
+        setField(home, "page", getStaticField<Any>(Class.forName("dev.alder.MainActivity\$Page"), "HOME"))
+        val host = android.widget.FrameLayout(home)
+        setField(home, "content", LinearLayout(home).apply { addView(host) })
+        setField(home, "notifyHome", host)
+        callInstanceMethod<Any?>(home, "drawNotifyHome")
+        (host.parent as android.view.ViewGroup).removeView(host)
+        board.addView(host)
+        board.addView(callInstanceMethod<View>(callInstanceMethod<Any>(home, "calendarRow"), "getView"))
+        val tile = MediaCardView(home, "", null, null, (152 * density).toInt(), (248 * density).toInt(), home = true)
+        HomeStyle.dressTile(home, tile, "All", "All Activity", activityTile = true)
+        board.addView(tile, LinearLayout.LayoutParams((152 * density).toInt(), (248 * density).toInt()).apply { leftMargin = 66 })
+        repeat(2) {
+            board.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            board.layout(0, 0, width, board.measuredHeight)
+            idle(300)
+        }
+        draw(board, "design-home-$s")
+        home.holdMenu(WatchTitle(filmId(4), "movie", films[4].name, null, null, "2008", null, listOf("Action"), null, null))
+        menuPicture("design-home-hold-$s")
+    }
+
+    @Test fun designPictures() = design(false)
+    @Test fun designPicturesAtLarge() = design(true)
 
     @Test fun controlsAndSortLabel() = controls(false)
     @Test fun controlsAndSortLabelAtLarge() = controls(true)
@@ -513,16 +582,22 @@ class OpenedListTest {
         assertEquals("Dune: Part Two", where())
         assertEquals("1 of 9", position())
         assertEquals("tile", cards()[0].tag)
-        assertTrue(text(), text().contains("Now Available"))
+        assertTrue(text(), text().contains("Ready Now") && !text().contains("Now Available"))
         left()
         assertEquals("tile", where())
         assertEquals("9 Titles", position())
+        // Design rule 5: the tile's ready count is red.
+        val count = texts(focus()!!).single { it.text.toString() == "3 Ready" }
+        assertEquals(HomeStyle.LIST_RED, count.currentTextColor)
         shot("notify-tile")
         ok(); settle()
         assertEquals("tile", where())
         assertEquals(3, names().size)
         assertEquals("3 Titles", position())
         assertTrue(words(focus()!!), words(focus()!!).contains("Ready Now"))
+        // Design rule 2: the status is plain words over the corner shade, not a dark box.
+        assertEquals(List(3) { "Ready Now" }, cards().drop(1).map(::corner))
+        assertTrue(cards().none { it.findViewWithTag<View>("listTag") != null })
         ok(); settle()
         assertEquals(6, names().size)
         assertTrue(text(), getField<View>(page, "infoPanel").let(::words).contains(names()[0]))
@@ -545,6 +620,9 @@ class OpenedListTest {
         key(KeyEvent.KEYCODE_BACK); home()
         assertEquals("card:notify:ready", where())
     }
+
+    /** What a poster's corner says, over its soft shade ([cornerTime]). */
+    private fun corner(card: MediaCardView) = texts(card).firstOrNull { it.isShown && it.text.isNotEmpty() && (it.parent as View).background is android.graphics.drawable.ShapeDrawable }?.text?.toString()
 
     @Test fun stopNotifyingFromTheListTakesItsPosterAway() {
         myLists()
@@ -858,7 +936,7 @@ class OpenedListTest {
         Http.keep(CinemaOnly.file(CinemaOnly.owner("p1", "ml-fixture")), null, checks.toString())
         read()
         openFrom("notify")
-        assertEquals("Every title says its own state", 9, cards().count { it.findViewWithTag<View>("listTag") != null })
+        assertEquals("Every title says its own state", 9, cards().count { corner(it) != null })
         cards().forEach { assertNull(it.markWord); alone(it) }
         CinemaOnly.remark(page.window.decorView, focused = true)
         cards().forEach { assertNull(it.markWord) }
@@ -1004,7 +1082,7 @@ class OpenedListTest {
         checked(); idle(500)
         assertEquals(2, store.list!!.films.count { it.ready })
         assertTrue(text(), text().contains("2 Ready"))
-        assertTrue("The banner is over the list: ${text()}", text().contains("NOW AVAILABLE"))
+        assertTrue("The banner is over the list: ${text()}", text().contains("READY NOW"))
     }
 
     /** The new-episode half: a show being watched has an episode out today; the check is under way when the list opens. */
