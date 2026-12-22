@@ -287,7 +287,7 @@ public class WhatsNewDeckTest {
             press(KeyEvent.KEYCODE_DPAD_RIGHT);
             idle();
             assertEquals(i + " of 15", count());
-            assertEquals(i + ": only Stop has no picture", !on("Stop Leaves Playback"), ((View) picture.getParent()).isShown());
+            assertEquals(i + ": only Stop has no picture", i != 14, ((View) picture.getParent()).isShown());
             shot("ref-9-30-" + i);
         }
     }
@@ -361,6 +361,7 @@ public class WhatsNewDeckTest {
     public static class FullScreenshot {
         static volatile Thread thread; // the page's: only it asks for the bounds
         static final java.util.concurrent.atomic.AtomicInteger now = new java.util.concurrent.atomic.AtomicInteger();
+        static final java.util.concurrent.atomic.AtomicInteger reads = new java.util.concurrent.atomic.AtomicInteger();
         static final java.util.concurrent.atomic.AtomicInteger most = new java.util.concurrent.atomic.AtomicInteger();
         @org.robolectric.annotation.Implementation
         protected static Bitmap decodeStream(java.io.InputStream in, android.graphics.Rect pad, android.graphics.BitmapFactory.Options opts) {
@@ -370,12 +371,16 @@ public class WhatsNewDeckTest {
             if (opts.inJustDecodeBounds) { thread = Thread.currentThread(); return null; }
             // Only the page's own reads: Settings decodes its subtitle scene behind it.
             if (java.util.Arrays.stream(new Throwable().getStackTrace()).anyMatch(s -> s.getMethodName().contains("whatsNew"))) {
+                reads.incrementAndGet();
                 most.accumulateAndGet(now.incrementAndGet(), Math::max);
                 try { Thread.sleep(60); } catch (InterruptedException e) { throw new AssertionError(e); }
                 now.decrementAndGet();
             }
             int by = Math.max(1, opts.inSampleSize);
-            return Bitmap.createBitmap(1920 / by, 1080 / by, Bitmap.Config.ARGB_8888);
+            Bitmap still = Bitmap.createBitmap(1920 / by, 1080 / by, Bitmap.Config.ARGB_8888);
+            try { still.eraseColor(android.graphics.Color.HSVToColor(new float[]{in.available() % 360, 0.9f, 0.9f})); } // each file its own color
+            catch (java.io.IOException e) { throw new AssertionError(e); }
+            return still;
         }
     }
 
@@ -399,10 +404,25 @@ public class WhatsNewDeckTest {
     @Test @Config(shadows=FullScreenshot.class) public void quickPagingDecodesOneAtATime() {
         FullScreenshot.most.set(0);
         open("1.4-chadflix.30");
-        for (int i = 0; i < 5; i++) press(KeyEvent.KEYCODE_DPAD_RIGHT);
-        art(pictureView());
         idle();
+        int first = ambient();
+        FullScreenshot.reads.set(0);
+        for (int i = 0; i < 11; i++) press(KeyEvent.KEYCODE_DPAD_RIGHT);
+        for (int i = 0; i < 3; i++) idle();
+        assertEquals("12 of 15", count());
         assertEquals(1, FullScreenshot.most.get());
+        assertTrue("the cards passed on the way are skipped: " + FullScreenshot.reads, FullScreenshot.reads.get() <= 5);
+        int twelfth = ambient();
+        assertNotEquals("the twelfth card's own picture", first, twelfth);
+        for (int i = 0; i < 11; i++) press(KeyEvent.KEYCODE_DPAD_LEFT);
+        for (int i = 0; i < 3; i++) idle();
+        assertEquals("1 of 15", count());
+        assertEquals("back on the first card: its own picture", first, ambient());
+        for (int i = 0; i < 11; i++) press(KeyEvent.KEYCODE_DPAD_RIGHT);
+        press(KeyEvent.KEYCODE_DPAD_LEFT);
+        press(KeyEvent.KEYCODE_DPAD_RIGHT);
+        for (int i = 0; i < 3; i++) idle();
+        assertEquals("a card left and come back to gets its picture", twelfth, ambient());
     }
 
     @Test @Config(shadows=Decoder.class) public void failedJumpClearsBothLayers() {
