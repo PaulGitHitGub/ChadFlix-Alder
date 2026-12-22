@@ -887,7 +887,7 @@ internal class MediaCardView(
         nameView.gravity = Gravity.CENTER
         nameView.setTextColor(HomeStyle.LABEL_GREY)
         (nameView.layoutParams as LayoutParams).apply { gravity = Gravity.CENTER; bottomMargin = 0 }
-        if (part.episode == null) posterFallback = part.showPoster?.takeUnless { it == posterUrl }
+        if (part.episode == null) posterFallback = plainPoster(part.show, part.showPoster)?.takeUnless { it == posterUrl }
         val label = screen.partLabel(part)
         face.addView(screen.partChip(label), LayoutParams(-2, screen.dp(17), Gravity.BOTTOM or Gravity.START).apply {
             marginStart = screen.dp(8); marginEnd = screen.dp(8)
@@ -928,7 +928,7 @@ internal class MediaCardView(
 
     /** Give a collection its own face while retaining the rail's focus ring and image lifecycle. */
     fun showWatchlist(list: Watchlist?, count: String, collage: List<Meta>? = null, placeholder: String? = null) {
-        val urls = collage?.mapNotNull { film -> (film.letterboxdPoster?.picture ?: film.poster)?.let { it to film.letterboxdPoster?.wrapper } }
+        val urls = collage?.mapNotNull { film -> plainPoster(film.id, film.letterboxdPoster?.picture ?: film.poster)?.let { it to film.letterboxdPoster?.wrapper } }
             .orEmpty()
         val cover = list?.cover()
         val empty = emptyCoverCells
@@ -1012,8 +1012,7 @@ internal class MediaCardView(
             emptyCells?.add(view)
             strip.addView(view, LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = if (i % 2 == 0) 0 else seam })
             if (cover != null) cover[i].let { t -> // a rated poster saved from Ask AI shows plain, as on Home ([plainPoster])
-                val url = requireNotNull(Images.shownPoster(t.id, t.poster))
-                images.add(Picture(url, view, t.poster.takeIf { it != url }, title = t))
+                images.add(Picture(requireNotNull(plainPoster(t.id, t.poster)), view, title = t))
             }
             else urls.getOrNull(i)?.let { (url, fallback) -> images.add(Picture(url, view, fallback)) }
         }

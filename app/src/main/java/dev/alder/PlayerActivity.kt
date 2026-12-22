@@ -1458,7 +1458,7 @@ class PlayerActivity : Screen() {
         val art = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
         }
-        val bg = intent.getStringExtra("background") ?: intent.getStringExtra("poster")
+        val bg = intent.getStringExtra("background") ?: plainPoster(metaId, intent.getStringExtra("poster"))
         if (!bg.isNullOrBlank()) {
             Images.load(bg, art, resources.displayMetrics.widthPixels)
         }

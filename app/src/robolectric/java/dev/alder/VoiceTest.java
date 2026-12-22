@@ -141,8 +141,7 @@ public class VoiceTest {
      * cwposter (owner, .25; fix 2): what's saved from Ask AI keeps the poster it came with on every real save path, so a MetaHub
      * poster that turns out missing still has the working one behind it: Like and the title page's list button (each a new library
      * entry, through Stremio's own calls against a loopback fixture), Add to a Watchlist, and the player's checkpoint. Reopened, Home
-     * draws such an entry with MetaHub's plain poster and the saved one as its fallback; once MetaHub's is known missing, the saved
-     * one only.
+     * draws such an entry with MetaHub's plain poster, the saved one kept behind; once MetaHub's is known missing, with no poster.
      */
     @Test public void askAiSavesKeepTheirPosterAndHomeDrawsItPlain() throws Exception {
         String rated = "https://api.ratingposterdb.com/k/imdb/poster-default/tt0000000.jpg?fallback=https://image.tmdb.org/t/p/w342/a.jpg";
@@ -230,7 +229,7 @@ public class VoiceTest {
             assertEquals(rated, libraryPuts.get(2).getString("poster"));
 
             // The player's checkpoint, reopened on Home: drawn with MetaHub's plain poster, the saved one behind it; after MetaHub's is
-            // found missing (a 404 marks it), the saved one alone, and no card or prefetch asks for MetaHub's again.
+            // found missing (a 404 marks it), no poster at all (never the rated one), and no card or prefetch asks for MetaHub's again.
             MainActivity home = Robolectric.buildActivity(MainActivity.class).get();
             Object item = callInstanceMethod(home, "libraryItem", ClassParameter.from(JSONObject.class, checkpoint));
             assertEquals(plain, getField(item, "poster"));
@@ -239,8 +238,9 @@ public class VoiceTest {
             java.util.Set<String> gone = getField(Images.INSTANCE, "gone");
             gone.add(plain);
             Object again = callInstanceMethod(home, "libraryItem", ClassParameter.from(JSONObject.class, checkpoint));
-            assertEquals(rated, getField(again, "poster"));
-            assertNull(getField(again, "posterFallback"));
+            assertNull(getField(again, "poster"));
+            assertEquals(rated, getField(again, "posterFallback"));
+            assertEquals(rated, callInstanceMethod(again, "getSavedPoster"));
         } finally {
             Stremio.INSTANCE.setAPI$app(api);
             ProgressSaves.INSTANCE.forget("fixture");

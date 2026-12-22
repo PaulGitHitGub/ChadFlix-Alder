@@ -280,8 +280,8 @@ object Images {
     private val gone = java.util.Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
     fun missing(url: String) = url in gone
 
-    /** ChadFlix: [plainPoster] for a saved title's card, unless that picture was found missing this session: then the saved one. */
-    fun shownPoster(id: String, url: String?): String? = plainPoster(id, url)?.takeUnless { it != url && it in gone } ?: url
+    /** ChadFlix: [plainPoster] for a card; a MetaHub one found missing this session leaves it with no poster, not asked for again. */
+    fun shownPoster(id: String, url: String?): String? = plainPoster(id, url)?.takeUnless { it != url && it in gone }
 
     /** ChadFlix: fetches [url] ahead of the card that will show it, then [done]; [missing] then tells a broken link. */
     fun fetch(url: String, widthPx: Int, done: () -> Unit) = pool.execute { bitmap(url, widthPx); main.post(done) }
@@ -292,6 +292,7 @@ object Images {
      */
     private fun bitmap(url: String, widthPx: Int, look: Look? = null, wide: Boolean = false, original: Boolean = false,
                        still: (() -> Boolean)? = null): Bitmap? {
+        if (ratedPoster.containsMatchIn(url)) return null // ChadFlix: whoever asks, a rated poster is a missing picture ([plainPoster])
         val key = key(url, widthPx, look, original)
         cache(widthPx, wide).get(key)?.let { return it }
         val mine = FutureTask {
@@ -451,16 +452,12 @@ internal fun sharpImageUrl(url: String) = url.replace(metahub, "$1large/")
 private val ratedPoster = Regex("""^https?://(?:api\.ratingposterdb\.com|api\.top-posters\.com|api\.top-streaming\.stream|(?:api|apiv2)\.aioratings\.com|(?:www\.)?bingecat\.com)/""", RegexOption.IGNORE_CASE)
 
 /**
- * ChadFlix: the poster a saved title's card shows: MetaHub's own (Cinemeta's address for it) in place of a [ratedPoster] for an IMDb
- * title, so every Continue Watching card looks alike. Any other picture, and any title without an IMDb id, keeps what it has. A card
- * that swaps keeps [url] as its fallback, and what's saved from it is [url] too: MetaHub's is only a guess ([Images.shownPoster]).
+ * ChadFlix: the one rule for a poster with ratings printed on it ([ratedPoster]): it is never shown (owner, .30). An IMDb title shows
+ * MetaHub's own instead (Cinemeta's address for it); any other shows what its card shows with no poster. Only for what's drawn:
+ * saves, hand-offs and lookups keep [url]. Worked out as a card is made; [Images] also refuses to fetch a rated address.
  */
 internal fun plainPoster(id: String, url: String?): String? =
-    if (url == null || !ratedPoster.containsMatchIn(url)) url else metahubPoster(id) ?: url
-
-/** AI cards never redisplay a baked-in score strip, even on a miss. Keep Meta.poster for saves. */
-internal fun aiPoster(id: String, listed: String?): String? =
-    if (listed != null && ratedPoster.containsMatchIn(listed)) metahubPoster(id) else listed
+    if (url == null || !ratedPoster.containsMatchIn(url)) url else metahubPoster(id)
 
 /** ChadFlix: MetaHub's own poster for an IMDb title (Cinemeta's address, fetched as the large copy, [sharpImageUrl]); null for any other id. */
 internal fun metahubPoster(id: String): String? =

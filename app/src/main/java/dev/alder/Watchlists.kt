@@ -56,7 +56,7 @@ internal data class Watchlist @JvmOverloads constructor(val name: String, val it
     val mixed get() = decodedMixed ?: items.any { it.part != null }
     val countLabel get() = if (mixed) R.plurals.saved_items else R.plurals.saved_titles
 
-    fun cover() = items.asSequence().filterNot { it.poster.isNullOrBlank() }.take(4).toList()
+    fun cover() = items.asSequence().filterNot { plainPoster(it.id, it.poster).isNullOrBlank() }.take(4).toList()
 
     fun sectionCounts() = items.groupingBy { it.section }.eachCount()
 

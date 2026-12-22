@@ -45,7 +45,8 @@ import static org.robolectric.util.ReflectionHelpers.setField;
 
 /**
  * Owner (.25): a Continue Watching card for a title opened from Ask AI showed Ask AI's poster with its ratings printed on. Only a
- * rated-poster address is swapped, for MetaHub's, and the saved one stays the card's fallback; every other picture is left alone.
+ * rated-poster address is swapped, for MetaHub's; every other picture is left alone. Owner (.30): the rated one is never drawn, even
+ * where there is no plain one; it stays saved.
  * Fixture titles and pictures only. Ask AI's own hand-offs are in [VoiceTest.askAiHandsOnThePlainPoster].
  */
 @RunWith(RobolectricTestRunner.class)
@@ -95,8 +96,8 @@ public class CwPosterTest {
         for (int i = 0; i < entries.size(); i++) assertEquals("saved entry " + i + " untouched", before.get(i), entries.get(i).toString());
 
         // posterhd: a title saved without a poster gets MetaHub's for its IMDb id (Library.newItem), not the 16:9 art.
-        String[] shown = {NORMAL, PLAIN, LETTERBOXD, CUSTOM, RATED, RATED, "https://images.metahub.space/poster/small/tt0000006/img"};
-        String[] fallback = {null, RATED, null, null, null, null, null};
+        String[] shown = {NORMAL, PLAIN, LETTERBOXD, CUSTOM, null, null, "https://images.metahub.space/poster/small/tt0000006/img"};
+        String[] fallback = {null, RATED, null, null, RATED, RATED, null}; // the saved address, kept and never drawn
         for (int i = 0; i < shown.length; i++) {
             assertEquals("poster " + i, shown[i], getField(items.get(i), "poster"));
             assertEquals("fallback " + i, fallback[i], getField(items.get(i), "posterFallback"));
@@ -106,14 +107,14 @@ public class CwPosterTest {
             assertEquals(field, (Object) getField(items.get(0), field), getField(items.get(1), field));
     }
 
-    @Test public void continueWatchingCardsDrawThePlainPosterAndFallBack() throws Exception {
+    @Test public void continueWatchingCardsNeverDrawARatedPoster() throws Exception {
         MainActivity home = home();
         List<Object> items = List.of(item(home, entry("tt0000001", "Normal", NORMAL)), item(home, entry("tt0000002", "Asked", RATED)),
             item(home, entry("tt0000003", "Liked From Letterboxd", LETTERBOXD)));
         List<MediaCardView> cards = continueRow(home, items);
         assertEquals(List.of(NORMAL, PLAIN, LETTERBOXD), List.of(cards.get(0).getPosterUrl(), cards.get(1).getPosterUrl(), cards.get(2).getPosterUrl()));
         assertNull(cards.get(0).getPosterFallback());
-        assertEquals(RATED, cards.get(1).getPosterFallback());
+        assertNull(cards.get(1).getPosterFallback());
         assertNull(cards.get(2).getPosterFallback());
 
         Bitmap plain = poster(0xFF2E4A62, "ASKED", false), rated = poster(0xFF2E4A62, "ASKED", true);
@@ -126,16 +127,18 @@ public class CwPosterTest {
 
         // .25 drew the saved address as it was: the same cards with it, for the before picture.
         List<MediaCardView> old = continueRow(home, items);
-        for (MediaCardView c : old) if (c.getPosterFallback() != null) { c.setPosterUrl(c.getPosterFallback()); c.setPosterFallback(null); }
+        old.get(1).setPosterUrl(RATED);
         show(old, pictures);
         assertSame(rated, shown(old.get(1)));
 
-        // MetaHub without that poster: the card falls back to the saved picture instead of showing only the name.
+        // MetaHub without that poster: the card says its name, never the rated picture (even one already in memory).
         List<MediaCardView> missing = continueRow(home, items);
         failInFlight(PLAIN, missing.get(1));
         show(missing, Map.of(NORMAL, pictures.get(NORMAL), RATED, rated, LETTERBOXD, pictures.get(LETTERBOXD)));
-        for (int i = 0; i < 100 && shown(missing.get(1)) == null; i++) { Thread.sleep(20); shadowOf(Looper.getMainLooper()).idle(); }
-        assertSame(rated, shown(missing.get(1)));
+        View face = getField(missing.get(1), "face");
+        for (int i = 0; i < 100 && face.getAlpha() < 1f; i++) { Thread.sleep(20); shadowOf(Looper.getMainLooper()).idle(); }
+        assertNull(shown(missing.get(1)));
+        assertEquals(1f, face.getAlpha(), 0f);
 
         String dir = System.getProperty("voiceFrames");
         if (dir != null) {
@@ -143,7 +146,7 @@ public class CwPosterTest {
             out.mkdirs();
             save(new File(out, "cw-before.png"), frame(old, "Before (.25): the Ask AI title shows Ask AI's rated poster"));
             save(new File(out, "cw-after.png"), frame(cards, "After: the plain poster; the Letterboxd picture is left as it was"));
-            save(new File(out, "cw-fallback.png"), frame(missing, "After, MetaHub without that poster: the saved one shows"));
+            save(new File(out, "cw-fallback.png"), frame(missing, "After, MetaHub without that poster: the name, never the rated one"));
         }
     }
 
@@ -181,8 +184,8 @@ public class CwPosterTest {
             (int) rows.get(0).getAsInteger(TvContract.WatchNextPrograms.COLUMN_POSTER_ART_ASPECT_RATIO));
     }
 
-    /** Fable's NIT: a named watchlist's page and its cover draw a rated poster plain, with the saved one behind it. */
-    @Test public void watchlistPageAndCoverDrawPlainWithTheSavedBehind() throws Exception {
+    /** Fable's NIT: a named watchlist's page and its cover draw a rated poster plain; the saved address is unchanged. */
+    @Test public void watchlistPageAndCoverDrawPlain() throws Exception {
         WatchTitle asked = new WatchTitle("tt0000002", "movie", "Asked", RATED, null, null, null, List.of(), null, null, null, null);
         WatchTitle liked = new WatchTitle("tt0000003", "movie", "Liked", LETTERBOXD, null, null, null, List.of(), null, null, null, null);
         MainActivity home = home();
@@ -190,7 +193,7 @@ public class CwPosterTest {
         cover.showWatchlist(new Watchlist("Fixture", List.of(asked, liked)), "2 Titles", null, null);
         List<?> pictures = getField(cover, "watchlistPictures");
         assertEquals(PLAIN, getField(pictures.get(0), "url"));
-        assertEquals(RATED, getField(pictures.get(0), "fallback"));
+        assertNull(getField(pictures.get(0), "fallback"));
         assertEquals(LETTERBOXD, getField(pictures.get(1), "url"));
         assertNull(getField(pictures.get(1), "fallback"));
 
@@ -210,7 +213,7 @@ public class CwPosterTest {
             MediaCardView first = cards.stream().filter(c -> ((Meta) c.getTag()).getId().equals("tt0000002")).findFirst().orElseThrow();
             MediaCardView second = cards.stream().filter(c -> ((Meta) c.getTag()).getId().equals("tt0000003")).findFirst().orElseThrow();
             assertEquals(PLAIN, first.getPosterUrl());
-            assertEquals(RATED, first.getPosterFallback());
+            assertNull(first.getPosterFallback());
             assertEquals(LETTERBOXD, second.getPosterUrl());
             assertNull(second.getPosterFallback());
             assertEquals(RATED, store.all().get(0).getItems().get(0).getPoster()); // nothing saved is changed
@@ -220,8 +223,8 @@ public class CwPosterTest {
     }
 
     /**
-     * Astra's re-check: once MetaHub's poster is found missing (a 404 marks it, Images.kt), it isn't asked for again this session:
-     * a card loaded again goes straight to the saved picture, a prefetch does nothing, and Home's next build shows the saved one.
+     * Astra's re-check: once MetaHub's poster is found missing (a 404 marks it, Images.kt), a prefetch does nothing, and Home's
+     * next build asks for no poster at all: neither MetaHub's again nor the rated one.
      */
     @Test public void aMissingPlainPosterIsNotAskedForAgain() throws Exception {
         java.util.Set<String> gone = getField(Images.INSTANCE, "gone");
@@ -234,21 +237,19 @@ public class CwPosterTest {
             assertEquals(PLAIN, card.getPosterUrl());
             gone.add(PLAIN);
             long asked = pool.getTaskCount(), ahead0 = ahead.getTaskCount();
-            show(cards, Map.of(RATED, rated));
-            assertSame(rated, shown(card)); // straight from memory: no request for MetaHub's
-            card.unload();
-            card.load(null);
-            shadowOf(Looper.getMainLooper()).idle();
-            assertSame(rated, shown(card));
             Images.INSTANCE.prefetch(PLAIN, card.getWidthPx(), false, null, false, null);
+            Object again = item(home, entry("tt0000002", "Asked", RATED));
+            assertNull(getField(again, "poster"));
+            assertEquals(RATED, getField(again, "posterFallback"));
+            assertEquals(RATED, callInstanceMethod(again, "getSavedPoster"));
+            List<MediaCardView> next = continueRow(home, List.of(again));
+            show(next, Map.of(RATED, rated));
+            assertNull(next.get(0).getPosterUrl());
+            assertNull(shown(next.get(0)));
             assertEquals(asked, pool.getTaskCount());
             assertEquals(ahead0, ahead.getTaskCount());
-            Object again = item(home, entry("tt0000002", "Asked", RATED));
-            assertEquals(RATED, getField(again, "poster"));
-            assertNull(getField(again, "posterFallback"));
             // Fix 3 (Astra): a copy already in memory at this size still shows; only asking again is skipped.
             Bitmap plain = poster(0xFF2E4A62, "PLAIN", false);
-            card.unload();
             show(cards, Map.of(PLAIN, plain, RATED, rated));
             assertSame(plain, shown(card));
         } finally {
