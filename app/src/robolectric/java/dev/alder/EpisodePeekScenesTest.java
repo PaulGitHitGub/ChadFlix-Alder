@@ -210,6 +210,68 @@ public class EpisodePeekScenesTest {
         assertTrue("brightest channel behind the hint: " + behind, behind.values().stream().allMatch(v -> v < 100));
     }
 
+    @Test public void talkBackReadsTheStoryOnceWhenShownAndSaysWhenItHides() throws Exception {
+        var manager = shadowOf((android.view.accessibility.AccessibilityManager) RuntimeEnvironment.getApplication()
+            .getSystemService(android.content.Context.ACCESSIBILITY_SERVICE));
+        manager.setEnabled(true);
+        try (Scene scene = new Scene(false, true)) {
+            View row = (View) scene.select(3);
+            assertTrue(words(row), words(row).contains("Story hidden"));
+            assertFalse(words(row), words(row).contains("observatory, the courier"));
+            assertEquals(List.of(), said(manager, 0));
+            int before = manager.getSentAccessibilityEvents().size();
+            scene.key(RIGHT);
+            scene.key(RIGHT); // already shown: not read again
+            assertEquals(List.of(PLOT), said(manager, before));
+            // The row holds the story as drawn: cut at its last line.
+            assertTrue(words(row), words(row).contains("In the old observatory, the courier discovers"));
+            assertFalse(words(row), words(row).contains("Story hidden"));
+            assertFalse(words(row), words(row).contains("Right to Show"));
+
+            // Hidden again with the remote still on the row.
+            before = manager.getSentAccessibilityEvents().size();
+            callInstanceMethod(row, "hidePeek");
+            scene.layout();
+            assertEquals(List.of("Story hidden"), said(manager, before));
+            assertTrue(words(row), words(row).contains("Story hidden"));
+            assertFalse(words(row), words(row).contains("observatory, the courier"));
+
+            // Moving on, leaving the rows and losing the window hide it without a word: what has the remote reads itself.
+            for (int way = 0; way < 3; way++) {
+                row = (View) scene.select(3);
+                scene.key(RIGHT);
+                before = manager.getSentAccessibilityEvents().size();
+                if (way == 0) scene.key(KeyEvent.KEYCODE_DPAD_DOWN);
+                else if (way == 1) scene.key(KeyEvent.KEYCODE_DPAD_LEFT);
+                else { scene.controller.windowFocusChanged(false); scene.layout(); }
+                assertFalse("way " + way, peeked(row));
+                assertEquals("way " + way, List.of(), said(manager, before));
+                if (way == 2) scene.controller.windowFocusChanged(true);
+            }
+        }
+    }
+
+    /** What a row's reading is made of: the words on it that a screen reader can reach. */
+    private static String words(View view) {
+        if (view.getVisibility() != View.VISIBLE
+            || view.getImportantForAccessibility() == View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS) return "";
+        boolean own = view.getImportantForAccessibility() != View.IMPORTANT_FOR_ACCESSIBILITY_NO;
+        if (own && view.getContentDescription() != null) return view.getContentDescription() + "\n";
+        if (view instanceof TextView) return own ? ((TextView) view).getText() + "\n" : "";
+        var out = new StringBuilder();
+        if (view instanceof ViewGroup) {
+            for (int i = 0; i < ((ViewGroup) view).getChildCount(); i++) out.append(words(((ViewGroup) view).getChildAt(i)));
+        }
+        return out.toString();
+    }
+
+    private static List<String> said(org.robolectric.shadows.ShadowAccessibilityManager manager, int from) {
+        var events = manager.getSentAccessibilityEvents();
+        return events.subList(from, events.size()).stream()
+            .filter(e -> e.getEventType() == android.view.accessibility.AccessibilityEvent.TYPE_ANNOUNCEMENT)
+            .map(e -> String.join(", ", e.getText())).collect(java.util.stream.Collectors.toList());
+    }
+
     @Test public void windowLossAndRebindClearRevealAndRtlKeepsPhysicalRight() throws Exception {
         RuntimeEnvironment.getApplication().getApplicationInfo().flags |= android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL;
         try (Scene scene = new Scene(false, true)) {

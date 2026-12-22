@@ -1752,6 +1752,7 @@ class DetailsActivity : Screen() {
                 story.alpha = if (animated) 0f else 1f
                 story.visibility = View.VISIBLE
                 hidden.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                announceForAccessibility(video.overview) // TalkBack doesn't read a focused row again when its words change
             }
             fun fade(amount: Float) {
                 story.alpha = amount
@@ -1789,6 +1790,12 @@ class DetailsActivity : Screen() {
                 story.visibility = View.INVISIBLE
                 story.text = null
                 hidden.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                // Said only if the remote is still on this row once the key is done (Down on the last one): another row reads itself.
+                post {
+                    if (!peeked && guideRows.isFocused && guideRows.hasWindowFocus() && guideRows.selectedView === this) {
+                        announceForAccessibility(getString(R.string.story_hidden))
+                    }
+                }
             }
             story.alpha = 1f
             hidden.alpha = 1f
