@@ -751,6 +751,10 @@ class OpenedListTest {
         openFrom("lbx:letterboxd-watchlist")
         up(); hold()
         assertEquals("Letterboxd Watchlist\nSync Now\n", rows())
+        // The time it was last synced, moved here from the card and the heading.
+        val sync = texts(menu().window!!.decorView).single { it.text.toString() == "Sync Now" }
+        assertTrue((sync.compoundDrawablesRelative[2] as EndText).value.startsWith("Updated "))
+        assertFalse(text(), text().contains("Updated "))
     }
 
     /** The menus' titles start where their rows do, also for a film whose IMDb id is not known yet (OK is its menu). */

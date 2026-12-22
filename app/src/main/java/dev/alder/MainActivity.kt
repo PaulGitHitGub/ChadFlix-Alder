@@ -5031,7 +5031,17 @@ class MainActivity : Screen() {
                 if (!lbxLoading) { toast(getString(R.string.mylists_syncing)); loadLetterboxdLists(fresh = true) }
             })
         }
-        if (actions.isNotEmpty()) on.choose(e.name, actions.map { it.first }, header = false) { actions[it].second() }
+        // A synced list says when it last was, grey at the end of Sync Now: its card and heading no longer do.
+        val synced = if (e.syncs && e.updatedAt > 0) updatedLine(e.updatedAt) else null
+        if (actions.isNotEmpty()) on.choose(e.name, actions.map { it.first }, header = false, shown = { rows ->
+            val row = rows.getOrNull(actions.indexOfFirst { it.first == getString(R.string.mylists_sync_now) })
+            if (synced != null && row != null) {
+                val end = EndText(android.graphics.Paint(row.paint), synced, TEXT_2)
+                end.setBounds(0, 0, end.intrinsicWidth, end.intrinsicHeight)
+                row.setCompoundDrawablesRelative(null, null, end, null)
+                row.compoundDrawablePadding = dp(24)
+            }
+        }) { actions[it].second() }
     }
 
     private val myListsHost = object : MyListsView.Host {
