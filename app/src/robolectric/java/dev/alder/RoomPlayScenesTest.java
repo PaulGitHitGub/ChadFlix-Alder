@@ -6842,4 +6842,29 @@ public class RoomPlayScenesTest {
         assertEquals("back where the file puts it once the tray closes", 0.95 * 1080, captionBox().bottom, 30);
         done();
     }
+
+    /** The Story So Far stays up while React opens (design/recap-persist): with the card, the buttons and the tray up, a long caption is clear of both. */
+    private void storyAndTrayOverTheButtons(int size, String name) throws Exception {
+        captionScene(story(STORY), size);
+        controls(roomButton(0));
+        caption(new Cue.Builder().setText(LONG_CUE).build());
+        android.graphics.Rect before = captionBox();
+        roomButton(0).performClick();
+        idle(400);
+        assertTrue(layer().getTrayUp());
+        assertTrue("the tray leaves the card up", storyUp());
+        assertFalse("and in place", (Boolean) getField(layer(), "storyAside"));
+        shot(name);
+        android.graphics.Rect now = captionBox();
+        sameLines("size " + size, before, now);
+        clear("card and tray, size " + size, now);
+        int[] card = box(storyCard());
+        assertFalse("captions " + now + " under the card " + java.util.Arrays.toString(card),
+            android.graphics.Rect.intersects(now, new android.graphics.Rect(card[0], card[1], card[2], card[3])));
+        done();
+    }
+
+    @Test public void theStoryAndTheTrayBothStayClearOfTheCaptions() throws Exception { storyAndTrayOverTheButtons(100, "story-tray-controls"); }
+
+    @Test public void theStoryAndTheTrayBothStayClearOfLargeCaptions() throws Exception { storyAndTrayOverTheButtons(130, "story-tray-controls-large"); }
 }
