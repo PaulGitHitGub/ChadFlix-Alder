@@ -26,6 +26,11 @@ Put changes that are not released under `## Unreleased`. Before each release, re
 each entry that does not follow these rules. Then rename that heading to the version number.
 
 <!-- ChadFlix: give each release its own section here, named as versionName. Do not rename Unreleased: it is Alder's. -->
+## 1.4-chadflix.31
+
+### Fixes
+- **Episode Alerts.** An alert for a new episode now waits until one of your add-ons has it.
+
 ## 1.4-chadflix.30
 
 ### New
