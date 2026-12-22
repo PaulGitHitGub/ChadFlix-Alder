@@ -89,7 +89,7 @@ class ProgramCacheStartTest {
     @Before fun fresh() { clear(); ProgramCache.compiler = { compiled++ } }
     @After fun clear() {
         process()
-        ProgramCache.compiler = GpuCompiler::start
+        ProgramCache.compiler = { GpuCompiler.start(it) }
         listOf(live, kept, tried).forEach { it.delete() }
     }
 

@@ -32,7 +32,7 @@ internal object ProgramCache {
     private var watch: FileObserver? = null // Android drops a watch nobody holds
     private var trial: File? = null // this launch put the copy back
     private var setAside: Thread? = null // until the first frame
-    internal var compiler: (Context) -> Unit = GpuCompiler::start
+    internal var compiler: (Context) -> Unit = { GpuCompiler.start(it) } // not a reference: that would load it here, and it needs Android 10
 
     /** From the first screen's onCreate, before anything draws. A process with no screen puts nothing on trial. */
     fun start(c: Context) {
