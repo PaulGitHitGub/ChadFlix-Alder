@@ -21,6 +21,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowActivityManager.ApplicationExitInfoBuilder
+import org.robolectric.shadows.ShadowLog
 import org.robolectric.util.ReflectionHelpers.callInstanceMethod
 import org.robolectric.util.ReflectionHelpers.getField
 import org.robolectric.util.ReflectionHelpers.setField
@@ -277,6 +278,24 @@ class ProgramCacheStartTest {
         assertNotNull(watch)
     }
 
+    @Test fun eachLaunchLogsOneLine() {
+        fun line(launch: () -> Unit): String {
+            ShadowLog.clear()
+            launch()
+            ProgramCache.start(app) // the next screen
+            val lines = { ShadowLog.getLogsForTag("Alder").orEmpty().map { it.msg }.filter { it.startsWith("GPU programs") } }
+            await { lines().isNotEmpty() }
+            Thread.sleep(50)
+            return lines().single()
+        }
+        assertEquals("GPU programs: 0 bytes, restored false", line { launch() })
+        assertEquals("GPU programs: 17 bytes, restored true", line { restored() })
+        draw()
+        end()
+        assertEquals("GPU programs: 17 bytes, restored false", line { launch() })
+        await { kept.exists() && !tried.exists() }
+    }
+
     /** The real first screen, not the calls alone. */
     @Test fun aScreenPutsTheCopyBackBeforeItDraws() {
         kept.writeText(copy("the kept programs"))
@@ -301,5 +320,6 @@ class ProgramCacheStartTest {
         }
         assertFalse(live.exists())
         assertNull(watch)
+        assertTrue(ShadowLog.getLogsForTag("Alder").orEmpty().none { it.msg.startsWith("GPU programs") })
     }
 }
