@@ -1290,6 +1290,10 @@
     <string name="notif_signed_out">साइन आउट</string>
     <string name="notif_sign_in_keep">जाँच जारी रखने के लिए साइन इन करें</string>
     <string name="popup_check_connection">अपना कनेक्शन जाँचें।</string>
+    <string name="popup_service_busy">सेवा व्यस्त है।</string>
+    <string name="popup_service_unavailable">सेवा उपलब्ध नहीं है।</string>
+    <string name="popup_unreadable_reply">जवाब पढ़ा नहीं जा सका।</string>
+    <string name="popup_send_report">सेटिंग से रिपोर्ट भेजें।</string>
     <plurals name="popup_addons_failed">
         <item quantity="one">%1$d ऐड-ऑन लोड नहीं हो सका</item>
         <item quantity="other">%1$d ऐड-ऑन लोड नहीं हो सके</item>

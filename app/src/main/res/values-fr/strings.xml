@@ -1299,6 +1299,10 @@
     <string name="notif_signed_out">Déconnecté</string>
     <string name="notif_sign_in_keep">Reconnectez-vous pour continuer</string>
     <string name="popup_check_connection">Vérifiez votre connexion.</string>
+    <string name="popup_service_busy">Le service est surchargé.</string>
+    <string name="popup_service_unavailable">Le service est indisponible.</string>
+    <string name="popup_unreadable_reply">Impossible de lire la réponse.</string>
+    <string name="popup_send_report">Envoyez un rapport depuis les Paramètres.</string>
     <plurals name="popup_addons_failed">
         <item quantity="one">%1$d extension non chargée</item>
         <item quantity="other">%1$d extensions non chargées</item>

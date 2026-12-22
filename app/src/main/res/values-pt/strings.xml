@@ -1299,6 +1299,10 @@
     <string name="notif_signed_out">Sessão encerrada</string>
     <string name="notif_sign_in_keep">Entre para continuar verificando</string>
     <string name="popup_check_connection">Verifique sua conexão.</string>
+    <string name="popup_service_busy">O serviço está ocupado.</string>
+    <string name="popup_service_unavailable">O serviço está indisponível.</string>
+    <string name="popup_unreadable_reply">Não foi possível ler a resposta.</string>
+    <string name="popup_send_report">Envie um relatório em Configurações.</string>
     <plurals name="popup_addons_failed">
         <item quantity="one">%1$d complemento não carregado</item>
         <item quantity="other">%1$d complementos não carregados</item>

@@ -1,5 +1,6 @@
 package dev.alder
 
+import android.content.Context
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -36,10 +37,23 @@ private fun Screen.cardLine(value: CharSequence, size: Float, bold: Boolean, col
     if (android.os.Build.VERSION.SDK_INT >= 23) breakStrategy = android.text.Layout.BREAK_STRATEGY_BALANCED
 }
 
+/** The advice sentences that say to try again, and what the pop-up says instead. */
+private val NO_RETRY_WORDS = listOf(
+    R.string.failure_advice_connection to R.string.popup_check_connection, // timeout, address and network read the same
+    R.string.failure_advice_busy to R.string.popup_service_busy,
+    R.string.failure_advice_server to R.string.popup_service_unavailable,
+    R.string.failure_advice_response to R.string.popup_unreadable_reply,
+    R.string.failure_advice_other to R.string.popup_send_report,
+)
+
 /** What to do. The button already says Try Again, so the pop-up's sentence does not say it too. */
-private fun Screen.advice(message: String) = message.substringAfter('\n', "").let {
-    if (it == getString(R.string.failure_advice_connection)) getString(R.string.popup_check_connection) else it
+private fun Screen.advice(message: String): String {
+    val sentence = message.substringAfter('\n', "")
+    return NO_RETRY_WORDS.firstOrNull { sentence == getString(it.first) }?.let { getString(it.second) } ?: sentence
 }
+
+/** A list's failure without its "· Try Again Later", for the same reason. Its other places keep the whole sentence. */
+internal fun Context.listUnavailable(name: String) = getString(R.string.lbx_unavailable, name).substringBeforeLast(" · ")
 
 /** Try Again, drawn as a button. The card holds the remote, not the button: [litPill] shows that. */
 private fun Screen.problemPill() = text(getString(R.string.action_try_again), Screen.SMALL, true, HomeStyle.WHITE).apply {

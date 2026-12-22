@@ -287,6 +287,54 @@ class ErrorPopupTest {
         assertEquals("a new failure is read again", 2, read().size)
     }
 
+    /** Every message the app can put in the pop-up, in every language: no bullet, and only the button says to try again. */
+    @Test fun noMessageSaysTryAgainOrHasABullet() {
+        val app = RuntimeEnvironment.getApplication()
+        val manager = shadowOf(app.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager)
+        manager.setEnabled(true)
+        val retry = mapOf("en" to "try again|again later", "ar" to "حاول", "de" to "versuch", "es" to "int[eé]nt",
+            "fr" to "r[ée]essay", "hi" to "कोशिश", "it" to "riprov", "pt" to "tente (de novo|novamente)")
+        for ((language, said) in retry) {
+            RuntimeEnvironment.setQualifiers("+$language")
+            val controller = screen()
+            val s = controller.get()
+            val again = Regex(said, RegexOption.IGNORE_CASE)
+            for (old in listOf(R.string.failure_advice_server, R.string.failure_advice_other, R.string.failure_advice_connection))
+                assertTrue("$language: the pattern finds the old words", again.containsMatchIn(s.getString(old)))
+            assertTrue(again.containsMatchIn(s.getString(R.string.lbx_unavailable, "Watchlist")))
+            val titles = listOf(R.string.details_load_failed, R.string.library_load_failed, R.string.home_unreachable,
+                R.string.catalog_incomplete, R.string.search_unavailable, R.string.search_incomplete,
+                R.string.addons_unreachable, R.string.addons_add_failed, R.string.addons_save_failed).map(s::getString) +
+                s.getString(R.string.catalog_addon_failed, "MDBList")
+            val messages = titles.flatMap { title -> Failure.values().map { s.failureMessage(title, it) } } +
+                listOf(s.getString(R.string.details_load_failed), s.getString(R.string.search_popular_unavailable),
+                    s.listUnavailable("Watchlist"))
+            fun words(v: View): List<String> = when {
+                v is TextView -> listOf(v.text.toString()).filter { it != s.getString(R.string.action_try_again) }
+                v is ViewGroup -> (0 until v.childCount).flatMap { words(v.getChildAt(it)) }
+                else -> emptyList()
+            }
+            for (message in messages) {
+                val folded = s.problemFolded(message)
+                val drawn = words(s.problemOpen(message)) + words(folded) + words(s.problemFolded(message, 3)) +
+                    words(s.problemAlone(message) {}) +
+                    folded.contentDescription.toString().removeSuffix(", ${s.getString(R.string.action_try_again)}")
+                s.said = null // the card above has taken the words as read
+                val before = manager.sentAccessibilityEvents.size
+                s.announceProblem(page(s), message)
+                idle(1)
+                val read = manager.sentAccessibilityEvents.drop(before).filter { it.eventType == AccessibilityEvent.TYPE_ANNOUNCEMENT }
+                    .map { it.text.joinToString() }
+                assertEquals("$language: read out", 1, read.size)
+                for (line in drawn + read) {
+                    assertFalse("$language: $line", again.containsMatchIn(line))
+                    assertFalse("$language: $line", '·' in line)
+                }
+            }
+            opened.removeAt(opened.lastIndex).pause().stop().destroy()
+        }
+    }
+
     @Test fun neverLaysOutThePage() {
         val s = screen().get()
         post(s)

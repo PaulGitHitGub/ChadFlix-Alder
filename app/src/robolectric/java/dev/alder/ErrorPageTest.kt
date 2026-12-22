@@ -352,6 +352,18 @@ class ErrorPageTest {
         assertSame(bar, focus())
     }
 
+    @Test fun aFailedLetterboxdListDoesNotSayTryAgainLater() {
+        cache()
+        server.addonsDown = true
+        val c = Robolectric.buildActivity(LetterboxdListActivity::class.java, Intent()
+            .putExtra("addon", "${server.base}/community.stremboxd/manifest.json").putExtra("catalog", "letterboxd-watchlist")
+            .putExtra("type", "movie").putExtra("name", "Watchlist")).setup()
+        opened += c
+        screen = c.get()
+        await("the failure") { says("Watchlist Is Unavailable") && tryAgain() }
+        assertFalse(words(deco()), says("Try Again Later"))
+    }
+
     @Test fun theTitlePageStartsOnTryAgain() {
         server.addonsDown = true
         val c = Robolectric.buildActivity(DetailsActivity::class.java,

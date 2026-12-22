@@ -1139,7 +1139,7 @@ abstract class ExploreScreen : Screen() {
                     if (catalogueCards.isEmpty()) clearInfo()
                     // One card for a failed page, whichever page. Retry on a later page asks for that page again and
                     // keeps the viewer's place; on the first it rebuilds the results, so the remote waits in the hero.
-                    val message = if (letterboxdList) getString(R.string.lbx_unavailable, listName) else getString(R.string.search_popular_unavailable)
+                    val message = if (letterboxdList) listUnavailable(listName) else getString(R.string.search_popular_unavailable)
                     // Titles to browse: the banner, whose OK leaves the remote where it was. None: the card in their place.
                     if (failure == null) failure = if (catalogueCards.isNotEmpty()) View(this).also { NotifyMe.problem(this, message) { more() } }
                     else problemAlone(message) {

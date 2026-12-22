@@ -1290,6 +1290,10 @@
     <string name="notif_signed_out">Abgemeldet</string>
     <string name="notif_sign_in_keep">Melde dich an, damit weiter geprüft wird</string>
     <string name="popup_check_connection">Prüfe deine Verbindung.</string>
+    <string name="popup_service_busy">Der Dienst ist ausgelastet.</string>
+    <string name="popup_service_unavailable">Der Dienst ist nicht verfügbar.</string>
+    <string name="popup_unreadable_reply">Die Antwort konnte nicht gelesen werden.</string>
+    <string name="popup_send_report">Sende einen Bericht unter Einstellungen.</string>
     <plurals name="popup_addons_failed">
         <item quantity="one">%1$d Add-on nicht geladen</item>
         <item quantity="other">%1$d Add-ons nicht geladen</item>
