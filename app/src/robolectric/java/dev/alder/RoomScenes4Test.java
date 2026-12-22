@@ -757,6 +757,22 @@ public class RoomScenes4Test {
         assertNull(tagged(a.getWindow().getDecorView(), "endroom"));
     }
 
+    /** Choose Another Movie: the TV's closed keyboard keeps the arrows, so the box takes them first (TextBoxKeysTest). */
+    @Config(sdk = 36)
+    @Test public void searchMoviesLetsGoOfRight() throws Exception {
+        MovieFinishedActivity a = finishedFor("maya");
+        View root = a.getWindow().getDecorView();
+        RoomUi.INSTANCE.pick(pick(RoomMoviePicker.Step.INPUT, "", List.of()));
+        idle(50);
+        android.widget.EditText box = (android.widget.EditText) tagged(root, "search");
+        box.requestFocus();
+        box.setText("Dune");
+        box.setSelection(4);
+        idle(50);
+        root.dispatchKeyEventPreIme(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT));
+        assertTrue(tagged(root, "cancel").isFocused());
+    }
+
     @Test public void nothingFoundAndSearchUnavailableAreCards() throws Exception {
         MovieFinishedActivity a = finishedFor("maya");
         View root = a.getWindow().getDecorView();

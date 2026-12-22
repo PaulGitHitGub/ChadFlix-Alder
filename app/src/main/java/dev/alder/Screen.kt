@@ -983,7 +983,7 @@ abstract class Screen : Activity() {
                           check: (String) -> String? = { null }, // A-810: what's wrong with the words, said under the box
                           done: (String) -> Unit) {
         val dialog = android.app.Dialog(this).apply { requestWindowFeature(android.view.Window.FEATURE_NO_TITLE) }
-        val field = android.widget.EditText(this).apply {
+        val field = RemoteField(this).apply {
             this.hint = hint
             setHintTextColor(TEXT_3)
             setTextColor(TEXT)
@@ -1024,6 +1024,9 @@ abstract class Screen : Activity() {
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
         })
         focusLeaving()
+        // The keyboard covers the page behind the box; the page doesn't shrink over its own words (Google TV, 2026-12-21).
+        window.setSoftInputMode(window.attributes.softInputMode and android.view.WindowManager.LayoutParams.SOFT_INPUT_MASK_STATE or
+            android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
         dialog.show()
         dialog.window?.apply { setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0)); setLayout(dp(400), -2); setDimAmount(0.6f) }
         field.setOnEditorActionListener { _, _, _ -> finish(); true }
