@@ -6573,6 +6573,21 @@ public class RoomPlayScenesTest {
         done();
     }
 
+    /** A guest's Left and Right still bring the timeline alone with the card up, and the card stays. */
+    @Test public void persistCardStaysOverAGuestsTimeline() throws Exception {
+        for (int key : new int[]{KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT}) {
+            open(story(STORY), false);
+            idle(400);
+            down(key);
+            idle(400);
+            assertTrue("the timeline alone", barOnly());
+            assertTrue("the card stays", storyUp());
+            assertTrue("it ends above the timeline", bottomOf(storyCard()) <= where(timeRow())[1]);
+            shot("persist-guest-bar-" + key);
+            done();
+        }
+    }
+
     /** Design gate item 7: the 700 ms self-fade, the step-aside fade, and the host's Waiting for and the failure rows beside it. */
     @Test public void persistMotionScenes() throws Exception {
         pacedFrames();
