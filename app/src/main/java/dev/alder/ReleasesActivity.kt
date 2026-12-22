@@ -533,7 +533,7 @@ class ReleasesActivity : Screen() {
             addView(avatar, FrameLayout.LayoutParams(dp(30), dp(30)))
         }
         bar.addView(avatarBox, FrameLayout.LayoutParams(dp(30), dp(30), Gravity.START or Gravity.CENTER_VERTICAL))
-        nav = LinearLayout(this).apply {
+        nav = NavBar(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(4), dp(4), dp(4), dp(4))
         }
@@ -1328,8 +1328,10 @@ class ReleasesActivity : Screen() {
         view.addView(View(this).apply { background = ColorDrawable(HomeStyle.TRACK) },
             LinearLayout.LayoutParams(px(17), px(1f)).apply { topMargin = px(11); marginEnd = px(7) })
         // The words' boxes tall enough for their descenders, nudged to where the browser draws them.
+        // The number grows with Large text while px() does not: its box and the head's grow with it, or its foot is cut.
+        val tall = px(23 * maxOf(1f, resources.displayMetrics.density * resources.configuration.fontScale / scale))
         view.addView(line(23f).apply { text = day.releaseDate("d"); letterSpacing = -1.6f / 46; cut(750) },
-            LinearLayout.LayoutParams(-2, px(23)).apply { topMargin = px(-2.5f) })
+            LinearLayout.LayoutParams(-2, tall).apply { topMargin = px(-2.5f) })
         val words = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         words.addView(line(11.5f).apply { text = if (day == today) getString(R.string.lbx_today) else day.releaseDate("E"); cut(650) },
             LinearLayout.LayoutParams(-2, px(16)).apply { topMargin = px(-3.25f) })
@@ -1341,7 +1343,7 @@ class ReleasesActivity : Screen() {
             .apply { background = ColorDrawable(HomeStyle.TRACK) },
             LinearLayout.LayoutParams(0, px(1f), 1f).apply { topMargin = px(11); marginStart = px(8) })
         view.visibility = View.INVISIBLE
-        agenda.addView(view, FrameLayout.LayoutParams(0, px(23), Gravity.START))
+        agenda.addView(view, FrameLayout.LayoutParams(0, tall, Gravity.START))
         return Head(view, day to part)
     }
 

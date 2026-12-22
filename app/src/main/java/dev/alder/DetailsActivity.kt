@@ -575,12 +575,13 @@ class DetailsActivity : Screen() {
         // ChadFlix: from Home the card's art is the page's art, so it never waits on the details; elsewhere the details'
         // art wins as before. Art that won't load gives way to the details' art, else the poster.
         var cardArtFailed = false
+        val posterArt = plainPoster(metaId, poster) // the page's art where it has no other; what's saved keeps [poster]
         fun pageArt(m: Meta?): String? = when {
-            cardArtFailed -> m?.background?.takeIf { it != initialArt } ?: poster
-            fromHome -> initialArt ?: m?.background ?: poster
-            else -> Tmdb.savedBackdrop(metaId) ?: m?.background ?: initialArt ?: poster // the kept title-free one, as Sources shows
+            cardArtFailed -> m?.background?.takeIf { it != initialArt } ?: posterArt
+            fromHome -> initialArt ?: m?.background ?: posterArt
+            else -> Tmdb.savedBackdrop(metaId) ?: m?.background ?: initialArt ?: posterArt // the kept title-free one, as Sources shows
         }
-        (initialArt ?: poster)?.let { first ->
+        (initialArt ?: posterArt)?.let { first ->
             // Only from Home is the card's art final; elsewhere the details may pick other art, so this opens at 1280 px.
             val sharp = fromHome && first == initialArt
             if (sharp) sharpArt = first
@@ -2418,7 +2419,7 @@ class DetailsActivity : Screen() {
         )
         var firstCard: View? = null
         titles.forEachIndexed { index, title ->
-            val card = MediaCardView(this, title.name, title.poster, title.background, fadeIn = false).apply {
+            val card = MediaCardView(this, title.name, Images.shownPoster(title.id, title.poster), title.background, fadeIn = false).apply {
                 CinemaOnly.mark(this, title.type, title.id) // ChadFlix: a filmography's watched films say so
                 dim(true, animate = false)
                 setOnFocusChanged { has ->

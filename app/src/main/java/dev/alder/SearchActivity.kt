@@ -754,7 +754,7 @@ class SearchActivity : ExploreScreen() {
             addView(avatar, FrameLayout.LayoutParams(dp(30), dp(30)))
         }
         bar.addView(avatarBox, FrameLayout.LayoutParams(dp(30), dp(30), Gravity.START or Gravity.CENTER_VERTICAL))
-        nav = LinearLayout(this).apply {
+        nav = NavBar(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(4), dp(4), dp(4), dp(4))
         }
@@ -2223,7 +2223,7 @@ class SearchActivity : ExploreScreen() {
                 // hold's limit from the search's start (SwapHold.LIMIT_MS, as Home's pages). A longer wait kept the loading
                 // ring up to 1.9 s after the last key (Shield, rc4); later rows go in without waiting, their posters following.
                 val width = posterH * 2 / 3
-                val unseen = sections.values.flatten().mapNotNull { it.poster }.filterNot { it in answered || Images.cached(it, width) }
+                val unseen = sections.values.flatten().mapNotNull { Images.shownPoster(it.id, it.poster) }.filterNot { it in answered || Images.cached(it, width) }
                 val left = startedAt + SwapHold.LIMIT_MS - android.os.SystemClock.uptimeMillis()
                 if (unseen.isNotEmpty() && left > 0) {
                     val fresh = unseen.filter(asked::add)
@@ -2389,7 +2389,7 @@ class SearchActivity : ExploreScreen() {
 
     private fun card(meta: Meta, caption: TextView, rail: HorizontalCardRail, index: Int, firstInRow: Boolean, posters: MutableList<() -> Unit>): MediaCardView {
         // Home's poster card: its size and small radius, a white border while focused, no growth and no dimming.
-        val card = MediaCardView(this, meta.name, meta.poster, meta.background, widthPx = posterH * 2 / 3, heightPx = posterH,
+        val card = MediaCardView(this, meta.name, Images.shownPoster(meta.id, meta.poster), meta.background, widthPx = posterH * 2 / 3, heightPx = posterH,
             dimAlpha = 0f, fadeIn = false, retryOnFailure = true, home = true, nameYear = meta.year?.take(4)).apply {
             tag = "${meta.type}:${meta.id}"
             setOnFocusChanged { has ->

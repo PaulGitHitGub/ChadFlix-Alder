@@ -79,17 +79,10 @@ class ImageSizeTest {
             "https://api.ratingposterdb.com.example.org/tt2.jpg", "https://notbingecat.com/p.jpg"))
             assertEquals(kept, kept, plainPoster("tt2", kept))
         val rated = "https://api.ratingposterdb.com/k/imdb/poster-default/tt2.jpg"
-        assertEquals(rated, plainPoster("ttlocal:42", rated))
-        assertEquals(rated, plainPoster("kitsu:1", rated))
+        // No plain one to show: none, never the rated one.
+        assertEquals(null, plainPoster("ttlocal:42", rated))
+        assertEquals(null, plainPoster("kitsu:1", rated))
+        assertEquals(null, plainPoster("tmdb:12", rated))
         assertEquals(null, plainPoster("tt2", null))
-    }
-
-    @Test fun aiCardsNeverFallBackToPrintedRatings() {
-        val rated = "https://bingecat.com/p/tt2.webp"
-        val clean = "https://image.tmdb.org/t/p/w342/a.jpg"
-        assertEquals(metahubPoster("tt2"), aiPoster("tt2", rated))
-        assertEquals(null, aiPoster("tmdb:12", rated))
-        assertEquals(clean, aiPoster("tt2", clean))
-        assertEquals(null, aiPoster("tt2", null))
     }
 }

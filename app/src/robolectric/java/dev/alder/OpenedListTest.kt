@@ -987,6 +987,87 @@ class OpenedListTest {
         assertTrue(seen(), onScreen())
     }
 
+    // Back leaves My Lists where it was when the card is still on screen, and brings a card that is not on screen into sight.
+    private val pageAt get() = getField<ViewGroup>(view(), "scroll").scrollY
+    private fun pin(vararg ids: String) { ids.forEach { HomeStyle.setRowOn(home, LISTS_ON_MY_LISTS, it, true) }; redraw(); idle(1500) }
+    private fun back() { key(KeyEvent.KEYCODE_BACK); home(); idle(1500) }
+    private fun barInSight() = assertTrue("Filter and Sort are in sight", onScreen(texts(view()).first { it.text.startsWith("Filter") }))
+
+    private fun group(source: ListSource) = onScreen(view().findViewWithTag("head:$source"))
+
+    /** OK on [id] and Back, slow, quick and again: the same card, the page not moved by a pixel. */
+    private fun thereAndBack(id: String, heading: ListSource) {
+        assertTrue(view().findViewWithTag<View>("card:$id").requestFocus()); idle(1500)
+        val at = pageAt; val place = box(focus()!!)
+        assertTrue("$id: its heading at first", group(heading))
+        for (wait in listOf(1500L, 0L, 1500L)) {
+            openFrom(id); key(KeyEvent.KEYCODE_BACK); home(); idle(wait)
+            assertEquals("card:$id", where())
+            idle(1500)
+            assertEquals("$id: the page did not move", at, pageAt)
+            assertEquals("$id: nor the card", place, box(focus()!!))
+            assertTrue("$id: its heading after Back", group(heading))
+        }
+    }
+
+    private fun backStaysPut(large: Boolean) {
+        myLists(large)
+        Settings.watchlists(home).create("Empty One", null)
+        redraw()
+        thereAndBack("wl:Films Only", ListSource.WATCHLISTS) // the Google TV's case: the page stands at the group's heading
+        assertTrue("$pageAt", pageAt > 0)
+        thereAndBack("wl:Empty One", ListSource.WATCHLISTS)
+        thereAndBack("liked:seasons", ListSource.LIKED)
+        thereAndBack("lbx:letterboxd-list-criterion", ListSource.LETTERBOXD) // the lowest row
+        assertTrue(up().let { where() } != "card:lbx:letterboxd-list-criterion")
+        pin("lbx:letterboxd-list-horror", "wl:Films Only") // Main's case: the page's first row, under Filter and Sort
+        for (id in listOf("lbx:letterboxd-list-horror", "wl:Films Only")) {
+            getField<ViewGroup>(view(), "scroll").scrollTo(0, 0)
+            assertTrue(view().findViewWithTag<View>("card:lbx:letterboxd-list-horror").requestFocus()); idle(1500)
+            thereAndBack(id, ListSource.PINNED)
+            assertEquals(0, pageAt)
+            barInSight()
+        }
+    }
+    @Test fun backLeavesThePageWhereItWas() = backStaysPut(false)
+    @Test fun backLeavesThePageWhereItWasAtLarge() = backStaysPut(true)
+
+    @Test fun backAfterNotifyMeRedrewThePageLeavesItWhereItWas() {
+        myLists()
+        pin("lbx:letterboxd-list-horror")
+        openFrom("lbx:letterboxd-list-horror")
+        toggle("Films Only", 9)
+        redraw() // what a check's answer does to the page behind the list
+        view().update(getField<List<ListGroup>>(view(), "groups"), force = true); idle(400)
+        back()
+        assertEquals("card:lbx:letterboxd-list-horror", where())
+        assertEquals(0, pageAt)
+        barInSight()
+    }
+
+    private fun backBringsItIntoSight(large: Boolean) {
+        myLists(large)
+        pin("wl:Films Only")
+        val low = "lbx:letterboxd-list-criterion"
+        openFrom("wl:Films Only")
+        getField<ViewGroup>(view(), "scroll").scrollTo(0, 0)
+        assertFalse("off screen at first", onScreen(view().findViewWithTag("card:$low")))
+        callInstanceMethod<Any?>(page, "open", ClassParameter.from(ListEntry::class.java, view().entry(low))); settle() // the Index switched the list
+        back()
+        assertEquals("card:$low", where())
+        assertTrue(seen(), onScreen() && group(ListSource.LETTERBOXD))
+        // Its own row already had the remote, but the page behind it was drawn again from the top.
+        openFrom(low)
+        redraw(); view().update(getField<List<ListGroup>>(view(), "groups"), force = true); idle(400)
+        getField<ViewGroup>(view(), "scroll").scrollTo(0, 0)
+        assertFalse(onScreen(view().findViewWithTag("card:$low")))
+        back()
+        assertEquals("card:$low", where())
+        assertTrue(seen(), onScreen() && group(ListSource.LETTERBOXD))
+    }
+    @Test fun backBringsACardThatIsOffScreenIntoSight() = backBringsItIntoSight(false)
+    @Test fun backBringsACardThatIsOffScreenIntoSightAtLarge() = backBringsItIntoSight(true)
+
     @Test fun aChangeWithTheIndexOpenKeepsItsRowAndThePageBehindInPlace() {
         myLists()
         lower()

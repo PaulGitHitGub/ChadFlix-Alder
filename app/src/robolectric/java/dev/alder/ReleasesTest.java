@@ -589,6 +589,22 @@ public class ReleasesTest {
         assertSame(counted,getField(activity,"weekTotal"));
     }
 
+    /** The day numbers show whole: digits end on the baseline, which must lie inside the number's box and the head's. */
+    @Test public void dayNumbersKeepTheirFeetAtLargeText() throws Exception {
+        launch(115);
+        android.view.ViewGroup agenda = getField(activity,"agenda");
+        int heads = 0;
+        for (int i = 0; i < agenda.getChildCount(); i++) {
+            if (!(agenda.getChildAt(i) instanceof android.widget.LinearLayout) || ((android.widget.LinearLayout) agenda.getChildAt(i)).getChildCount() != 4) continue;
+            android.widget.LinearLayout head = (android.widget.LinearLayout) agenda.getChildAt(i);
+            TextView number = (TextView) head.getChildAt(1);
+            assertTrue(number.getBaseline() + " in " + number.getHeight(), number.getBaseline() <= number.getHeight());
+            assertTrue(number.getTop() + number.getBaseline() <= head.getHeight());
+            heads++;
+        }
+        assertTrue(heads > 0);
+    }
+
     @Test public void savedCountFits100() throws Exception { savedCountFits(100); }
     @Test public void savedCountFits115() throws Exception { savedCountFits(115); }
 

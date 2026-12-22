@@ -919,15 +919,10 @@ abstract class ExploreScreen : Screen() {
             val band = row
             val column = band.childCount
             val listed = meta.letterboxdPoster?.picture ?: meta.poster
-            // A watchlist shows a rated poster saved from Ask AI plain, as Home does, falling back to it.
-            val poster = when {
-                aiSearch -> aiPoster(meta.id, listed)
-                watchlist != null -> Images.shownPoster(meta.id, listed)
-                else -> listed
-            }
+            val poster = Images.shownPoster(meta.id, listed) // never a rated one; what's saved from here keeps [listed]
             val card = MediaCardView(this@ExploreScreen,meta.name,poster,null,widthPx = cellWidth,heightPx = cellHeight,
                 dimAlpha = 0f,fadeIn = false,home = true).apply {
-                if (!aiSearch) posterFallback = meta.letterboxdPoster?.wrapper ?: listed.takeIf { it != poster }
+                if (!aiSearch) posterFallback = meta.letterboxdPoster?.wrapper
                 saved?.part?.let(::showPart)
                 if (watchlist != null) bindWatchState(this, meta)
                 // ChadFlix: "In Cinemas" or "Watched" (a Letterboxd list, a watchlist, a filmography)
@@ -950,7 +945,7 @@ abstract class ExploreScreen : Screen() {
             var resolving = false
             fun openTitle(id: String, save: Boolean) {
                 // What's saved from here (Like, a watchlist, the title page, the player) keeps the listed poster, never only MetaHub's
-                // guess; Home and watchlists draw a rated one plain ([Images.shownPoster]).
+                // guess; every card draws a rated one plain ([plainPoster]).
                 if (save) holdMenu(WatchTitle(id,meta.type,meta.name,listed,meta.background).withMeta(meta))
                 else startActivity(Intent(this@ExploreScreen,DetailsActivity::class.java).putExtra("id",id).putExtra("type",meta.type)
                     .putExtra("name",meta.name).putExtra("poster",listed).putExtra("background",Tmdb.savedBackdrop(meta.id) ?: meta.background).apply { // the kept title-free one first
@@ -1301,15 +1296,19 @@ abstract class ExploreScreen : Screen() {
         infoOverview.includeFontPadding = false
         infoOverview.setLineSpacing(LIST_LINE * resources.displayMetrics.density - infoOverview.paint.getFontMetricsInt(null), 1f)
         infoFaces = castFaces()
+        // The TV's Largest text is taller than the facts' 18 dp row: the row takes the room from the gaps over and under
+        // it, so nothing else on the page moves.
+        infoFacts.measure(0, 0)
+        val grow = maxOf(0, infoFacts.measuredHeight - dp(18))
         infoBody = column(Gravity.START).apply {
             addView(LinearLayout(this@ExploreScreen).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 addView(infoFacts, LinearLayout.LayoutParams(-2, -2))
                 addView(infoScores, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(14) })
-            }, LinearLayout.LayoutParams(-2, dp(18)).apply { topMargin = dp(4) })
+            }, LinearLayout.LayoutParams(-2, dp(18) + grow).apply { topMargin = dp(4) - grow / 2 })
             // Every layout's plot box ends 7 dp before the cast row.
             val plotHeight = if (aiSearch) 96 - AI_QUESTION_ROOM else 96
-            addView(infoOverview, LinearLayout.LayoutParams(textW, dp(plotHeight)).apply { topMargin = dp(6) })
+            addView(infoOverview, LinearLayout.LayoutParams(textW, dp(plotHeight)).apply { topMargin = dp(6) - (grow - grow / 2) })
             addView(infoFaces, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(7) })
             visibility = View.INVISIBLE
         }
@@ -1471,8 +1470,7 @@ abstract class ExploreScreen : Screen() {
         val exact = aiSearch && meta.type != "movie" && meta.type != "series"
         val art = meta.background ?: when {
             !exact && meta.savedPart == null -> Images.backgroundFor(meta.id)
-            aiSearch -> aiPoster(meta.id, meta.poster)
-            else -> meta.poster
+            else -> plainPoster(meta.id, meta.poster)
         }
         if (aiSearch) picture.fitArtwork(exact && meta.background == null)
         if (art == null) {

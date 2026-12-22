@@ -906,10 +906,11 @@ class MainActivity : Screen() {
         val newActivity: Boolean = false,
         val rowGenres: Set<String> = emptySet(),
         val release: ReleaseMovie? = null,
-        val posterFallback: String? = null, // ChadFlix: the saved poster, when [plainPoster] shows another
+        val posterFallback: String? = null, // ChadFlix: the saved (rated) poster, when [plainPoster] shows another: never drawn
         val posterBackup: String? = null, // ChadFlix: MetaHub's poster, tried when the saved one fails, before the title's art
     ) {
         val savedPoster get() = posterFallback ?: poster // what's handed on and saved: the saved one, or MetaHub's when none was saved
+        val withheld get() = poster == null && posterFallback != null // a rated poster, and no plain one
         var onContinue = false // a Continue Watching card's title ([Row])
         var nextCode: String? = null // the episode a show's "Ends at" is about, set with [timing]
         var timingMeta: Meta? = null
@@ -1247,7 +1248,7 @@ class MainActivity : Screen() {
                 if (answers.containsKey(key)) return@forEachIndexed
                 val kept = sources.map { (c, _) -> (c.addon.savedCatalog(c, picked) ?: return@forEachIndexed) to true }
                 answers.putIfAbsent(key, kept)
-                if (i < 2) kept.flatMap { it.first }.take(FIRST).forEach { m -> m.poster?.let { Images.prefetch(it, dp(CARD_W)) } } // a poster-less card's art is decoded wider ([MediaCardView])
+                if (i < 2) kept.flatMap { it.first }.take(FIRST).forEach { m -> plainPoster(m.id, m.poster)?.let { Images.prefetch(it, dp(CARD_W)) } } // a poster-less card's art is decoded wider ([MediaCardView])
                 // The first title's full-screen art too, so the page opens on its own picture, not the last page's.
                 if (i == 0) kept.firstOrNull()?.first?.firstOrNull()?.let { Tmdb.savedBackdrop(it.id) ?: it.background } // as metaItem picks
                     ?.let { Images.prefetch(it, artW, look = shaded) }
@@ -1916,7 +1917,7 @@ class MainActivity : Screen() {
             addView(avatar, FrameLayout.LayoutParams(dp(30), dp(30)))
         }
         // Every destination in one dark capsule, Search first as an icon (Left from Home), like Google TV's top bar.
-        val nav = LinearLayout(this).apply {
+        val nav = NavBar(this).apply {
             navBar = this
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(4), dp(4), dp(4), dp(4))
@@ -4422,12 +4423,12 @@ class MainActivity : Screen() {
             else -> null
         }
         val count = if (status == null) entries.size else null
-        if (cover.status == status && cover.count == count && (cover.pictures.isNotEmpty() || entries.none { it.poster != null })) return
+        if (cover.status == status && cover.count == count && (cover.pictures.isNotEmpty() || entries.none { plainPoster(it.id, it.poster) != null })) return
         val sameFace = cover.pictures.isNotEmpty() && entries.isNotEmpty() && status == null && cover.status == null
         cover.count = count
         cover.status = status
         if (expired || entries.isEmpty()) cover.pictures = emptyList()
-        else if (cover.pictures.isEmpty()) cover.pictures = LetterboxdLanding.pick(entries) { it.poster != null }
+        else if (cover.pictures.isEmpty()) cover.pictures = LetterboxdLanding.pick(entries) { plainPoster(it.id, it.poster) != null }
         // A-513: a list with no pictures to show says what it holds ("No movies to show.", "12 Movies"), so it doesn't look
         // unloaded; the sentence is the tile's only (O-6: the caption says "0 Movies").
         cover.faceStatus = if (expired) status else status?.let { "" } ?: (if (count == 0) getString(R.string.lbx_no_films)
@@ -5814,7 +5815,6 @@ class MainActivity : Screen() {
                 }
                 return@apply
             }
-            posterFallback = item.posterFallback
             // posterhd: a catalog poster that fails tries MetaHub's for an IMDb title before the stretched 16:9 art. Made with the
             // card, not with every catalog item's data.
             posterBackup = item.posterBackup ?: item.poster?.let { listed ->
@@ -5852,7 +5852,8 @@ class MainActivity : Screen() {
                 setOnClickListener { if ((cover.count ?: 0) > 0) openList(cover.catalog, item.name) }
                 return@apply
             }
-            onRequestMeta = { if (!homeRow || !held) fill(item) }
+            // ChadFlix: a rated poster left off with nothing in its place asks for no details the card didn't need before.
+            onRequestMeta = { if ((!homeRow || !held) && (wantsMeta || !item.withheld || item.id in metas)) fill(item) }
             item.onFill += {
                 setNewEpisodes(item.newEpisodeCount)
                 logoUrl = item.logo
@@ -6338,14 +6339,18 @@ class MainActivity : Screen() {
     private fun metaItem(m: Meta, rowGenres: Set<String> = emptySet(), newActivity: Boolean = false) =
         metaRowItem(m, rowGenres, newActivity, null)
 
-    private fun metaRowItem(m: Meta, rowGenres: Set<String>, newActivity: Boolean, listTitle: ListTitle?) = Item(
-        m.id, m.type, m.name, m.letterboxdPoster?.picture ?: listTitle?.poster ?: m.poster, Tmdb.savedBackdrop(m.id) ?: m.background, // a kept title-free one only
-        m.logo ?: Images.logoFor(m.id) ?: m.poster?.takeIf { isLiveType(m.type) && m.posterShape in listOf("square", "landscape") },
-        if (m.activity == null) m.description.orEmpty() else "", facts(m),
-        null, 0f, resume = false, catalogTrailers = m.trailerStreams, letterboxdPoster = m.letterboxdPoster, activity = m.activity,
-        catalogTrailerYtId = m.trailerYtId, newActivity = newActivity, rowGenres = rowGenres,
-        posterFallback = listTitle?.posterFallback?.takeIf { m.letterboxdPoster == null },
-    ).apply { if (canSave) Plots.best(id, about) }
+    private fun metaRowItem(m: Meta, rowGenres: Set<String>, newActivity: Boolean, listTitle: ListTitle?): Item {
+        val listed = m.letterboxdPoster?.picture ?: listTitle?.poster ?: m.poster
+        val shown = Images.shownPoster(m.id, listed) // never a rated one, worked out once here
+        return Item(
+            m.id, m.type, m.name, shown, Tmdb.savedBackdrop(m.id) ?: m.background, // a kept title-free one only
+            m.logo ?: Images.logoFor(m.id) ?: m.poster?.takeIf { isLiveType(m.type) && m.posterShape in listOf("square", "landscape") },
+            if (m.activity == null) m.description.orEmpty() else "", facts(m),
+            null, 0f, resume = false, catalogTrailers = m.trailerStreams, letterboxdPoster = m.letterboxdPoster, activity = m.activity,
+            catalogTrailerYtId = m.trailerYtId, newActivity = newActivity, rowGenres = rowGenres,
+            posterFallback = listTitle?.posterFallback?.takeIf { m.letterboxdPoster == null } ?: listed.takeIf { it != shown },
+        ).apply { if (canSave) Plots.best(id, about) }
+    }
 
     private data class HomeLibrary(
         val list: List<JSONObject>,
@@ -6398,7 +6403,7 @@ class MainActivity : Screen() {
         val saved = item.text("poster")
         // ChadFlix: no saved poster, or a saved one that fails: MetaHub's for an IMDb title before the 16:9 art (posterhd).
         val plain = metahubPoster(id)
-        val poster = Images.shownPoster(id, saved) ?: plain
+        val poster = Images.shownPoster(id, saved) ?: plain.takeIf { saved == null }
         return Item(
             id, type, item.text("name")?.takeIf { it.isNotBlank() } ?: getString(R.string.addons_unavailable), poster,
             null, Images.logoFor(id), "", emptyList(), videoId, progress,

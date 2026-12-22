@@ -94,7 +94,7 @@ object WatchNext {
                             put(WatchNextPrograms.COLUMN_SEASON_DISPLAY_NUMBER, numbers.first.toString())
                             put(WatchNextPrograms.COLUMN_EPISODE_DISPLAY_NUMBER, numbers.second.toString())
                         }
-                        put(WatchNextPrograms.COLUMN_POSTER_ART_URI, art ?: poster)
+                        put(WatchNextPrograms.COLUMN_POSTER_ART_URI, art ?: plainPoster(item.optString("_id"), item.text("poster"))?.let(Images::sharp))
                         put(WatchNextPrograms.COLUMN_POSTER_ART_ASPECT_RATIO,
                             if (art != null) WatchNextPrograms.ASPECT_RATIO_16_9 else WatchNextPrograms.ASPECT_RATIO_2_3)
                         put(WatchNextPrograms.COLUMN_LAST_PLAYBACK_POSITION_MILLIS, state.optLong("timeOffset").toInt())
