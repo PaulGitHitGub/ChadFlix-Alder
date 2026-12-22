@@ -262,7 +262,8 @@ internal class MyListsView(private val s: Screen, val host: Host, topPx: Int, he
         OpenedListActivity.landing = null
         card.requestFocus()
         markIndex()
-        afterLayout { if (card.isAttachedToWindow) scrollToView(card, heading = false) } // a new catalogue has no layout yet
+        // As when the remote goes there: the page stays put while the row and its heading are in sight. A new catalogue has no layout yet.
+        afterLayout { if (card.isAttachedToWindow) keepRowVisible(navRows.indexOfFirst { card in it.views }) }
     }
 
     fun entry(id: String) = byId[id]
