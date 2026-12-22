@@ -4715,22 +4715,22 @@ class MainActivity : Screen() {
             getString(R.string.mylists_nothing_to_notify), "", emptyList(), getString(R.string.mylists_press_bell), "", "",
             dashed = R.drawable.ic_bell, inert = true)), "0", false, single = true)
         val next = waiting.mapNotNull { it.day }.filter { it >= day }.minOrNull()
-        /** "4 Titles · 3 Ready": the count, then what is ready or next in tungsten. */
-        fun line(count: Int, lit: String?) = android.text.SpannableStringBuilder(plural(R.plurals.saved_titles, count)).apply {
+        /** "4 Titles · 3 Ready": the count, then what is next in tungsten, or how many are ready in red (design rule 5). */
+        fun line(count: Int, lit: String?, color: Int = TUNGSTEN) = android.text.SpannableStringBuilder(plural(R.plurals.saved_titles, count)).apply {
             if (lit == null) return@apply
             append(MyListsView.DOT)
             val at = length
             append(lit)
-            setSpan(android.text.style.ForegroundColorSpan(TUNGSTEN), at, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            setSpan(android.text.style.ForegroundColorSpan(color), at, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         val part = getString(R.string.mylists_part_of_notify)
         // Notify Me checks its titles every day: it is always "Updated Today" (owner note 8).
         val today = getString(R.string.mylists_updated_today)
-        /** "4 Titles · 3 Ready · 1 Waiting · Updated Today", the ready count in tungsten. */
-        val counts = line(titles.size, plural(R.plurals.notify_ready, ready.size)).append(MyListsView.DOT).append(plural(R.plurals.notify_waiting, waiting.size))
+        /** "4 Titles · 3 Ready · 1 Waiting · Updated Today", the ready count in red. */
+        val counts = line(titles.size, plural(R.plurals.notify_ready, ready.size), HomeStyle.LIST_RED).append(MyListsView.DOT).append(plural(R.plurals.notify_waiting, waiting.size))
             .append(MyListsView.DOT).append(today)
         val entries = listOf(
-            ListEntry("notify", ListSource.NOTIFY, name, name, titles, line(titles.size, plural(R.plurals.notify_ready, ready.size).takeIf { ready.isNotEmpty() }),
+            ListEntry("notify", ListSource.NOTIFY, name, name, titles, line(titles.size, plural(R.plurals.notify_ready, ready.size).takeIf { ready.isNotEmpty() }, HomeStyle.LIST_RED),
                 plural(R.plurals.notify_waiting, waiting.size) + MyListsView.DOT + today, counts, news = news,
                 emptyLine = getString(R.string.mylists_press_bell)),
             ListEntry("notify:ready", ListSource.NOTIFY, getString(R.string.notify_ready_now), getString(R.string.notify_ready_now), ready.map(::title),
@@ -4907,13 +4907,13 @@ class MainActivity : Screen() {
                 tag = newTag.takeIf { m.id in fresh }, tagStart = true) }
             val count = plural(R.plurals.saved_titles, metas.size)
             val news = fresh.size
-            /** "87 Titles · 5 New", the new count in tungsten. */
+            /** "87 Titles · 5 New", the new count in red (design rule 5). */
             val counted = android.text.SpannableStringBuilder(count).apply {
                 if (news == 0) return@apply
                 append(MyListsView.DOT)
                 val from = length
                 append(newCountLabel(news))
-                setSpan(android.text.style.ForegroundColorSpan(TUNGSTEN), from, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                setSpan(android.text.style.ForegroundColorSpan(HomeStyle.LIST_RED), from, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
             val updated = at.takeIf { it > 0 }?.let(::updatedLine).orEmpty()
             val meta = android.text.SpannableStringBuilder(counted).apply { if (updated.isNotEmpty()) append(MyListsView.DOT).append(updated) }

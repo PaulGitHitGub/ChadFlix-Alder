@@ -339,6 +339,15 @@ class OpenedListTest {
         val s = if (large) "-large" else ""
         myLists(large)
         assertTrue(words(view()).contains("87 Titles · 5 New"))
+        // Design rule 5: counts of something new or newly ready are red, as are the Index's dots.
+        for (count in listOf("5 New", "3 Ready", "With Updates")) {
+            val colors = texts(view()).mapNotNull { t -> (t.text as? android.text.Spanned)?.let { s ->
+                val at = s.toString().indexOf(count)
+                if (at < 0) null else s.getSpans(at, at + count.length, android.text.style.ForegroundColorSpan::class.java).single().foregroundColor } }
+            assertTrue(count, colors.isNotEmpty() && colors.all { it == HomeStyle.LIST_RED })
+        }
+        val dots = getField<Any>(view(), "side").let { getField<List<Any>>(it, "rows") }.mapNotNull { getField<View?>(it, "dot") }
+        assertTrue(dots.isNotEmpty() && dots.all { (it.background as android.graphics.drawable.GradientDrawable).color!!.defaultColor == HomeStyle.LIST_RED })
         openFrom("lbx:letterboxd-watchlist")
         assertEquals("Dune: Part Two", where())
         assertEquals("1 of 87", position())

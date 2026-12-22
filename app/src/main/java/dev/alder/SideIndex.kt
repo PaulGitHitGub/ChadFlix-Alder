@@ -150,7 +150,7 @@ internal class SideIndex<G : Any, E : Any>(private val s: Screen, private val to
 
     // ---------- the rail ----------
 
-    /** One icon per group where its Index row would be, [Icon.news] with the tungsten dot. */
+    /** One icon per group where its Index row would be, [Icon.news] with the red dot. */
     fun buildRail(groups: List<Icon<G>>) {
         strip.removeAllViews()
         icons.clear()
@@ -160,7 +160,7 @@ internal class SideIndex<G : Any, E : Any>(private val s: Screen, private val to
             val circle = FrameLayout(s).apply {
                 clipChildren = false
                 addView(glyph, FrameLayout.LayoutParams(railGlyph, railGlyph, Gravity.CENTER))
-                if (g.news) addView(View(s).apply { background = pill(Screen.TUNGSTEN) },
+                if (g.news) addView(View(s).apply { background = pill(HomeStyle.LIST_RED) },
                     FrameLayout.LayoutParams(u(12), u(12), Gravity.TOP or Gravity.END).apply { topMargin = u(6); marginEnd = u(6) })
             }
             strip.addView(circle, FrameLayout.LayoutParams(railD, railD).apply { leftMargin = idxX; topMargin = i * railPitch })
@@ -235,7 +235,7 @@ internal class SideIndex<G : Any, E : Any>(private val s: Screen, private val to
             setSingleLine(); ellipsize = TextUtils.TruncateAt.END
         }
         val countView = text(count, if (sub) 25 else 26, if (sub) 500 else 600, if (sub) Screen.TEXT_3 else Screen.TEXT_2).apply { setSingleLine() }
-        val dotRest = if (news) pill(Screen.TUNGSTEN) else null
+        val dotRest = if (news) pill(HomeStyle.LIST_RED) else null
         val dot = if (news) View(s).apply { background = dotRest } else null
         val row = LinearLayout(s).apply {
             gravity = Gravity.CENTER_VERTICAL
