@@ -677,7 +677,7 @@ class SettingsActivity : Screen() {
         }
         val label = text(group.words, BODY, bold = true, color = TEXT_2)
         val badge = View(this).apply {
-            background = rounded(TUNGSTEN, 3)
+            background = rounded(HomeStyle.LIST_RED, 3)
             visibility = if (group == Group.ABOUT && Updates.hasUpdate(this@SettingsActivity)) View.VISIBLE else View.GONE
         }
         val row = LinearLayout(this).apply {

@@ -1967,7 +1967,7 @@ class MainActivity : Screen() {
         header.addView(settingsGear, FrameLayout.LayoutParams(dp(44), dp(32), Gravity.END or Gravity.CENTER_VERTICAL))
         bell = Bell(this, header, settingsGear) { has -> if (has) styleNav() else main.post { styleNav() } } // as the gear's
         val dot = View(this).apply {
-            background = rounded(TUNGSTEN, 4)
+            background = rounded(HomeStyle.LIST_RED, 4)
             elevation = dp(4).toFloat()
             visibility = if (Updates.hasUpdate(this@MainActivity)) View.VISIBLE else View.GONE
         }

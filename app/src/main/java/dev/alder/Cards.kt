@@ -1082,7 +1082,7 @@ internal class MediaCardView(
             background = if (!isNew) pill else android.graphics.drawable.LayerDrawable(arrayOf(pill,
                 GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
-                    setColor(HomeStyle.RED)
+                    setColor(HomeStyle.LIST_RED)
                     setStroke(screen.dp(1), HomeStyle.BLACK)
                 })).apply {
                     setLayerSize(1, screen.dp(9), screen.dp(9))
