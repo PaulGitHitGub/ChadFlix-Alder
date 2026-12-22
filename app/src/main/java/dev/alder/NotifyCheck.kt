@@ -225,11 +225,12 @@ internal object NotifyChecks {
         }
     }
 
-    fun start(s: Screen, manual: String? = null) {
+    /** [turned]: the title page of [manual] turned to Play while it waited. Asked even if just checked, and remembered. */
+    @JvmOverloads fun start(s: Screen, manual: String? = null, turned: Boolean = false) {
         val store = NotifyMe.store(s)
         val list = store.list ?: return s.notifyToast(R.string.notify_storage)
         val now = System.currentTimeMillis()
-        val due = list.due(now, localEpochDay(now), manual)
+        val due = list.due(now, localEpochDay(now), manual, turned)
         // A probe still unwinding after its check gave up; one the episode check is making now is waited for in [turn].
         if (!s.resumedNow || active != null || inFlight.get() && !turn.isLocked || due.isEmpty()) return
         val profile = Profiles.active(s) ?: return
@@ -299,7 +300,7 @@ internal object NotifyChecks {
             }
             fun record(found: Boolean?, label: String? = null, quality: String? = null) {
                 val f = current ?: return
-                val result = f.checked(System.currentTimeMillis(), found, label, quality)
+                val result = f.checked(System.currentTimeMillis(), found, label, quality).let { if (turned) it.copy(turned = true) else it }
                 save(store.list!!.replace(f, result))
                 if (!f.alerted && result.unread) {
                     arrivals += result

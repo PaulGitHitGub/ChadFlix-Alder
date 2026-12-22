@@ -24,6 +24,7 @@ internal data class NotifyFilm @JvmOverloads constructor(
     val show: ShowAlert? = null,
     val posterAsked: Long = 0, // ChadFlix: when TMDB last answered with no poster for it ([POSTER_RETRY])
     val friend: FriendNote? = null, // Only on a Letterboxd friend's row in the center ([FriendAlerts]).
+    val turned: Boolean = false, // Asked once because its title page turned to Play while it still waited.
 ) {
     /** [savedTier] as shown: the large dot, on alerts saved before it too, so the saved form stays. */
     val tier get() = savedTier?.replace(" · ", HomeStyle.SEP)
@@ -48,7 +49,7 @@ internal data class NotifyFilm @JvmOverloads constructor(
     fun json() = JSONObject().put("id", id).put("name", name).put("added", added).putOpt("year", year)
         .putOpt("path", path).putOpt("tmdb", tmdb).putOpt("day", day).put("attempt", attempt)
         .put("checked", checked).put("match", match).put("alerted", alerted).put("unread", unread).putOpt("tier", savedTier)
-        .apply { if (posterAsked > 0) put("asked", posterAsked) }
+        .apply { if (posterAsked > 0) put("asked", posterAsked); if (turned) put("turned", true) }
 
     companion object {
         const val POSTER_RETRY = 7 * 24 * 3600_000L
@@ -62,7 +63,8 @@ internal data class NotifyFilm @JvmOverloads constructor(
         fun read(j: JSONObject) = NotifyFilm(j.getString("id"), j.getString("name"), j.getLong("added"),
             j.text("year"), j.text("path"), j.text("tmdb"), if (j.has("day")) j.getLong("day") else null,
             j.getLong("attempt"), j.getLong("checked"), j.getLong("match"), j.getBoolean("alerted"), j.getBoolean("unread"),
-            savedTier = j.text("tier")?.takeIf { it.length <= 40 && "://" !in it }, posterAsked = j.optLong("asked")).also {
+            savedTier = j.text("tier")?.takeIf { it.length <= 40 && "://" !in it }, posterAsked = j.optLong("asked"),
+            turned = j.optBoolean("turned")).also {
             require(validId(it.id) && (it.tmdb == null || tmdbMovie.matches(it.tmdb)) && it.name.isNotBlank())
             require(it.path == null || posterPath.matches(it.path))
             require(it.day == null || it.day in -100000L..300000L)
@@ -94,9 +96,9 @@ internal data class NotifyList @JvmOverloads constructor(val films: List<NotifyF
             path = twin.path ?: mapped.path, added = minOf(old.added, twin.added)))
     }
 
-    fun due(now: Long, today: Long, manual: String? = null): List<NotifyFilm> {
+    fun due(now: Long, today: Long, manual: String? = null, again: Boolean = false): List<NotifyFilm> {
         if (cooldown - now in 1..MAX_RETRY) return emptyList()
-        if (manual != null) return listOfNotNull(find(manual)?.takeUnless { now - it.attempt in 0 until RECHECK && it.attempt != 0L })
+        if (manual != null) return listOfNotNull(find(manual)?.takeUnless { !again && now - it.attempt in 0 until RECHECK && it.attempt != 0L })
         if (batch > 0 && now - batch in 0 until SIX_HOURS) return emptyList()
         fun near(f: NotifyFilm) = !f.ready && f.day != null && f.day <= today + 7
         return films.filter {
