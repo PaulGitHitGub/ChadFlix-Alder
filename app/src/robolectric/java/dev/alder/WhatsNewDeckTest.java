@@ -340,6 +340,55 @@ public class WhatsNewDeckTest {
         }
     }
 
+    /** A TV's full screenshot, whatever file is asked for: its bounds, then its pixels at the size asked for. */
+    @org.robolectric.annotation.Implements(android.graphics.BitmapFactory.class)
+    public static class FullScreenshot {
+        static volatile Thread thread; // the page's: only it asks for the bounds
+        static final java.util.concurrent.atomic.AtomicInteger now = new java.util.concurrent.atomic.AtomicInteger();
+        static final java.util.concurrent.atomic.AtomicInteger most = new java.util.concurrent.atomic.AtomicInteger();
+        @org.robolectric.annotation.Implementation
+        protected static Bitmap decodeStream(java.io.InputStream in, android.graphics.Rect pad, android.graphics.BitmapFactory.Options opts) {
+            if (opts == null) return Bitmap.createBitmap(96, 54, Bitmap.Config.ARGB_8888); // the page's other art
+            opts.outWidth = 1920;
+            opts.outHeight = 1080;
+            if (opts.inJustDecodeBounds) { thread = Thread.currentThread(); return null; }
+            // Only the page's own reads: Settings decodes its subtitle scene behind it.
+            if (java.util.Arrays.stream(new Throwable().getStackTrace()).anyMatch(s -> s.getMethodName().contains("whatsNew"))) {
+                most.accumulateAndGet(now.incrementAndGet(), Math::max);
+                try { Thread.sleep(60); } catch (InterruptedException e) { throw new AssertionError(e); }
+                now.decrementAndGet();
+            }
+            int by = Math.max(1, opts.inSampleSize);
+            return Bitmap.createBitmap(1920 / by, 1080 / by, Bitmap.Config.ARGB_8888);
+        }
+    }
+
+    /** What's New ships 1920 x 1080 pictures: shown pixel for pixel in the slot, never stretched, and never kept whole. */
+    @Test @Config(shadows=FullScreenshot.class) public void aFullScreenshotIsKeptAtTheSlotsSize() {
+        FullScreenshot.thread = null;
+        open("1.4-chadflix.29");
+        ImageView shown = pictureView();
+        Bitmap art = art(shown);
+        assertNotNull(FullScreenshot.thread);
+        assertNotSame("off the main thread", Looper.getMainLooper().getThread(), FullScreenshot.thread);
+        assertEquals("the slot", 1040, shown.getWidth());
+        assertEquals("not halved to 960 and stretched", 1042, art.getWidth()); // 16:9 over the slot's 1040 x 586: a pixel cut at each side
+        assertEquals(586, art.getHeight());
+        float[] drawn = new float[9];
+        shown.getImageMatrix().getValues(drawn);
+        assertEquals("pixel for pixel", 1f, drawn[android.graphics.Matrix.MSCALE_X] * shown.getDrawable().getIntrinsicWidth() / art.getWidth(), 0.001f);
+    }
+
+    /** Paging quickly: whole screenshots are decoded one after the other, never several in memory at once. */
+    @Test @Config(shadows=FullScreenshot.class) public void quickPagingDecodesOneAtATime() {
+        FullScreenshot.most.set(0);
+        open("1.4-chadflix.28"); // pages: six pictures
+        for (int i = 0; i < 5; i++) press(KeyEvent.KEYCODE_DPAD_RIGHT);
+        art(pictureView());
+        idle();
+        assertEquals(1, FullScreenshot.most.get());
+    }
+
     @Test @Config(shadows=Decoder.class) public void failedJumpClearsBothLayers() {
         open("1.4-chadflix.28");
         ImageView top = pictureView();
