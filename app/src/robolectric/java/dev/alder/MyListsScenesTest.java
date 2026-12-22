@@ -587,4 +587,23 @@ public class MyListsScenesTest {
         assertTrue(words(screen.getWindow().getDecorView()).contains("Press OK to turn on"));
         shot("05-customize-home");
     }
+
+    /** Customize Home's My Lists with [full] or no lists, none on: a column with no rows says so. */
+    private void noListOn(boolean full, String shot) throws Exception {
+        myLists(full, false);
+        controller.pause().stop().destroy();
+        ActivityController<SettingsActivity> c = Robolectric.buildActivity(SettingsActivity.class,
+            new Intent().putExtra(MyListsKt.CUSTOMIZE_EXTRA, "mylists")).setup();
+        controller = c;
+        screen = c.get();
+        idle(400);
+        shot(shot);
+        String panel = words(screen.getWindow().getDecorView());
+        assertTrue(panel, panel.contains("Nothing is on."));
+        assertEquals(panel, !full, panel.contains("Nothing is off."));
+    }
+
+    @Test public void customizeWithNoLists() throws Exception { noListOn(false, "24-customize-no-lists"); }
+
+    @Test public void customizeWithEveryListOff() throws Exception { noListOn(true, "25-customize-every-list-off"); }
 }

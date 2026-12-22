@@ -868,6 +868,7 @@
     <string name="dubbed_original_hint">%1$s: تنتقل الإصدارات المدبلجة إلى آخر القائمة.</string>
     <string name="dubbed_mine_hint">%1$s: تأتي الإصدارات بلغة الصوت التي اخترتها أولًا. لا يبدأ التشغيل التلقائي إلا إصدارًا بهذه اللغة أو باللغة الاحتياطية؛ وإن لم يوجد، تُفتح قائمة المصادر.</string>
     <string name="quick_pin_hint">%1$s  اضغط مطوّلًا على زر الموافقة لتثبيته.</string>
+    <string name="nothing_on">لا يوجد شيء مفعّل.</string>
     <string name="nothing_off">لا يوجد شيء متوقف.</string>
     <string name="addons_options">خيارات</string>
     <string name="updates_checked_now">لديك أحدث إصدار · تم التحقق الآن</string>

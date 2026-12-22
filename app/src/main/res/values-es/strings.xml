@@ -812,6 +812,7 @@
     <string name="dubbed_original_hint">%1$s: las versiones dobladas van al final de la lista.</string>
     <string name="dubbed_mine_hint">%1$s: las versiones en tu idioma de audio van primero. La reproducción automática solo inicia una en ese idioma o en el alternativo; si no hay ninguna, se abre la lista de fuentes.</string>
     <string name="quick_pin_hint">%1$s  Mantén pulsado OK para fijarlo.</string>
+    <string name="nothing_on">No hay nada activado.</string>
     <string name="nothing_off">No hay nada desactivado.</string>
     <string name="addons_options">Opciones</string>
     <string name="updates_checked_now">Al día · Comprobado ahora</string>
