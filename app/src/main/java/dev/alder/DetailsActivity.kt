@@ -1295,6 +1295,7 @@ class DetailsActivity : Screen() {
         }
         val metadata = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
+            clipChildren = false // each word's shadow runs past its own box; clipped, it showed as a faint rectangle
             if (!detailed) minimumHeight = dp(17) // ChadFlix: a missing certificate or facts doesn't shift the rows below
             certificate?.let { cert ->
                 addView(text(cert, 9.5f, bold = true, color = TEXT_2).apply {
@@ -1319,6 +1320,7 @@ class DetailsActivity : Screen() {
         if (!revealed) hasRatingRow = row.isNotEmpty()
         val line = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
+            clipChildren = false // as above
             if (row.isEmpty()) visibility = View.GONE else addRatingLogos(this, row, scoreGap = 4, previous = previous)
         }
         group.removeAllViews()
