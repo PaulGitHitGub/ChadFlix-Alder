@@ -884,7 +884,7 @@ public class VoiceTest {
         enableSpeech();
         var credits = new JSONObject().put("crew",new JSONArray().put(new JSONObject().put("job","Director").put("name","Denis Villeneuve")));
         var cast = new JSONArray();
-        var actors = List.of("Timothée Chalamet","Zendaya","Rebecca Ferguson","Josh Brolin","Dave Bautista");
+        var actors = List.of("Timothée Chalamet","Zendaya","Rebecca Ferguson","Javier Bardem","Josh Brolin");
         android.util.LruCache<String,Bitmap> cache = getStaticField(Images.class,"cards");
         for (int i=0;i<actors.size();i++) {
             String file = "dune2-c"+i+".jpg";
@@ -2395,7 +2395,7 @@ public class VoiceTest {
 
     /** Round 2's twelve scenes (airesults-20261216/round2/imp/shots), 1920 × 1080, from fixture data. */
     @Test public void round2Scenes() throws Exception {
-        seedCast("movie", List.of("Timothée Chalamet", "Zendaya", "Rebecca Ferguson", "Josh Brolin"), "dune2-c");
+        seedCast("movie", List.of("Timothée Chalamet", "Zendaya", "Rebecca Ferguson", "Javier Bardem"), "dune2-c");
         seedCast("tv", List.of("Louis Hofmann"), "dark-c");
         mode = "grid";
         ask("Slow-Burn Sci-Fi About Grief", false);

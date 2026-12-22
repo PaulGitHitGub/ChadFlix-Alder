@@ -57,7 +57,7 @@ import static org.robolectric.util.ReflectionHelpers.getStaticField;
 @Config(sdk = 29, application = Application.class, qualifiers = "en-rUS-w960dp-h540dp-land-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class CastRowTest {
-    static final List<String> CAST = List.of("Timothée Chalamet", "Zendaya", "Rebecca Ferguson", "Josh Brolin", "Dave Bautista");
+    static final List<String> CAST = List.of("Timothée Chalamet", "Zendaya", "Rebecca Ferguson", "Javier Bardem", "Josh Brolin");
     private static final List<String> SURNAMES = List.of("Benedict Cumberbatch", "Matthew McConaughey", "Christopher Nolan",
         "Scarlett Johansson");
     private static final List<String> PARTS = List.of("Helena Bonham Carter", "Jean-Claude Van Damme",

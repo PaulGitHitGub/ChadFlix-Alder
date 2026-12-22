@@ -345,7 +345,7 @@ public class HorizontalAiScenesTest {
     }
 
     private void seedDuneCast() throws Exception {
-        List<String> names = List.of("Timothée Chalamet", "Zendaya", "Rebecca Ferguson", "Josh Brolin");
+        List<String> names = List.of("Timothée Chalamet", "Zendaya", "Rebecca Ferguson", "Javier Bardem");
         var cast = new JSONArray();
         LruCache<String, Bitmap> cache = getStaticField(Images.class, "cards");
         int width = Math.round(44 * activity.getResources().getDisplayMetrics().density);
