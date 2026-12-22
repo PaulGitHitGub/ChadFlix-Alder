@@ -238,28 +238,28 @@ public class WhatsNewDeckTest {
         press(KeyEvent.KEYCODE_DPAD_CENTER);
         picker = ShadowDialog.getLatestDialog();
         ViewGroup rows = (ViewGroup) picker.getCurrentFocus().getParent();
-        TextView v29 = null;
+        TextView v30 = null;
         for (int i = 0; i < rows.getChildCount(); i++)
-            if (rows.getChildAt(i) instanceof TextView && ((TextView) rows.getChildAt(i)).getText().toString().equals("1.4-chadflix.29"))
-                v29 = (TextView) rows.getChildAt(i);
-        assertNotNull(v29);
-        v29.performClick();
+            if (rows.getChildAt(i) instanceof TextView && ((TextView) rows.getChildAt(i)).getText().toString().equals("1.4-chadflix.30"))
+                v30 = (TextView) rows.getChildAt(i);
+        assertNotNull(v30);
+        v30.performClick();
         idle();
         assertFalse(picker.isShowing());
         assertEquals("deck", focusName());
-        assertTrue(on("Version 1.4-chadflix.29"));
-        assertEquals("1 of 5", count());
-        assertTrue(on("Home Is Back"));
+        assertTrue(on("Version 1.4-chadflix.30"));
+        assertEquals("1 of 15", count());
+        assertTrue(on("My Lists"));
         assertNotNull(pictureView().getDrawable());
         assertNotEquals("a picked version's card 1 glows with its picture", 0xFF34271F, ambient());
-        shot("ref-8-29");
+        shot("ref-8-30");
         press(KeyEvent.KEYCODE_DPAD_DOWN);
         press(KeyEvent.KEYCODE_DPAD_DOWN);
         press(KeyEvent.KEYCODE_DPAD_DOWN);
         press(KeyEvent.KEYCODE_DPAD_DOWN);
-        assertEquals("5 of 5", count());
-        assertTrue(on("Fixes"));
-        shot("ref-8b-29-late");
+        assertEquals("9 of 15", count()); // four stories on, past My Lists' and Notifications' parts
+        assertTrue(on("Watch Party Icon"));
+        shot("ref-8b-30-late");
 
         // Back closes the page.
         press(KeyEvent.KEYCODE_BACK);
@@ -387,7 +387,7 @@ public class WhatsNewDeckTest {
     /** What's New ships 1920 x 1080 pictures: shown pixel for pixel in the slot, never stretched, and never kept whole. */
     @Test @Config(shadows=FullScreenshot.class) public void aFullScreenshotIsKeptAtTheSlotsSize() {
         FullScreenshot.thread = null;
-        open("1.4-chadflix.29");
+        open("1.4-chadflix.31");
         ImageView shown = pictureView();
         Bitmap art = art(shown);
         assertNotNull(FullScreenshot.thread);
