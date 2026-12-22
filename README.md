@@ -24,23 +24,24 @@ are Alder's own: see [Alder](https://github.com/aradhyas8/Alder).
 
 <table>
   <tr>
-    <td width="50%" valign="top"><img src="docs/chadflix/trailer-preview.gif" alt="Trailer preview on Home"><br><b>Trailer Previews.</b> Rest on a movie or show on Home and its trailer plays inside the card.</td>
-    <td width="50%" valign="top"><img src="docs/chadflix/search.jpg" alt="Search"><br><b>Search.</b> The title you rest on fills the top with its trailer, ratings, story and cast. Filters and Sort sit above the posters.</td>
+    <td width="50%" valign="top"><img src="docs/chadflix/calendar.jpg" alt="Release Calendar"><br><b>Release Calendar.</b> See upcoming movie releases laid out by date.</td>
+    <td width="50%" valign="top"><img src="docs/chadflix/tv-calendar.jpg" alt="TV Calendar"><br><b>TV Calendar.</b> See when the shows you're watching have new episodes.</td>
   </tr>
   <tr>
-    <td valign="top"><img src="docs/chadflix/continue-watching.jpg" alt="Continue Watching row"><br><b>Continue Watching.</b> Pick up where you left off. Each poster shows the time left and new episodes, and the one you're on shows when it ends.</td>
-    <td valign="top"><img src="docs/chadflix/directors-cast.jpg" alt="Directors and Cast picker"><br><b>Directors &amp; Cast.</b> Pick a director or actor from a pop-up, or type a name, to see their films.</td>
+    <td width="50%" valign="top"><img src="docs/chadflix/notifications.jpg" alt="Notifications"><br><b>Notifications.</b> The bell tells you when a saved movie is ready to watch or a show has new episodes.</td>
+    <td width="50%" valign="top"><img src="docs/chadflix/notify-me.jpg" alt="Notify Me"><br><b>Notify Me.</b> Save a movie you can't watch yet, and ChadFlix marks it Ready Now once a good copy is found.</td>
   </tr>
   <tr>
-    <td valign="top"><img src="docs/chadflix/letterboxd-friends.jpg" alt="Letterboxd Following"><br><b>Letterboxd Following.</b> See your friends' activity: what they watched, liked and saved.</td>
-    <td valign="top"><img src="docs/chadflix/letterboxd-yours.jpg" alt="Your Letterboxd lists"><br><b>Your Letterboxd.</b> Your watchlist, liked films, diary and recommendations, each as a list.</td>
+    <td width="50%" valign="top"><img src="docs/chadflix/watch-party.jpg" alt="Watch Party"><br><b>Watch Party.</b> Watch a movie in sync with friends, each on their own TV.</td>
+    <td width="50%" valign="top"><img src="docs/chadflix/watch-party-reactions.jpg" alt="Reactions and Chat"><br><b>Reactions and Chat.</b> React with the remote, or pair your phone to type messages.</td>
   </tr>
   <tr>
-    <td valign="top"><img src="docs/chadflix/letterboxd-lists.jpg" alt="Letterboxd lists"><br><b>Letterboxd Lists.</b> Your lists and lists you've liked, with Popular This Week and the Top 250 below.</td>
-    <td valign="top"><img src="docs/chadflix/showing-tile.jpg" alt="Showing tile"><br><b>Showing Tile.</b> The first card of each genre row picks its list, like Trending, New Releases, Most Watched or Top Rated.</td>
+    <td width="50%" valign="top"><img src="docs/chadflix/showing-tile.jpg" alt="Showing Tile"><br><b>Showing Tile.</b> The first card of each genre row picks its list, like Trending, New Releases, Most Watched or Top Rated.</td>
+    <td width="50%" valign="top"><img src="docs/chadflix/customize-home.jpg" alt="Customizable Home Page"><br><b>Customizable Home Page.</b> Turn rows on or off and reorder them, separately for Movies, Shows and Services.</td>
   </tr>
   <tr>
-    <td valign="top"><img src="docs/chadflix/customize-home.jpg" alt="Customize Home"><br><b>Customizable Home Page.</b> Turn rows on or off and reorder them, separately for Movies, Shows, Services and Letterboxd.</td>
+    <td width="50%" valign="top"><img src="docs/chadflix/trailer-preview.gif" alt="Trailer Previews"><br><b>Trailer Previews.</b> Rest on a movie or show on Home and its trailer plays inside the card.</td>
+    <td width="50%" valign="top"><img src="docs/chadflix/directors-cast.jpg" alt="Directors &amp; Cast"><br><b>Directors &amp; Cast.</b> Pick a director or actor from a pop-up, or type a name, to see their films.</td>
   </tr>
 </table>
 
