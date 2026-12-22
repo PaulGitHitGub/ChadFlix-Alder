@@ -919,7 +919,7 @@ internal object HomeStyle {
         return listOfNotNull(genre, list, c.getString(R.string.filter_all).takeIf { all }).joinToString(" · ")
     }
 
-    /** "Action · Trending": the list in red on the row the remote is in, all of it quiet on the others. */
+    /** "Friends Activity · Rated, Liked": the name, then the filters in [color] (none: as the name). */
     fun rowTitle(genre: String, list: String, color: Int?): CharSequence = android.text.SpannableString("$genre · $list").apply {
         if (color != null) setSpan(android.text.style.ForegroundColorSpan(color), genre.length, length, 0)
     }
