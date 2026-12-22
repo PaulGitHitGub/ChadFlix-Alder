@@ -932,7 +932,6 @@
     <string name="notify_off">التنبيه متوقف</string>
     <string name="notify_stop">إيقاف التنبيهات</string>
     <string name="notify_wait">قيد الانتظار</string>
-    <string name="notify_now">متاح الآن</string>
     <string name="notify_home">متاح في أبلغني</string>
     <string name="notify_release_tbd">تاريخ الإصدار غير محدد</string>
     <string name="notify_upcoming">قريبًا</string>

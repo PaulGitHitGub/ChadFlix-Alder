@@ -867,7 +867,6 @@
     <string name="notify_off">सूचना बंद</string>
     <string name="notify_stop">सूचना बंद करें</string>
     <string name="notify_wait">इंतज़ार जारी</string>
-    <string name="notify_now">अब उपलब्ध</string>
     <string name="notify_home">मुझे बताएँ में उपलब्ध</string>
     <string name="notify_release_tbd">रिलीज़ की तारीख तय नहीं</string>
     <string name="notify_upcoming">आगामी</string>

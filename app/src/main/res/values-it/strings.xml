@@ -875,7 +875,6 @@
     <string name="notify_off">Avviso disattivato</string>
     <string name="notify_stop">Disattiva avviso</string>
     <string name="notify_wait">In attesa</string>
-    <string name="notify_now">Ora disponibile</string>
     <string name="notify_home">Disponibili in Avvisami</string>
     <string name="notify_release_tbd">Data di uscita da definire</string>
     <string name="notify_upcoming">In arrivo</string>

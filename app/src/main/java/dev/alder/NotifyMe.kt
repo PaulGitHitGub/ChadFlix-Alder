@@ -316,9 +316,9 @@ internal fun Screen.nowWatchable(arrivals: List<NotifyFilm>) {
         text = value
         setSingleLine(); ellipsize = TextUtils.TruncateAt.END
     })
-    // "● NOW AVAILABLE": a red dot, tungsten words (design C 5). A friend's row or a sign-in problem (All Alerts): the center's words.
+    // "● READY NOW": a red dot, tungsten words (design C 5). A friend's row or a sign-in problem (All Alerts): the center's words.
     val own = if (f.friend != null || f.id == FriendAlerts.SIGNIN) notifyWords(listOf(f)) else null
-    val heading = (own?.first ?: getString(if (f.episode == null) R.string.notify_now else R.string.new_episode)).uppercase(java.util.Locale.getDefault())
+    val heading = (own?.first ?: getString(if (f.episode == null) R.string.notify_ready_now else R.string.new_episode)).uppercase(java.util.Locale.getDefault())
     line(android.text.SpannableString("●  $heading").apply {
         setSpan(android.text.style.ForegroundColorSpan(HomeStyle.LIST_RED), 0, 1, 0)
     }, 8.5f, true, Screen.TUNGSTEN)

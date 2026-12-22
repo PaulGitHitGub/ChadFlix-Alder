@@ -867,7 +867,6 @@
     <string name="notify_off">Inaktiv</string>
     <string name="notify_stop">Deaktivieren</string>
     <string name="notify_wait">Ausstehend</string>
-    <string name="notify_now">Jetzt verfügbar</string>
     <string name="notify_home">Jetzt verfügbar aus Benachrichtigungen</string>
     <string name="notify_release_tbd">Starttermin offen</string>
     <string name="notify_upcoming">Demnächst</string>

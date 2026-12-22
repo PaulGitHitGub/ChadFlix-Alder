@@ -414,9 +414,9 @@ public class NotifyProbeTest {
         var root = home.findViewById(android.R.id.content);
         NotifyMeKt.nowWatchable(home,List.of(ready,ready));
         assertTrue(focus.hasFocus());
-        assertTrue(words(root).contains("NOW AVAILABLE") && words(root).contains("+1"));
+        assertTrue(words(root).contains("READY NOW") && words(root).contains("+1"));
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(6));
-        assertFalse(words(root).contains("NOW AVAILABLE"));
+        assertFalse(words(root).contains("READY NOW"));
         assertTrue(focus.hasFocus());
     }
 

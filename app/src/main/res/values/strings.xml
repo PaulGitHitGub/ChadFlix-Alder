@@ -872,7 +872,6 @@
     <string name="notify_off">Not Notifying</string>
     <string name="notify_stop">Stop Notifying</string>
     <string name="notify_wait">Waiting</string>
-    <string name="notify_now">Now Available</string>
     <string name="notify_home">Ready from Notify Me</string>
     <string name="notify_release_tbd">Release Date TBD</string>
     <string name="notify_upcoming">Upcoming</string>

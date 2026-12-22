@@ -1079,7 +1079,7 @@ class OpenedListTest {
         checked(); idle(500)
         assertEquals(2, store.list!!.films.count { it.ready })
         assertTrue(text(), text().contains("2 Ready"))
-        assertTrue("The banner is over the list: ${text()}", text().contains("NOW AVAILABLE"))
+        assertTrue("The banner is over the list: ${text()}", text().contains("READY NOW"))
     }
 
     /** The new-episode half: a show being watched has an episode out today; the check is under way when the list opens. */
