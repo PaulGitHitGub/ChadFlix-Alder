@@ -924,6 +924,12 @@ internal object HomeStyle {
         if (color != null) setSpan(android.text.style.ForegroundColorSpan(color), genre.length, length, 0)
     }
 
+    /** A heading's small detail, as My Lists draws it ("Watchlists  ·  2 Lists", design rule 4): smaller, after the small dot, in [color]. */
+    fun detailTitle(name: String, detail: String, color: Int): CharSequence = android.text.SpannableString("$name${Screen.DOT}$detail").apply {
+        setSpan(android.text.style.ForegroundColorSpan(color), name.length, length, 0)
+        setSpan(android.text.style.RelativeSizeSpan(30f / 38), name.length, length, 0)
+    }
+
     /**
      * The Showing tile as ChadFlix draws it: "SHOWING" in small grey capitals over the list's name, a third of the way
      * down, and a small red list mark near the foot. Under the card's shade and border, so it dims and focuses like a poster.

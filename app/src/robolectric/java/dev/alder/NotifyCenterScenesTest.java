@@ -369,7 +369,7 @@ public class NotifyCenterScenesTest {
         assertNotNull(text(root(), "Yesterday"));
         assertNotNull(text(root(), "Today"));
         assertNotNull(text(root(), "Earlier"));
-        assertNotNull(text(root(), "• 3 New")); // as the bell and the dots: rows
+        assertNotNull(text(root(), "· 3 New")); // as the bell and the dots: rows
         shot("03-center-open");
         key(KeyEvent.KEYCODE_DPAD_LEFT); // nothing to the left: the bar is out of reach
         assertSame(rowView(0), focus());
@@ -595,7 +595,7 @@ public class NotifyCenterScenesTest {
         assertEquals(50, NotifyLog.INSTANCE.rows(demoStore()).size());
         bell().getView().requestFocus();
         key(KeyEvent.KEYCODE_DPAD_CENTER);
-        assertEquals("• 4 New", ((TextView) getField(center(), "count")).getText().toString());
+        assertEquals("· 4 New", ((TextView) getField(center(), "count")).getText().toString());
         idle(1_000);
         assertEquals(50, rows().size());
         for (int i = 0; i < 49; i++) key(KeyEvent.KEYCODE_DPAD_DOWN);
@@ -854,7 +854,7 @@ public class NotifyCenterScenesTest {
         idle(300);
         assertEquals("The Bear", rowTitle(0));
         assertSame(rowView(0), focus());
-        assertNotNull(text(root(), "• 2 New"));
+        assertNotNull(text(root(), "· 2 New"));
         assertEquals("2", ((TextView) getField(bell(), "badge")).getText().toString());
         assertEquals(2, NotifyLog.INSTANCE.unread(store));
     }
@@ -1057,7 +1057,7 @@ public class NotifyCenterScenesTest {
             long floor = System.nanoTime() - t2; // a frame with nothing new, for scale
             System.out.printf("OPENCOST rows=%d pass=%d plainFrame=%.1fms%n", size, warm, floor / 1e6);
             assertEquals(Math.min(size, 8), rows().size()); // a first screenful; the rest after the slide-in
-            assertEquals(size > 8 ? "• 17 New" : "• 3 New", ((TextView) getField(center(), "count")).getText().toString()); // all counted
+            assertEquals(size > 8 ? "· 17 New" : "· 3 New", ((TextView) getField(center(), "count")).getText().toString()); // all counted
             long chunkWorst = 0;
             while (rows().size() < size) { // what the frames after the slide-in run: six rows each
                 long r0 = System.nanoTime();

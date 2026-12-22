@@ -4392,7 +4392,7 @@ class MainActivity : Screen() {
     }
 
     private fun friendsHeading(title: Int, count: Int): CharSequence {
-        return if (count == 0) getString(title) else HomeStyle.rowTitle(getString(title), newCountLabel(count), HomeStyle.LIST_RED)
+        return if (count == 0) getString(title) else HomeStyle.detailTitle(getString(title), newCountLabel(count), HomeStyle.LIST_RED)
     }
 
     /** The lists' rails in Customize Home's order: those before Friends Activity in [hosts]' first, the rest in its second. */
@@ -5721,14 +5721,14 @@ class MainActivity : Screen() {
         private val shownTitle = if (page == Page.LETTERBOXD) title else HomeStyle.titleCase(HomeStyle.rowName(this@MainActivity, title)) // All Genres in the app's language
         private val quietTitle = if (first.firstOrNull()?.notify != null)
             // "Notify Me · 2 Ready": the name bold, the count red (design C 4 and 5).
-            android.text.SpannableString(if (subtitle.isNullOrEmpty()) shownTitle else HomeStyle.rowTitle(shownTitle, subtitle, HomeStyle.LIST_RED)).apply {
+            android.text.SpannableString(if (subtitle.isNullOrEmpty()) shownTitle else HomeStyle.detailTitle(shownTitle, subtitle, HomeStyle.LIST_RED)).apply {
                 setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, shownTitle.length, 0)
             }
         else if (compact) android.text.SpannableString("$shownTitle  •  $subtitle").apply {
             setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, shownTitle.length, 0)
             setSpan(android.text.style.ForegroundColorSpan(TEXT_2), shownTitle.length, length, 0)
             setSpan(android.text.style.RelativeSizeSpan(0.76f), shownTitle.length, length, 0)
-        } else list?.let { HomeStyle.rowTitle(shownTitle, it, if (subtitle != null) TEXT_2 else null) }
+        } else list?.let { if (subtitle != null) HomeStyle.detailTitle(shownTitle, it, TEXT_3) else HomeStyle.rowTitle(shownTitle, it, null) }
         private val litTitle = if (subtitle != null) quietTitle else list?.let { HomeStyle.rowTitle(shownTitle, it, HomeStyle.LIST_RED) }
         /** The row's name as its heading reads ("All Genres · Trending"), for its hold menu's Hide (A-918). */
         val headingName = if (subtitle == null && list != null) "$shownTitle · $list" else shownTitle

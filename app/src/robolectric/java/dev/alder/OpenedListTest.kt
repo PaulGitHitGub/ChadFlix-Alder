@@ -351,6 +351,8 @@ class OpenedListTest {
         openFrom("lbx:letterboxd-watchlist")
         assertEquals("Dune: Part Two", where())
         assertEquals("1 of 87", position())
+        // Design rule 4: the list's count after its name takes the small dot.
+        assertTrue(getField<android.widget.TextView>(page, "count").text.toString().startsWith("  ·  "))
         val all = text()
         assertTrue(all, all.contains("Letterboxd Watchlist") && all.contains("87 Titles") && !all.contains("Show on a Page"))
         for (id in listOf("lbx:letterboxd-watchlist", "liked:seasons", "wl:Weekend Picks", "notify")) {

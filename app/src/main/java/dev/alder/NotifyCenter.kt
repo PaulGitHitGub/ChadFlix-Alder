@@ -791,10 +791,10 @@ internal class NotifyCenter(private val s: Screen) {
         r.view.contentDescription = "${r.title.text}, ${r.line.text}"
     }
 
-    /** "• 3 New" after the title (rows, as the bell counts), Mark All Read while any is unread, the empty state once none is left. */
+    /** "· 3 New" after the title (rows, as the bell counts), Mark All Read while any is unread, the empty state once none is left. */
     private fun counts() {
         val n = rows.count { it.unread } + pending.count { r -> r.any { it.unread } }
-        count.text = if (n == 0) "" else SpannableStringBuilder("• ").apply {
+        count.text = if (n == 0) "" else SpannableStringBuilder("· ").apply {
             val start = length
             append(s.newCountLabel(n))
             setSpan(ForegroundColorSpan(HomeStyle.LIST_RED), start, length, 0)

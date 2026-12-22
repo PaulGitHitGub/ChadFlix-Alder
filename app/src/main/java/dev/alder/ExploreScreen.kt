@@ -763,6 +763,11 @@ abstract class ExploreScreen : Screen() {
     /** The catalogue was built for the other arrangement (the keys opened or closed over it): build it again. */
     protected fun gridOutOfDate() = gridWide != null && gridWide != wide
 
+    /** A list's owner and count after its name, as a heading's detail: the small dot between them (design rule 4). */
+    protected fun countAfterName(detail: CharSequence) {
+        count.text = if (detail.isEmpty()) "" else android.text.SpannableStringBuilder(DOT).append(detail)
+    }
+
     /** A sectioned list uses the name line for the first heading and puts the count above Sort. */
     protected fun sectionLayout(mixed: Boolean) {
         blurParts = mixed && Settings.blurThumbnails(this)
@@ -771,7 +776,6 @@ abstract class ExploreScreen : Screen() {
         listName.visibility = if (mixed) View.GONE else View.VISIBLE
         val heading = count.parent as LinearLayout
         heading.translationY = if (mixed) dp(196 - 12 + SearchLayout.LIST_HEADING).toFloat() else 0f
-        heading.translationX = if (mixed) -dp(12).toFloat() else 0f
         val controls = sortButton.view.parent as View
         controls.translationX = if (mixed) dp(SearchLayout.SIDE - CARDS_BLOCK_X).toFloat() else 0f
         controls.translationY = if (mixed) dp(218 - CARDS_BLOCK_TOP - LIST_BAND_H - LIST_BLOCK_GAP).toFloat() else 0f
@@ -1400,7 +1404,7 @@ abstract class ExploreScreen : Screen() {
             hero.addView(LinearLayout(this).apply { // top gravity: the two sizes share a baseline
                 listName = title(name, POP_TITLE_SP).apply { includeFontPadding = false }
                 addView(listName, LinearLayout.LayoutParams(-2, -2, 1f))
-                addView(count, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(12) })
+                addView(count, LinearLayout.LayoutParams(-2, -2))
             }, FrameLayout.LayoutParams(-2, dp(24)).apply { marginStart = dp(SearchLayout.SIDE); marginEnd = dp(SearchLayout.SIDE); topMargin = dp(12) })
         }
         root.addView(hero, 2, FrameLayout.LayoutParams((resources.displayMetrics.widthPixels * grow).toInt(), dp(height)))

@@ -212,6 +212,9 @@ public class NotifyProbeTest {
         setField(home,"notifyHome",host);
         callInstanceMethod(home,"drawNotifyHome");
         assertTrue(words(host).contains("Ready from Notify Me"));
+        // Design rule 4: a heading's detail is smaller, after the small dot.
+        String heading = words(host);
+        assertTrue(heading, heading.contains("Ready from Notify Me  ·  ") && !heading.contains("Ready from Notify Me · "));
         assertNull(host.findViewWithTag("notify:tt1"));
         assertTrue(store.write(store.getList().read("tt2")));
         NotifyLog.INSTANCE.seen(store, NotifyLog.INSTANCE.panelIds(NotifyLog.INSTANCE.rows(store))); // and in the center, whose read state is its own (owner 2026-12-17)

@@ -205,7 +205,7 @@ class OpenedListActivity : ExploreScreen() {
     private fun heading() {
         val e = entry!!
         listName.text = e.name
-        count.text = e.meta
+        countAfterName(e.meta)
     }
 
     /**
