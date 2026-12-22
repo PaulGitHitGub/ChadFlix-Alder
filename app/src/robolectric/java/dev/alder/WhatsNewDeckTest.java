@@ -448,6 +448,65 @@ public class WhatsNewDeckTest {
         assertFalse(dialog.isShowing());
     }
 
+    /** A new keyboard or display makes Android rebuild the page: a deck left behind stopped the app (Main, 2026-12-22). */
+    @Test public void aRebuiltPageClosesIt() {
+        open("1.4-chadflix.30");
+        controller.recreate();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertFalse(dialog.isShowing());
+    }
+
+    void homeWaits() {
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(1_600));
+        idle();
+    }
+
+    /** After an update Home opens it by itself: seen once drawn, back on its card if Android rebuilt the page, never once closed. */
+    @Test public void aRebuiltHomeOpensItOnceMore() {
+        new android.app.Instrumentation().setInTouchMode(false);
+        Context app = RuntimeEnvironment.getApplication();
+        Http.INSTANCE.setSaved(new File(app.getCacheDir(), "whats-new"));
+        Profiles.INSTANCE.add(app, "Alice", "fixture", Profiles.INSTANCE.getCOLORS()[0]);
+        android.content.SharedPreferences prefs = app.getSharedPreferences("app", 0);
+        String version = Updates.INSTANCE.mine(app);
+        prefs.edit().putString("seenVersion", "1.4-chadflix.29").commit();
+        app.getSharedPreferences("updates", 0).edit().putLong("checked", System.currentTimeMillis()).commit();
+        String api = Stremio.INSTANCE.getAPI$app();
+        Stremio.INSTANCE.setAPI$app("http://127.0.0.1:9/api/"); // nothing answers: no account is read
+        ActivityController<MainActivity> home = Robolectric.buildActivity(MainActivity.class).setup();
+        try {
+            assertEquals("not seen before it shows", "1.4-chadflix.29", prefs.getString("seenVersion", null));
+            homeWaits();
+            dialog = ShadowDialog.getLatestDialog();
+            assertTrue(dialog.isShowing());
+            assertEquals(version, prefs.getString("seenVersion", null));
+            press(KeyEvent.KEYCODE_DPAD_RIGHT);
+            String card = count();
+            assertTrue(card, card.startsWith("2 of "));
+            Dialog first = dialog;
+            home.recreate();
+            assertFalse(first.isShowing());
+            home.recreate(); // again before it is back: a keyboard added, then removed
+            homeWaits();
+            dialog = ShadowDialog.getLatestDialog();
+            assertNotSame(first, dialog);
+            assertTrue(dialog.isShowing());
+            assertEquals(card, count());
+            Dialog second = dialog;
+            second.onBackPressed();
+            assertFalse(second.isShowing());
+            home.recreate();
+            homeWaits();
+            assertSame("closed by the viewer: it stays closed", second, ShadowDialog.getLatestDialog());
+            homeWaits();
+            assertFalse(second.isShowing());
+        } finally {
+            dialog.dismiss();
+            home.pause().stop().destroy();
+            Stremio.INSTANCE.setAPI$app(api);
+        }
+    }
+
     /** The TV's own Largest text (font scale 1.3), as the refs ref-7* draw it. */
     @Test @Config(fontScale=1.3f) public void largeText() throws Exception {
         largeScenes("");

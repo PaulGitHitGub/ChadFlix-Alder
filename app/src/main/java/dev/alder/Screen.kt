@@ -222,6 +222,7 @@ abstract class Screen : Activity() {
         phoneEntry = null
         frostHosts.clear()
         main.removeCallbacksAndMessages(null)
+        news?.dismiss()
         super.onDestroy()
     }
 
@@ -1521,6 +1522,13 @@ abstract class Screen : Activity() {
      */
     /** ChadFlix: the list [choose] opened last, so a screen can close it (and open it again). */
     protected var lastChoose: android.app.Dialog? = null
+    /** What's New while it is open. Closed with its page: left behind when Android rebuilds the page (a new keyboard or
+     *  display), its window draws without the GPU, and its GPU pictures stop the app (Main Shield, 2026-12-22). */
+    protected var news: android.app.Dialog? = null
+        private set
+    /** Its card, for a page Android rebuilds ([whatsNew]'s `at`); 0 while it reads an earlier version. */
+    protected var newsCard = 0
+        private set
 
     internal var resumedNow = false
         private set
@@ -1815,7 +1823,8 @@ abstract class Screen : Activity() {
      * release notes). Pictures load only while the page is open, off the main thread, at the slot's size: the card shown
      * and the ones either side of it.
      */
-    protected fun whatsNew(version: String = Updates.mine(this), quiet: Boolean = false) {
+    @JvmOverloads // the Java tests open it by version alone
+    protected fun whatsNew(version: String = Updates.mine(this), quiet: Boolean = false, at: Int = 0, drawn: () -> Unit = {}) {
         val changelog = runCatching { assets.open("CHANGELOG.md").bufferedReader().use { it.readText() } }.getOrDefault("")
         @Suppress("DEPRECATION") val language = resources.configuration.locale.language
         val localized = if (language == "en") "" else try {
@@ -2115,8 +2124,10 @@ abstract class Screen : Activity() {
             val name = story.group ?: getString(R.string.whats_new_group)
             return if (language == "en") HomeStyle.titleCase(name) else name
         }
+        val own = if (changes === preview) "Unreleased" else version
         fun show(index: Int) {
             current = index
+            newsCard = if (shownVersion == own) index else 0
             val card = cards[index]
             val entry = card.entry
             val art = card.still()
@@ -2170,7 +2181,7 @@ abstract class Screen : Activity() {
             trimPictures().forEach(::load)
         }
 
-        fun read(list: List<Change>, of: String) {
+        fun read(list: List<Change>, of: String, from: Int = 0) {
             shownVersion = of
             versionLabel.text = if (list === preview) getString(R.string.whats_new_preview) else getString(R.string.whats_new_version, of)
             val highlights = showcaseHighlights(list)
@@ -2181,10 +2192,9 @@ abstract class Screen : Activity() {
             glows.clear()
             loading.clear()
             paint(null)
-            current = 0
-            show(0)
+            show(from.coerceIn(0, cards.lastIndex))
         }
-        read(changes, if (changes === preview) "Unreleased" else version)
+        read(changes, own, at)
 
         // Earlier Versions: ChadFlix's releases in the bundled CHANGELOG, newest first; a pick reads that one here.
         val versions = changelog.lines().filter { it.startsWith("## ") && "chadflix" in it }.map { it.removePrefix("## ").trim() }
@@ -2236,6 +2246,7 @@ abstract class Screen : Activity() {
         }
         dialog.setOnDismissListener {
             open = false
+            if (news === dialog) news = null
             fade.cancel()
             picture.setImageDrawable(null)
             shown = null
@@ -2247,6 +2258,14 @@ abstract class Screen : Activity() {
         dialog.setContentView(root)
         focusLeaving()
         dialog.show()
+        news = dialog
+        root.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                root.viewTreeObserver.removeOnPreDrawListener(this)
+                main.post { if (news === dialog) drawn() }
+                return true
+            }
+        })
         dialog.window?.apply {
             setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
             setLayout(-1, -1)
