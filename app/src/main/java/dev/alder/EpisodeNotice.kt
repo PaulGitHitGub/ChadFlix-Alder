@@ -11,7 +11,8 @@ internal fun episodeCheckDue(prefs: SharedPreferences, profile: String, now: Lon
 
 /** Kept apart from film subscriptions so neither movie probes nor inventory changes touch TV.
  * Retain dismissals longer than the seven-day air window, including across restarts. */
-internal data class EpisodeNotice(val episode: TvEpisode, val at: Long, val unread: Boolean = true, val removed: Boolean = false) {
+internal data class EpisodeNotice @JvmOverloads constructor(val episode: TvEpisode, val at: Long, val unread: Boolean = true,
+    val removed: Boolean = false, val next: Int = 0) { // [next]: while waiting, which add-on to ask first
     fun card() = NotifyFilm(episode.key, episode.name, at, path = episode.path, day = episode.day.toEpochDay(),
         match = at, attempt = at, checked = at, alerted = true, unread = unread, episode = episode)
 
@@ -19,7 +20,7 @@ internal data class EpisodeNotice(val episode: TvEpisode, val at: Long, val unre
         JSONObject().put("show", show).put("tmdb", tmdb).put("name", name).putOpt("path", path)
             .put("season", season).put("number", number).putOpt("title", title).put("day", day.toEpochDay())
             .putOpt("runtime", runtime.takeIf { it > 0 })
-            .put("at", at).put("unread", unread).put("removed", removed)
+            .put("at", at).put("unread", unread).put("removed", removed).putOpt("next", next.takeIf { it > 0 })
     }
 
     companion object {
@@ -28,7 +29,7 @@ internal data class EpisodeNotice(val episode: TvEpisode, val at: Long, val unre
                 j.getInt("season"), j.getInt("number"), j.text("title"), LocalDate.ofEpochDay(j.getLong("day")), j.optInt("runtime"))
             require(NotifyFilm.validId(e.show) && e.tmdb > 0 && e.season > 0 && e.number > 0)
             require(e.path == null || notifyPoster("https://image.tmdb.org/t/p/w342" + e.path) != null)
-            return EpisodeNotice(e, j.getLong("at"), j.getBoolean("unread"), j.getBoolean("removed"))
+            return EpisodeNotice(e, j.getLong("at"), j.getBoolean("unread"), j.getBoolean("removed"), j.optInt("next").coerceAtLeast(0))
         }
     }
 }

@@ -40,6 +40,11 @@ abstract class NotifyAddonFixture {
     /** Per account key: the release groups its add-on has; null: HTTP 500. */
     internal val groups = HashMap<String, List<String>?>()
     internal var size = 40_000_000_000L
+    /** What each copy says it was taken from; [size] 0 names no size. */
+    internal var release = "WEB-DL"
+    /** How many add-ons each account has, and the one that alone has copies of a path (null: all do). */
+    internal var installed = 1
+    internal var holder: (String) -> Int? = { null }
     /** Accounts whose only add-on gives no streams. */
     internal val noStreams = HashSet<String>()
     internal lateinit var api: HttpServer
@@ -67,12 +72,14 @@ abstract class NotifyAddonFixture {
             val path = x.requestURI.path
             asked += path
             val key = path.split("/")[1]
-            val list = groups[key]
+            val only = holder(path)
+            val list = groups[key]?.takeIf { only == null || path.split("/")[2] == only.toString() } ?: groups[key]?.let { emptyList<String>() }
             if (list == null) 500 to "{}" else {
                 val streams = JSONArray()
                 list.forEach { g ->
-                    streams.put(JSONObject().put("url", "https://media.invalid/$g").put("name", "4K WEB-DL")
-                        .put("description", "Film.2026.2160p.WEB-DL-$g").put("behaviorHints", JSONObject().put("videoSize", size)))
+                    streams.put(JSONObject().put("url", "https://media.invalid/$g").put("name", "4K $release")
+                        .put("description", "Film.2026.2160p.$release-$g")
+                        .put("behaviorHints", JSONObject().apply { if (size > 0) put("videoSize", size) }))
                 }
                 200 to JSONObject().put("streams", streams).toString()
             }
@@ -80,10 +87,14 @@ abstract class NotifyAddonFixture {
         api = serve("127.0.0.1") { x ->
             val body = x.requestBody.readBytes().decodeToString()
             val key = runCatching { JSONObject(body).getString("authKey") }.getOrDefault("none")
-            val manifest = JSONObject().put("id", "made.up.$key").put("name", "Madeup").put("version", "1.0.0")
-                .put("resources", JSONArray().put(if (key in noStreams) "meta" else "stream")).put("types", JSONArray().put("movie").put("series"))
-            val entry = JSONObject().put("transportUrl", "http://[0:0::1]:${addon.address.port}/$key/manifest.json").put("manifest", manifest)
-            200 to JSONObject().put("result", JSONObject().put("addons", JSONArray().put(entry))).toString()
+            val entries = JSONArray()
+            for (n in 1..installed) {
+                val own = if (installed == 1) "" else "/$n"
+                val manifest = JSONObject().put("id", "made.up.$key$own").put("name", "Madeup").put("version", "1.0.0")
+                    .put("resources", JSONArray().put(if (key in noStreams) "meta" else "stream")).put("types", JSONArray().put("movie").put("series"))
+                entries.put(JSONObject().put("transportUrl", "http://[0:0::1]:${addon.address.port}/$key$own/manifest.json").put("manifest", manifest))
+            }
+            200 to JSONObject().put("result", JSONObject().put("addons", entries)).toString()
         }
         oldApi = Stremio.API
         Stremio.API = "http://127.0.0.1:${api.address.port}/api/"

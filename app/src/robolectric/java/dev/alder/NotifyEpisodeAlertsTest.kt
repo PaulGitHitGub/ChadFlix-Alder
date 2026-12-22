@@ -192,4 +192,98 @@ class NotifyEpisodeAlertsTest : NotifyAddonFixture() {
         assertEquals(20, alerts().size)
         assertEquals(20, alerts().distinct().size)
     }
+
+    /** The waiting episode as it would be [days] after its air date. */
+    private fun aired(days: Long) {
+        val key = "$NOTIFY_KEY@${alice.id}"
+        val prefs = screen.getSharedPreferences("settings", 0)
+        val saved = JSONObject(prefs.getString(key, null)!!)
+        saved.getJSONArray("pending").getJSONObject(0).put("day", today.toEpochDay() - days)
+        prefs.edit().putString(key, saved.toString()).commit()
+        restart()
+    }
+
+    @Test fun anHdtvCopyCountsFromTwoDaysAfterTheAirDate() {
+        val library = listOf(show())
+        groups["ka"] = listOf("FLUX")
+        release = "HDTV"
+        assertEquals(false, check(library))
+        aired(1)
+        assertEquals(false, check(library))
+        aired(2)
+        assertTrue(check(library))
+        assertEquals(listOf("tt1001:3:4"), alerts())
+    }
+
+    @Test fun aCopyWithNoSizeCountsFromTwoDaysAfterTheAirDate() {
+        val library = listOf(show())
+        groups["ka"] = listOf("FLUX")
+        size = 0
+        assertEquals(false, check(library))
+        aired(2)
+        assertTrue(check(library))
+    }
+
+    @Test fun aCameraCopyNeverCounts() {
+        val library = listOf(show())
+        groups["ka"] = listOf("FLUX")
+        release = "HDCAM"
+        assertEquals(false, check(library))
+        aired(5)
+        assertEquals(false, check(library))
+        assertEquals(emptyList<String>(), alerts())
+        assertEquals(2, asked.size)
+    }
+
+    @Test fun aShowWithNoImdbIdAlertsOnItsAirDate() {
+        val entry = show()
+        entry.put("_id", "tmdb:1")
+        entry.getJSONObject("state").put("video_id", "tmdb:1:3:3")
+        groups["ka"] = emptyList()
+        assertTrue(check(listOf(entry)))
+        assertEquals(listOf("tmdb:1:3:4"), alerts())
+        assertEquals(0, asked.size)
+    }
+
+    @Test fun theFourthEpisodeReachesTheThirdAddOn() {
+        val library = (1..4).map { show(it) }
+        installed = 3
+        holder = { 0 }
+        groups["ka"] = listOf("FLUX")
+        check(library)
+        assertEquals(emptyList<String>(), alerts())
+        // Only the third add-on has the episode the first check came to last, short of requests; nobody has the others.
+        val fourth = asked.last().substringAfter("/series/").substringBefore(":")
+        holder = { if (fourth in it) 3 else 0 }
+        repeat(3) { check(library) }
+        assertEquals(listOf("$fourth:3:4"), alerts())
+    }
+
+    @Test fun theTwelfthOfTwelveAddOnsIsReached() {
+        val library = listOf(show())
+        installed = 12
+        holder = { 12 }
+        groups["ka"] = listOf("FLUX")
+        check(library)
+        assertEquals(10, asked.size)
+        check(library)
+        assertEquals(listOf("tt1001:3:4"), alerts())
+    }
+
+    @Test fun aWeekOnANeverFoundEpisodeIsAskedOnceADay() {
+        val library = listOf(show())
+        groups["ka"] = emptyList()
+        check(library)
+        aired(7)
+        check(library)
+        assertEquals("asked less than a day ago", 1, asked.size)
+        val key = "$NOTIFY_KEY@${alice.id}"
+        val prefs = screen.getSharedPreferences("settings", 0)
+        val saved = JSONObject(prefs.getString(key, null)!!)
+        saved.getJSONArray("pending").getJSONObject(0).put("at", System.currentTimeMillis() - 25 * H)
+        prefs.edit().putString(key, saved.toString()).commit()
+        restart()
+        check(library)
+        assertEquals(2, asked.size)
+    }
 }

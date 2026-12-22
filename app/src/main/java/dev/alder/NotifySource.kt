@@ -25,7 +25,8 @@ internal data class NotifyAnswer(val hit: Stream? = null, val complete: Boolean 
 
 // Parse both title and description before Stream.from's fallback loses one. A bad or opaque answer
 // cannot erase yesterday's match. Enough agreeing groups ([CinemaOnly.goodRule]) win over any number of incomplete answers.
-internal fun notifyAnswer(body: String, tv: Device, torrents: Boolean, runtimeMin: Int): NotifyAnswer {
+/** [any]: every playable copy that isn't a camera or screener one counts, whatever it was taken from and whatever its size. */
+internal fun notifyAnswer(body: String, tv: Device, torrents: Boolean, runtimeMin: Int, any: Boolean = false): NotifyAnswer {
     val all = runCatching { JSONObject(body).getJSONArray("streams") }.getOrNull() ?: return NotifyAnswer()
     var complete = true
     var hit: Stream? = null
@@ -48,6 +49,7 @@ internal fun notifyAnswer(body: String, tv: Device, torrents: Boolean, runtimeMi
             complete = false
             continue
         }
+        if (any) { if (hit == null) hit = s; continue }
         // Owner 2026-12-18: only a Web, Blu-ray or Remux copy counts ([Stream.goodCopy]); an untagged "(other)" file is a miss.
         // 2026-12-19: big enough for the film's runtime too, and its group counted (the verdict's rule).
         if (!s.bigEnough(runtimeMin)) continue
