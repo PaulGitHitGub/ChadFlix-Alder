@@ -29,7 +29,7 @@ each entry that does not follow these rules. Then rename that heading to the ver
 ## 1.4-chadflix.31
 
 ### New
-<!-- Spotlight -->
+<!-- Spotlight: whats-new/31-ai-rows.webp -->
 - **AI Search Rows.** With **Show** on **Auto**, movies and shows get a row each. Press **OK** on a row's first tile to filter it.
 
 ### Fixes
