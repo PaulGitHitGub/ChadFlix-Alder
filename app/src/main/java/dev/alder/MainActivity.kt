@@ -3066,6 +3066,9 @@ class MainActivity : Screen() {
                 go = { r -> r.focusFirst() }
                 toNav = { navItems[page]?.requestFocus(); slideRows(0); heroTop.run() }
                 onOpen = { on ->
+                    // A row's name is wider than the Index over it and would stick out beside it: the names go with the page's words.
+                    // Clipped away rather than faded or hidden: the row's own focus and peek set its alpha and visibility.
+                    for (i in 0 until rows.size) rows[i].headingView.clipBounds = if (on) android.graphics.Rect() else null
                     if (on) { // the trailer stops (it starts again after a rest on the card), the words go with it
                         fetchTitleSoon(null)
                         browseInfo.animate().cancel()
@@ -5438,6 +5441,7 @@ class MainActivity : Screen() {
         Row(title, items, more, wide, grid, continueRow, subtitle, tileLabel, tileSub).also {
         rows += it
         railRowsChanged = true
+        if (browseIndex?.side?.isOpen == true) it.headingView.clipBounds = android.graphics.Rect() // arrived under the open Index
         if (page.hasGenreShortcuts && header.hasFocus()) it.view.addOnLayoutChangeListener(bindAfterRowLayout)
         else main.post(::updateImages)
         if (!focusedSomething && mode == Mode.BROWSE) {

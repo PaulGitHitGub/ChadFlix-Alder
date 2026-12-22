@@ -1168,6 +1168,8 @@
     <string name="side_index">साइड इंडेक्स</string>
     <string name="side_icons_only">सिर्फ़ आइकन</string>
     <string name="side_display_tip">साइड इंडेक्स से पंक्तियाँ बदलने के लिए पहले पोस्टर पर बायाँ बटन दबाएँ।</string>
+    <string name="side_classic_ticks_tip">क्लासिक निशान किनारे पर छोटी रेखाओं से बताते हैं कि आप कहाँ हैं।</string>
+    <string name="side_icons_only_tip">केवल आइकन किनारे के आइकन से बताता है कि आप कहाँ हैं। कोई मेन्यू नहीं खुलता।</string>
     <!-- My Lists (mylists-20261219) -->
     <string name="mylists_pinned">पिन की गईं</string>
     <string name="mylists_default">डिफ़ॉल्ट</string>

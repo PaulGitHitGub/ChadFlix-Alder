@@ -1173,6 +1173,8 @@
     <string name="side_index">Side Index</string>
     <string name="side_icons_only">Icons Only</string>
     <string name="side_display_tip">With Side Index, press Left from the first poster to jump between rows.</string>
+    <string name="side_classic_ticks_tip">Classic Ticks marks where you are with short lines at the side.</string>
+    <string name="side_icons_only_tip">Icons Only marks where you are with icons at the side. It does not open a menu.</string>
     <!-- My Lists (mylists-20261219) -->
     <string name="mylists_pinned">Pinned</string>
     <string name="mylists_default">Default</string>

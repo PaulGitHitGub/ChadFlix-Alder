@@ -85,7 +85,7 @@ class SidePagesScenesTest {
     private lateinit var home: MainActivity
     private val built = mutableMapOf<String, Any>()
 
-    private fun page(movie: Boolean, large: Boolean = false, each: Boolean = false, genresOnly: Boolean = false): MainActivity {
+    private fun page(movie: Boolean, large: Boolean = false, each: Boolean = false, genresOnly: Boolean = false, specs: List<String>? = null): MainActivity {
         if (large) app.getSharedPreferences("settings", 0).edit().putInt("uiScale", 115).commit()
         HomeStyle.setGenresEach(app, if (movie) "Movies" else "Shows", each)
         val c = Robolectric.buildActivity(MainActivity::class.java, Intent().putExtra("page", if (movie) "Movies" else "Shows")).setup()
@@ -97,7 +97,7 @@ class SidePagesScenesTest {
         for (i in 0 until content.childCount) content.getChildAt(i).visibility = View.GONE // offline: no library, no catalogs
         built.clear()
         var n = 1
-        for (spec in if (genresOnly) showRows.drop(2) else if (movie) movieRows else showRows) {
+        for (spec in specs ?: if (genresOnly) showRows.drop(2) else if (movie) movieRows else showRows) {
             val title = spec.removeSuffix("*")
             val row: Any = if (title == HomeStyle.CALENDAR) callInstanceMethod(home, "calendarRow") else {
                 val items = (0 until 12).map {
@@ -352,6 +352,95 @@ class SidePagesScenesTest {
         shot("25-movies-each-genre-rail-scrolled-large")
         key(KeyEvent.KEYCODE_DPAD_LEFT)
         shot("26-movies-each-genre-index-open-large")
+    }
+
+    // ---------- the Main check's three Side Index faults ----------
+
+    private val addOnRows = listOf("AI Recommendations", "Trending Now", "All Genres", "Action", "Drama", "A24")
+
+    private fun glyphs() = index().side.rows.filter { it.entry == null }
+        .associate { it.name.text.toString() to shadowOf(it.icon!!.drawable).createdFromResId }
+
+    @Test fun anAddOnsRowNeverWearsTheGenresIcon() {
+        page(movie = true, specs = addOnRows)
+        val g = glyphs()
+        assertEquals(R.drawable.ic_ai_mic, g["AI Recommendations"])
+        assertEquals(R.drawable.ic_layers, g["Trending Now"])
+        assertEquals(R.drawable.ic_rail_genres, g["Genres"])
+        assertEquals(1, g.values.count { it == R.drawable.ic_rail_genres })
+    }
+
+    @Test fun rowNamesDoNotStickOutBesideTheOpenIndex() {
+        page(movie = true, specs = addOnRows)
+        fun headings() = built.values.map { callInstanceMethod<View>(it, "getHeadingView").clipBounds?.isEmpty == true }.toSet()
+        assertEquals(setOf(false), headings())
+        key(KeyEvent.KEYCODE_DPAD_LEFT)
+        assertTrue(open())
+        assertEquals(setOf(true), headings())
+        // A row that arrives while the Index is open (or replaces one) has its name clipped too.
+        built["Comedy"] = callInstanceMethod(home, "row", ClassParameter.from(String::class.java, "Comedy"),
+            ClassParameter.from(List::class.java, listOf(callInstanceMethod<Any>(home, "metaItem", ClassParameter.from(Meta::class.java, film(999)),
+                ClassParameter.from(Set::class.java, emptySet<String>()), ClassParameter.from(Boolean::class.javaPrimitiveType, false)))),
+            ClassParameter.from(Function1::class.java, null), ClassParameter.from(Boolean::class.javaPrimitiveType, false),
+            ClassParameter.from(Boolean::class.javaPrimitiveType, false), ClassParameter.from(Boolean::class.javaPrimitiveType, false),
+            ClassParameter.from(String::class.java, null), ClassParameter.from(String::class.java, null), ClassParameter.from(String::class.java, null))
+        getField<LinearLayout>(home, "content").addView(callInstanceMethod<View>(built.getValue("Comedy"), "getView"))
+        idle()
+        assertTrue(open())
+        assertEquals(setOf(true), headings())
+        key(KeyEvent.KEYCODE_BACK)
+        assertFalse(open())
+        assertEquals(setOf(false), headings())
+    }
+
+    private fun pageNavigation(large: Boolean) {
+        app.getSharedPreferences("settings", 0).edit().putInt("uiScale", if (large) 115 else 100).commit()
+        val c = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+        controller = c
+        screen = c.get()
+        (findText(screen.window.decorView, "Customize Home")!!.parent as View).requestFocus()
+        idle(300)
+        repeat(3) { key(KeyEvent.KEYCODE_DPAD_RIGHT) }
+        key(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertTrue(words(focus()!!).contains("Page Navigation"))
+    }
+
+    private fun choose(option: String) {
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        val each = findText(ShadowDialog.getLatestDialog().window!!.decorView, option)!!
+        generateSequence(each as View) { it.parent as? View }.first { it.isClickable }.performClick()
+        idle()
+    }
+
+    private fun help() = getField<TextView>(screen, "hint").text.toString()
+
+    @Test fun pageNavigationsHelpFitsTheChoice() {
+        pageNavigation(large = false)
+        assertTrue(help(), help().startsWith("With Side Index, press Left"))
+        choose("Icons Only")
+        assertTrue(help(), help().startsWith("Icons Only marks") && !help().contains("press Left"))
+        choose("Classic Ticks")
+        assertTrue(help(), help().startsWith("Classic Ticks marks") && !help().contains("press Left"))
+        choose("Side Index")
+        assertTrue(help(), help().startsWith("With Side Index, press Left"))
+    }
+
+    /** Pictures for the three faults: the Index open and closed, and the help under Icons Only, Normal and Large. */
+    @Test fun pageNavFaultPictures() {
+        for (large in listOf(false, true)) {
+            val size = if (large) "large" else "normal"
+            page(movie = true, large = large, specs = addOnRows)
+            shot("pagenav-rail-$size")
+            key(KeyEvent.KEYCODE_DPAD_LEFT)
+            shot("pagenav-index-$size")
+            controller?.pause()?.stop()?.destroy()
+            pageNavigation(large)
+            choose("Icons Only")
+            shot("pagenav-help-$size")
+            controller?.pause()?.stop()?.destroy()
+            controller = null
+            HomeStyle.setNavigation(app, "Movies", HomeStyle.Navigation.INDEX)
+        }
     }
 
     /** Customize Home › Movies: the side menu's row and its panel; Continue Watching a row like the others. */

@@ -1177,6 +1177,8 @@
     <string name="side_index">Índice lateral</string>
     <string name="side_icons_only">Apenas ícones</string>
     <string name="side_display_tip">Com o índice lateral, pressione Esquerda no primeiro pôster para mudar de fileira.</string>
+    <string name="side_classic_ticks_tip">Os traços clássicos marcam onde você está com linhas curtas na lateral.</string>
+    <string name="side_icons_only_tip">Somente ícones marca onde você está com ícones na lateral. Não abre um menu.</string>
     <!-- My Lists (mylists-20261219) -->
     <string name="mylists_pinned">Fixadas</string>
     <string name="mylists_default">Padrão</string>
