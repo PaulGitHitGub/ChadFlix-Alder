@@ -2017,7 +2017,8 @@ abstract class Screen : Activity() {
         val pictures = HashMap<String, Bitmap>()
         val glows = HashMap<String, Int>()
         val loading = HashSet<String>()
-        val wanted = java.util.concurrent.atomic.AtomicReference(emptyList<String>()) // trimPictures()'s, for the pool
+        val wanted = java.util.concurrent.atomic.AtomicReference(emptyList<String>()) // trimPictures()'s, for [reader]
+        val reader = Executors.newSingleThreadExecutor() // its own: [pool] can be full of Home's requests
         var open = true
         var shown: String? = null
         var behind: String? = null
@@ -2078,9 +2079,9 @@ abstract class Screen : Activity() {
             return paths
         }
         fun load(path: String) {
-            if (path in pictures || !loading.add(path)) return
+            if (!open || path in pictures || !loading.add(path)) return // closed: [reader] is too
             val of = reading
-            pool.execute {
+            reader.execute {
                 var passed = false // its card went by while it waited
                 val bitmap = synchronized(pictures) { // one whole screenshot (8 MB) in memory at a time
                     passed = path !in wanted.get()
@@ -2250,6 +2251,8 @@ abstract class Screen : Activity() {
         }
         dialog.setOnDismissListener {
             open = false
+            wanted.set(emptyList()) // what still waits is skipped
+            reader.shutdown()
             if (news === dialog) news = null
             fade.cancel()
             picture.setImageDrawable(null)
