@@ -226,7 +226,7 @@ internal class MyListsView(private val s: Screen, val host: Host, topPx: Int, he
         for (g in next) {
             append(g.source).append(g.counted).append(g.indexCount).append(g.news)
             for (e in g.entries) {
-                append('|').append(e.id).append(e.name).append(e.line1).append(e.line2).append(e.meta).append(e.news).append(chip(e))
+                append('|').append(e.id).append(e.name).append(e.line1).append(e.line2).append(e.meta).append(e.news).append(e.updatedAt).append(chip(e))
                 for (t in e.titles) append(',').append(t.key).append(t.name).append(t.tag).append(t.line2).append(t.poster)
             }
         }
