@@ -108,6 +108,13 @@ class ProgramCacheStartTest {
         assertEquals("once in a process", 1, compiled)
     }
 
+    /** The copy's trial does not hang on the compiler. */
+    @Test fun aCompilerThatFailsLeavesTheTrialAsItWas() {
+        ProgramCache.compiler = { error("no compiler") }
+        restored()
+        draw()
+    }
+
     /** The copy holds what earlier versions drew, so the next hundred versions each need their own. */
     @Test fun everyVersionDrawsAnotherMix() = assertEquals(100, (40 until 140).map(GpuCompiler::mix).toSet().size)
 

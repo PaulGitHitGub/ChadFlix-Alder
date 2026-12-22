@@ -49,8 +49,8 @@ internal object ProgramCache {
                 if (copy == tried) thread { synchronized(this) { if (save(live, tried)) tried.renameTo(kept) } } // passed, with what it built since
             } else if (restore(copy, live)) {
                 trial = tried
-                compiler(c.applicationContext) // this start may still lack a program, and the first one built is the dear one
                 setAside = thread { if (!(if (copy == tried) tried.setWritable(true) else kept.renameTo(tried))) copy.delete() }
+                compiler(c.applicationContext) // this start may still lack a program, and the first one built is the dear one
             } else thread { copy.delete() }
             // Android halves the file at 1 MB, and builds again what it lost: nothing else shows its size on a viewer's TV.
             val restored = trial != null
