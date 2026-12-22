@@ -326,7 +326,7 @@ class SearchActivity : ExploreScreen() {
         root.addView(headerBar, FrameLayout.LayoutParams(-1, dp(76)))
 
         // The heading over the posters' left edge: the catalogue's name, or what's typed.
-        input = RemoteField(this).apply {
+        input = EditText(this).apply {
             setHintTextColor(HomeStyle.WHITE)
             setTextColor(HomeStyle.WHITE)
             textSize = HomeStyle.ROW_TITLE
@@ -1215,8 +1215,6 @@ class SearchActivity : ExploreScreen() {
             if (event.keyCode == KeyEvent.KEYCODE_SPACE) { append(" "); return true }
             val char = event.unicodeChar.takeIf { it in 32..126 }?.toChar()
             if (char != null && !event.isCtrlPressed && !event.isAltPressed) {
-                // Typed on a real keyboard from Filters or a poster: those go, and Android would pick the profile picture.
-                if (keyboard.visibility != View.VISIBLE && focus !== input && focus != null && !isInside(focus, headerBar)) keyboardButton.requestFocus()
                 append(char.toString())
                 return true
             }

@@ -192,7 +192,7 @@ class MovieFinishedActivity : Screen() {
         // Clickable so nothing under it is reached, never focusable: a focused page draws the TV's grey focus wash over all of it.
         val page = FrameLayout(this).apply { setBackgroundColor(BASE); visibility = View.GONE; isClickable = true; isFocusable = false }
         page.addView(text(R.string.room_choose_movie, SERIF_HERO, bold = true, color = HomeStyle.WHITE).apply { includeFontPadding = false }, at(96, 84))
-        search = (text("", SMALL * 1.1f, view = RemoteField(this)) as EditText).apply {
+        search = (text("", SMALL * 1.1f, view = EditText(this)) as EditText).apply {
             tag = "search"
             hint = getString(R.string.room_search_movies)
             setSingleLine()

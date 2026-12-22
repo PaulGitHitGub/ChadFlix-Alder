@@ -983,7 +983,7 @@ abstract class Screen : Activity() {
                           check: (String) -> String? = { null }, // A-810: what's wrong with the words, said under the box
                           done: (String) -> Unit) {
         val dialog = android.app.Dialog(this).apply { requestWindowFeature(android.view.Window.FEATURE_NO_TITLE) }
-        val field = RemoteField(this).apply {
+        val field = android.widget.EditText(this).apply {
             this.hint = hint
             setHintTextColor(TEXT_3)
             setTextColor(TEXT)

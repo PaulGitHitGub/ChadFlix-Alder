@@ -492,7 +492,7 @@ class ProfilesActivity : Screen() {
      * capital), space, ⌫ and the system keyboard. [changed] gets the text after every edit.
      */
     private fun nameEntry(initial: String, changed: (String) -> Unit): Triple<EditText, View, View> {
-        val name = RemoteField(this).apply {
+        val name = EditText(this).apply {
             hint = getString(R.string.profiles_your_name)
             textSize = BODY
             typeface = text("", SMALL).typeface // ChadFlix: Inter, not the system font
