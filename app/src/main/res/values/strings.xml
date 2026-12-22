@@ -692,11 +692,11 @@
     <string name="profiles_change_pin">Change PIN</string>
     <string name="profiles_colour">Color</string>
     <string name="profiles_portrait">%1$s\'s Portrait</string>
-    <string name="colour_tungsten">Tungsten</string>
-    <string name="colour_clay">Clay</string>
-    <string name="colour_sage">Sage</string>
-    <string name="colour_lavender">Lavender</string>
-    <string name="colour_honey">Honey</string>
+    <string name="colour_tungsten">Orange</string>
+    <string name="colour_clay">Green</string>
+    <string name="colour_sage">Blue</string>
+    <string name="colour_lavender">Purple</string>
+    <string name="colour_honey">Pink</string>
     <string name="profiles_remove_pin">Remove PIN</string>
     <string name="profiles_remove">Remove Profile</string>
     <string name="profiles_enter_pin">Enter %1$s\'s PIN</string>
