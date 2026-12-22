@@ -2141,7 +2141,7 @@ public class RoomAdapterTest extends RoomActivityFixture {
         RoomFile base = prepared();
         Stream row = base.getSource().getStream();
         RoomIdentity.Copy proof = new RoomIdentity.Copy(film.getId(), row, base.getTiming(),
-            new byte[0], new byte[16], "", null);
+            new byte[0], new byte[16], "", null, 0L);
         RoomFile bound = new RoomFile(film, base.getSource(), base.getOpened(), base.getDecoder(),
             base.getProcessor(), null, true, base.getTiming(), proof);
         org.robolectric.util.ReflectionHelpers.setField(screen, "boundRoomFile", bound);
@@ -2160,7 +2160,7 @@ public class RoomAdapterTest extends RoomActivityFixture {
         RoomFile base = prepared();
         Stream row = base.getSource().getStream();
         RoomIdentity.Copy proof = new RoomIdentity.Copy(film.getId(), row, base.getTiming(),
-            new byte[0], new byte[16], "", null);
+            new byte[0], new byte[16], "", null, 0L);
         RoomFile copy = new RoomFile(film, base.getSource(), base.getOpened(), base.getDecoder(),
             base.getProcessor(), null, true, base.getTiming(), proof);
         complete.invoke(copy);

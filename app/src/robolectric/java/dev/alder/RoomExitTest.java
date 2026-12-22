@@ -586,7 +586,7 @@ public class RoomExitTest extends RoomActivityFixture {
         }
         Stream row = new Stream("[TB+] 1080p", "", "bad", java.util.Map.of(), 0, null, null, null);
         RoomIdentity.Copy previous = new RoomIdentity.Copy("tt1234567", row, new RoomTiming(80000, 23976),
-            new byte[0], new byte[16], "", null);
+            new byte[0], new byte[16], "", null, 0L);
         List<RoomIdentity.Copy> retained = new java.util.ArrayList<>();
         getRoom().matchGuest(getRoom().getSnapshot(), List.of(row), 0, previous, Runnable::run, copy -> {
             retained.add(copy);
