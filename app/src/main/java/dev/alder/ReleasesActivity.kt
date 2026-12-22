@@ -1360,9 +1360,9 @@ class ReleasesActivity : Screen() {
     }
 
     /**
-     * TV's words for a poster. Pairs: beside it, the show, "S2 · E5 · Apple TV", the episode's name (with "+2 More" for a day's
+     * TV's words for a poster. Pairs: beside it, the show, "S2 E5  •  Apple TV", the episode's name (with "+2 More" for a day's
      * other episodes) and a premiere or finale, centred on the poster. Otherwise one line under it: All Upcoming TV's
-     * premiere ("Series Premiere" warm, or "Season 5"); Shows I'm Watching's premiere or finale (warm), else "S2 · E5".
+     * premiere ("Series Premiere" warm, or "Season 5"); Shows I'm Watching's premiere or finale (warm), else "S2 E5".
      */
     private fun entry(s: CalShow): View {
         val e = s.episode
