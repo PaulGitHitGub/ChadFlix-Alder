@@ -32,11 +32,15 @@ each entry that does not follow these rules. Then rename that heading to the ver
 <!-- Spotlight: whats-new/31-ai-rows.webp -->
 - **AI Search Rows.** With **Show** on **Auto**, movies and shows get a row each. Press **OK** on a row's first tile to filter it.
 
+### Easier to use
+- **Stremio Isn't Running.** When a file on this TV can't play because Stremio is closed, ChadFlix now says so.
+
 ### Fixes
 - **Smoother First Scroll.** On a Shield, the first scroll after an update no longer stops for a moment.
 - **Episode Alerts.** An alert for a new episode now waits until one of your add-ons has it.
 - **Notify Me.** Once a movie you're waiting for is out, opening its page checks right away for something to play.
 - **Watch Party Picture.** A movie no longer starts with parts of the picture black after the lobby.
+- **Captions with React.** In a watch party, long captions keep their lines when you open **React** over the buttons.
 - **Cleaner Text.** Movie facts no longer show a faint box behind them on bright pictures.
 
 ## 1.4-chadflix.30
