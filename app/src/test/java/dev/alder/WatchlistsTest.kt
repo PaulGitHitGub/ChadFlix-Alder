@@ -184,6 +184,14 @@ class WatchlistsTest {
         assertEquals(listOf(Watchlist("Weekend", listOf(movie))), alice.all())
     }
 
+    /** My Lists saves its list names per profile for Customize Home; a reused profile number must not find the old ones. */
+    @Test fun forgettingOneProfileForgetsItsListNames() {
+        prefs.edit().putString("$MY_LISTS_NAMES@1", "{}").putString("$MY_LISTS_NAMES@11", "{}").apply()
+        Settings.forgetPrefs(prefs, "1")
+        assertFalse(prefs.contains("$MY_LISTS_NAMES@1"))
+        assertTrue(prefs.contains("$MY_LISTS_NAMES@11"))
+    }
+
     @Test fun forgettingOneProfilePreservesOtherProfilesLists() {
         alice.create("Weekend", movie)
         bob.create("Weekend", show)
