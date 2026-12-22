@@ -28,8 +28,16 @@ each entry that does not follow these rules. Then rename that heading to the ver
 <!-- ChadFlix: give each release its own section here, named as versionName. Do not rename Unreleased: it is Alder's. -->
 ## 1.4-chadflix.31
 
+### New
+<!-- Spotlight -->
+- **AI Search Rows.** Movies and shows get a row each. Press **OK** on a row's first tile to pick genre, year or order.
+
 ### Fixes
+- **Smoother First Scroll.** On a Shield, the first scroll after an update no longer stops for a moment.
 - **Episode Alerts.** An alert for a new episode now waits until one of your add-ons has it.
+- **Notify Me.** Once a movie you're waiting for is out, opening its page checks right away for something to play.
+- **Watch Party Picture.** A movie no longer starts with parts of the picture black after the lobby.
+- **Cleaner Text.** Movie facts no longer show a faint box behind them on bright pictures.
 
 ## 1.4-chadflix.30
 
