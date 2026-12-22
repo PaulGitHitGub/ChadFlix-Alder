@@ -79,6 +79,20 @@ class RecapTextTest {
         assertNull("no cues at all", cues("just some words"))
     }
 
+    @Test fun exactlyTwoPercentPastTheFilmIsStillUsed() {
+        val last = { end: String -> "1\n01:40:00,000 --> $end\nBye.\n" }
+        assertNotNull(cues(last("01:42:00,000")))
+        assertNull(cues(last("01:42:00,001")))
+    }
+
+    @Test fun aTextOfExactlyTheCapStaysWholeAndOneByteMoreLosesItsFirstLine() {
+        // Two lines and the break between them: MAX_BYTES, then one over.
+        fun two(second: Int) = listOf(RecapText.Cue(0, 1, "a".repeat(RecapText.MAX_BYTES / 2)), RecapText.Cue(2, 3, "b".repeat(second)))
+        val fits = RecapText.MAX_BYTES - RecapText.MAX_BYTES / 2 - 1
+        assertEquals(RecapText.MAX_BYTES, RecapText.upTo(two(fits), minute)!!.length)
+        assertEquals("b".repeat(fits + 1), RecapText.upTo(two(fits + 1), minute))
+    }
+
     @Test fun subtitleMakerLinesAndRepeatsGo() {
         val lines = listOf("Subtitles by SomeoneGroup", "www.example.invalid", "Synced and corrected by abc", "Follow @someone",
             "Advertise your product or brand here", "Downloaded from a site", "OpenSubtitles", "Get the boat.", "Get the boat.", "Now.")

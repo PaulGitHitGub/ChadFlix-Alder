@@ -315,3 +315,48 @@ test("a different overview (or title) in the same bucket is a different key", as
   assert.equal(calls.length, 3);
   for (const key of kept.keys()) assert.match(key, /\/600000\/[A-Za-z0-9_-]{22}$/);
 });
+
+// Both sides of each limit, to the millisecond. The film starts 10 s after START (the countdown).
+test("ten minutes in: a millisecond before is refused, the ten minutes themselves are granted", async t => {
+  const at = (10 * MINUTE + 10000) / MINUTE;
+  assert.equal((await ask((await late(t, { minutes: at - 1 / MINUTE })).tv)).reason, "forbidden");
+  assert.equal((await ask((await late(t, { minutes: at })).tv)).at, 10 * MINUTE);
+});
+
+test("a grant is good a millisecond short of its minute", async t => {
+  cache(t);
+  model(t);
+  const a = await late(t);
+  const { proof } = await ask(a.tv);
+  await a.pass(MINUTE - 1);
+  assert.equal(typeof (await recap(a.w, body(a.h.route, proof))).recap, "string");
+});
+
+test("the hour's seventh recap is granted once the first is an hour old, not before", async t => {
+  const { tv, joiner, pass } = await late(t);
+  let viewer = tv;
+  for (let i = 0; i < 6; i++) {
+    await ask(viewer);
+    await viewer.sendFrame("LEAVE", { id: 2 });
+    await pass(MINUTE);
+    viewer = await joiner("late" + i);
+  }
+  const { retryMs } = await ask(viewer);
+  await pass(retryMs - 1);
+  await viewer.sendFrame("LEAVE", { id: 2 });
+  const early = await joiner("early");
+  assert.equal((await ask(early)).reason, "throttled");
+  await early.sendFrame("LEAVE", { id: 2 });
+  await pass(1);
+  assert.equal((await ask(await joiner("due"))).type, "RECAP_GRANT");
+});
+
+test("title, overview and text at their byte limits are taken", async t => {
+  cache(t);
+  model(t);
+  const { w, h, tv } = await late(t);
+  const { proof } = await ask(tv);
+  // 122,880 bytes of text; the whole body stays under its 128 KB.
+  const full = body(h.route, proof, { title: "é".repeat(100), overview: "x".repeat(2048), text: "é".repeat(61440) });
+  assert.equal(typeof (await recap(w, full)).recap, "string");
+});
