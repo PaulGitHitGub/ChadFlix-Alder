@@ -2010,7 +2010,7 @@ abstract class Screen : Activity() {
         var shownVersion = version
         fun Card.still() = art?.takeIf { it.substringAfter('/') in shipped }
 
-        // Pictures: decoded on a pool thread at the slot's size; the card shown and the ones either side of it are kept
+        // Pictures: decoded on [reader]'s thread at the slot's size; the card shown and the ones either side of it are kept
         // (at most 3, about 1042 x 586 on a 1080p screen, hardware bitmaps freed by the GC once dropped).
         val slot = fixed(520)
         val slotHeight = fixed(293)
