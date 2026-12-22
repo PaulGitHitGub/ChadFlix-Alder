@@ -16,6 +16,7 @@ import org.robolectric.Robolectric;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
 import static org.junit.Assert.*;
 import static org.robolectric.Shadows.shadowOf;
 import static org.robolectric.util.ReflectionHelpers.*;
@@ -23,6 +24,7 @@ import static org.robolectric.util.ReflectionHelpers.*;
 /** Home's top bar keeps each tab's own spacing when tabs move while the bar is squeezed. */
 @RunWith(ParameterizedRobolectricTestRunner.class)
 @Config(sdk = 29, application = Application.class, qualifiers = "en-rUS-w960dp-h540dp-land-xhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE) // real text widths: without them ten tabs fit
 public class TopBarOrderTest {
     @ParameterizedRobolectricTestRunner.Parameters(name = "{0}%")
     public static Collection<Object[]> sizes() { return List.of(new Object[]{100}, new Object[]{115}); }
