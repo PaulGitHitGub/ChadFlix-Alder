@@ -523,6 +523,9 @@ class OpenedListTest {
         assertEquals(3, names().size)
         assertEquals("3 Titles", position())
         assertTrue(words(focus()!!), words(focus()!!).contains("Ready Now"))
+        // Design rule 2: the status is plain words over the corner shade, not a dark box.
+        assertEquals(List(3) { "Ready Now" }, cards().drop(1).map(::corner))
+        assertTrue(cards().none { it.findViewWithTag<View>("listTag") != null })
         ok(); settle()
         assertEquals(6, names().size)
         assertTrue(text(), getField<View>(page, "infoPanel").let(::words).contains(names()[0]))
@@ -545,6 +548,9 @@ class OpenedListTest {
         key(KeyEvent.KEYCODE_BACK); home()
         assertEquals("card:notify:ready", where())
     }
+
+    /** What a poster's corner says, over its soft shade ([cornerTime]). */
+    private fun corner(card: MediaCardView) = texts(card).firstOrNull { it.isShown && it.text.isNotEmpty() && (it.parent as View).background is android.graphics.drawable.ShapeDrawable }?.text?.toString()
 
     @Test fun stopNotifyingFromTheListTakesItsPosterAway() {
         myLists()
@@ -858,7 +864,7 @@ class OpenedListTest {
         Http.keep(CinemaOnly.file(CinemaOnly.owner("p1", "ml-fixture")), null, checks.toString())
         read()
         openFrom("notify")
-        assertEquals("Every title says its own state", 9, cards().count { it.findViewWithTag<View>("listTag") != null })
+        assertEquals("Every title says its own state", 9, cards().count { corner(it) != null })
         cards().forEach { assertNull(it.markWord); alone(it) }
         CinemaOnly.remark(page.window.decorView, focused = true)
         cards().forEach { assertNull(it.markWord) }

@@ -1050,10 +1050,12 @@ internal class MediaCardView(
     }
 
     /** Two lines in the top-right corner ("Dec 15" over "Tomorrow", Watch Now over its source): Continue Watching's own time stack, never replaced by a playback time. */
-    fun cornerLines(first: String, second: String, secondColor: Int = Screen.TUNGSTEN) {
+    fun cornerLines(first: String, second: String, secondColor: Int = Screen.TUNGSTEN, normal: Float = 0f) {
         val corner = linesView // its own stack: focus never hides it, as it does the time left's
         corner.visibility = View.VISIBLE
-        (corner.getChildAt(0) as TextView).text = first
+        val head = corner.getChildAt(0) as TextView
+        if (normal > 0f) head.setTextSize(TypedValue.COMPLEX_UNIT_PX, normal) // a nine-across grid keeps its words' Normal size
+        screen.cornerWords(head, first) // two lines when one is too short, never cut
         (corner.getChildAt(1) as TextView).apply { text = second; setTextColor(secondColor) }
     }
 
