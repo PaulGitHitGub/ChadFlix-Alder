@@ -30,6 +30,7 @@ public class TopBarOrderTest {
 
     private final Context app = RuntimeEnvironment.getApplication();
     private final int scale;
+    private String api;
     private final List<ActivityController<MainActivity>> open = new ArrayList<>();
     public TopBarOrderTest(int scale) { this.scale = scale; }
 
@@ -42,11 +43,15 @@ public class TopBarOrderTest {
         app.getSharedPreferences("settings", 0).edit().putString("appLanguage", "en").putInt("uiScale", scale).commit();
         app.getSharedPreferences("updates", 0).edit().putLong("checked", System.currentTimeMillis()).commit();
         Http.INSTANCE.setSaved(new File(app.getCacheDir(), "bar_http"));
-        Stremio.INSTANCE.setAPI$app("http://127.0.0.1:9/api/");
+        api = Stremio.INSTANCE.getAPI$app();
+        Stremio.INSTANCE.setAPI$app("http://127.0.0.1:9/api/"); // nothing answers: no account is read
         for (String id : new String[]{"services", "calendar"}) Settings.INSTANCE.setTabShown(app, id, true);
     }
 
-    @After public void close() { for (var c : open) c.pause().stop().destroy(); }
+    @After public void close() {
+        for (var c : open) c.pause().stop().destroy();
+        Stremio.INSTANCE.setAPI$app(api);
+    }
 
     private MainActivity home(boolean ten) throws Exception {
         for (String id : MORE) Settings.INSTANCE.setTabShown(app, id, ten);
