@@ -29,7 +29,7 @@ each entry that does not follow these rules. Then rename that heading to the ver
 ## 1.4-chadflix.31
 
 ### Fixes
-- **Episode Alerts.** New episodes are checked when you open **My Lists**.
+- **Episode Alerts.** An alert for a new episode now waits until one of your add-ons has it.
 
 ## 1.4-chadflix.30
 
