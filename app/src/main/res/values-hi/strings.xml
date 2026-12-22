@@ -724,6 +724,7 @@
     <string name="failure_advice_timeout">अपना कनेक्शन जाँचें और फिर से कोशिश करें।</string>
     <string name="failure_advice_address">अपना कनेक्शन जाँचें और फिर से कोशिश करें।</string>
     <string name="failure_advice_connection">अपना कनेक्शन जाँचें और फिर से कोशिश करें।</string>
+    <string name="failure_local_server">इस टीवी पर Stremio नहीं चल रहा है। इसे खोलें, फिर वापस आएँ।</string>
     <string name="failure_advice_secure">अपने टीवी की तारीख और समय जाँचें।</string>
     <string name="failure_advice_busy">सेवा व्यस्त है। एक मिनट बाद फिर कोशिश करें।</string>
     <string name="failure_advice_server">सेवा उपलब्ध नहीं है। बाद में फिर कोशिश करें।</string>

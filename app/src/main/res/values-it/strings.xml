@@ -732,6 +732,7 @@
     <string name="failure_advice_timeout">Controlla la connessione e riprova.</string>
     <string name="failure_advice_address">Controlla la connessione e riprova.</string>
     <string name="failure_advice_connection">Controlla la connessione e riprova.</string>
+    <string name="failure_local_server">Stremio non è in esecuzione su questa TV. Aprilo, poi torna qui.</string>
     <string name="failure_advice_secure">Controlla la data e l’ora della TV.</string>
     <string name="failure_advice_busy">Il servizio è occupato. Riprova tra un minuto.</string>
     <string name="failure_advice_server">Il servizio non è disponibile. Riprova più tardi.</string>
