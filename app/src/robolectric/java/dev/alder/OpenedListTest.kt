@@ -586,6 +586,9 @@ class OpenedListTest {
         left()
         assertEquals("tile", where())
         assertEquals("9 Titles", position())
+        // Design rule 5: the tile's ready count is red.
+        val count = texts(focus()!!).single { it.text.toString() == "3 Ready" }
+        assertEquals(HomeStyle.LIST_RED, count.currentTextColor)
         shot("notify-tile")
         ok(); settle()
         assertEquals("tile", where())

@@ -341,7 +341,10 @@ class OpenedListActivity : ExploreScreen() {
         val label = getString(listOf(R.string.filter_all, R.string.notify_ready_now, R.string.notify_wait)[showing])
         val look = HomeStyle.dressTile(this, card, getString(R.string.showing), label + MyListsView.DOT + titles.size,
             sub = resources.getQuantityString(R.plurals.notify_ready, ready, ready), topPx = dp(15), mark = false)
-        (card.getChildAt(0) as ViewGroup).let { words -> for (i in 0 until words.childCount) (words.getChildAt(i) as TextView).asNormal() }
+        (card.getChildAt(0) as ViewGroup).let { words ->
+            for (i in 0 until words.childCount) (words.getChildAt(i) as TextView).asNormal()
+            if (ready > 0) (words.getChildAt(2) as TextView).setTextColor(HomeStyle.LIST_RED) // a ready count is red (design rule 5)
+        }
         look(0)
         card.tag = TILE
         card.setOnClickListener { showing = (showing + 1) % 3; draw(-1) }
