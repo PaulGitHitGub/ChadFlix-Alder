@@ -1156,8 +1156,10 @@ class CinemaOnlyTest {
         open = false
         queued.run { error("closed page ran") }
         assertEquals(0, queued.left())
+        // The deadline must pass while the job runs, not while it waits for a worker: start both workers first.
+        repeat(2) { CinemaOnly.Page({ true }).run {} }
         val started = System.nanoTime()
-        val page = CinemaOnly.Page({ true }, started + 250_000_000L)
+        val page = CinemaOnly.Page({ true }, started + 1_000_000_000L)
         val interrupted = java.util.concurrent.CountDownLatch(1)
         page.run {
             try { Thread.sleep(5_000) } catch (_: InterruptedException) { interrupted.countDown() }
