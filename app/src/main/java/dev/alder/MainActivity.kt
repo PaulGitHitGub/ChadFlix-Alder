@@ -2449,6 +2449,7 @@ class MainActivity : Screen() {
 
     /** Fixed boxes; the fitted advances position the clock pieces without changing layout parameters. */
     private inner class FactsLine : FrameLayout(this@MainActivity) {
+        init { clipChildren = false } // each part's shadow runs past its own box; clipped, it showed as a faint rectangle
         val prefix = FactsPrefix(this@MainActivity).also { addView(it, LayoutParams(-1, factsH)) }
         val words = part(HomeStyle.INFO, false, TUNGSTEN and 0xCCFFFFFF.toInt())
         val clock = part(12.5f, true, TUNGSTEN)
@@ -2499,7 +2500,7 @@ class MainActivity : Screen() {
         heroYear = text("", SERIF_TITLE * 0.65f, serif = true, color = TEXT_2).onArt().apply { visibility = View.GONE }
         heroFacts = FactsLine()
         // Small tags, as tall as the letters: SMALL's leading and font padding made them blocks twice the mock's.
-        heroRatings = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        heroRatings = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; clipChildren = false }
         heroAbout = plotText("", BODY).onArt().apply { setLines(HomeStyle.PLOT_LINES); ellipsize = TextUtils.TruncateAt.END }
         heroResume = pill(R.string.action_resume).apply {
             setOnClickListener { heroItem?.let(::play) }
@@ -2520,6 +2521,7 @@ class MainActivity : Screen() {
             },
             LinearLayout(this).apply {
                 gravity = Gravity.CENTER_VERTICAL
+                clipChildren = false // as in FactsLine
                 addView(heroFacts, LinearLayout.LayoutParams(dp(HERO_W), factsH))
                 addView(heroRatings)
                 layoutParams = factsRowParams(page)
@@ -2529,6 +2531,7 @@ class MainActivity : Screen() {
         ).apply {
             alpha = 0f
             setPadding(dp(FOCUS_ROOM), 0, dp(FOCUS_ROOM), 0)
+            clipToPadding = false // the shadows at the left edge run into this room
             // Too tall for the art above the rows (a large font size, a two-line name): the description gives up lines
             // until the block clears the top bar's words (they end well above its 76 dp). showHero gives them back for
             // the next title.
