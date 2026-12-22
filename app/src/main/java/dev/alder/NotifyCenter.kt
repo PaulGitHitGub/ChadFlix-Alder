@@ -353,13 +353,13 @@ internal fun Screen.notifyAgo(at: Long, now: Long = System.currentTimeMillis()):
     }
 }
 
-/** A row's type label and detail: "Now Available" · "4K · Web"; "New Episode" · "S2 E7 · Convergence"; "New Episodes" · "S5 E1 – E3". */
+/** A row's type label and detail: "Ready Now" · "4K · Web"; "New Episode" · "S2 E7 · Convergence"; "New Episodes" · "S5 E1 – E3". */
 internal fun Screen.notifyWords(row: List<NotifyFilm>): Pair<String, String> {
     val first = row.first()
     if (first.update != null) return getString(R.string.notif_update_available) to getString(R.string.notif_install_settings)
     if (first.id == FriendAlerts.SIGNIN) return getString(R.string.notif_signed_out) to getString(R.string.notif_sign_in_keep)
     first.friend?.let { return friendWords(it) }
-    val e = first.episode ?: return getString(R.string.notify_now) to (first.tier ?: getString(R.string.notify_non_cam))
+    val e = first.episode ?: return getString(R.string.notify_ready_now) to (first.tier ?: getString(R.string.notify_non_cam))
     if (row.size == 1) return getString(R.string.new_episode) to listOfNotNull(episodeCode(e.season, e.number), e.title).joinToString(HomeStyle.SEP)
     return getString(R.string.new_episodes) to getString(R.string.notif_episode_range, e.season, e.number, row.last().episode!!.number)
 }

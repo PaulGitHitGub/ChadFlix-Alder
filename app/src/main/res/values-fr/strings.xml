@@ -875,7 +875,6 @@
     <string name="notify_on">Alerte active</string>
     <string name="notify_off">Alerte désactivée</string>
     <string name="notify_stop">Arrêter les alertes</string>
-    <string name="notify_watch">Regarder</string>
     <string name="notify_wait">En attente</string>
     <string name="notify_now">Disponible maintenant</string>
     <string name="notify_home">Disponibles dans Me prévenir</string>

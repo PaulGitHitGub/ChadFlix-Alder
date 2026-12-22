@@ -193,11 +193,11 @@ internal fun Screen.digitalDate(day: Long, today: Long): String {
 internal fun Screen.opensLine(id: String, today: Long): String? = CinemaOnly.slate(id)?.opens?.takeIf { it > today }
     ?.let { getString(R.string.cal_on, getString(R.string.notify_in_theaters), digitalDate(it, today)) }
 
-/** A saved film's two poster corner lines (design C 4, tbd-C d2): Watch Now over its source, else its date or status. */
+/** A saved film's two poster corner lines (design C 4, tbd-C d2): Ready Now over its source, else its date or status. */
 internal fun Screen.notifyCorner(f: NotifyFilm, inTheaters: Boolean, today: Long = localEpochDay()): Pair<String, String> = when {
     f.show != null -> getString(f.show.status) to getString(R.string.notify_me)
     f.episode != null -> getString(R.string.new_episode) to episodeCode(f.episode.season, f.episode.number)
-    f.verified -> getString(R.string.notify_watch) to (f.tier ?: getString(R.string.notify_non_cam))
+    f.verified -> getString(R.string.notify_ready_now) to (f.tier ?: getString(R.string.notify_non_cam))
     f.ready -> getString(R.string.notify_last_found) to (f.tier ?: getString(R.string.notify_non_cam)) // not reconfirmed yet
     f.day != null && f.day >= today -> java.time.LocalDate.ofEpochDay(f.day).releaseDate("MMMd") to
         (relativeDay(f.day, today) ?: "")

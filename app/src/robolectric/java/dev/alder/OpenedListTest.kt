@@ -524,7 +524,7 @@ class OpenedListTest {
         assertEquals("Dune: Part Two", where())
         assertEquals("1 of 9", position())
         assertEquals("tile", cards()[0].tag)
-        assertTrue(text(), text().contains("Now Available"))
+        assertTrue(text(), text().contains("Ready Now") && !text().contains("Now Available"))
         left()
         assertEquals("tile", where())
         assertEquals("9 Titles", position())

@@ -4569,7 +4569,7 @@ class MainActivity : Screen() {
     private fun notifyInTheaters(f: NotifyFilm) = localEpochDay().let { today -> CinemaOnly.slate(f.id)?.takeIf { it.on(today) }?.opens?.let { it <= today } == true }
 
     /**
-     * The caption under a focused Notify Me poster (design C 4, tbd-C d2): "Now Available · 4K · Web · 2026", or
+     * The caption under a focused Notify Me poster (design C 4, tbd-C d2): "Ready Now  •  4K · Web  •  2026", or
      * "In Theaters Only · Digital Release TBD · 2026", its status in tungsten.
      */
     private fun notifyFacts(f: NotifyFilm): CharSequence {
@@ -4577,7 +4577,7 @@ class MainActivity : Screen() {
         f.episode?.let { return factsLine(getString(R.string.new_episode), episodeCode(it.season, it.number), it.title) }
         val today = localEpochDay()
         val (status, detail) = when {
-            f.verified -> getString(R.string.notify_now) to f.tier
+            f.verified -> getString(R.string.notify_ready_now) to f.tier
             f.ready -> getString(R.string.notify_last_found) to f.tier // kept, not reconfirmed since
             f.day != null && f.day >= today -> (if (notifyInTheaters(f)) getString(R.string.in_cinemas) else getString(R.string.notify_upcoming)) to
                 getString(R.string.notify_digital, digitalDate(f.day, today))

@@ -866,7 +866,6 @@
     <string name="notify_on">Aktiv</string>
     <string name="notify_off">Inaktiv</string>
     <string name="notify_stop">Deaktivieren</string>
-    <string name="notify_watch">Jetzt ansehen</string>
     <string name="notify_wait">Ausstehend</string>
     <string name="notify_now">Jetzt verfügbar</string>
     <string name="notify_home">Jetzt verfügbar aus Benachrichtigungen</string>

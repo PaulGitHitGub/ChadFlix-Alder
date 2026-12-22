@@ -875,7 +875,6 @@
     <string name="notify_on">Aviso ativo</string>
     <string name="notify_off">Aviso desativado</string>
     <string name="notify_stop">Parar de avisar</string>
-    <string name="notify_watch">Assistir agora</string>
     <string name="notify_wait">Aguardando</string>
     <string name="notify_now">Já disponível</string>
     <string name="notify_home">Disponíveis em Avise-me</string>

@@ -1029,7 +1029,7 @@ internal class MediaCardView(
 
     /**
      * A Notify Me poster (design C 4): a waiting film grey, with a smoked bell badge at the top left and its date, or TBD, in
-     * the corner; a ready one in colour, Watch Now over its source, and a red dot while unread.
+     * the corner; a ready one in colour, Ready Now over its source, and a red dot while unread.
      */
     fun showNotify(f: NotifyFilm, status: String, detail: String) {
         notifyWaiting = f.show?.muted ?: !f.ready
@@ -1049,7 +1049,7 @@ internal class MediaCardView(
         contentDescription = listOf(titleName, status, detail).joinToString(", ")
     }
 
-    /** Two lines in the top-right corner ("Dec 15" over "Tomorrow", Watch Now over its source): Continue Watching's own time stack, never replaced by a playback time. */
+    /** Two lines in the top-right corner ("Dec 15" over "Tomorrow", Ready Now over its source): Continue Watching's own time stack, never replaced by a playback time. */
     fun cornerLines(first: String, second: String, secondColor: Int = Screen.TUNGSTEN, normal: Float = 0f) {
         val corner = linesView // its own stack: focus never hides it, as it does the time left's
         corner.visibility = View.VISIBLE

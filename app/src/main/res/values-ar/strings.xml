@@ -931,7 +931,6 @@
     <string name="notify_on">التنبيه مفعّل</string>
     <string name="notify_off">التنبيه متوقف</string>
     <string name="notify_stop">إيقاف التنبيهات</string>
-    <string name="notify_watch">شاهد الآن</string>
     <string name="notify_wait">قيد الانتظار</string>
     <string name="notify_now">متاح الآن</string>
     <string name="notify_home">متاح في أبلغني</string>

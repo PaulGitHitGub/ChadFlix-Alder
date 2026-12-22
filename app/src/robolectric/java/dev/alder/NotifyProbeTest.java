@@ -857,7 +857,7 @@ public class NotifyProbeTest {
         var unfinished = new NotifyFilm("tt2","Movie Two",now,"2026",null,null,null,now+1,now,now,true,false,null,"4K · Web");
         assertTrue(ready.getVerified());
         assertTrue(changed.getLastKnown() && unfinished.getLastKnown());
-        assertEquals("Watch Now",NotifyMeKt.notifyCorner(home,ready,false,today).getFirst());
+        assertEquals("Ready Now",NotifyMeKt.notifyCorner(home,ready,false,today).getFirst());
         kotlin.Pair<String,String> corner = NotifyMeKt.notifyCorner(home,changed,false,today);
         assertEquals("Last Found",corner.getFirst());
         assertEquals("4K · Web",corner.getSecond());

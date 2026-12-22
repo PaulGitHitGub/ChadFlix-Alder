@@ -363,7 +363,7 @@ public class NotifyCenterScenesTest {
         assertEquals("Godzilla Minus Zero", rowTitle(0));
         assertEquals("The Bear", rowTitle(1)); // three episodes the same day: one row
         assertNotNull(text(root(), "New Episodes  •  S5 E1 – E3"));
-        assertNotNull(text(root(), "Now Available  •  4K · Web"));
+        assertNotNull(text(root(), "Ready Now  •  4K · Web"));
         assertNotNull(text(root(), "New Episode  •  S2 E7  •  Convergence"));
         assertNotNull(text(root(), "12m Ago"));
         assertNotNull(text(root(), "Yesterday"));

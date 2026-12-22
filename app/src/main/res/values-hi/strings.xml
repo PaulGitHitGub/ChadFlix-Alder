@@ -866,7 +866,6 @@
     <string name="notify_on">सूचना चालू</string>
     <string name="notify_off">सूचना बंद</string>
     <string name="notify_stop">सूचना बंद करें</string>
-    <string name="notify_watch">अभी देखें</string>
     <string name="notify_wait">इंतज़ार जारी</string>
     <string name="notify_now">अब उपलब्ध</string>
     <string name="notify_home">मुझे बताएँ में उपलब्ध</string>
