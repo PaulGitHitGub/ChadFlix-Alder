@@ -82,14 +82,16 @@ internal object RoomWire {
     }
 
     // Android's JSONObject accepts loose JSON and collapses duplicate keys. Check the flat
-    // envelope before decoding. The only nested structures received are the PEOPLE row list and a level 5 host's COPIES.
+    // envelope before decoding: scalars, or a list of scalars and of rows of them (PEOPLE, a level 5 host's COPIES).
     private val quoted = Regex(""""(?:[^"\\\x00-\x1f]++|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*+"""")
     private val scalar = "(?:\"|true|false|0|[1-9][0-9]*+)"
-    private val row = "\\[$scalar(?:,$scalar){4}\\]"
-    private val cut = "\\[$scalar(?:,$scalar){2}\\]"
-    private val field = "\":(?:$scalar|\\[$row(?:,$row){0,5}\\]|\\[(?:$cut(?:,$cut){0,4})?\\])"
+    private val row = "\\[(?:$scalar(?:,$scalar)*+)?\\]"
+    private val field = "\":(?:$scalar|\\[(?:(?:$scalar|$row)(?:,(?:$scalar|$row))*+)?\\])"
     private val whitespace = Regex("[ \\n\\r\\t]++")
     private val envelope = Regex("\\{$field(?:,$field){1,11}\\}")
+
+    /** A message from the room this release takes; one it doesn't know is passed over, never a reason to leave. */
+    fun known(type: String) = type == "ERROR" || type in incoming
 
     fun decode(text: String): JSONObject? {
         if (text.length > LIMIT || text.toByteArray().size > LIMIT) return null
@@ -161,8 +163,11 @@ internal object RoomWire {
         }
             // The languages the host's film starts in: on its START, and on STATE to a TV that said it takes them.
             ?.let { if ((type == "START" || server && type == "STATE") && m.has("audio")) "$it audio subs" else it }
+        if (server && schema == null) return // a later release's message ([known])
         require(schema != null)
         val keys = if (schema.isEmpty()) emptyList() else schema.split(' ')
+        // A later release's field on the room's message is dropped, and costs this TV nothing. What this TV sends stays exact.
+        if (server) for (extra in m.keys().asSequence().toSet() - keys - "v" - "type") m.remove(extra)
         require(m.length() == keys.size + 2)
         for (key in keys) {
             val v = m.get(key)

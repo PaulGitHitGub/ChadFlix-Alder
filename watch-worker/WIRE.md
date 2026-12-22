@@ -8,6 +8,8 @@ TVs use HTTPS POST `/open` with `Content-Type: application/json`, then one TLS W
 
 Each message is one UTF-8 JSON object with required `v` (integer 1) and `type` (exact string from the tables). The listed fields are **in addition** to those two. Every listed input field is required and no extras are accepted. No repeated keys, binary frames or nested inputs except the START exclusion list and the COPIES list (level 5). Maximum 2,048 UTF-8 bytes including the envelope. Integers in decimal without fraction or exponent. Positive counters are below 9,007,199,254,740,991. Server times and deadlines use epoch milliseconds. Zero deadline means none. The TV uses elapsed realtime for its own clock.
 
+From .31 a TV drops a field, and passes over a message, that the room sends and it doesn't know: a scalar, or a list of scalars and of rows of them. An unknown value in a known field (a phase, mode, cause or reason), another shape or a repeated key still ends its room, and .28 to .30 end it for any of these. So the level stays the rule: send nothing above the level a TV states on ATTACH, and never add to a level once an app that states it is released.
+
 | Field | Representation |
 |---|---|
 | code | Exactly four ASCII digits as a string, from `0000` through `9999`. Preserve leading zeroes. A retired code cannot be issued again for one hour after a removal, closure or detected hard expiry. |

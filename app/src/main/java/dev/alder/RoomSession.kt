@@ -223,6 +223,7 @@ internal class RoomSession(
     private fun receive(text: String) {
         val m = RoomWire.decode(text) ?: return finish("invalid")
         val type = m.getString("type")
+        if (!RoomWire.known(type)) return
         if (type == "CLOSED") return finish(m.getString("reason"))
         if (step == Step.ENDING) {
             if (type == "ERROR" && m.optLong("id") == nextId) finish("unavailable")
