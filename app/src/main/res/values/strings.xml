@@ -1157,7 +1157,7 @@
     <string name="notif_settings">Notification Settings</string>
     <string name="notif_update_available">Update Available</string>
     <string name="notif_install_settings">Install from Settings</string>
-    <string name="notif_empty">Now Available films, new episodes and friend activity show up here.</string>
+    <string name="notif_empty">Titles that are ready, new episodes and friend activity show up here.</string>
     <string name="notif_link">Notifications ›</string>
     <plurals name="notif_link_more">
         <item quantity="one">+%1$d More · Notifications ›</item>

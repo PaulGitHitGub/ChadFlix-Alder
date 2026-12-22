@@ -718,7 +718,7 @@ public class NotifyCenterScenesTest {
         bell().getView().requestFocus();
         key(KeyEvent.KEYCODE_DPAD_CENTER);
         assertEquals("Open Notify Me", ((TextView) focus()).getText().toString());
-        assertNotNull(text(root(), "Now Available films, new episodes and friend activity show up here."));
+        assertNotNull(text(root(), "Titles that are ready, new episodes and friend activity show up here."));
         assertNull(text(root(), "Clear All"));
         View panel = getField(center(), "panel");
         assertTrue(panel.getHeight() < 600); // wraps its content
