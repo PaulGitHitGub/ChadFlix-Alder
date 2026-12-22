@@ -525,6 +525,39 @@ public class RoomScenes4Test {
 
     // ---------------------------------------------------------------- H9: Choose Another Movie
 
+    /** Large text: the last poster is whole when the remote is on it, and the search ring turns mid-screen. */
+    @Test public void theMoviePickerFitsThePageAtBothTextSizes() throws Exception {
+        List<String> cut = new ArrayList<>();
+        for (int scale : new int[]{100, 115}) {
+            RuntimeEnvironment.getApplication().getSharedPreferences("settings", 0).edit().putInt("uiScale", scale).commit();
+            for (int count : new int[]{5, 12}) {
+                MovieFinishedActivity a = finishedFor("maya");
+                View root = a.getWindow().getDecorView();
+                RoomUi.INSTANCE.pick(pick(RoomMoviePicker.Step.SEARCHING, "Inception", List.of()));
+                idle(50);
+                View spinner = getField(a, "spinner");
+                int[] at = new int[2];
+                spinner.getLocationInWindow(at);
+                if (at[0] + spinner.getWidth() / 2 != 960) cut.add(scale + " ring centre " + (at[0] + spinner.getWidth() / 2));
+                shot("picker-searching-" + scale, root, null);
+                List<Meta> movies = new ArrayList<>();
+                for (int i = 0; i < count; i++) movies.add(movies().get(i % 4));
+                RoomUi.INSTANCE.pick(pick(RoomMoviePicker.Step.RESULTS, movies, 0));
+                idle(600);
+                View last = tagged(root, "r" + (count - 1));
+                last.requestFocus(); // as the remote gets there: on a laid-out row, which glides to it
+                idle(600);
+                assertTrue(last.isFocused());
+                shot("picker-last-" + count + "-" + scale, root, null);
+                last.getLocationInWindow(at);
+                if (at[0] + last.getWidth() > 1920) cut.add(scale + " last of " + count + " ends at " + (at[0] + last.getWidth()));
+                RoomUi.INSTANCE.pick(null);
+                end();
+            }
+        }
+        assertEquals(List.of(), cut);
+    }
+
     @Test public void choosingAnotherMovieSearchesShowsPostersAndAsksFirst() throws Exception {
         MovieFinishedActivity a = finishedFor("maya");
         View root = a.getWindow().getDecorView();
