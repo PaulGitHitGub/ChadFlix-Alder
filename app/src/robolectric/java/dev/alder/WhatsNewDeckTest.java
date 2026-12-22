@@ -292,6 +292,24 @@ public class WhatsNewDeckTest {
         }
     }
 
+    /** From .31 on the notes are English only: another language shows every card in English, and .30 still in its own words. */
+    @Test @Config(qualifiers="de-rDE-w960dp-h540dp-land-xhdpi") public void notesWithoutATranslationShowInEnglish() throws Exception {
+        open("1.4-chadflix.31");
+        List<Change> english = ScreenKt.changesFor(new String(activity.getAssets().open("CHANGELOG.md").readAllBytes(),
+            java.nio.charset.StandardCharsets.UTF_8), "1.4-chadflix.31");
+        assertFalse(english.isEmpty());
+        assertNotNull(pictureView().getDrawable());
+        shot("ref-10-31-de");
+        for (Change c : english) {
+            assertTrue(c.getTitle(), on(c.getTitle()));
+            press(KeyEvent.KEYCODE_DPAD_DOWN);
+        }
+        dialog.dismiss();
+        open("1.4-chadflix.30");
+        assertTrue(on("Meine Listen"));
+        assertFalse(on("My Lists"));
+    }
+
     ImageView pictureView() {
         List<ImageView> found = new ArrayList<>();
         images(dialog.getWindow().getDecorView(), found);
@@ -568,7 +586,7 @@ public class WhatsNewDeckTest {
         dialog.dismiss();
     }
 
-    /** Every English card of .30 and .29 keeps its words above the limit (none cut); writes where each column ends. */
+    /** Every English card of .31, .30 and .29 keeps its words above the limit (none cut); writes where each column ends. */
     void fits(String label) throws Exception {
         for (String cut : ends(label)) fail("words cut at the limit: " + cut);
     }
@@ -577,7 +595,7 @@ public class WhatsNewDeckTest {
     List<String> ends(String label) throws Exception {
         StringBuilder out = new StringBuilder(label + "\n");
         List<String> cut = new ArrayList<>();
-        for (String version : new String[] {"1.4-chadflix.30", "1.4-chadflix.29"}) {
+        for (String version : new String[] {"1.4-chadflix.31", "1.4-chadflix.30", "1.4-chadflix.29"}) {
             open(version);
             String total = count().replaceAll(".* of ", "");
             for (int n = 1; n <= Integer.parseInt(total); n++) {

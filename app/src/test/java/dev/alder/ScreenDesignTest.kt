@@ -194,7 +194,8 @@ class ScreenDesignTest {
     }
 
     @Test fun whatsNewPicturesShipForTheLastTwoReleases() {
-        // Every picture the .31 and .30 notes name is in the app; each translation has English's shape (.31's come with its final text).
+        // Every picture the .31 and .30 notes name is in the app. .30's translations have English's shape; from .31 on
+        // the notes are English only (owner, December 22): no language has a section, so the page falls back to English.
         val root = listOf(java.io.File("."), java.io.File("..")).first { java.io.File(it, "CHANGELOG.md").isFile }
         val log = java.io.File(root, "CHANGELOG.md").readText()
         val assets = java.io.File(root, "app/src/main/assets/whats-new").list()!!.map { "whats-new/$it" }
@@ -207,9 +208,9 @@ class ScreenDesignTest {
             if (version == "1.4-chadflix.31") assertEquals(listOf("whats-new/31-ai-rows.webp"), named)
             else assertEquals(version, 14, named.size)
             named.forEach { assertTrue("$version names a missing $it", it in assets) }
-            if (version == "1.4-chadflix.30") for (language in listOf("ar", "de", "es", "fr", "hi", "it", "pt")) {
+            for (language in listOf("ar", "de", "es", "fr", "hi", "it", "pt")) {
                 val notes = java.io.File(root, "app/src/main/assets/release-notes/$language.md").readText()
-                assertEquals("$version $language", english, shape(notes))
+                assertEquals("$version $language", if (version == "1.4-chadflix.30") english else emptyList(), shape(notes))
             }
         }
     }
