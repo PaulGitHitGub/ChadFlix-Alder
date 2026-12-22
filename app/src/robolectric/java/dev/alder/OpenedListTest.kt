@@ -412,6 +412,7 @@ class OpenedListTest {
         setField(home, "content", LinearLayout(home).apply { addView(host) })
         setField(home, "notifyHome", host)
         callInstanceMethod<Any?>(home, "drawNotifyHome")
+        (host.parent as android.view.ViewGroup).removeView(host)
         board.addView(host)
         board.addView(callInstanceMethod<View>(callInstanceMethod<Any>(home, "calendarRow"), "getView"))
         val tile = MediaCardView(home, "", null, null, (152 * density).toInt(), (248 * density).toInt(), home = true)
