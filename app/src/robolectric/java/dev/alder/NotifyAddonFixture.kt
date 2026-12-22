@@ -45,6 +45,8 @@ abstract class NotifyAddonFixture {
     /** How many add-ons each account has, and the one that alone has copies of a path (null: all do). */
     internal var installed = 1
     internal var holder: (String) -> Int? = { null }
+    /** Runs once an add-on is asked, before it answers. */
+    internal var whileAsked: () -> Unit = {}
     /** The add-ons (from 1) that answer too late to be heard. */
     internal var slow = emptySet<Int>()
     /** Accounts whose only add-on gives no streams. */
@@ -74,6 +76,7 @@ abstract class NotifyAddonFixture {
         addon = serve("::1") { x ->
             val path = x.requestURI.path
             asked += path
+            whileAsked()
             val key = path.split("/")[1]
             if (path.split("/")[2].toIntOrNull() in slow) Thread.sleep(4_000)
             val only = holder(path)

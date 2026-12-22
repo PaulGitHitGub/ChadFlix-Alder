@@ -48,6 +48,28 @@ class NotifyTurnedToPlayTest : NotifyAddonFixture() {
         assertTrue(visit())
     }
 
+    /** Home and the title page read the add-ons again while a check runs; it used to end there without a word. */
+    @Test fun readingTheSameAddOnsAgainDoesNotEndTheCheck() {
+        profile("Alice", "ka")
+        groups["ka"] = both
+        film()
+        Stremio.addons("ka")
+        whileAsked = { Stremio.addons("ka", refresh = true) }
+        assertTrue(visit())
+        assertEquals(1, asked.size)
+        assertTrue(saved().ready)
+    }
+
+    @Test fun otherAddOnsDoEndTheCheck() {
+        profile("Alice", "ka")
+        groups["ka"] = both
+        film()
+        Stremio.addons("ka")
+        whileAsked = { installed = 2; Stremio.addons("ka", refresh = true) }
+        assertEquals(false, visit())
+        assertEquals(false, saved().ready)
+    }
+
     private fun slate(slated: Boolean) {
         ReflectionHelpers.getField<MutableMap<String, CinemaOnly.Slate>>(CinemaOnly, "slates")["tt1"] =
             CinemaOnly.Slate(slated, if (slated) today + 30 else null, today - 10)

@@ -43,7 +43,7 @@ object Stremio {
         return result(answer).getJSONArray("addons").objects().map(::Addon)
             .also {
                 val old = addonsCache.put(authKey, it)
-                if (old != null && NotifyMe.tracking && (old.size != it.size || old.indices.any { i -> old[i].transportUrl != it[i].transportUrl }))
+                if (old != null && NotifyMe.tracking && !sameAddons(old, it))
                     NotifyChecks.inventoryChanged(authKey)
                 Http.keep(API + "addonCollectionGet", body, answer)
             }
@@ -64,6 +64,8 @@ object Stremio {
     // A saved inventory may be stale. Only use a fresh session answer for automatic checks.
     private class KeptAddons : ArrayList<Addon>()
     internal fun liveAddons(key: String) = addonsCache[key]?.takeUnless { it is KeptAddons }
+    /** The same add-ons in the same order: read again, they change nothing for a check under way. */
+    internal fun sameAddons(a: List<Addon>, b: List<Addon>) = a.map { it.transportUrl } == b.map { it.transportUrl }
     internal fun probeAddons(key: String, opened: (java.net.HttpURLConnection) -> Unit): List<Addon> {
         val answer = Http.probe(API + "addonCollectionGet", addonsBody(key), opened)
         val all = result(answer).getJSONArray("addons")
