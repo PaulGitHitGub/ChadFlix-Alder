@@ -4964,12 +4964,13 @@ class PlayerActivity : Screen() {
         val margin = dp(CAPTION_BAR_MARGIN)
         val place = placeFor(Settings.subtitlePosition(this), shown) ?: return
         captionsInBar = place.inBar
+        captionFoot = if (place.inBar) 0f else place.fraction
         if (place.inBar) {
             barPicScale = frame.height / (view.height - margin).toFloat()
         } else {
             barPicScale = 1f
             // An open menu or Info puts them above itself, and they stay there until it has faded out, never crossing it.
-            if (menuLayer.visibility != View.VISIBLE && infoLayer.visibility != View.VISIBLE) subs.setBottomPaddingFraction(place.fraction)
+            if (menuLayer.visibility != View.VISIBLE && infoLayer.visibility != View.VISIBLE) { footSet = place.fraction; subs.setBottomPaddingFraction(place.fraction) }
         }
         applyPictureFit(place.inBar)
         subs.setPadding(subs.paddingLeft, 0, subs.paddingRight, if (place.inBar) margin else 0)
@@ -4991,23 +4992,41 @@ class PlayerActivity : Screen() {
         room?.subtitlesMoved() // a taller or file-placed cue: what is up moves or goes, nothing else is rebuilt
     }
 
+    /** The React tray over the buttons: the caption feet it needs, px down the player (0 else), and where Position put them. */
+    private var trayFoot = 0
+    private var captionFoot = 0f
+    private var footSet = 0f // the padding last given to the subtitles by these two: Media3 redraws on every set
+
     /**
-     * While the React tray is open the subtitles end 16 px left of it, as Skip Intro does ([placeSkip]), and start 96 px in, as the
-     * dock does; the box changes in one step as the tray rises (no slide, as Hide Chat's). Only the side padding of their view, on
-     * the room's events that change it; never per frame. True when it changed.
+     * While the React tray stands alone the subtitles end 16 px left of it, as Skip Intro does ([placeSkip]), and start 96 px in, as
+     * the dock does; the box changes in one step as the tray rises (no slide, as Hide Chat's). Over the buttons they are already
+     * above it: they keep their width, so nothing re-wraps, and only their feet clear its top. Only on the room's events and the
+     * controls' coming and going; never per frame. True when it changed.
      */
     private fun placeBeside(): Boolean {
         val subs = view.subtitleView ?: return false
         val home = subs.parent as? View ?: return false
         var left = 0
         var right = 0
+        var foot = 0
         if (room?.trayAt(trayBox) == true && home.width > 0) {
-            home.getLocationInWindow(spot); view.getLocationInWindow(spotFrom)
-            val x = spot[0] - spotFrom[0]
-            left = (dp(48) - x).coerceIn(0, home.width)
-            right = (view.width - trayBox.left + dp(8) - (view.width - x - home.width)).coerceIn(0, home.width - left)
+            if (shown && room?.trayUp == true) foot = trayBox.top - dp(4)
+            else {
+                home.getLocationInWindow(spot); view.getLocationInWindow(spotFrom)
+                val x = spot[0] - spotFrom[0]
+                left = (dp(48) - x).coerceIn(0, home.width)
+                right = (view.width - trayBox.left + dp(8) - (view.width - x - home.width)).coerceIn(0, home.width - left)
+            }
         }
-        if (subs.paddingLeft == left && subs.paddingRight == right) return false
+        val moved = foot != trayFoot
+        trayFoot = foot
+        val frame = view.findViewById<View>(androidx.media3.ui.R.id.exo_content_frame)
+        // An open menu or Info places them itself.
+        if (captionFoot > 0f && frame != null && frame.height > 0 && menuLayer.visibility != View.VISIBLE && infoLayer.visibility != View.VISIBLE) {
+            val up = maxOf(captionFoot, if (foot > 0) (frame.bottom - foot) / frame.height.toFloat() else 0f)
+            if (up != footSet) { footSet = up; subs.setBottomPaddingFraction(up) }
+        }
+        if (subs.paddingLeft == left && subs.paddingRight == right) return moved
         subs.setPadding(left, subs.paddingTop, right, subs.paddingBottom)
         return true
     }
@@ -5020,23 +5039,24 @@ class PlayerActivity : Screen() {
     /** Recompute breaks from the file after choosing the chat side and applying any tray padding, before counting bar lines. */
     private fun showCues(cues: List<Cue>, fromPlayer: Boolean = false) {
         val lines = captionCues.display(cues, if (room?.chatUp == true) subsAside else 0, captionMeasure)
-        if (fromPlayer && lines === cues && !captionsInBar && cuesClear == 0 && cuesLift == 0 && subsAside == 0 && subsBeside == 0) return
+        if (fromPlayer && lines === cues && !captionsInBar && cuesClear == 0 && cuesLift == 0 && trayFoot == 0 && subsAside == 0 && subsBeside == 0) return
         view.subtitleView?.setCues(lifted(lowered(besideCues(if (captionsInBar) barCues(lines) else lines))))
     }
 
     /**
      * Watch Party, a guest's timeline alone (owner TV check 2026-12-19): the cues the file places at the foot (a line counted from
      * the bottom, or a fraction in the lower half) move up together, so the lowest ends at [cuesLift], each keeping its anchor and
-     * their spacing. Ordinary cues already sit the controls' [CONTROLS_CAPTION_PADDING] up; nothing moves with nothing in the way.
-     * Once per cue.
+     * their spacing. The React tray over the buttons lifts them the same way ([trayFoot]). Ordinary cues already sit the controls'
+     * [CONTROLS_CAPTION_PADDING] up; nothing moves with nothing in the way. Once per cue.
      */
     private fun lifted(cues: List<Cue>): List<Cue> {
         val subs = view.subtitleView
-        if (cuesLift <= 0 || cues.isEmpty() || subs == null) return cues
+        val lift = if (trayFoot > 0 && (cuesLift <= 0 || trayFoot < cuesLift)) trayFoot else cuesLift
+        if (lift <= 0 || cues.isEmpty() || subs == null) return cues
         val box = subs.height - subs.paddingTop - subs.paddingBottom
         if (box <= 0) return cues
         subs.getLocationInWindow(spot); view.getLocationInWindow(spotFrom)
-        val clear = (cuesLift - (spot[1] - spotFrom[1]) - subs.paddingTop) / box.toFloat()
+        val clear = (lift - (spot[1] - spotFrom[1]) - subs.paddingTop) / box.toFloat()
         if (clear <= 0.5f) return cues
         captionPaint.getFontMetricsInt(cueMetrics) // placeFor sized it
         val firstLine = cueMetrics.bottom - cueMetrics.top

@@ -5395,9 +5395,10 @@ public class RoomPlayScenesTest {
         open(plain(true), false);
         androidx.media3.ui.SubtitleView sv = subs("As you know, that is the first rule we teach here, every year.");
         controls(roomButton(0));
+        int[] before = subsBox(sv);
         layer().openTray(false);
         idle(50);
-        assertTrue("over the dock", subsBox(sv)[1] <= box(tray())[0] - 16);
+        assertArrayEquals("over the dock they sit above it and keep their width (owner 2026-12-22)", before, subsBox(sv));
         done();
         // The chat up too: a cue that comes goes in the zone from 640 px to 16 px left of the tray (the design's tray-open rule).
         open(plain(true), false);
@@ -6193,5 +6194,143 @@ public class RoomPlayScenesTest {
             if (c.getVisibility() == View.VISIBLE && c.getAlpha() > 0f && c.getHeight() > 0 && bottomOf(c) > y && !(c instanceof ViewGroup && inkAbove(c, y))) return false;
         }
         return true;
+    }
+
+    // ---------------------------------------------------------------- the React tray and the captions (owner 2026-12-22)
+
+    private static final String LONG_CUE = "This cue is far too long to fit on two balanced lines at any size,\nso it keeps the breaks that the file gave it.";
+
+    private RoomPlay chatting() {
+        return play(people(false, Presence.WATCHING), null, null, null, List.of(new ChatLine(1, SAM_S, "Look at that.")), List.of(), false, false);
+    }
+
+    private void caption(Cue cue) {
+        decoder.currentCues = new CueGroup(List.of(cue), 0);
+        callInstanceMethod(player, "placeCaptions");
+        idle(100);
+    }
+
+    /** Where the captions are drawn, in the window: the box round every pixel the subtitle view paints. */
+    private android.graphics.Rect captionBox() {
+        View subs = ((PlayerView) getField(player, "view")).getSubtitleView();
+        Bitmap b = Bitmap.createBitmap(subs.getWidth(), subs.getHeight(), Bitmap.Config.ARGB_8888);
+        subs.draw(new Canvas(b));
+        android.graphics.Rect out = new android.graphics.Rect();
+        int[] px = new int[b.getWidth() * b.getHeight()];
+        b.getPixels(px, 0, b.getWidth(), 0, 0, b.getWidth(), b.getHeight());
+        for (int i = 0; i < px.length; i++) if ((px[i] >>> 24) != 0) out.union(i % b.getWidth(), i / b.getWidth(), i % b.getWidth() + 1, i / b.getWidth() + 1);
+        int[] at = new int[2];
+        subs.getLocationInWindow(at);
+        out.offset(at[0], at[1]);
+        assertFalse("captions are drawn", out.isEmpty());
+        return out;
+    }
+
+    private android.graphics.Rect trayRect() {
+        android.graphics.Rect tray = new android.graphics.Rect();
+        assertTrue("the tray is open", layer().trayAt(tray));
+        return tray;
+    }
+
+    private void clear(String why, android.graphics.Rect captions) {
+        assertFalse(why + ": captions " + captions + ", tray " + trayRect(), android.graphics.Rect.intersects(captions, trayRect()));
+    }
+
+    /** The black scenes' picture would cover the captions in the drawn frame. */
+    private void captionScene(RoomPlay state, int size) {
+        dev.alder.Settings.INSTANCE.setSubtitleSize(RuntimeEnvironment.getApplication(), size);
+        open(state, false);
+        ViewGroup screen = getField(player, "screen");
+        screen.getChildAt(1).setVisibility(View.GONE);
+    }
+
+    /** Not re-wrapped: as wide and as tall as before, its feet up by no more than clears the tray's top. */
+    private static void sameLines(String why, android.graphics.Rect before, android.graphics.Rect now) {
+        assertEquals(why + ": left", before.left, now.left);
+        assertEquals(why + ": right", before.right, now.right);
+        assertEquals(why + ": the same lines", before.height(), now.height());
+        assertTrue(why + ": " + before + " to " + now, now.bottom <= before.bottom && before.bottom - now.bottom <= 16);
+    }
+
+    /** No chat line that shows is under a caption. */
+    private void clearOfChat(ViewGroup box, android.graphics.Rect captions) {
+        if (box.getVisibility() != View.VISIBLE || box.getAlpha() == 0f) return;
+        for (int i = 0; i < box.getChildCount(); i++) {
+            View line = box.getChildAt(i);
+            if (line.getVisibility() != View.VISIBLE || line.getAlpha() == 0f || line.getWidth() == 0) continue;
+            int[] at = new int[2];
+            line.getLocationInWindow(at);
+            assertFalse("chat " + at[0] + "," + at[1] + " under captions " + captions,
+                android.graphics.Rect.intersects(captions, new android.graphics.Rect(at[0], at[1], at[0] + line.getWidth(), at[1] + line.getHeight())));
+        }
+    }
+
+    private void trayOverTheButtons(int size, String name) throws Exception {
+        captionScene(chatting(), size);
+        controls(roomButton(0));
+        caption(new Cue.Builder().setText(LONG_CUE).build());
+        android.graphics.Rect before = captionBox();
+        roomButton(0).performClick();
+        idle(400);
+        assertTrue(layer().getTrayUp());
+        shot(name);
+        sameLines("size " + size, before, captionBox());
+        clear("over the buttons, size " + size, captionBox());
+        clearOfChat((ViewGroup) getField(layer(), "chatBox"), captionBox());
+        done();
+    }
+
+    @Test public void theTrayOverTheButtonsLeavesTheCaptionsAsTheyWere() throws Exception { trayOverTheButtons(100, "tray-with-controls"); }
+
+    @Test public void theTrayOverTheButtonsLeavesLargeCaptionsAsTheyWere() throws Exception { trayOverTheButtons(130, "tray-with-controls-large"); }
+
+    private void trayAloneNarrows(int size, String name) throws Exception {
+        captionScene(chatting(), size);
+        caption(new Cue.Builder().setText(LONG_CUE).build());
+        android.graphics.Rect before = captionBox();
+        down(KeyEvent.KEYCODE_DPAD_UP);
+        idle(400);
+        assertFalse((Boolean) getField(player, "shown"));
+        shot(name);
+        clear("the tray alone, size " + size, captionBox());
+        assertTrue("narrowed beside it", captionBox().right <= trayRect().left);
+        assertNotEquals(before, captionBox());
+        done();
+    }
+
+    @Test public void theTrayAloneStillNarrowsTheCaptions() throws Exception { trayAloneNarrows(100, "tray-alone"); }
+
+    @Test public void theTrayAloneStillNarrowsLargeCaptions() throws Exception { trayAloneNarrows(130, "tray-alone-large"); }
+
+    @Test public void controlsGoingAndComingUnderAnOpenTray() throws Exception {
+        captionScene(chatting(), 100);
+        controls(roomButton(0));
+        caption(new Cue.Builder().setText(LONG_CUE).build());
+        android.graphics.Rect full = captionBox();
+        roomButton(0).performClick();
+        idle(400);
+        callInstanceMethod(player, "hideControls", ClassParameter.from(boolean.class, true));
+        idle(800);
+        assertFalse((Boolean) getField(player, "shown"));
+        assertTrue("the tray stays open", layer().getOpen());
+        clear("the controls gone, the tray still up", captionBox());
+        controls(roomButton(0));
+        sameLines("the controls back", full, captionBox());
+        done();
+    }
+
+    /** A cue the file places at the foot is not lifted by the controls' padding: it must not end up under the tray either way. */
+    @Test public void aCueTheFilePlacesAtTheFootStaysClearOfTheTray() throws Exception {
+        captionScene(chatting(), 100);
+        controls(roomButton(0));
+        caption(new Cue.Builder().setText(LONG_CUE).setLine(0.95f, Cue.LINE_TYPE_FRACTION).setLineAnchor(Cue.ANCHOR_TYPE_END).build());
+        roomButton(0).performClick();
+        idle(400);
+        shot("tray-file-placed");
+        clear("a file-placed cue", captionBox());
+        press(KeyEvent.KEYCODE_BACK);
+        idle(400);
+        assertEquals("back where the file puts it once the tray closes", 0.95 * 1080, captionBox().bottom, 30);
+        done();
     }
 }
