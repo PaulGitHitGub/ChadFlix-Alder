@@ -264,7 +264,7 @@ internal object NotifyChecks {
         val inventory = Stremio.liveAddons(key)
         fun valid() = NotifyMe.screen != null && !s.isFinishing && store.current() && !Profiles.signedOut(s, profile.id) &&
             Profiles.active(s)?.let { it.id == profile.id && it.authKey == key } == true &&
-            (inventory == null || Stremio.liveAddons(key) === inventory)
+            (inventory == null || Stremio.liveAddons(key)?.let { Stremio.sameAddons(it, inventory) } == true)
         val arrivals = mutableListOf<NotifyFilm>()
         val job = CoroutineScope(Dispatchers.Main.immediate).launch(start = CoroutineStart.LAZY) {
             var current: NotifyFilm? = null
