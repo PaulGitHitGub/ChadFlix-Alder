@@ -1042,6 +1042,7 @@
     <string name="rp_chat_bottom_right">أسفل اليمين</string>
     <string name="rp_chat_top_left">أعلى اليسار</string>
     <string name="rp_chat_top_right">أعلى اليمين</string>
+    <string name="rp_people">الأشخاص</string>
     <string name="rp_people_n">الأشخاص (%1$d)</string>
     <string name="rp_hide_reactions">إخفاء التفاعلات</string>
     <string name="rp_show_reactions">إظهار التفاعلات</string>

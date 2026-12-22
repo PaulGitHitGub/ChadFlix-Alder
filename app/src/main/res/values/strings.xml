@@ -958,6 +958,7 @@
     <string name="rp_chat_bottom_right">Bottom Right</string>
     <string name="rp_chat_top_left">Top Left</string>
     <string name="rp_chat_top_right">Top Right</string>
+    <string name="rp_people">People</string>
     <string name="rp_people_n">People (%1$d)</string>
     <string name="rp_hide_reactions">Hide Reactions</string>
     <string name="rp_show_reactions">Show Reactions</string>

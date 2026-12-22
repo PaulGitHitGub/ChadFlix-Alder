@@ -962,6 +962,7 @@
     <string name="rp_chat_bottom_right">Abajo a la derecha</string>
     <string name="rp_chat_top_left">Arriba a la izquierda</string>
     <string name="rp_chat_top_right">Arriba a la derecha</string>
+    <string name="rp_people">Personas</string>
     <string name="rp_people_n">Personas (%1$d)</string>
     <string name="rp_hide_reactions">Ocultar reacciones</string>
     <string name="rp_show_reactions">Mostrar reacciones</string>

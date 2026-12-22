@@ -1709,7 +1709,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
 
         /** Rebuilt only when who is here, or the words of a button, change; otherwise bound in place, so the remote stays put. */
         fun bind(s: RoomPlay) {
-            title.text = screen.getString(R.string.rp_people_n, s.viewers.size)
+            title.text = HomeStyle.detailTitle(screen.getString(R.string.rp_people), "${s.viewers.size}", Screen.TEXT_3)
             code.visibility = if (s.canSeek && s.code.isNotEmpty()) VISIBLE else GONE
             if (digits.text.toString() != s.code) digits.text = s.code
             val away = s.hostAway

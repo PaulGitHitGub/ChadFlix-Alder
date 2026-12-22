@@ -953,6 +953,7 @@
     <string name="rp_chat_bottom_right">नीचे दाएँ</string>
     <string name="rp_chat_top_left">ऊपर बाएँ</string>
     <string name="rp_chat_top_right">ऊपर दाएँ</string>
+    <string name="rp_people">लोग</string>
     <string name="rp_people_n">लोग (%1$d)</string>
     <string name="rp_hide_reactions">प्रतिक्रियाएँ छिपाएँ</string>
     <string name="rp_show_reactions">प्रतिक्रियाएँ दिखाएँ</string>
