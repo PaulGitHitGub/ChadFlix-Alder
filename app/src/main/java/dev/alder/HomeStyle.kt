@@ -64,7 +64,8 @@ internal class FactsPrefix(screen: Screen) : TextView(screen) {
     private var clipped = false
     fun clipTo(space: Int, width: Int) {
         val rtl = layoutDirection == View.LAYOUT_DIRECTION_RTL
-        clip.set(if (rtl) width - space else 0, 0, if (rtl) width else space, layoutParams.height)
+        val shadow = (shadowRadius + shadowDy).toInt() // cut where the words end, not above, below or before them
+        clip.set(if (rtl) width - space else -shadow, -shadow, if (rtl) width + shadow else space, layoutParams.height + shadow)
         clipBounds = clip
         clipped = true
     }

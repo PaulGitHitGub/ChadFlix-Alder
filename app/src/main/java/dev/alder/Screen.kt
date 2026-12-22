@@ -573,7 +573,8 @@ abstract class Screen : Activity() {
 
     /** The shade over the art while a movie loads: the player's first frame, and the lobby's last one (its countdown hands off to it). */
     internal fun loadingShade() = FrameLayout(this).apply {
-        fun layer(o: GradientDrawable.Orientation, vararg colors: Int) = View(context).apply { background = GradientDrawable(o, colors) }
+        // Dithered: these long fades over dark art otherwise show their 8-bit steps as bands.
+        fun layer(o: GradientDrawable.Orientation, vararg colors: Int) = View(context).apply { background = GradientDrawable(o, colors).apply { setDither(true) } }
         addView(layer(GradientDrawable.Orientation.LEFT_RIGHT, 0xEB0E0C0A.toInt(), 0x990E0C0A.toInt(), 0x330E0C0A), FrameLayout.LayoutParams(-1, -1))
         addView(layer(GradientDrawable.Orientation.BOTTOM_TOP, 0xF70E0C0A.toInt(), 0xB30E0C0A.toInt(), 0x000E0C0A), FrameLayout.LayoutParams(-1, -1))
         addView(layer(GradientDrawable.Orientation.TOP_BOTTOM, 0x8C0E0C0A.toInt(), 0x000E0C0A), FrameLayout.LayoutParams(-1, dp(120), Gravity.TOP))
