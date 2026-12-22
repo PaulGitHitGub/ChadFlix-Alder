@@ -539,7 +539,10 @@ internal class MyListsView(private val s: Screen, val host: Host, topPx: Int, he
     private fun contentFocused(v: View) {
         lastContent = v.tag as? String
         val row = navRows.indexOfFirst { r -> r.views.any { it === v } }
-        if (row >= 0) keepRowVisible(row)
+        if (row >= 0) {
+            if (v.isLaidOut) keepRowVisible(row)
+            else afterLayout { if (v.isFocused) keepRowVisible(row) } // just drawn again: before its layout every row reads as the top one
+        }
         markIndex()
     }
 
