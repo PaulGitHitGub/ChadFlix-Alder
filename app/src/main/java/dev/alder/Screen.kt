@@ -1998,8 +1998,9 @@ abstract class Screen : Activity() {
         fun Card.still() = art?.takeIf { it.substringAfter('/') in shipped }
 
         // Pictures: decoded on a pool thread at the slot's size; the card shown and the ones either side of it are kept
-        // (at most 3 at 960 x 540, hardware bitmaps freed by the GC once dropped).
+        // (at most 3, about 1042 x 586 on a 1080p screen, hardware bitmaps freed by the GC once dropped).
         val slot = fixed(520)
+        val slotHeight = fixed(293)
         val pictures = HashMap<String, Bitmap>()
         val glows = HashMap<String, Int>()
         val loading = HashSet<String>()
@@ -2010,14 +2011,19 @@ abstract class Screen : Activity() {
         val neutral = 0xFF34271F.toInt()
         var ambient = neutral
         root.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(neutral, 0xFF140F0D.toInt()))
-        // Every shipped still is 960 wide (no sampling on a TV); the bounds pass keeps bigger art at the slot's size.
+        // The stills are whole 1920 x 1080 screens: scaled here, once, to just cover the slot, so the page draws them pixel for
+        // pixel. Sampling alone would halve them to 960, under the slot, and the page would stretch that. Smaller art stays.
         fun decode(path: String): Bitmap? = runCatching {
             val size = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
             assets.open(path).use { android.graphics.BitmapFactory.decodeStream(it, null, size) }
             var sample = 1
-            while (size.outWidth / (sample * 2) >= slot * 9 / 10) sample *= 2
+            while (size.outWidth / (sample * 2) >= slot && size.outHeight / (sample * 2) >= slotHeight) sample *= 2
             assets.open(path).use {
                 android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+            }?.let { full ->
+                val by = maxOf(slot / full.width.toFloat(), slotHeight / full.height.toFloat())
+                if (by >= 1f) full else Bitmap.createScaledBitmap(full, Math.round(full.width * by), Math.round(full.height * by), true)
+                    .also { if (it !== full) full.recycle() }
             }
         }.getOrNull()
         fun glow(bitmap: Bitmap) = samplePixels(bitmap, 12, 8)?.let(::filmGlow)?.let { color ->
@@ -2060,7 +2066,7 @@ abstract class Screen : Activity() {
             if (path in pictures || !loading.add(path)) return
             val of = reading
             pool.execute {
-                val bitmap = decode(path)
+                val bitmap = synchronized(pictures) { decode(path) } // one whole screenshot (8 MB) in memory at a time
                 val color = bitmap?.let(::glow) ?: neutral // before toGpu(), which recycles the decoded bitmap
                 val gpu = bitmap?.toGpu()
                 main.post {
