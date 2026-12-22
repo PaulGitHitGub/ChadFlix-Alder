@@ -55,9 +55,13 @@ import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
+import androidx.media3.exoplayer.video.MediaCodecVideoRenderer
+import androidx.media3.exoplayer.video.VideoRendererEventListener
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.mp3.Mp3Extractor
 import androidx.media3.ui.PlayerView
@@ -526,13 +530,46 @@ private const val START_BUFFER_MS = 2_000
 private const val ROOM_ART_NET_MS = 3_000L // the room's art goes by then even if the first frame is never reported
 private const val REBUFFER_MS = 4_000
 
-/** Lobby preparation and solo playback use the same renderers, selector and buffers. */
+/**
+ * A room's film opens on a small off-screen surface, before there is a player screen. This ends its decoder with that surface
+ * instead of moving it, so the screen's surface gets a fresh one, as in solo playback. From then on it is Media3's own renderer.
+ * The new decoder can only start on a key frame: [PlayerActivity.acceptRoomFile] seeks for it.
+ */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+internal class LobbyVideoRenderer(builder: Builder) : MediaCodecVideoRenderer(builder) {
+    private var surfaces = 0 // playback thread
+
+    override fun handleMessage(messageType: Int, message: Any?) {
+        if (messageType == Renderer.MSG_SET_VIDEO_OUTPUT && message is android.view.Surface) surfaces++
+        super.handleMessage(messageType, message)
+    }
+
+    // Without either, Media3 releases the decoder when its surface goes, and opens none until the next surface comes.
+    override fun shouldUsePlaceholderSurface(codecInfo: MediaCodecInfo) = surfaces > 1 && super.shouldUsePlaceholderSurface(codecInfo)
+    override fun shouldUseDetachedSurface(codecInfo: MediaCodecInfo) = surfaces > 1 && super.shouldUseDetachedSurface(codecInfo)
+}
+
+/** Lobby preparation ([offScreen]) and solo playback use the same renderers, selector and buffers. */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal inline fun moviePlayer(context: Context, dialogueProcessor: DialogueAudioProcessor,
-                                crossinline pcm: () -> Boolean, crossinline onText: (OffsettableTextRenderer) -> Unit): ExoPlayer {
+                                crossinline pcm: () -> Boolean, crossinline onText: (OffsettableTextRenderer) -> Unit,
+                                offScreen: Boolean = false): ExoPlayer {
     val renderers = object : DefaultRenderersFactory(context) {
         override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
             playbackAudioSink(context, dialogueProcessor) { pcm() }
+
+        override fun buildVideoRenderers(context: Context, extensionRendererMode: Int, mediaCodecSelector: MediaCodecSelector,
+                                         enableDecoderFallback: Boolean, eventHandler: android.os.Handler, eventListener: VideoRendererEventListener,
+                                         allowedVideoJoiningTimeMs: Long, out: java.util.ArrayList<Renderer>) {
+            super.buildVideoRenderers(context, extensionRendererMode, mediaCodecSelector, enableDecoderFallback, eventHandler,
+                eventListener, allowedVideoJoiningTimeMs, out)
+            // The same settings as the one it replaces.
+            if (offScreen) out[out.indexOfFirst { it is MediaCodecVideoRenderer }] = LobbyVideoRenderer(
+                MediaCodecVideoRenderer.Builder(context).setCodecAdapterFactory(codecAdapterFactory)
+                    .setMediaCodecSelector(mediaCodecSelector).setAllowedJoiningTimeMs(allowedVideoJoiningTimeMs)
+                    .setEnableDecoderFallback(enableDecoderFallback).setEventHandler(eventHandler).setEventListener(eventListener)
+                    .setMaxDroppedFramesToNotify(MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY))
+        }
 
         override fun buildTextRenderers(
             context: Context,
@@ -637,6 +674,7 @@ class PlayerActivity : Screen() {
         }).also { roomExit = it }
     }
 
+    private var fromLobby = false // the player came from a lobby, and its decoder starts afresh on this screen
     private var boundRoomFile: RoomFile? = null
     // The first reopen takes the bound copy off this player. Its proof still holds for later tries of its row.
     internal fun roomEvidence(row: Stream, view: RoomSession.Snapshot) =
@@ -689,6 +727,9 @@ class PlayerActivity : Screen() {
                 item = result.getOrNull() ?: Library.newItem(movie.id, type, movie.title, null)
         }
         boundRoomFile = file
+        // [LobbyVideoRenderer]: its new decoder needs the key frame the old one had. Media3 ignores a seek to where it already is.
+        if (fromLobby) player.seekTo(player.currentPosition + 1)
+        fromLobby = false
         openedFor = file.source
         opened = file.opened
         started = true
@@ -950,6 +991,7 @@ class PlayerActivity : Screen() {
             retryWithPcm = entry.audio.pcm && !decodeAudio
             dialogueProcessor = entry.processor
             textRenderer = entry.renderer
+            fromLobby = true
             entry.decoder
         }
         player.setPlaybackSpeed(speed)

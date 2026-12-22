@@ -341,7 +341,7 @@ internal class RoomPreparation(
         processor.enabled = Settings.clearDialogue(app)
         // A paused frame requires a real output until the activity's PlayerView takes over.
         output = ImageReader.newInstance(16, 16, ImageFormat.PRIVATE, 2)
-        return moviePlayer(app, processor, { audio.pcm }, { renderer = it }).apply {
+        return moviePlayer(app, processor, { audio.pcm }, { renderer = it }, offScreen = true).apply {
             decoder = this
             addAnalyticsListener(audio)
             trackSelectionParameters = trackSelectionParameters.buildUpon()
