@@ -219,6 +219,9 @@ class OpenedListTest {
     }
 
     private fun letterboxd(home: MainActivity, rated: Boolean = false) {
+        // The page asks for Letterboxd's lists as it opens. That answer first, or it lands on the lists set here.
+        for (i in 0 until 200) { if (!getField<Boolean>(home, "lbxLoading")) break; idle(50); Thread.sleep(20) }
+        assertFalse("Letterboxd's lists have answered", getField<Boolean>(home, "lbxLoading"))
         val manifest = JSONObject().put("id", "community.stremboxd").put("name", "Stremboxd").put("catalogs", JSONArray())
         val addon = Addon(JSONObject().put("manifest", manifest).put("transportUrl", "http://127.0.0.1/manifest.json"))
         val catalogs = listOf("letterboxd-watchlist" to "Watchlist", "letterboxd-list-horror" to "Horror Essentials", "letterboxd-list-criterion" to "Criterion Gaps").mapIndexed { n, (id, name) ->
