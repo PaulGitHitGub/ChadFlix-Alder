@@ -1,3 +1,40 @@
+## 1.4-chadflix.30
+
+### Nouveautés
+<!-- Spotlight: whats-new/30-my-lists.webp -->
+- **Mes listes.** Retrouvez au même endroit vos listes, vos mentions J’aime et vos listes Letterboxd. Ces dernières nécessitent l’extension **Stremboxd**.
+  <!-- Detail: whats-new/30-opened-list.webp -->
+  - **Ouvrir une liste.** Sa page présente l’histoire et les acteurs de l’affiche choisie, avec **Filtre** et **Trier** à côté.
+  <!-- Detail: whats-new/30-list-placement.webp -->
+  - **Afficher sur une page.** Épinglez une liste en haut de **Mes listes**, ou ajoutez-la en rangée sur **Films** ou **Séries**.
+<!-- Spotlight: whats-new/30-notifications.webp -->
+- **Notifications.** Ouvrez la cloche pour voir les nouveautés. Choisissez vos alertes dans **Paramètres → Notifications**.
+  <!-- Detail: whats-new/30-notification-controls.webp -->
+  - **Bannière.** Choisissez les alertes qui s’affichent aussi en haut à droite, ou gardez-les toutes dans la cloche.
+  <!-- Detail: whats-new/30-notification-friends.webp -->
+  - **Amis Letterboxd.** Choisissez les amis et l’activité qui arrivent dans la cloche. Nécessite l’extension **Stremboxd**.
+<!-- Spotlight: whats-new/30-page-navigation.webp -->
+- **Navigation dans la page.** Dans **Paramètres → Personnaliser l'accueil**, gardez les **Repères classiques**, changez de rangée avec l’**Index latéral** ou choisissez **Icônes uniquement**.
+<!-- Spotlight: whats-new/30-ai-search.webp -->
+- **Recherche IA.** C’est le nouveau nom de **Demander à l’IA**. Dites ce que vous voulez voir. Choisissez **Redemander** pour continuer. Nécessite l’extension **BingeCat**.
+
+### Plus simple à utiliser
+<!-- Detail: whats-new/30-watch-party-icon.webp -->
+- **Icône Soirée Ciné.** Créez un salon avec l’icône à deux personnes, à côté de la liste de suivi, sur la page d’un film. Chacun a besoin de sa propre source.
+<!-- Detail: whats-new/30-right-to-show.webp -->
+- **Droite pour Afficher.** Sur un épisode masqué, appuyez à droite pour voir son image et son histoire. Changez de sélection et ils se masquent à nouveau.
+<!-- Detail: whats-new/30-subtitle-reflow.webp -->
+- **Sous-titres sur deux lignes.** Les sous-titres répartis sur trois lignes ou plus tiennent désormais sur deux quand c’est possible.
+<!-- Detail: whats-new/30-next-episode.webp -->
+- **Épisode suivant.** Quand vous êtes à jour, la page de la série indique le prochain épisode, avec sa date si elle est connue.
+
+### Corrections
+<!-- Detail: whats-new/30-broken-link.webp -->
+- **Essai automatique de la source suivante.** Si un lien de lecture ne fonctionne pas, ChadFlix essaie de lui-même la source suivante et vous le dit.
+- **Stop quitte le lecteur.** Si vous regardez en solo, appuyez sur **Stop** sur la télécommande pour quitter, même avec **Confirmer avant de quitter** activé.
+<!-- Detail: whats-new/30-error-popup.webp -->
+- **Message avec Réessayer.** Si un chargement échoue, un message dit pourquoi, puis se réduit à une ligne. Appuyez sur **Réessayer** pour recharger.
+
 ## 1.4-chadflix.29
 
 ### Nouveautés

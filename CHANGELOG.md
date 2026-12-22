@@ -15,7 +15,7 @@ Write each entry the way you would advertise it to a viewer on the sofa:
 - Mark at most five entries (a group counts as one) to show them first in **What's new**, with `<!-- Spotlight -->`; the
   first is the release's headline. Add a picture with `<!-- Spotlight: whats-new/name.webp -->`, and put
   `<!-- Detail: whats-new/name.webp -->` above a sub-bullet or a plain entry. A group's sub-bullets never take Spotlight.
-- Pictures are 960×540 WebP crops in `app/src/main/assets/whats-new/`, cut to what the entry is about, always 16:9. A
+- Pictures are full 1920×1080 WebP screenshots in `app/src/main/assets/whats-new/`, never enlarged from a smaller one. A
   picture must not be needed to understand the text. Ship pictures for this release and the one before; remove older ones.
 - Put a bold settings path at the end of the entry to show it on its own line.
 - Long detail, privacy beyond one sentence and links go in a `>` blockquote under the entry. The app does not read it and it
@@ -26,6 +26,43 @@ Put changes that are not released under `## Unreleased`. Before each release, re
 each entry that does not follow these rules. Then rename that heading to the version number.
 
 <!-- ChadFlix: give each release its own section here, named as versionName. Do not rename Unreleased: it is Alder's. -->
+## 1.4-chadflix.30
+
+### New
+<!-- Spotlight: whats-new/30-my-lists.webp -->
+- **My Lists.** Find your saved lists, likes and Letterboxd lists in one place. Letterboxd lists need the **Stremboxd** add-on.
+  <!-- Detail: whats-new/30-opened-list.webp -->
+  - **Open a List.** Its page shows the story and cast of the poster you're on, with **Filter** and **Sort** beside them.
+  <!-- Detail: whats-new/30-list-placement.webp -->
+  - **Show on a Page.** Pin a list to the top of **My Lists**, or add it as a row on **Movies** or **Shows**.
+<!-- Spotlight: whats-new/30-notifications.webp -->
+- **Notifications.** Open the bell to see what's new. Choose your alerts in **Settings → Notifications**.
+  <!-- Detail: whats-new/30-notification-controls.webp -->
+  - **Pop-up Banner.** Choose which alerts also pop up at the top right, or keep them all in the bell.
+  <!-- Detail: whats-new/30-notification-friends.webp -->
+  - **Letterboxd Friends.** Choose which friends and which activity reach the bell. This needs the **Stremboxd** add-on.
+<!-- Spotlight: whats-new/30-page-navigation.webp -->
+- **Page Navigation.** In **Settings → Customize Home**, keep **Classic Ticks**, use **Side Index** to jump between rows, or choose **Icons Only**.
+<!-- Spotlight: whats-new/30-ai-search.webp -->
+- **AI Search.** **Ask AI** has a new name. Say what you want to watch. Choose **Ask Again** for more. It needs the **BingeCat** add-on.
+
+### Easier to use
+<!-- Detail: whats-new/30-watch-party-icon.webp -->
+- **Watch Party Icon.** Start a room with the two-person icon beside **Watchlist** on a movie's page. Everyone needs their own source.
+<!-- Detail: whats-new/30-right-to-show.webp -->
+- **Right to Show.** On a hidden episode, press **Right** to see its picture and story. Move away and they hide again.
+<!-- Detail: whats-new/30-subtitle-reflow.webp -->
+- **Two-Line Subtitles.** Subtitles split into three or more lines now show in two when they fit.
+<!-- Detail: whats-new/30-next-episode.webp -->
+- **Next Episode.** When you're caught up, a show's page names the next episode, with its date when it's known.
+
+### Fixes
+<!-- Detail: whats-new/30-broken-link.webp -->
+- **Automatic Source Fallback.** When a stream link is broken, ChadFlix tries the next source by itself and tells you.
+- **Stop Leaves Playback.** Watching alone, press **Stop** on your remote to leave, even with **Confirm Before Exit** on.
+<!-- Detail: whats-new/30-error-popup.webp -->
+- **Pop-up with Try Again.** When something can't load, a pop-up says why, then shrinks to one line. Choose **Try Again** to reload.
+
 ## 1.4-chadflix.29
 
 ### New

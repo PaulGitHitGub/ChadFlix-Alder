@@ -1,3 +1,40 @@
+## 1.4-chadflix.30
+
+### Novità
+<!-- Spotlight: whats-new/30-my-lists.webp -->
+- **Le mie liste.** Trova in un unico posto liste salvate, Mi piace e liste di Letterboxd. Per quelle di Letterboxd serve l’add-on **Stremboxd**.
+  <!-- Detail: whats-new/30-opened-list.webp -->
+  - **Apri una lista.** La sua pagina mostra trama e cast del poster selezionato, con **Filtro** e **Ordina** accanto.
+  <!-- Detail: whats-new/30-list-placement.webp -->
+  - **Mostra in una pagina.** Fissa una lista in cima a **Le mie liste**, o aggiungila come riga in **Film** o **Serie**.
+<!-- Spotlight: whats-new/30-notifications.webp -->
+- **Notifiche.** Apri la campanella per vedere le novità. Scegli i tuoi avvisi in **Impostazioni → Notifiche**.
+  <!-- Detail: whats-new/30-notification-controls.webp -->
+  - **Banner a comparsa.** Scegli quali avvisi compaiono anche in alto a destra, o lasciali tutti nella campanella.
+  <!-- Detail: whats-new/30-notification-friends.webp -->
+  - **Amici di Letterboxd.** Scegli quali amici e quale attività arrivano nella campanella. Serve l’add-on **Stremboxd**.
+<!-- Spotlight: whats-new/30-page-navigation.webp -->
+- **Navigazione nella pagina.** In **Impostazioni → Personalizza Home**, mantieni **Indicatori classici**, salta tra le righe con **Indice laterale** o scegli **Solo icone**.
+<!-- Spotlight: whats-new/30-ai-search.webp -->
+- **Ricerca IA.** È il nuovo nome di **Chiedi all’IA**. Di’ che cosa vuoi guardare. Scegli **Chiedi ancora** per averne altri. Serve l’add-on **BingeCat**.
+
+### Più facile da usare
+<!-- Detail: whats-new/30-watch-party-icon.webp -->
+- **Icona Serata Cinema.** Avvia una stanza con l’icona con due persone, accanto alla lista di visione, nella pagina di un film. A ognuno serve la propria fonte.
+<!-- Detail: whats-new/30-right-to-show.webp -->
+- **Premi Destra per Mostrare.** Su un episodio nascosto, premi destra per vederne immagine e trama. Spostati e si nascondono di nuovo.
+<!-- Detail: whats-new/30-subtitle-reflow.webp -->
+- **Sottotitoli su due righe.** I sottotitoli divisi in tre o più righe ora stanno in due quando c’è spazio.
+<!-- Detail: whats-new/30-next-episode.webp -->
+- **Episodio successivo.** Quando sei in pari, la pagina della serie indica il prossimo episodio, con la data se è nota.
+
+### Correzioni
+<!-- Detail: whats-new/30-broken-link.webp -->
+- **Passaggio automatico alla fonte successiva.** Se un link di riproduzione non funziona, ChadFlix prova da solo la fonte successiva e ti avvisa.
+- **Stop chiude il lettore.** Se guardi da solo, premi **Stop** sul telecomando per uscire, anche con **Conferma prima di uscire** attiva.
+<!-- Detail: whats-new/30-error-popup.webp -->
+- **Avviso con Riprova.** Se qualcosa non si carica, un avviso spiega perché, poi si riduce a una riga. Premi **Riprova** per ricaricare.
+
 ## 1.4-chadflix.29
 
 ### Novità

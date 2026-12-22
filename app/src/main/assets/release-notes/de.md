@@ -1,3 +1,40 @@
+## 1.4-chadflix.30
+
+### Neu
+<!-- Spotlight: whats-new/30-my-lists.webp -->
+- **Meine Listen.** Finde gespeicherte Listen, Likes und Letterboxd-Listen an einem Ort. Letterboxd-Listen brauchen das Add-on **Stremboxd**.
+  <!-- Detail: whats-new/30-opened-list.webp -->
+  - **Liste öffnen.** Ihre Seite zeigt Handlung und Besetzung des markierten Posters, daneben **Filter** und **Sortieren**.
+  <!-- Detail: whats-new/30-list-placement.webp -->
+  - **Auf einer Seite zeigen.** Hefte eine Liste oben in **Meine Listen** an oder füge sie als Zeile bei **Filme** oder **Serien** hinzu.
+<!-- Spotlight: whats-new/30-notifications.webp -->
+- **Benachrichtigungen.** Öffne die Glocke, um Neues zu sehen. Wähle deine Meldungen unter **Einstellungen → Benachrichtigungen**.
+  <!-- Detail: whats-new/30-notification-controls.webp -->
+  - **Pop-up-Banner.** Wähle, welche Meldungen auch oben rechts erscheinen, oder lass alle nur in der Glocke.
+  <!-- Detail: whats-new/30-notification-friends.webp -->
+  - **Letterboxd-Freunde.** Wähle, welche Freunde und welche Aktivität in der Glocke landen. Dafür brauchst du das Add-on **Stremboxd**.
+<!-- Spotlight: whats-new/30-page-navigation.webp -->
+- **Seitennavigation.** Behalte unter **Einstellungen → Startseite anpassen** **Klassische Striche**, springe mit **Seitenindex** zwischen Zeilen oder wähle **Nur Symbole**.
+<!-- Spotlight: whats-new/30-ai-search.webp -->
+- **KI-Suche.** So heißt **KI fragen** jetzt. Sag, was du sehen möchtest. Mit **Erneut fragen** bekommst du mehr. Dafür brauchst du das Add-on **BingeCat**.
+
+### Einfachere Bedienung
+<!-- Detail: whats-new/30-watch-party-icon.webp -->
+- **Watchparty-Symbol.** Starte einen Raum mit dem Symbol mit zwei Personen neben der Merkliste auf der Filmseite. Alle brauchen eine eigene Quelle.
+<!-- Detail: whats-new/30-right-to-show.webp -->
+- **Rechts zum Anzeigen.** Drücke bei einer ausgeblendeten Folge nach rechts, um Bild und Handlung zu sehen. Gehst du weiter, verschwinden sie wieder.
+<!-- Detail: whats-new/30-subtitle-reflow.webp -->
+- **Untertitel in zwei Zeilen.** Auf drei oder mehr Zeilen verteilte Untertitel erscheinen jetzt in zwei, wenn sie passen.
+<!-- Detail: whats-new/30-next-episode.webp -->
+- **Nächste Folge.** Hast du alle verfügbaren Folgen gesehen, nennt die Serienseite die nächste Folge, mit Datum, falls bekannt.
+
+### Fehlerbehebungen
+<!-- Detail: whats-new/30-broken-link.webp -->
+- **Automatisch zur nächsten Quelle.** Ist ein Stream-Link defekt, probiert ChadFlix von selbst die nächste Quelle und sagt es dir.
+- **Stopp beendet die Wiedergabe.** Schaust du allein, verlässt du den Player mit der **Stopptaste** der Fernbedienung, auch mit **Bestätigung beim Beenden**.
+<!-- Detail: whats-new/30-error-popup.webp -->
+- **Hinweis zum Wiederholen.** Lädt etwas nicht, nennt ein Hinweis den Grund und schrumpft dann auf eine Zeile. Mit **Erneut versuchen** lädst du neu.
+
 ## 1.4-chadflix.29
 
 ### Neu
