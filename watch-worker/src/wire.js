@@ -16,8 +16,9 @@ export const error = (reason, id, retryMs = 1000) => frame("ERROR", { reason, id
 // for. Level 2 takes the presser's frame on PAUSE. Level 3 takes the TV's own level on ATTACH
 // and the host's languages on START (subtitles: a language, that language with ":foreign"
 // for the host's Foreign Only, or "" for off). Level 4 takes TRACKS: the host's languages now,
-// mid-film, for a TV that joins the film later. A reply without the header is level 1.
-export const LEVEL = 4;
+// mid-film, for a TV that joins the film later. Level 5 takes COPIES: the cuts a guest in the
+// lobby can play, passed on to a level 5 host only. A reply without the header is level 1.
+export const LEVEL = 5;
 export const json = data => Response.json(data, { headers: { "Cache-Control": "no-store", "Wire-Level": String(LEVEL) } });
 
 const positive = n => Number.isSafeInteger(n) && n > 0 && n < Number.MAX_SAFE_INTEGER;
@@ -25,6 +26,9 @@ const name = s => typeof s === "string" && s.trim() === s && [...s].length <= 24
   /[\p{L}\p{N}\p{S}]/u.test(s) && !/[\p{Cc}\p{Cs}\p{Cf}\p{Zl}\p{Zp}]/u.test(s) &&
   !/^(host|you|system|server|admin)$|:\/\/|www\./i.test(s.normalize("NFKC"));
 const social = { CHAT: "id text", REACT: "id emoji" };
+// One cut a guest's TV can play: [duration, fpsMilli, fit], fit 2 fits its line, 1 unknown, 0 too slow.
+const cut = c => Array.isArray(c) && c.length === 3 && positive(c[0]) && c[0] <= LIFE &&
+  positive(c[1]) && c[1] <= 1000000 && [0, 1, 2].includes(c[2]);
 const language = s => typeof s === "string" && /^[a-z]{2,3}(-[A-Z]{2})?$/.test(s);
 const fields = {
   level: positive, audio: language,
@@ -37,6 +41,8 @@ const fields = {
   value: b => typeof b === "boolean", media: Number.isSafeInteger,
   seq: positive, exclude: list => Array.isArray(list) && list.length <= 5 &&
     list.every(positive) && new Set(list).size === list.length,
+  copies: list => Array.isArray(list) && list.length <= 5 && list.every(cut) &&
+    new Set(list.map(([d, f]) => d + "/" + f)).size === list.length,
   rtt: n => Number.isSafeInteger(n) && n >= 0 && n <= 1500,
   phase: s => ["checking", "loading", "fileReady", "watching", "catching",
     "buffered", "buffering", "finished"].includes(s),
@@ -55,6 +61,7 @@ const tvCommands = {
   CONTINUE: "id g rev term",
   REACT: social.REACT,
   START: "id g rev term seq exclude", CANCEL_START: "id g rev term", TRACKS: "id g term audio subs",
+  COPIES: "id g copies",
 };
 
 // Count separators outside strings before JSON.parse can mask a repeated key,

@@ -255,7 +255,10 @@ class StreamsActivity : Screen() {
                     if (answers[i].orEmpty().any { it.isVideo && it.playableOn(tv) }) 0 else torrents[i]
                 }
                 fun speaks(s: Stream) = selectedAudio == null || streamSpeaks(s, selectedAudio, original)
-                val best = badged.firstOrNull(::speaks)
+                // Level 5, the host replacing its copy: its best copy of the cut most of the room can watch, in Best Match's place.
+                val everyone = if (replacing) RoomUi.actions?.bestForEveryone()?.let { url -> shown.firstOrNull { it.url == url } } else null
+                bestWords = if (everyone != null) R.string.streams_best_for_everyone else R.string.streams_best_match
+                val best = everyone ?: badged.firstOrNull(::speaks)
                 val resume = eligible.firstOrNull(::speaks) // the last pick, or its release, first: where the remote lands
                 var focusTarget: View? = null
                 val reasons = if (shown.isEmpty()) {
@@ -472,7 +475,7 @@ class StreamsActivity : Screen() {
         val release = if (asAddonWrites) null else s.releaseType.let {
             text(it, BODY, color = TEXT_2).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
         }
-        val badge = if (asAddonWrites) null else if (now) tag(R.string.streams_playing) else if (best) tag(R.string.streams_best_match) else null
+        val badge = if (asAddonWrites) null else if (now) tag(R.string.streams_playing) else if (best) tag(bestWords) else null
         // A P2P torrent can take half a minute to find peers (owner: keep the label for torrents; uncached debrid is hidden).
         val warning = if (s.torrent != null && !asAddonWrites) text(R.string.streams_slow_start, LABEL_SP, bold = true, color = TEXT_3) else null
         val size = text(sourceSize(s.size), BODY, bold = true, color = TEXT_2).apply {
@@ -630,7 +633,7 @@ class StreamsActivity : Screen() {
     /** Settings › Source list › As the add-on writes it: the add-on's own lines, as Stremio shows them. */
     private fun addonRowText(s: Stream, best: Boolean, now: Boolean, size: View) = column(Gravity.START).apply {
         val name = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
-        if (now || best) name.addView(tag(if (now) R.string.streams_playing else R.string.streams_best_match), wrap().apply { marginEnd = dp(7) })
+        if (now || best) name.addView(tag(if (now) R.string.streams_playing else bestWords), wrap().apply { marginEnd = dp(7) })
         name.addView(text(s.title.lines().map(String::trim).filter(String::isNotEmpty).joinToString(" "), SMALL, bold = true, color = TEXT_2)
             .onArt().apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
         addView(name)
@@ -667,7 +670,9 @@ class StreamsActivity : Screen() {
         setPadding(dp(FormatCard.PAD_X), dp(FormatCard.PAD_Y), dp(FormatCard.PAD_X), dp(FormatCard.PAD_Y))
     }
 
-    /** BEST MATCH, or on the source the player has open (Change Stream) PLAYING in its place (owner A-032). */
+    private var bestWords = R.string.streams_best_match
+
+    /** BEST MATCH (BEST FOR EVERYONE in a room, [bestWords]), or on the source the player has open (Change Stream) PLAYING in its place (owner A-032). */
     private fun tag(words: Int) = card(getString(words).uppercase(), BASE).apply {
         textSize = TAG_SP
         letterSpacing = TAG_TRACK
