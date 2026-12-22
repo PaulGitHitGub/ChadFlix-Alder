@@ -30,7 +30,7 @@ each entry that does not follow these rules. Then rename that heading to the ver
 
 ### New
 <!-- Spotlight -->
-- **AI Search Rows.** Movies and shows get a row each. Press **OK** on a row's first tile to pick genre, year or order.
+- **AI Search Rows.** With **Show** on **Auto**, movies and shows get a row each. Press **OK** on a row's first tile to filter it.
 
 ### Fixes
 - **Smoother First Scroll.** On a Shield, the first scroll after an update no longer stops for a moment.
