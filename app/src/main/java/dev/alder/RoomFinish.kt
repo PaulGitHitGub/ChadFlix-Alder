@@ -138,11 +138,9 @@ class MovieFinishedActivity : Screen() {
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(0, dp(9), 0, 0)
             addView(roomFace().apply { letter = p.name.take(1).uppercase(); color = p.color }, LinearLayout.LayoutParams(dp(60), dp(60)))
-            addView(text(p.name, SMALL, bold = true, color = HomeStyle.WHITE).apply { includeFontPadding = false; setSingleLine(); ellipsize = TextUtils.TruncateAt.END },
-                LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(9) })
-            val role = listOfNotNull(getString(R.string.room_host).takeIf { p.host }, getString(R.string.lbx_you).takeIf { p.you })
-            addView(text(role.joinToString(" · "), LABEL_SP, color = HomeStyle.WHITE).apply { includeFontPadding = false },
-                LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(3) })
+            val name = text(p.name, SMALL, bold = true, color = HomeStyle.WHITE).apply { includeFontPadding = false; setSingleLine(); ellipsize = TextUtils.TruncateAt.END }
+            val role = text("", LABEL_SP, color = TEXT_2).apply { includeFontPadding = false; showRole(hostYou(p.host, p.you)) }
+            addView(nameThenRole(name, role), LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(9) })
         }, LinearLayout.LayoutParams(dp(100), dp(119)).apply { if (people.childCount > 0) marginStart = dp(6) })
     }
 

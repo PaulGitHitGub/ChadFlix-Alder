@@ -1778,11 +1778,11 @@ internal class RoomPlayLayer @JvmOverloads constructor(
             (if (drawn?.canSeek == true) rows.firstOrNull { !it.viewer.seat.you } else null) ?: rows.firstOrNull() }
     }
 
-    /** One person: face, name with You and Host after it, what they are doing, and "In Sync" on the right. */
+    /** One person: face, name with Host and You after it, what they are doing, and "In Sync" on the right. */
     private inner class PersonRow(var viewer: Viewer) : LinearLayout(screen) {
         private val name = label("", Screen.BODY, bold = true).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END }
-        private val you = label(screen.getString(R.string.lbx_you), Screen.LABEL_SP, bold = true, color = Screen.TUNGSTEN)
-        private val host = label(screen.getString(R.string.room_host), Screen.LABEL_SP, bold = true, color = Screen.TUNGSTEN)
+        private val you = label(screen.getString(R.string.lbx_you), Screen.LABEL_SP, color = Screen.TEXT_2)
+        private val host = label(screen.getString(R.string.room_host), Screen.LABEL_SP, color = Screen.TEXT_2)
         private val doing = label("", Screen.LABEL_SP).apply { setSingleLine() }
         private val sync = label("", Screen.LABEL_SP).apply { setSingleLine(); fontFeatureSettings = "tnum" }
         private val face = face(null)
@@ -1799,8 +1799,8 @@ internal class RoomPlayLayer @JvmOverloads constructor(
                 addView(LinearLayout(screen).apply {
                     gravity = Gravity.BOTTOM
                     addView(name, LayoutParams(-2, -2, 1f)) // a long name gives way, ending in "…", before You and Host do
-                    addView(you, LayoutParams(-2, -2).apply { marginStart = screen.dp(6) })
                     addView(host, LayoutParams(-2, -2).apply { marginStart = screen.dp(6) })
+                    addView(you, LayoutParams(-2, -2).apply { marginStart = screen.dp(6) })
                 }, LayoutParams(-2, -2)) // as wide as its words: the tags stay right after the name
                 addView(doing, LayoutParams(-2, -2).apply { topMargin = screen.dp(1) })
             }, LayoutParams(0, -2, 1f).apply { marginStart = screen.dp(8) })

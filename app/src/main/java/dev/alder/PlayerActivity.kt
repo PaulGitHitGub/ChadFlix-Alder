@@ -3360,7 +3360,7 @@ class PlayerActivity : Screen() {
                 addView(RoomFace(this@PlayerActivity, semiBoldFace, mediumFace), LinearLayout.LayoutParams(dp(22), dp(22)))
                 addView(text("", BODY, color = HomeStyle.WHITE).onArt().apply { typeface = heavyFace; includeFontPadding = false; setSingleLine() },
                     LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6) })
-                addView(text(getString(R.string.room_host), LABEL_SP, color = TUNGSTEN).onArt().apply { typeface = heavyFace; includeFontPadding = false },
+                addView(text(getString(R.string.room_host), LABEL_SP, color = TEXT_2).onArt().apply { typeface = heavyFace; includeFontPadding = false },
                     LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6) })
                 visibility = View.GONE
             }
