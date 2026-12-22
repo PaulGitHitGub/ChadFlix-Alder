@@ -1257,6 +1257,7 @@ class PlayerActivity : Screen() {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (roomExit != null) {
                     if (isPlaying) dismissBackdrop()
+                    room?.picture() // The Story So Far counts its 30 s only while the picture plays
                     roomPlayback?.mediaChanged()
                     return
                 }
@@ -3619,6 +3620,8 @@ class PlayerActivity : Screen() {
             exitPlayer = { player.pause(); roomExit?.exit() ?: actOnExit(ExitAction.LEAVE) }, // silent at once, not when the player has gone
             openAudio = { showControls(audioButton); enterMenu() },
             qr = { words, px -> qrBitmap(words, px, pairing = roomExit != null) },
+            menus = { menuOpen || infoOpen || exitPanel != null },
+            playing = { player.isPlaying },
             seekBar = { if (!shown) { barOnly = true; showControls(null) } })
         layer.beside = skip
         room = layer
@@ -4223,6 +4226,7 @@ class PlayerActivity : Screen() {
     private fun openMenu() {
         if (menuOpen || isTrailer || !shown) return
         menuOpen = true
+        room?.sync() // a recap card closes for good
         closeSkip(passOn = false, instant = true) // not over the opening menu; back when it closes
         main.removeCallbacks(hideTask)
         armPanelIdle()
@@ -4825,6 +4829,7 @@ class PlayerActivity : Screen() {
         if (isTrailer || !shown) return
         val refresh = infoOpen
         infoOpen = true
+        room?.sync() // a recap card closes for good
         closeSkip(passOn = false, instant = true) // not over the opening pop-up; back when it closes
         main.removeCallbacks(hideTask)
         armPanelIdle()

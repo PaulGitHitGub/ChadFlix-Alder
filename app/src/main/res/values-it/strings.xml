@@ -1084,6 +1084,9 @@
     <string name="room_in_progress">Film in Corso</string>
     <string name="room_join_at">Entri a %1$s</string>
     <string name="room_paused_at">In pausa a %1$s</string>
+    <string name="room_recap_title">La Storia Finora</string>
+    <string name="room_recap_up_to">Fino a %1$s</string>
+    <string name="room_recap_hint">OK per Chiudere</string>
     <string name="room_catching_up">Recupero in corso</string>
     <plurals name="room_closes_in">
         <item quantity="one">La stanza chiude tra %1$d min.</item>

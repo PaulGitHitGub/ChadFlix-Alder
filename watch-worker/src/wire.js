@@ -17,7 +17,8 @@ export const error = (reason, id, retryMs = 1000) => frame("ERROR", { reason, id
 // and the host's languages on START (subtitles: a language, that language with ":foreign"
 // for the host's Foreign Only, or "" for off). Level 4 takes TRACKS: the host's languages now,
 // mid-film, for a TV that joins the film later. Level 5 takes COPIES: the cuts a guest in the
-// lobby can play, passed on to a level 5 host only. A reply without the header is level 1.
+// lobby can play, passed on to a level 5 host only; and RECAP: a late joiner's ask for The Story So
+// Far (WELCOME says recap only to a level 5 seat when the service has a model key). A reply without the header is level 1.
 export const LEVEL = 5;
 export const json = data => Response.json(data, { headers: { "Cache-Control": "no-store", "Wire-Level": String(LEVEL) } });
 
@@ -29,9 +30,9 @@ const social = { CHAT: "id text", REACT: "id emoji" };
 // One cut a guest's TV can play: [duration, fpsMilli, fit], fit 2 fits its line, 1 unknown, 0 too slow.
 const cut = c => Array.isArray(c) && c.length === 3 && positive(c[0]) && c[0] <= LIFE &&
   positive(c[1]) && c[1] <= 1000000 && [0, 1, 2].includes(c[2]);
-const language = s => typeof s === "string" && /^[a-z]{2,3}(-[A-Z]{2})?$/.test(s);
+export const language = s => typeof s === "string" && /^[a-z]{2,3}(-[A-Z]{2})?$/.test(s);
 const fields = {
-  level: positive, audio: language,
+  level: positive, audio: language, lang: language,
   subs: s => s === "" || (typeof s === "string" && language(s.replace(/:foreign$/, ""))),
   emoji: n => Number.isInteger(n) && n >= 0 && n < 6, text: s => typeof s === "string",
   route: validRoute, member: positive, proof: validRoute, g: positive, rev: positive, id: positive, term: positive,
@@ -62,6 +63,7 @@ const tvCommands = {
   REACT: social.REACT,
   START: "id g rev term seq exclude", CANCEL_START: "id g rev term", TRACKS: "id g term audio subs",
   COPIES: "id g copies",
+  RECAP: "id g lang",
 };
 
 // Count separators outside strings before JSON.parse can mask a repeated key,
@@ -112,8 +114,8 @@ export function chatText(raw) {
 }
 
 // A missing or false Content-Length cannot lift the body limit.
-export async function bootstrap(request, phase = "post") {
-  if (!request.body || Number(request.headers.get("Content-Length")) > LIMIT) return error("invalid");
+export async function readText(request, max) {
+  if (!request.body || Number(request.headers.get("Content-Length")) > max) return error("invalid");
   const reader = request.body.getReader();
   const decoder = new TextDecoder("utf-8", { fatal: true });
   let size = 0, text = "", expired = false;
@@ -125,9 +127,9 @@ export async function bootstrap(request, phase = "post") {
     for (;;) {
       const { done, value } = await reader.read();
       if (expired) return error("timeout");
-      if (done) return parse(text + decoder.decode(), phase);
+      if (done) return text + decoder.decode();
       size += value.byteLength;
-      if (size > LIMIT) return error("invalid");
+      if (size > max) return error("invalid");
       text += decoder.decode(value, { stream: true });
     }
   } catch { return error("invalid"); }
@@ -135,4 +137,9 @@ export async function bootstrap(request, phase = "post") {
     clearTimeout(timer);
     reader.cancel().catch(() => {});
   }
+}
+
+export async function bootstrap(request, phase = "post") {
+  const text = await readText(request, LIMIT);
+  return typeof text === "string" ? parse(text, phase) : text;
 }

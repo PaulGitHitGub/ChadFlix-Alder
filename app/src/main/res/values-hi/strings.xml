@@ -1076,6 +1076,9 @@
     <string name="room_in_progress">फ़िल्म चल रही है</string>
     <string name="room_join_at">%1$s पर जुड़ें</string>
     <string name="room_paused_at">%1$s पर रुका है</string>
+    <string name="room_recap_title">अब तक की कहानी</string>
+    <string name="room_recap_up_to">%1$s तक</string>
+    <string name="room_recap_hint">बंद करने के लिए OK</string>
     <string name="room_catching_up">बराबर हो रहे हैं</string>
     <plurals name="room_closes_in">
         <item quantity="one">रूम %1$d मिनट में बंद होगा।</item>

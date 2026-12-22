@@ -1,5 +1,6 @@
 import { bootstrap, digest, error, json, validRoute } from "./wire.js";
 import { directory, stub } from "./directory.js";
+import { recap } from "./recap.js";
 export { Directory } from "./directory.js";
 export { Room } from "./room.js";
 
@@ -14,7 +15,7 @@ function addressGroup(ip, bits = 64) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     try {
       const url = new URL(request.url), h = request.headers;
       // Older Safari needs the explicit wss origin. Never authorize arbitrary socket hosts.
@@ -37,8 +38,10 @@ export default {
           env.RELEASE?.id && h.get("If-Match") === env.RELEASE.id) {
         return json(await directory(env, "drained", { version: env.RELEASE.id }));
       }
-      if (request.method === "POST" && (url.pathname === "/open" || url.pathname === "/pair") &&
-          h.get("Content-Type")?.split(";")[0].trim().toLowerCase() === "application/json") {
+      const posted = request.method === "POST" && h.get("Content-Type")?.split(";")[0].trim().toLowerCase() === "application/json";
+      // The Story So Far: the TV's subtitle text with its room's single-use proof (level 5).
+      if (posted && url.pathname === "/recap") return await recap(request, env, ip, ctx);
+      if (posted && (url.pathname === "/open" || url.pathname === "/pair")) {
         if (phone && !(await env.PAIR.limit({ key: ip })).success) return json(error("throttled", undefined, 60000));
         const m = await bootstrap(request, phone ? "pair" : "post");
         if (m.type === "ERROR") return json(m);

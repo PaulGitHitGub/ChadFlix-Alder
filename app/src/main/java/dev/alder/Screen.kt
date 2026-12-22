@@ -361,11 +361,14 @@ abstract class Screen : Activity() {
             setTextColor(color)
             typeface = if (bold || serif) fonts.semiBold else fonts.medium // ChadFlix: Alder's serif headings in Inter too
             if (textWiden != 1f) textScaleX = textWiden
-            LEADING[sp]?.let { lead ->
-                val want = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, lead, resources.displayMetrics)
-                setLineSpacing(want - paint.getFontMetricsInt(null), 1f)
-            }
+            LEADING[sp]?.let { lineStep(it) }
         }
+
+    /** Lines [lead] sp apart, baseline to baseline, at the view's current size and face. */
+    internal fun TextView.lineStep(lead: Float) {
+        val want = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, lead, resources.displayMetrics)
+        setLineSpacing(want - paint.getFontMetricsInt(null), 1f)
+    }
 
     /** One line of small text over a picture (a card's foot, the time under Next Episode): shadowed, ending in an ellipsis. */
     internal fun footText(sp: Float, bold: Boolean, color: Int) = text("", sp, bold, color).onArt().apply {

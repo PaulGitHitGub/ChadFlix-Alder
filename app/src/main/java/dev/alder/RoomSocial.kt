@@ -28,6 +28,10 @@ internal class RoomSocial(private val session: RoomSession, private val changed:
 
     private var chatSafe = false
     private var reactionsSafe = false
+    // The Story So Far holds the chat (design/recap-persist): each line that comes meanwhile is kept here, none dropped and none
+    // timed, and joins [lines] once the hold ends and the chat can show.
+    private var held = false
+    private val queued = ArrayList<Event<String>>()
     private val muted = mutableSetOf<Long>()
     private var nextSend = 0L
     private var lastSeq = 0L
@@ -62,18 +66,31 @@ internal class RoomSocial(private val session: RoomSession, private val changed:
         changed()
     }
 
-    /** False until the screen knows caption and menu bounds. Suppressed items never replay. */
-    fun safeAreas(chat: Boolean, reactions: Boolean) {
-        if (!participating(session.lobby) || (chat == chatSafe && reactions == reactionsSafe)) return
+    /** False until the screen knows caption and menu bounds. Suppressed items never replay, but for the lines [hold] kept. */
+    @JvmOverloads fun safeAreas(chat: Boolean, reactions: Boolean, hold: Boolean = false) {
+        if (!participating(session.lobby) || (chat == chatSafe && reactions == reactionsSafe && hold == held)) return
         chatSafe = chat
         reactionsSafe = reactions
-        if (prune()) changed()
+        if (held && !hold) { // the hold is over: the kept lines get a normal life from now, shown or not ([prune] ages them out)
+            val now = session.loop.now()
+            for (i in queued.indices) queued[i] = queued[i].let { Event(it.seq, it.member, it.name, it.value, now, now + CHAT_MS + CHAT_WAIT_MS) }
+        }
+        held = hold
+        var moved = prune()
+        if (!held && chatSafe && !chatHidden && queued.isNotEmpty()) { // every kept line still alive shows now, oldest first
+            lines = lines + queued
+            queued.clear()
+            scheduleExpiry()
+            moved = true
+        }
+        if (moved) changed()
     }
 
     fun sync(view: RoomLobby?) {
         if (view != null && view.g != film) {
             film = view.g
             counts.fill(0)
+            queued.clear()
         }
         if (view != null) muted.removeAll { id -> view.seats.none { it.member == id } }
         if (!participating(view)) {
@@ -95,9 +112,10 @@ internal class RoomSocial(private val session: RoomSession, private val changed:
         if (id in muted || sender.name != m.getString("name")) return
         val now = session.loop.now()
         if (m.getString("type") == "MESSAGE") {
-            if (!chatSafe || chatHidden) return
+            if (!(chatSafe || held) || chatHidden) return
             val text = m.getString("text")
             if (!RoomWire.validChat(text)) return
+            if (held) { queued += Event(seq, id, sender.name, text, now, Long.MAX_VALUE); return } // shown when the hold ends
             // Kept long enough for a line that waited for a cue ([CHAT_WAIT_MS]) to have its own CHAT_MS once it shows: the
             // player times each line it shows itself.
             lines = lines.takeLast(2) + Event(seq, id, sender.name, text, now, now + CHAT_MS + CHAT_WAIT_MS)
@@ -117,6 +135,7 @@ internal class RoomSocial(private val session: RoomSession, private val changed:
         fun keep(event: Event<*>) = event.expiresAt > now && event.member !in muted &&
             session.lobby?.seats?.any { it.member == event.member && it.included && it.ready } == true
         val before = lines.size + reactions.size
+        if (chatHidden) queued.clear() else queued.removeAll { !keep(it) } // Hide Chat, a mute, or the sender gone
         if (lines.isNotEmpty()) lines = if (chatSafe && !chatHidden) lines.filter(::keep) else emptyList()
         if (reactions.isNotEmpty())
             reactions = if (reactionsSafe && !reactionsHidden) reactions.filter(::keep) else emptyList()

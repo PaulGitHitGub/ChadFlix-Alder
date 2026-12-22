@@ -30,6 +30,8 @@ internal interface RoomLink {
     fun upgrade(route: String, slot: String)
     fun send(text: String): Boolean
     fun stop(leave: Boolean)
+    /** POST /recap with [body] ([RoomSession.recapPost]); [done], on a network thread, hears the recap or null. */
+    fun recap(body: String, done: (String?) -> Unit) = done(null)
 }
 
 /** Owned by one connection attempt. Callbacks never forward HTTP bodies on error or exception details. */
@@ -46,6 +48,7 @@ internal class RoomSocket(private val http: Lazy<OkHttpClient>, origin: String, 
         private set
 
     companion object {
+        private const val RECAP_REPLY = 8192L
         fun client(app: Context) = lazy {
             OkHttp.initialize(app.applicationContext)
             OkHttpClient.Builder()
@@ -83,6 +86,21 @@ internal class RoomSocket(private val http: Lazy<OkHttpClient>, origin: String, 
                 } catch (_: IOException) { return events.lost() }
                 events.text(text)
             }
+        })
+    }
+
+    // The model may take 20 s: this one call waits 25. Its reply is 700 characters at most, up to 4 bytes each, in JSON.
+    override fun recap(body: String, done: (String?) -> Unit) {
+        val req = request("recap").post(body.toRequestBody("application/json".toMediaType())).build()
+        http.value.newBuilder().callTimeout(25, TimeUnit.SECONDS).build().newCall(req).enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) = done(null)
+            override fun onResponse(call: Call, response: Response) = done(try {
+                response.use {
+                    val source = it.body.source()
+                    RecapText.reply(it.code, if (it.code != 200 || source.request(RECAP_REPLY + 1L)) null else source.readByteArray(),
+                        RECAP_REPLY.toInt())
+                }
+            } catch (_: Exception) { null })
         })
     }
 

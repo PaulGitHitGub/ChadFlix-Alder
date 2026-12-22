@@ -37,7 +37,7 @@ internal object RoomWire {
         "SET_TITLE" to "id term g rev movie duration fpsMilli", "STATUS" to "id g rev phase rtt",
         "REACT" to "id emoji",
         "READY" to "id g rev value", "START" to "id term g rev seq exclude",
-        "CANCEL_START" to "id term g rev", "TRACKS" to "id g term audio subs", "PAUSE" to "id g rev", "PLAY" to "id g rev",
+        "CANCEL_START" to "id term g rev", "TRACKS" to "id g term audio subs", "RECAP" to "id g lang", "PAUSE" to "id g rev", "PLAY" to "id g rev",
         "SEEK" to "id g rev term media", "SKIP" to "id g rev term media", "CONTINUE" to "id g rev term",
         "COPIES" to "id g copies"
     )
@@ -48,7 +48,7 @@ internal object RoomWire {
         "PEOPLE" to "g seq members", "STATE" to "g rev mode media at until cause actor",
         "REACTION" to "seq member name emoji", "MESSAGE" to "seq member name text",
         "INVITATION" to "code until", "PONG" to "a b c rev", "ACK" to "id", "CLOSED" to "reason",
-        "COPIES" to "member g copies"
+        "COPIES" to "member g copies", "RECAP_GRANT" to "id proof at until"
     )
 
     /** A chat message's most characters: two lines in the TV's 260 dp chat column (owner 2026-12-18); 160 bytes at most. */
@@ -149,7 +149,9 @@ internal object RoomWire {
         require(m.get("v") == 1)
         val type = m.get("type") as String
         val schema = when {
-            server && type == "WELCOME" && m.has("paired") -> "member until resume nextId paired"
+            // paired restores a phone; recap (level 5) offers The Story So Far.
+            server && type == "WELCOME" -> "member until resume nextId" + (if (m.has("paired")) " paired" else "") +
+                if (m.has("recap")) " recap" else ""
             server && type == "ERROR" -> if (m.has("id")) "reason retryMs id" else "reason retryMs"
             server -> incoming[type]
             type == "ATTACH" -> when {
@@ -179,13 +181,13 @@ internal object RoomWire {
                 "text" -> v is String // Drop content rejected locally without disrupting playback.
                 "movie" -> movie.matches(v as String)
                 "code" -> invite.matches(v as String)
-                "audio" -> language.matches(v as String)
+                "audio", "lang" -> language.matches(v as String)
                 "subs" -> subtitles.matches(v as String)
                 "duration" -> number(v, 1, 21600000)
                 "action" -> if (type == "PHONE") v == "offer" || v == "cancel" || v == "revoke" else v == "new"
                 "challenge" -> handle.matches(v as String)
                 "comparison" -> invite.matches(v as String)
-                "allow", "active", "paired" -> v is Boolean
+                "allow", "active", "paired", "recap" -> v is Boolean
                 "rtt" -> number(v, 0, 1500)
                 "value" -> v is Boolean
                 "exclude" -> v is JSONArray && v.length() <= 5 && (0 until v.length()).all { i ->
@@ -210,5 +212,6 @@ internal object RoomWire {
             })
         }
         if (type == "HOST") require((m.getLong("member") == 0L) == (m.getLong("until") > 0))
+        if (type == "RECAP_GRANT") require(m.getLong("at") % 300_000L == 0L) // the room's cut: five-minute steps
     }
 }

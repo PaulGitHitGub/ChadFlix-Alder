@@ -304,6 +304,72 @@ internal class RoomSessionTest : RoomFixture() {
         assertEquals(RoomSession.LEVEL, link.sent.single().getInt("level"))
     }
 
+    // The Story So Far (level 5): a guest outside a running film, on a link whose WELCOME offered it.
+    private fun lateGuest(level: Int = 5, offered: Boolean = true, host: Int = 2) {
+        join()
+        link.level = level
+        link.grant()
+        link.receive("WELCOME", """"member":1,"resume":"${value(5)}","until":1000000,"nextId":1${if (offered) ""","recap":true""" else ""}""")
+        link.view()
+        repeat(5) { if (it > 0) tick(150); link.pong() }
+        roster("""[1,"Jo","fileReady",false,false],[2,"Al","watching",true,true]""", 4, host = host, rev = 2, mode = "running",
+            cause = "start", at = 1)
+        assertNotNull(room.snapshot)
+    }
+
+    @Test fun aLateGuestAsksForTheStorySoFarAndHearsTheRoomsCut() {
+        lateGuest()
+        assertTrue(room.recapOffered)
+        var heard: RoomSession.RecapGrant? = null
+        val id = room.recap("pt-BR") { heard = it }!!
+        val sent = link.sent.last()
+        assertEquals("RECAP", sent.getString("type"))
+        assertEquals(listOf("g", "id", "lang", "type", "v"), sent.keys().asSequence().sorted().toList())
+        assertEquals("pt-BR", sent.getString("lang"))
+        link.receive("RECAP_GRANT", """"id":$id,"proof":"${value(9)}","at":600000,"until":70000""")
+        link.receive("ACK", """"id":$id""")
+        assertEquals(600000L, heard!!.at)
+        assertEquals(value(9), heard!!.proof)
+        assertTrue(closes.isEmpty())
+    }
+
+    @Test fun noRecapWithoutTheOfferBelowLevel5OrForTheHost() {
+        lateGuest(offered = false)
+        assertFalse(room.recapOffered)
+        assertNull(room.recap("en") { fail() })
+        assertTrue(link.sent.none { it.getString("type") == "RECAP" })
+    }
+
+    @Test fun aLevel4ServiceIsNeverAskedForARecap() {
+        lateGuest(level = 4)
+        assertFalse(room.recapOffered)
+        assertNull(room.recap("en") { fail() })
+    }
+
+    @Test fun theHostNeverAsksForARecap() {
+        lateGuest(host = 1)
+        assertNull(room.recap("en") { fail() })
+    }
+
+    @Test fun aRefusedRecapSaysNoAndANewFilmOrALostLinkDropsTheAsk() {
+        lateGuest()
+        var answers = 0
+        var heard: RoomSession.RecapGrant? = RoomSession.RecapGrant("x", 1)
+        val first = room.recap("en") { answers++; heard = it }!!
+        link.receive("ERROR", """"id":$first,"reason":"forbidden","retryMs":0""")
+        assertEquals(1, answers)
+        assertNull(heard)
+        // A grant for an ask made before the film changed is not heard.
+        val second = room.recap("en") { answers++ }!!
+        link.receive("TITLE", """"movie":"tt7654321","g":2,"duration":80000,"fpsMilli":23976""")
+        link.receive("RECAP_GRANT", """"id":$second,"proof":"${value(9)}","at":600000,"until":70000""")
+        assertEquals(1, answers)
+        assertTrue(closes.isEmpty())
+        // A lost link forgets the offer until the next WELCOME says it again.
+        link.lose()
+        assertFalse(room.recapOffered)
+    }
+
     @Test fun projectedCountdownStopsOnCancellationAndDiscardedCallbacksStaySilent() {
         join()
         link.online()

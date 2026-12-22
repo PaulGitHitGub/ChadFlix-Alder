@@ -101,6 +101,12 @@ internal class RoomAdapter(
     private var nextFile: RoomFile? = null
     private var notice: RoomLobby.Change? = null
     private var lateTick = false
+    // The Story So Far: the film it was asked for (once per film), what came back, and the job's ticket.
+    private var recapG = 0L
+    private var recap: Pair<String, Long>? = null // the text and the room's cut it stops at
+    private var recapClosed = false // closed for good in the film (a key, its 30 s, a menu): no player screen shows it again
+    private var recapHandoff = false // the lobby showed it as it opened the player: that player's card cross-fades from the lobby's
+    @Volatile private var recapTicket = 0 // a new one stops the job's work: read on the pool before each network step
 
     private var bridge: RoomPlayerBridge? = null
     private val autoSwitch = RoomAutoSwitch(app, prepare, ::autoReplace) {
@@ -117,6 +123,7 @@ internal class RoomAdapter(
         if (!RoomWire.validName(profile)) return RoomUi.step(RoomStep.SERVICE_DOWN)
         host = false
         RoomUi.step(RoomStep.JOINING)
+        RecapText.since = SystemClock.elapsedRealtime()
         val room = connect(this)
         session = room
         room.join(profile, code)
@@ -452,7 +459,12 @@ internal class RoomAdapter(
             }
             Seat(row.member.toString(), row.name, seatColor(row.member), status, row.host, row.you)
         }
-        val late = if (lobby.waiting) RoomLate(session.positionMs().coerceAtLeast(0), lobby.mode != "running") else null
+        val shownRecap = recap?.takeIf { recapG == view.g }
+        val late = if (lobby.waiting) RoomLate(session.positionMs().coerceAtLeast(0), lobby.mode != "running",
+            shownRecap?.first, shownRecap?.second ?: 0) else null
+        // From ten minutes and a second (the room's own clock may be a little behind this TV's); a host never gets one.
+        if (late != null && recapG != view.g && late.position >= RecapText.FROM_MS + 1000 && !view.isHost && session.recapOffered)
+            startRecap(session, view)
         if (late?.paused == false && !lateTick) {
             lateTick = true
             session.later(1000) {
@@ -484,6 +496,71 @@ internal class RoomAdapter(
         enterPlayer()
     }
 
+    // The Story So Far (level 5): once per film, for a TV that came in ten minutes or more after the start, asked while it waits
+    // to press Ready; Ready does not stop it (design/recap-persist: a late one shows in the film). Its English add-on subtitles,
+    // read as the player would read them; nothing past the room's own cut leaves this TV. Every failure is silent: no block.
+    // Leaving and a new film stop it; its own deadline bounds the rest.
+    private fun startRecap(room: RoomSession, view: RoomSession.Snapshot) {
+        recapG = view.g
+        recap = null
+        recapClosed = false; recapHandoff = false
+        val ticket = ++recapTicket
+        val key = Profiles.active(app)?.authKey ?: return
+        val id = view.title.getString("movie")
+        val duration = view.title.getLong("duration")
+        val stream = file?.source?.stream
+        val lang = RecapText.language(Settings.appLanguage(app).ifEmpty { app.resources.configuration.locales[0].toLanguageTag() })
+        fun alive() = ticket == recapTicket && session === room && room.snapshot?.g == view.g
+        Screen.pool.execute {
+            val (cues, meta) = runCatching { recapSource(key, id, duration, stream) { ticket == recapTicket } }.getOrNull() ?: return@execute
+            RecapText.lap("fileReady")
+            room.loop.post(0) {
+                if (alive()) room.recap(lang) { grant ->
+                    RecapText.lap(if (grant != null) "grant" else "noGrant")
+                    if (grant != null && alive()) Screen.pool.execute {
+                        val text = RecapText.upTo(cues, RecapText.cut(grant.at)) ?: return@execute
+                        val year = meta.year?.take(4)?.takeIf { it.length == 4 && it.all(Char::isDigit) }.orEmpty()
+                        room.loop.post(0) {
+                            if (alive()) room.recapPost(grant, lang, RecapText.fit(meta.name, 200), year,
+                                RecapText.fit(meta.description.orEmpty(), 2048), text) { reply ->
+                                RecapText.lap(if (reply != null) "reply" else "noReply")
+                                if (reply != null && alive()) {
+                                    recap = reply to grant.at
+                                    changed(room)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** Blocks on the network. The film's details and the cues of its first English add-on file that fits the film (two tried),
+     *  through the same calls and cache as the player's, which finds the file already there later. [live] is asked before each
+     *  add-on call, each download and the parse: Ready, the film or the link moving on stops the work there. */
+    private fun recapSource(key: String, id: String, duration: Long, stream: Stream?, live: () -> Boolean): Pair<List<RecapText.Cue>, Meta>? {
+        val since = SystemClock.elapsedRealtime()
+        val addons = Stremio.addons(key)
+        if (!live()) return null
+        val meta = (addons.savedMeta("movie", id) ?: addons.meta("movie", id))?.takeIf { it.name.isNotBlank() } ?: return null
+        val files = ArrayList<Subtitle>()
+        for (a in addons.filter { it.serves("subtitles", "movie", id) }.distinctBy { it.base }) {
+            if (!live()) return null
+            files += runCatching { a.subtitles("movie", id, stream) }.getOrDefault(emptyList()).filter { Languages.same(it.lang, "en") }
+        }
+        RecapText.lap("subtitleList")
+        // Not a bound on the work (each add-on has its own timeout): lists that came this late are no use to a lobby.
+        if (SystemClock.elapsedRealtime() - since > 8000) return null
+        for (sub in files.take(2)) {
+            if (!live()) return null
+            val ready = runCatching { SubtitleFiles.prepare(java.io.File(app.cacheDir, "subtitles"), sub) }.getOrNull() ?: continue
+            if (ready.file.length() > 2_000_000 || !live()) continue // a film's subtitles are well under 1 MB
+            return (RecapText.cues(ready.file.readText(), ready.mimeType, duration) ?: continue) to meta
+        }
+        return null
+    }
+
     private fun showRetry() {
         if (!failed || player != null || retryCard?.isShowing == true) return
         val screen = lobbyScreen ?: return
@@ -506,6 +583,7 @@ internal class RoomAdapter(
         retried = transfer != null // a new start gets its own one retry
         givenUp = null
         transfer = prepared
+        recapHandoff = filmRecap(room, false) != null // the lobby's card is up as the player opens
         from.startActivity(Intent(from, PlayerActivity::class.java).putExtra(ENTRY, true)
             .putExtra("id", prepared.movie.id).putExtra("videoId", prepared.movie.id)
             .putExtra("name", movie?.title ?: prepared.movie.title)
@@ -531,9 +609,15 @@ internal class RoomAdapter(
         givenUp = null
         player = owner
         lobbyScreen?.finish()
-        bridge = RoomPlayerBridge(owner, exit, ::retryMatch).also { it.attach() }
+        val handoff = recapHandoff
+        recapHandoff = false
+        bridge = RoomPlayerBridge(owner, exit, ::retryMatch, { filmRecap(room, handoff) }, { recapClosed = true }).also { it.attach() }
         return pending
     }
+
+    /** The Story So Far for the film [room] plays now, until it closes for good on this TV. */
+    private fun filmRecap(room: RoomSession, handoff: Boolean): RoomRecap? =
+        recap?.takeIf { !recapClosed && recapG == room.snapshot?.g }?.let { RoomRecap(it.first, it.second, handoff) }
 
     fun resumePlayer(owner: PlayerActivity) {
         if (owner === player) enterPlayer()
@@ -804,11 +888,16 @@ internal class RoomAdapter(
         linkTry = false
         bridge = null
         session = null
+        RecapText.since = 0
         sentReplacement = null
         finishedOwner = null
         discardMovie()
         notice = null
         lateTick = false
+        recapG = 0
+        recap = null
+        recapClosed = false; recapHandoff = false
+        recapTicket++
         waitingForCode = null
         noCode = false
         codeRetried = false

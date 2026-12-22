@@ -32,8 +32,9 @@ internal class RoomSession(
     companion object {
         /** How long the room holds the place of a TV whose link is down. */
         const val GRACE = 30000L
-        /** What this TV takes and sends: the host's languages, on START and STATE (3), and the host's languages now, mid-film, on
-         *  TRACKS (4); a guest's cuts on COPIES, which a host takes (5). It says so on ATTACH to a service of that level. */
+        /** What this TV takes and sends: the host's languages, on START and STATE (3), the host's languages now, mid-film, on
+         *  TRACKS (4), and a guest's cuts on COPIES, which a host takes, with The Story So Far's RECAP and RECAP_GRANT (5).
+         *  It says so on ATTACH to a service of that level. */
         const val LEVEL = 5
         /** Level 5: how long a guest that can play none of the host's copies waits for the host's TV to switch to a cut it has. */
         const val SWITCH_WAIT = 40000L
@@ -75,6 +76,9 @@ internal class RoomSession(
 
     private enum class Step { IDLE, OPEN, UPGRADE, WELCOME, SYNC, ONLINE, RETRY, BACKGROUND, ENDING, CLOSED }
 
+    /** The room's answer to [recap]: a single-use [proof] for one POST /recap, for its film up to [at] ms. */
+    class RecapGrant(val proof: String, val at: Long)
+
     var snapshot: Snapshot? = null
         private set
     val social = RoomSocial(this) { observer?.changed(this) }
@@ -107,6 +111,8 @@ internal class RoomSession(
         private set
     // The last [removeOnce]: refused as "throttled" (the cooldown it shares with a code request) it is sent once more.
     private var removeSent: Pair<Long, Array<out Pair<String, Any>>>? = null
+    private var offered = false // this socket's WELCOME said recap
+    private var recapAsk: Pair<Long, (RecapGrant?) -> Unit>? = null
     var expiresAt = 0L
         private set
     private var observer: Listener? = listener
@@ -267,6 +273,7 @@ internal class RoomSession(
                 return
             }
             if (pending.remove(id)) {
+                recapAsk?.takeIf { it.first == id }?.let { recapAsk = null; it.second(null) }
                 pair.rejected(id)
                 if (reason == "stale") requestSnapshot()
                 playback?.rejected(id, reason)
@@ -282,6 +289,7 @@ internal class RoomSession(
                 route = m.getString("route")
                 proof = m.getString("proof")
                 step = Step.UPGRADE
+                RecapText.lap("codeAccepted")
                 link!!.upgrade(route, m.getString("slot"))
             }
             Step.WELCOME -> {
@@ -291,6 +299,8 @@ internal class RoomSession(
                 expiresAt = m.getLong("until")
                 nextId = m.getLong("nextId")
                 if (m.optBoolean("paired")) pair.restored()
+                offered = m.optBoolean("recap")
+                RecapText.lap("welcome")
                 step = Step.SYNC
                 burstAt = loop.now()
                 clock = RoomClock(burstAt)
@@ -327,6 +337,7 @@ internal class RoomSession(
                     playback?.detach()
                     readyId = 0
                     pending.clear()
+                    recapAsk = null
                     exit?.changingMovie(m)
                     observer?.changed(this)
                 }
@@ -386,6 +397,10 @@ internal class RoomSession(
                 heard[m.getLong("member")] = RoomWire.cuts(m.getJSONArray("copies"))
                 heardCount++
                 observer?.changed(this)
+            }
+            "RECAP_GRANT" -> recapAsk?.takeIf { it.first == m.getLong("id") }?.let {
+                recapAsk = null
+                it.second(RecapGrant(m.getString("proof"), m.getLong("at")))
             }
             "ACK" -> {
                 val id = m.getLong("id")
@@ -470,6 +485,25 @@ internal class RoomSession(
         if (!view.isHost || wireLevel < 4 || mode == "lobby" || mode == "finished" ||
             !RoomWire.validLanguages(languages.audio, languages.wireSubs)) return null
         return command("TRACKS", "g" to view.g, "term" to view.term, "audio" to languages.audio, "subs" to languages.wireSubs)
+    }
+
+    /** The service offers The Story So Far on this link (level 5, and it has its model key). */
+    val recapOffered get() = offered && wireLevel >= 5
+
+    /** Ask the room for The Story So Far once per film, for a guest outside it, with the TV's language [lang]. [granted] hears
+     *  the proof and the room's cut, or null when the room says no; nothing after a reconnect or a new film. */
+    fun recap(lang: String, granted: (RecapGrant?) -> Unit): Long? {
+        val view = snapshot ?: return null
+        if (!recapOffered || view.isHost) return null
+        return command("RECAP", "g" to view.g, "lang" to lang)?.also { recapAsk = it to granted }
+    }
+
+    /** POST /recap with the room's [grant] and this TV's text for it; [done] on the main loop with the recap, or null. */
+    fun recapPost(grant: RecapGrant, lang: String, title: String, year: String, overview: String, text: String, done: (String?) -> Unit) {
+        val current = link ?: return done(null)
+        val body = JSONObject().put("route", route).put("proof", grant.proof).put("lang", lang).put("title", title)
+            .put("year", year).put("overview", overview).put("text", text).toString()
+        current.recap(body) { reply -> loop.post(0) { done(reply) } }
     }
 
     fun cancelStart(shown: RoomLobby): Long? {
@@ -611,6 +645,8 @@ internal class RoomSession(
         clock = null
         probes.clear()
         pending.clear()
+        offered = false
+        recapAsk = null
         refresh = 0
         proof = ""
         attach = emptyArray()

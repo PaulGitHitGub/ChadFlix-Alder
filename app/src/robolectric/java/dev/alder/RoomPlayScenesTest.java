@@ -89,6 +89,7 @@ public class RoomPlayScenesTest {
         public void leave() { calls.add("leave"); }
         public void continueAlone() { calls.add("continueAlone"); }
         public void endRoom() { calls.add("endRoom"); }
+        public void recapClosed() { calls.add("recapClosed"); }
     }
 
     // ---------------------------------------------------------------- fixture
@@ -6193,5 +6194,509 @@ public class RoomPlayScenesTest {
             if (c.getVisibility() == View.VISIBLE && c.getAlpha() > 0f && c.getHeight() > 0 && bottomOf(c) > y && !(c instanceof ViewGroup && inkAbove(c, y))) return false;
         }
         return true;
+    }
+
+    // ---------------------------------------------------------------- The Story So Far in the film (design/recap-persist)
+
+    private static RoomRecap recap(long at, boolean handoff) { return new RoomRecap(RoomScenes4Test.TYP, at, handoff); }
+    private static final RoomRecap STORY = recap(RoomScenes4Test.TYP_AT, false);
+    /** A late guest's film (Alex is this TV) with the card. */
+    private static RoomPlay story(RoomRecap r) { return RoomFixturesKt.withRecap(plain(false), r); }
+    private RecapCard storyCard() { return getField(layer(), "story"); }
+    private boolean storyUp() { return getField(layer(), "storyShown") != null; }
+    /** Frames at 16 ms that wait for the clock (as RoomScenes4Test's): unpaused, a fade ends in one idle. */
+    private static void pacedFrames() {
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true);
+        org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16));
+        callStaticMethod(org.robolectric.shadows.ShadowChoreographer.class, "setNextVsyncTimeNanos", ClassParameter.from(long.class, 0L));
+    }
+    private static void frames(int ms) { for (int t = 0; t < ms; t += 16) idle(16); }
+
+    /** No recap: nothing of it is built, and OK, Back and Down over the picture are what they were. */
+    @Test public void noStoryNoChange() throws Exception {
+        open(plain(false), false);
+        assertNull(storyCard());
+        press(KeyEvent.KEYCODE_DPAD_CENTER);
+        assertTrue("OK pauses, as before", calls.contains("pause"));
+        done();
+        open(RoomFixturesKt.withRecap(roomPlay(false, false, null, talk(2), List.of()), null), false);
+        idle(400);
+        assertEquals(View.VISIBLE, chatBox().getVisibility());
+        assertTrue(chatTexts(chatBox()).stream().anyMatch(t -> t.getText().toString().equals("here we go 🍿")));
+        down(KeyEvent.KEYCODE_DPAD_DOWN);
+        assertTrue("Down brings the controls, as before", shown());
+        done();
+    }
+
+    /** The card in the film: the compact card at 52 / 52 with "OK to Close", fading in over 300 ms from 0. */
+    @Test public void theStoryShowsTopLeftAndFadesIn() throws Exception {
+        pacedFrames();
+        open(plain(false), false);
+        RoomPlayUi.INSTANCE.show(story(STORY));
+        RecapCard c = storyCard();
+        assertNotNull(c);
+        assertEquals(View.VISIBLE, c.getVisibility());
+        assertEquals("from 0", 0f, c.getAlpha(), 0f);
+        frames(150);
+        assertTrue("halfway, alpha " + c.getAlpha(), c.getAlpha() > 0f && c.getAlpha() < 1f);
+        frames(300);
+        assertEquals(1f, c.getAlpha(), 0f);
+        assertArrayEquals(new int[]{52, 52}, where(c));
+        assertEquals(704, c.getWidth());
+        assertNotNull("OK to Close on the heading's row", find(c, "OK to Close"));
+        assertTrue("under the top centre's row", layer().indexOfChild(c) < layer().indexOfChild((View) getField(layer(), "waitRow")));
+        assertFalse(c.isFocusable());
+        assertEquals(8, c.getBody().getMaxLines());
+        done();
+    }
+
+    @Test public void theStoryKeysWhileItIsUp() throws Exception {
+        open(story(STORY), false);
+        idle(400);
+        // OK: it closes (300 ms), the room does not pause, no controls; its release does nothing more.
+        RecapCard c = storyCard();
+        press(KeyEvent.KEYCODE_DPAD_CENTER);
+        assertFalse(storyUp());
+        assertFalse("OK never pauses the room", calls.contains("pause"));
+        assertTrue(playing[0]);
+        assertFalse("no controls", shown());
+        assertTrue(calls.contains("recapClosed"));
+        idle(400);
+        assertEquals(View.GONE, c.getVisibility());
+        press(KeyEvent.KEYCODE_DPAD_CENTER);
+        assertTrue("then OK is the player's again", calls.contains("pause"));
+        playing[0] = true;
+        callInstanceMethod(player, "hideControls", ClassParameter.from(boolean.class, true));
+        idle(400);
+        // Down: it closes, and the controls do not come.
+        RoomPlayUi.INSTANCE.show(story(recap(4_400_000L, false)));
+        idle(400);
+        assertTrue(storyUp());
+        press(KeyEvent.KEYCODE_DPAD_DOWN);
+        assertFalse(storyUp());
+        assertFalse(shown());
+        // Back: the card first, then Leave Room?.
+        RoomPlayUi.INSTANCE.show(story(recap(4_500_000L, false)));
+        idle(400);
+        press(KeyEvent.KEYCODE_BACK);
+        assertFalse(storyUp());
+        assertFalse("no Leave Room? yet", layer().getAsking());
+        press(KeyEvent.KEYCODE_BACK);
+        assertTrue("then Leave Room?", layer().getAsking());
+        press(KeyEvent.KEYCODE_BACK);
+        assertFalse(layer().getAsking());
+        // Up: the React tray opens and the card stays; Back closes the tray, then the card.
+        RoomPlayUi.INSTANCE.show(story(recap(4_600_000L, false)));
+        idle(400);
+        down(KeyEvent.KEYCODE_DPAD_UP);
+        assertTrue(layer().getTrayUp() || layer().getOpen());
+        assertTrue("the tray leaves the card up", storyUp());
+        press(KeyEvent.KEYCODE_BACK);
+        assertFalse(layer().getOpen());
+        assertTrue(storyUp());
+        // Left: the controls come and the card stays (over Ends at); Back hides them, the next Back closes the card.
+        down(KeyEvent.KEYCODE_DPAD_LEFT);
+        assertTrue(shown());
+        assertTrue(storyUp());
+        assertNull("with the controls up OK is the player's", layer().key(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER), true));
+        assertTrue(storyUp());
+        press(KeyEvent.KEYCODE_BACK);
+        idle(400);
+        assertFalse(shown());
+        assertTrue(storyUp());
+        assertTrue("the guest's Left said Only the Host: the card steps aside for that pill", (Boolean) getField(layer(), "storyAside"));
+        idle(8_000); // the pill goes: the card is back
+        assertFalse((Boolean) getField(layer(), "storyAside"));
+        press(KeyEvent.KEYCODE_BACK);
+        assertFalse(storyUp());
+        assertFalse(layer().getAsking());
+        done();
+    }
+
+    /** A held OK: its repeats and release after the press that closed the card do nothing (no pause, no controls). */
+    @Test public void aHeldOkClosesTheStoryOnly() throws Exception {
+        open(story(STORY), false);
+        idle(400);
+        player.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER));
+        for (int i = 1; i <= 5; i++)
+            player.dispatchKeyEvent(new KeyEvent(0, 0, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, i));
+        player.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER));
+        idle(50);
+        assertFalse(storyUp());
+        assertFalse(calls.contains("pause"));
+        assertFalse(shown());
+        done();
+    }
+
+    /** A reaction sent from this TV closes the card (its own reaction then shows); other people's, under it, are not shown. */
+    @Test public void sendingAReactionClosesTheStory() throws Exception {
+        open(story(STORY), false);
+        idle(400);
+        RoomPlayUi.INSTANCE.show(RoomFixturesKt.withRecap(roomPlay(false, false, null, List.of(), List.of(new Reaction(1, SAM_S, 2))), STORY));
+        idle(50);
+        assertTrue("no reaction line under the card", ((List<?>) getField(layer(), "rx")).isEmpty());
+        down(KeyEvent.KEYCODE_DPAD_UP);
+        tile(0).performClick();
+        idle(50);
+        assertTrue(calls.contains("react 0"));
+        assertTrue(calls.indexOf("recapClosed") < calls.indexOf("react 0"));
+        assertFalse(storyUp());
+        RoomPlayUi.INSTANCE.show(roomPlay(false, false, null, List.of(), List.of(new Reaction(2, ALEX_YOU, 0))));
+        idle(50);
+        assertEquals("this TV's own reaction shows", 1, ((List<?>) getField(layer(), "rx")).size());
+        done();
+    }
+
+    /** 30 s of picture playing, then a 700 ms fade: paused time does not count. */
+    @Test public void theStoryFadesAfterThirtySecondsOfPicture() throws Exception {
+        pacedFrames();
+        open(story(STORY), false);
+        frames(400);
+        RecapCard c = storyCard();
+        idle(19_600); // 20 s
+        assertTrue(storyUp());
+        playing[0] = false; layer().picture(); // the room pauses
+        idle(60_000);
+        assertTrue("paused: the count waits", storyUp());
+        playing[0] = true; layer().picture();
+        idle(9_900);
+        assertTrue(storyUp());
+        assertEquals(1f, c.getAlpha(), 0f);
+        frames(200);
+        assertFalse("30 s of picture", storyUp());
+        assertTrue(calls.contains("recapClosed"));
+        frames(350);
+        assertTrue("mid-fade, alpha " + c.getAlpha(), c.getAlpha() > 0f && c.getAlpha() < 1f);
+        assertEquals(View.VISIBLE, c.getVisibility());
+        frames(500);
+        assertEquals(View.GONE, c.getVisibility());
+        // Once gone it stays gone for this recap.
+        RoomPlayUi.INSTANCE.show(RoomFixturesKt.withRecap(roomPlay(false, false, null, talk(1), List.of()), STORY));
+        idle(400);
+        assertEquals(View.GONE, c.getVisibility());
+        done();
+    }
+
+    /** While the card is up the chat waits; once it goes, every line the room kept for it shows. */
+    @Test public void theChatIsHeldThenShowsEveryQueuedLine() throws Exception {
+        open(story(STORY), false);
+        idle(400);
+        RoomPlayUi.INSTANCE.show(RoomFixturesKt.withRecap(roomPlay(false, false, null, talk(2), List.of()), STORY));
+        idle(100);
+        for (int i = 0; i < chatBox().getChildCount(); i++) assertNotEquals("held", View.VISIBLE, chatBox().getChildAt(i).getVisibility());
+        press(KeyEvent.KEYCODE_BACK);
+        assertFalse(storyUp());
+        // The room's kept lines (RoomSocial's hold) come as the card goes: all of them show, oldest first.
+        List<ChatLine> kept = new ArrayList<>();
+        for (int i = 0; i < 8; i++) kept.add(new ChatLine(100 + i, i % 2 == 0 ? SAM_S : PRIYA_S, "kept " + (i + 1)));
+        RoomPlayUi.INSTANCE.show(RoomFixturesKt.withRecap(roomPlay(false, false, null, kept, List.of()), STORY));
+        java.util.Map<Long, Long> seen = getField(layer(), "chatSeen");
+        for (ChatLine l : kept) assertTrue("line " + l.getId() + " shows", seen.get(l.getId()) >= 0);
+        assertEquals(8, ((java.util.Map<?, ?>) getField(layer(), "rows")).size());
+        idle(400);
+        assertEquals(View.VISIBLE, chatBox().getVisibility());
+        done();
+    }
+
+    /** The card takes the top corner on the chat's side: mirrored to x 1164 with the chat on the right. */
+    @Test public void theStoryMirrorsWithTheChatOnTheRight() throws Exception {
+        for (ChatCorner corner : ChatCorner.values()) {
+            open(plain(false), false);
+            layer().pickCorner(corner);
+            RoomPlayUi.INSTANCE.show(story(STORY));
+            idle(400);
+            int[] at = where(storyCard());
+            assertEquals(corner.name(), corner.getRight() ? 1164 : 52, at[0]);
+            assertEquals(corner.name(), 52, at[1]);
+            done();
+        }
+        Settings.INSTANCE.setChatPosition(RuntimeEnvironment.getApplication(), ChatCorner.BOTTOM_LEFT.getKey());
+    }
+
+    /** A menu, People, a question or a room card closes it for good; it never comes back after. */
+    @Test public void aPanelClosesTheStoryForGood() throws Exception {
+        open(story(STORY), false);
+        idle(400);
+        layer().openPeople();
+        idle(50);
+        assertFalse(storyUp());
+        assertTrue(calls.contains("recapClosed"));
+        layer().back();
+        idle(400);
+        RoomPlayUi.INSTANCE.show(RoomFixturesKt.withRecap(roomPlay(false, false, null, List.of(), List.of()), STORY));
+        idle(400);
+        assertEquals(View.GONE, storyCard().getVisibility());
+        done();
+        // A recap that comes while a menu is open is not shown at all.
+        open(plain(false), false);
+        controls(button("audioButton"));
+        callInstanceMethod(player, "openMenu");
+        idle(400);
+        RoomPlayUi.INSTANCE.show(story(STORY));
+        idle(400);
+        assertFalse(storyUp());
+        assertTrue(storyCard() == null || storyCard().getVisibility() != View.VISIBLE);
+        done();
+    }
+
+    /** The host's Waiting for row (with Continue Without) would touch it: it steps aside, and back when the row goes. */
+    @Test public void theStoryStepsAsideForThePillRow() throws Exception {
+        open(RoomFixturesKt.withRecap(waitFor(true, List.of(W_PRIYA), List.of(), false, null, null), STORY), false);
+        idle(600);
+        assertTrue((Boolean) getField(layer(), "storyAside"));
+        assertEquals(0f, storyCard().getAlpha(), 0f);
+        assertTrue("still held, not closed", storyUp());
+        RoomPlayUi.INSTANCE.show(RoomFixturesKt.withRecap(plain(true), STORY));
+        idle(800);
+        assertFalse((Boolean) getField(layer(), "storyAside"));
+        assertEquals(1f, storyCard().getAlpha(), 0f);
+        done();
+    }
+
+    /** Fix round 1 (review M1): the player's own menu or Info opening (with the controls up, the card stays under them) closes
+     *  it for good, at once: no room update needed. */
+    @Test public void aMenuOrInfoOpeningClosesTheStory() throws Exception {
+        for (String open : List.of("openMenu", "showInfo")) {
+            open(story(STORY), false);
+            idle(400);
+            controls(button("playPause"));
+            assertTrue(open + ": the controls leave it up", storyUp());
+            callInstanceMethod(player, open);
+            idle(50);
+            assertFalse(open, storyUp());
+            assertTrue(open, calls.contains("recapClosed"));
+            done();
+        }
+    }
+
+    /** Review S1: with the chat in a top corner the chat waits for the card's fade to end (it would rise through it); in a
+     *  bottom corner it comes back at once. */
+    @Test public void aTopCornerChatWaitsForTheStoryFadeToEnd() throws Exception {
+        pacedFrames();
+        for (ChatCorner corner : List.of(ChatCorner.TOP_LEFT, ChatCorner.BOTTOM_LEFT)) {
+            open(plain(false), false);
+            layer().pickCorner(corner);
+            RoomPlayUi.INSTANCE.show(RoomFixturesKt.withRecap(roomPlay(false, false, null, talk(2), List.of()), STORY));
+            frames(400);
+            assertTrue((Boolean) callInstanceMethod(layer(), "storyHolds"));
+            down(KeyEvent.KEYCODE_DPAD_CENTER);
+            assertFalse(storyUp());
+            frames(100);
+            assertTrue("mid-fade " + storyCard().getAlpha(), storyCard().getAlpha() > 0f);
+            assertEquals(corner.name(), corner.getTop(), (Boolean) callInstanceMethod(layer(), "storyHolds"));
+            frames(400);
+            assertEquals(View.GONE, storyCard().getVisibility());
+            assertFalse(corner.name(), (Boolean) callInstanceMethod(layer(), "storyHolds"));
+            done();
+        }
+        Settings.INSTANCE.setChatPosition(RuntimeEnvironment.getApplication(), ChatCorner.BOTTOM_LEFT.getKey());
+    }
+
+    /** Review S2: it steps aside only when the row really overlaps it. Paused by at Normal text sits beside it (as r2-b-pill);
+     *  at Large text that pill reaches into it (r2-large-pill). */
+    @Test public void aPausedByPillBesideTheStoryKeepsIt() throws Exception {
+        List<Viewer> v = List.of(new Viewer(MAYA_HOST, W), new Viewer(ALEX_YOU, W), new Viewer(SAM_S, W), new Viewer(PRIYA_S, Presence.CATCHING_UP));
+        RoomPlay paused = RoomFixturesKt.withRecap(play(v, new Pause(MAYA_HOST, 4_360_000L), null, null, List.of(), List.of(), false, false), STORY);
+        open(paused, false);
+        idle(600);
+        View row = getField(layer(), "waitRow");
+        assertTrue("the pill is up", row.getVisibility() == View.VISIBLE && row.getWidth() > 0);
+        assertTrue("beside it: " + row.getLeft(), row.getLeft() >= where(storyCard())[0] + storyCard().getWidth());
+        assertFalse((Boolean) getField(layer(), "storyAside"));
+        assertEquals(1f, storyCard().getAlpha(), 0f);
+        done();
+        RuntimeEnvironment.getApplication().getSharedPreferences("settings", 0).edit().putInt("uiScale", 115).commit();
+        try {
+            open(paused, false);
+            idle(600);
+            assertTrue("Large: the pill reaches into it", (Boolean) getField(layer(), "storyAside"));
+            assertTrue("held, not closed", storyUp());
+            done();
+        } finally {
+            RuntimeEnvironment.getApplication().getSharedPreferences("settings", 0).edit().putInt("uiScale", 100).commit();
+        }
+    }
+
+    /** Review S4: a fresh press after a close whose release never came is a new key, not swallowed. */
+    @Test public void aLostReleaseDoesNotSwallowTheNextPress() throws Exception {
+        open(story(STORY), false);
+        idle(400);
+        down(KeyEvent.KEYCODE_DPAD_CENTER); // closes it; its release never reaches the layer
+        assertFalse(storyUp());
+        idle(400);
+        RoomPlayUi.INSTANCE.show(story(recap(4_400_000L, false)));
+        idle(400);
+        assertTrue(storyUp());
+        down(KeyEvent.KEYCODE_DPAD_CENTER);
+        assertFalse("the next OK closes the new card", storyUp());
+        assertFalse(calls.contains("pause"));
+        done();
+    }
+
+    /** Review S5 (sub-lead ruling): the missing-track card answers itself, so the card stays under it and its 30 s wait; the
+     *  count resumes when the track card goes. A Chat card or a question still closes it. */
+    @Test public void theTrackCardLeavesTheStoryUp() throws Exception {
+        open(story(STORY), false);
+        idle(400);
+        RoomPlayUi.INSTANCE.show(RoomFixturesKt.withRecap(with(people(false, W), new RoomNotice(14, NoticeKind.TRACK_MISSING, null, null), false,
+            java.util.Set.of(), null, null, null, false), STORY));
+        idle(50);
+        assertNotNull(inCard("Your preferred track isn’t available. Choose another track on this TV."));
+        assertTrue("the track card leaves it up", storyUp());
+        assertEquals("its count waits", 0L, (long) (Long) getField(layer(), "storySince"));
+        idle(8_500); // the track card answers itself after 8 s on screen
+        assertNull(card());
+        assertTrue(storyUp());
+        assertTrue("counting again", (Long) getField(layer(), "storySince") != 0L);
+        idle(28_000);
+        assertTrue("the track card's 8 s did not count", storyUp());
+        idle(2_000);
+        assertFalse("30 s of picture", storyUp());
+        done();
+        open(story(STORY), false);
+        idle(400);
+        layer().openChatMenu();
+        idle(50);
+        assertFalse("the Chat card closes it", storyUp());
+        done();
+    }
+
+    @Test public void persistThirtySecondsToTheMillisecond() throws Exception {
+        open(story(STORY), false);
+        idle(400);
+        long since = getField(layer(), "storySince");
+        assertTrue("counting", since != 0L);
+        idle(29_999 - (android.os.SystemClock.uptimeMillis() - since));
+        assertTrue("a millisecond short of 30 s of picture", storyUp());
+        idle(1);
+        assertFalse("30 s of picture", storyUp());
+        done();
+    }
+
+    /** A guest's Left and Right still bring the timeline alone with the card up, and the card stays. */
+    @Test public void persistCardStaysOverAGuestsTimeline() throws Exception {
+        for (int key : new int[]{KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT}) {
+            open(story(STORY), false);
+            idle(400);
+            down(key);
+            idle(400);
+            assertTrue("the timeline alone", barOnly());
+            assertTrue("the card stays", storyUp());
+            assertTrue("it ends above the timeline", bottomOf(storyCard()) <= where(timeRow())[1]);
+            shot("persist-guest-bar-" + key);
+            done();
+        }
+    }
+
+    /** Design gate item 7: the 700 ms self-fade, the step-aside fade, and the host's Waiting for and the failure rows beside it. */
+    @Test public void persistMotionScenes() throws Exception {
+        pacedFrames();
+        open(story(STORY), false);
+        frames(400);
+        idle(29_600);
+        frames(16);
+        assertFalse(storyUp());
+        shotNow("persist-selffade-000");
+        frames(350); shotNow("persist-selffade-350");
+        assertTrue(storyCard().getAlpha() > 0f && storyCard().getAlpha() < 1f);
+        frames(400); shotNow("persist-selffade-700");
+        assertEquals(View.GONE, storyCard().getVisibility());
+        done();
+        open(RoomFixturesKt.withRecap(plain(true), STORY), false);
+        frames(400);
+        RoomPlayUi.INSTANCE.show(RoomFixturesKt.withRecap(waitFor(true, List.of(W_PRIYA), List.of(), false, null, null), STORY));
+        frames(16); shotNow("persist-aside-000");
+        frames(150); shotNow("persist-aside-150");
+        assertTrue(storyCard().getAlpha() > 0f && storyCard().getAlpha() < 1f);
+        frames(200); shotNow("persist-aside-300");
+        assertEquals(0f, storyCard().getAlpha(), 0f);
+        frames(600);
+        shot("persist-waiting-row");
+        done();
+        List<Viewer> me = List.of(new Viewer(MAYA_HOST, W), new Viewer(SAM_S, W), new Viewer(PRIYA_S, W), new Viewer(ALEX_YOU, Presence.RECONNECTING));
+        open(RoomFixturesKt.withRecap(with(me, null, false, java.util.Set.of(), null, null, Link.LOST, false), STORY), false);
+        frames(600);
+        shot("persist-reconnecting-row");
+        RoomPlayUi.INSTANCE.show(RoomFixturesKt.withRecap(with(me, null, false, java.util.Set.of(), null, null, Link.FAILED, false), STORY));
+        frames(600);
+        assertTrue("the failure row reaches into it", (Boolean) getField(layer(), "storyAside"));
+        shot("persist-failure-row");
+        done();
+    }
+
+    /** From the lobby: its card fades out in its own place (top right) as the film's fades in (top left), 300 ms, alpha only. */
+    @Test public void theLobbyCardCrossFadesToTheFilmCorner() throws Exception {
+        pacedFrames();
+        open(plain(false), false);
+        RoomPlayUi.INSTANCE.show(story(recap(RoomScenes4Test.TYP_AT, true)));
+        RecapCard ghost = getField(layer(), "ghost");
+        assertNotNull(ghost);
+        frames(16);
+        int[] at = where(ghost);
+        assertEquals(1120, at[0]);
+        assertEquals(96, at[1]);
+        shotNow("persist-handoff-000");
+        frames(100); shotNow("persist-handoff-100");
+        assertTrue("lobby card " + ghost.getAlpha(), ghost.getAlpha() > 0f && ghost.getAlpha() < 1f);
+        assertTrue("film card " + storyCard().getAlpha(), storyCard().getAlpha() > 0f && storyCard().getAlpha() < 1f);
+        frames(100); shotNow("persist-handoff-200");
+        // As r2-handoff: at 200 ms the film's card about .67 and the lobby's copy about .33, a true cross-fade (they sum to 1).
+        assertEquals("film card at 200 ms", .67f, storyCard().getAlpha(), .08f);
+        assertEquals("lobby card at 200 ms", .33f, ghost.getAlpha(), .08f);
+        assertEquals(1f, storyCard().getAlpha() + ghost.getAlpha(), .02f);
+        frames(150); shotNow("persist-handoff-300");
+        assertEquals(View.GONE, ghost.getVisibility());
+        assertEquals(1f, storyCard().getAlpha(), 0f);
+        done();
+    }
+
+    @Test public void withAnimationsOffTheStoryIsAtOnce() throws Exception {
+        animations(false);
+        open(story(recap(RoomScenes4Test.TYP_AT, true)), false);
+        assertEquals(1f, storyCard().getAlpha(), 0f);
+        RecapCard ghost = getField(layer(), "ghost");
+        assertTrue("no hand-off copy", ghost == null || ghost.getVisibility() != View.VISIBLE);
+        press(KeyEvent.KEYCODE_DPAD_CENTER);
+        assertEquals(View.GONE, storyCard().getVisibility());
+        done();
+    }
+
+    /** Design gate step 3 (design/recap-persist, option B): the film scenes under the references' names. */
+    @Test public void persistFilmScenes() throws Exception {
+        open(story(STORY), false);
+        shot("r2-b-playing");
+        captions();
+        shot("r2-b-subs");
+        done();
+        open(story(STORY), false);
+        idle(400);
+        controls(button("playPause"));
+        shot("r2-b-controls");
+        done();
+        List<Viewer> v = List.of(new Viewer(MAYA_HOST, W), new Viewer(ALEX_YOU, W), new Viewer(SAM_S, W), new Viewer(PRIYA_S, Presence.CATCHING_UP));
+        open(RoomFixturesKt.withRecap(play(v, new Pause(MAYA_HOST, 4_360_000L), null, null, List.of(), List.of(), false, false), STORY), false);
+        shot("r2-b-pill");
+        done();
+        open(plain(false), false);
+        layer().pickCorner(ChatCorner.BOTTOM_RIGHT);
+        RoomPlayUi.INSTANCE.show(story(STORY));
+        idle(400);
+        controls(button("playPause"));
+        shot("r2-chat-br-mirror");
+        done();
+        Settings.INSTANCE.setChatPosition(RuntimeEnvironment.getApplication(), ChatCorner.BOTTOM_LEFT.getKey());
+        RuntimeEnvironment.getApplication().getSharedPreferences("settings", 0).edit().putInt("uiScale", 115).commit();
+        try {
+            open(story(STORY), false);
+            idle(400);
+            int[] at = where(storyCard());
+            assertEquals("Large: the whole card 1.15 times from the same corner", 60, at[0], 1);
+            assertEquals(60, at[1], 1);
+            assertEquals(810, storyCard().getWidth(), 1);
+            shot("r2-b-large");
+            done();
+        } finally {
+            RuntimeEnvironment.getApplication().getSharedPreferences("settings", 0).edit().putInt("uiScale", 100).commit();
+        }
     }
 }

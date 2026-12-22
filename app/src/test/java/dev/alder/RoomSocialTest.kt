@@ -202,6 +202,74 @@ internal class RoomSocialTest : RoomPlaybackFixture() {
         assertEquals(listOf("left"), closes)
     }
 
+    /** The Story So Far holds the chat (design/recap-persist): no line that comes meanwhile is lost or timed out, and every one shows,
+     *  oldest first with its own full time, once the hold ends and the chat can show. Reactions meanwhile are not kept. */
+    @Test fun aHeldChatKeepsEveryLineAndShowsThemAllWhenTheHoldEnds() {
+        start()
+        social.safeAreas(false, false, hold = true)
+        for (seq in 1..10) { chat(seq, "line $seq"); tick(500) }
+        reaction(11)
+        tick(CHAT_MS + CHAT_WAIT_MS) // past the time a shown line has: nothing kept runs out
+        assertTrue(social.lines.isEmpty() && social.reactions.isEmpty())
+        // The card goes while a menu covers the picture (the chat cannot show yet): still kept.
+        social.safeAreas(false, false, hold = false)
+        assertTrue(social.lines.isEmpty())
+        val count = updates
+        val shown = time
+        social.safeAreas(true, true, hold = false)
+        assertTrue(updates > count)
+        assertEquals((1L..10L).toList(), social.lines.map { it.seq })
+        assertEquals((1..10).map { "line $it" }, social.lines.map { it.value })
+        assertTrue(social.lines.all { it.receivedAt == shown && it.expiresAt == shown + CHAT_MS + CHAT_WAIT_MS })
+        assertTrue("reactions under the card were not kept", social.reactions.isEmpty())
+        tick(CHAT_MS + CHAT_WAIT_MS)
+        assertTrue(social.lines.isEmpty())
+        // Once shown they are gone for good: a new hold and its end bring none of them back.
+        social.safeAreas(false, false, hold = true)
+        social.safeAreas(true, true, hold = false)
+        assertTrue(social.lines.isEmpty())
+    }
+
+    /** The hold keeps lines only while the card is up: from its end they have a normal life, shown or not. */
+    @Test fun keptLinesAgeFromTheHoldsEndEvenIfTheChatCannotShowYet() {
+        start()
+        social.safeAreas(false, false, hold = true)
+        chat(1, "kept")
+        tick(5_000)
+        social.safeAreas(false, false, hold = false) // the card went under the controls: the chat cannot show yet
+        val ended = time
+        tick(CHAT_MS)
+        social.safeAreas(true, true, hold = false) // still within a line's life: it shows, timed from the hold's end
+        assertEquals(listOf("kept"), social.lines.map { it.value })
+        assertEquals(ended + CHAT_MS + CHAT_WAIT_MS, social.lines.single().expiresAt)
+        social.safeAreas(false, false, hold = true)
+        chat(2, "too old")
+        social.safeAreas(false, false, hold = false)
+        tick(CHAT_MS + CHAT_WAIT_MS) // minutes later, in a real room
+        social.safeAreas(true, true, hold = false)
+        assertTrue("a kept line past its life does not pop up late", social.lines.none { it.value == "too old" })
+    }
+
+    @Test fun aHeldLineFromSomeoneMutedHiddenOrOnANewFilmIsDropped() {
+        start()
+        social.safeAreas(false, false, hold = true)
+        chat(1, "before the mute")
+        chat(2, "before the mute too")
+        social.mute(2, true) // Pat's held lines go with the mute
+        social.mute(2, false)
+        chat(3, "hidden")
+        social.hide(chat = true)
+        social.hide(chat = false)
+        chat(4, "kept too")
+        social.safeAreas(true, true, hold = false)
+        assertEquals(listOf("kept too"), social.lines.map { it.value })
+        social.safeAreas(false, false, hold = true)
+        chat(5, "old film")
+        link.view(2, 3)
+        social.safeAreas(true, true, hold = false)
+        assertTrue(social.lines.none { it.value == "old film" })
+    }
+
     @Test fun rosterDepartureMovieChangeAndReentryNeverBringBackAnOverlay() {
         start()
         chat(1)

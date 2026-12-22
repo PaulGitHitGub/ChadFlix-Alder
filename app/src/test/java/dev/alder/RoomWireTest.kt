@@ -62,6 +62,18 @@ class RoomWireTest {
         }
     }
 
+    @Test fun theRecapFramesAreStrict() {
+        val handle = "AAAAAAAAAAAAAAAAAAAAAA"
+        assertNotNull(RoomWire.decode("""{"v":1,"type":"WELCOME","member":1,"until":9,"resume":"$handle","nextId":1,"recap":true}"""))
+        assertNotNull(RoomWire.decode("""{"v":1,"type":"WELCOME","member":1,"until":9,"resume":"$handle","nextId":1,"paired":true,"recap":true}"""))
+        assertNull(RoomWire.decode("""{"v":1,"type":"WELCOME","member":1,"until":9,"resume":"$handle","nextId":1,"recap":"yes"}"""))
+        assertNotNull(RoomWire.decode("""{"v":1,"type":"RECAP_GRANT","id":3,"proof":"$handle","at":900000,"until":9}"""))
+        assertNull("the cut is in five-minute steps", RoomWire.decode("""{"v":1,"type":"RECAP_GRANT","id":3,"proof":"$handle","at":900001,"until":9}"""))
+        assertNull(RoomWire.decode("""{"v":1,"type":"RECAP_GRANT","id":3,"proof":"short","at":900000,"until":9}"""))
+        assertEquals("RECAP", JSONObject(RoomWire.encode("RECAP", "id" to 1, "g" to 1, "lang" to "en")).getString("type"))
+        assertThrows(IllegalArgumentException::class.java) { RoomWire.encode("RECAP", "id" to 1, "g" to 1, "lang" to "English") }
+    }
+
     @Test fun invitationsRequireFourAsciiDigitsAndChatIsNotAStoredFrame() {
         val invite = """{"v":1,"type":"INVITATION","code":"0000","until":60000}"""
         assertNotNull(RoomWire.decode(invite))
