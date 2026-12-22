@@ -20,6 +20,13 @@ internal class RoomAutoSwitch(
 ) {
     companion object {
         const val BATCH_MS = 5000L
+        /** After the last report, how long a guest whose check is still running holds the switch: it may have the room's cut. */
+        const val HOLD_MS = 15000L
+
+        /** A guest that is still finding or opening its copy and has not said the room's cut is missing. */
+        fun checking(current: RoomTiming, lobby: RoomLobby, heard: Map<Long, List<RoomAutoPick.Cut>>) = lobby.seats.any {
+            !it.host && it.phase in listOf("joined", "checking", "loading") && heard[it.member]?.none { cut -> cut.timing.matches(current) } != true
+        }
 
         /** The cut to switch to now, from the room as it stands ([RoomAutoPick.choose]): asked when deciding, and again
          *  just before SET_TITLE, since a guest can have become ready on the room's cut in between. */
@@ -86,7 +93,7 @@ internal class RoomAutoSwitch(
         if (copies == null && reading == null) read(room, title)
         due = true
         val ask = ++ticket
-        room.later(BATCH_MS) { if (ask == ticket) decide(room, title) }
+        for (wait in listOf(BATCH_MS, HOLD_MS)) room.later(wait) { if (ask == ticket && due) decide(room, title) }
     }
 
     private fun timing(view: RoomSession.Snapshot) = RoomTiming(view.title.getLong("duration"), view.title.getInt("fpsMilli"))
@@ -119,8 +126,9 @@ internal class RoomAutoSwitch(
         if (!view.isHost || lobby.mode != "lobby" || manual == title.id || job != null || view.title.getString("movie") != title.id) return
         val mine = copies
         if (mine == null || busy()) { due = true; return }
-        due = false
         val current = timing(view)
+        if (room.loop.now() < heardAt + HOLD_MS && checking(current, lobby, room.heard)) { due = true; return }
+        due = false
         val target = target(current, mine, lobby, room.heard)
         val cut = mine.filter { it.timing.matches(target ?: current) }
         best = cut.firstOrNull()?.row?.url
