@@ -1734,10 +1734,25 @@ class DetailsActivity : Screen() {
                     hint = it
                     frame.addView(it, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
                 }
+                labelHint()
                 cue.visibility = View.VISIBLE
                 cue.alpha = if (animationsOn()) 0f else 1f
                 if (cue.alpha == 0f) cue.enter(FOCUS_MS).alpha(1f).start()
             }
+        }
+
+        /** The hint's dark label, only where the hidden still is too bright behind the words. A late still asks again. */
+        fun labelHint() {
+            val cue = hint ?: return
+            if (peeked) return
+            val width = dp(EPISODE_WIDTH)
+            cue.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.AT_MOST), View.MeasureSpec.UNSPECIFIED)
+            val left = (width - cue.measuredWidth) / 2 // centred, in either direction
+            val words = android.graphics.Rect(left + cue.paddingLeft, cue.paddingTop,
+                left + cue.measuredWidth - cue.paddingRight, cue.measuredHeight - cue.paddingBottom)
+            val picture = (still.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap // none: the dark placeholder
+            cue.background.alpha =
+                if (picture != null && needsPeekLabel(picture, words, width, dp(EPISODE_WIDTH * 9 / 16))) 255 else 0
         }
 
         fun showPeek(): Boolean {
@@ -1805,7 +1820,7 @@ class DetailsActivity : Screen() {
             blurredStill = null
             val video = peekVideo ?: return
             if (still.drawable == null) Images.load(video.thumbnail, still, dp(EPISODE_WIDTH), orElse = meta?.background,
-                look = Images.blurred, tagByVariant = true)
+                look = peekStill, tagByVariant = true) { labelHint() }
         }
         var progress: View? = null
         var shut: CharSequence = "" // the badge's words, and with the air date once the row is chosen (A-016)
@@ -1920,7 +1935,7 @@ class DetailsActivity : Screen() {
                 mark(episodeCorner(seen, if (started) timeLeft(duration, resume) else null, getString(R.string.card_watched)),
                     episodeBar(started, resume, duration, seen, leftOff?.getFloat(video.id, 0f)?.takeIf { it > 0f }))
                 Images.load(video.thumbnail, still, dp(EPISODE_WIDTH), orElse = meta?.background,
-                    look = if (spoils) Images.blurred else null, tagByVariant = true)
+                    look = if (spoils) peekStill else null, tagByVariant = true) { labelHint() }
             }
         }
     }

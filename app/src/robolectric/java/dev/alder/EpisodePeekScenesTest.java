@@ -168,46 +168,165 @@ public class EpisodePeekScenesTest {
     }
 
     /** The hint reads on any still: it sits on the episode chip's dark fill, where it was. */
-    @Test public void theHintReadsOverNearWhiteMidAndDarkStills() throws Exception {
-        var behind = new java.util.LinkedHashMap<String, Integer>();
+    @Test public void theHintHasItsLabelOnlyWhereItsWordsWouldBeHardToRead() throws Exception {
+        // 0x6c is 4.53:1 under TEXT, 0x6e is 4.40:1: either side of the limit.
+        var tones = new java.util.LinkedHashMap<Integer, Boolean>();
+        tones.put(0xfffaf7f0, true);
+        tones.put(0xff101418, false);
+        tones.put(0xff6c6c6c, false);
+        tones.put(0xff6e6e6e, true);
         try {
             for (boolean large : new boolean[] { false, true }) {
-                for (var tone : Map.of("white", 0xfffaf7f0, "mid", 0xff808080, "dark", 0xff101418).entrySet()) {
-                    Scene.tone = tone.getValue();
+                List<Integer> place = null;
+                for (var tone : tones.entrySet()) {
+                    Scene.tone = tone.getKey();
+                    String name = Integer.toHexString(tone.getKey()) + (large ? " large" : " normal");
                     try (Scene scene = new Scene(large, true)) {
-                        String name = "hint-" + tone.getKey() + "-" + (large ? "large" : "normal");
                         Object row = scene.select(3);
                         TextView cue = getField(row, "hint");
-                        assertEquals(scene.dp(8), cue.getTop() + cue.getPaddingTop());
+                        assertEquals(name, tone.getValue(), labelled(cue));
+                        // The words are in the same place with or without the label.
+                        var here = List.of(cue.getLeft(), cue.getTop(), cue.getWidth(), cue.getHeight(), cue.getPaddingLeft(),
+                            cue.getPaddingTop(), cue.getPaddingRight(), cue.getPaddingBottom());
+                        if (place == null) place = here;
+                        assertEquals(name, place, here);
                         assertEquals(scene.dp(8), cue.getPaddingLeft());
-                        scene.frame(name);
-                        Bitmap drawn = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888);
-                        scene.activity.getWindow().getDecorView().draw(new Canvas(drawn));
-                        int[] at = new int[2];
-                        cue.getLocationInWindow(at);
-                        // Inside the chip, left of the glyph.
-                        int pixel = drawn.getPixel(at[0] + scene.dp(5), at[1] + cue.getHeight() / 2);
-                        behind.put(name, Math.max(Math.max(android.graphics.Color.red(pixel), android.graphics.Color.green(pixel)),
-                            android.graphics.Color.blue(pixel)));
-                        // Around the chip the picture is the same with and without the hint: no shadow spills onto the still.
-                        cue.setVisibility(View.INVISIBLE);
-                        Bitmap still = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888);
-                        scene.activity.getWindow().getDecorView().draw(new Canvas(still));
-                        int left = at[0] + scene.dp(4), top = at[1] + scene.dp(8);
-                        int right = at[0] + cue.getWidth() - scene.dp(4), bottom = at[1] + cue.getHeight() - scene.dp(8);
-                        for (int y = at[1]; y < at[1] + cue.getHeight(); y++) {
-                            for (int x = at[0]; x < at[0] + cue.getWidth(); x++) {
-                                if (x >= left && x < right && y >= top && y < bottom) continue;
-                                assertEquals(name + " outside the chip at " + x + "," + y, still.getPixel(x, y), drawn.getPixel(x, y));
-                            }
-                        }
+                        assertEquals(scene.dp(8), cue.getTop() + cue.getPaddingTop());
+                        assertNoSpill(name, scene, cue, tone.getValue());
                     }
                 }
             }
         } finally {
             Scene.tone = null;
         }
-        assertTrue("brightest channel behind the hint: " + behind, behind.values().stream().allMatch(v -> v < 100));
+    }
+
+    /** Around the label nothing changes the still (no shadow), and inside it only when the label is there. */
+    private static void assertNoSpill(String name, Scene scene, TextView cue, boolean label) {
+        Bitmap drawn = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888);
+        Bitmap still = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888);
+        scene.activity.getWindow().getDecorView().draw(new Canvas(drawn));
+        cue.setVisibility(View.INVISIBLE);
+        scene.activity.getWindow().getDecorView().draw(new Canvas(still));
+        cue.setVisibility(View.VISIBLE);
+        int[] at = new int[2];
+        cue.getLocationInWindow(at);
+        int left = at[0] + scene.dp(4), top = at[1] + scene.dp(8);
+        int right = at[0] + cue.getWidth() - scene.dp(4), bottom = at[1] + cue.getHeight() - scene.dp(8);
+        for (int y = at[1]; y < at[1] + cue.getHeight(); y++) {
+            for (int x = at[0]; x < at[0] + cue.getWidth(); x++) {
+                if (x >= left && x < right && y >= top && y < bottom) continue;
+                assertEquals(name + " outside the label at " + x + "," + y, still.getPixel(x, y), drawn.getPixel(x, y));
+            }
+        }
+        // Left of the cross, inside where the label is.
+        int x = at[0] + scene.dp(5), y = at[1] + cue.getHeight() / 2;
+        assertEquals(name + " behind the words", label, still.getPixel(x, y) != drawn.getPixel(x, y));
+    }
+
+    private static boolean labelled(TextView cue) {
+        int alpha = cue.getBackground().getAlpha();
+        assertTrue("shown whole or not at all: " + alpha, alpha == 0 || alpha == 255);
+        return alpha == 255;
+    }
+
+    @Test public void onlyThePictureBehindTheHintDecidesInEitherDirection() throws Exception {
+        RuntimeEnvironment.getApplication().getApplicationInfo().flags |= android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL;
+        try {
+            for (boolean large : new boolean[] { false, true }) {
+                for (boolean behind : new boolean[] { true, false }) {
+                    // A patch behind the hint on the other shade: fractions of the frame, wider than the words.
+                    Scene.art = canvas -> {
+                        canvas.drawColor(behind ? 0xff101418 : 0xfffaf7f0);
+                        Paint paint = new Paint();
+                        paint.setColor(behind ? 0xfffaf7f0 : 0xff101418);
+                        canvas.drawRect(canvas.getWidth() * .15f, 0, canvas.getWidth() * .85f, canvas.getHeight() * .3f, paint);
+                    };
+                    for (boolean rtl : new boolean[] { false, true }) {
+                        try (Scene scene = new Scene(large, true)) {
+                            if (rtl) scene.root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+                            TextView cue = getField(scene.select(3), "hint");
+                            assertEquals("large " + large + " rtl " + rtl, behind, labelled(cue));
+                            assertEquals("centred", cue.getLeft(), ((View) cue.getParent()).getWidth() - cue.getRight(), 1);
+                        }
+                    }
+                }
+            }
+        } finally {
+            Scene.art = null;
+        }
+    }
+
+    @Test public void aStillThatArrivesLateDecidesWhenItIsSet() throws Exception {
+        Scene.tone = 0xfffaf7f0;
+        try (Scene scene = new Scene(false, true)) {
+            String key = ART + 3 + "#" + scene.dp(216) + "#blurred";
+            LruCache<String, Bitmap> cache = getStaticField(Images.class, "cards");
+            Map<String, java.util.concurrent.FutureTask<Bitmap>> inFlight = getStaticField(Images.class, "inFlight");
+            var fetch = new java.util.concurrent.FutureTask<>(() -> scene.blurred[3]);
+            cache.remove(key);
+            inFlight.put(key, fetch); // still on its way: the row waits for it
+            ((android.widget.BaseAdapter) scene.rows.getAdapter()).notifyDataSetChanged();
+            scene.layout();
+            Object row = scene.select(3);
+            TextView cue = getField(row, "hint");
+            assertTrue(hintVisible(row));
+            ImageView still = getField(row, "still");
+            assertNull(still.getDrawable());
+            assertFalse("plain on the dark placeholder", labelled(cue));
+            fetch.run();
+            for (int i = 0; i < 300 && still.getDrawable() == null; i++) {
+                Thread.sleep(10);
+                shadowOf(Looper.getMainLooper()).idle();
+            }
+            inFlight.remove(key);
+            assertSame(scene.blurred[3], picture(row));
+            assertTrue(labelled(cue));
+        } finally {
+            Scene.tone = null;
+        }
+    }
+
+    @Test public void theDecodeThreadReadsTheGlareOfTheBlurredCopy() {
+        Bitmap still = Bitmap.createBitmap(432, 242, Bitmap.Config.ARGB_8888);
+        still.eraseColor(0xfffaf7f0);
+        Bitmap soft = EpisodePeekCueKt.getPeekStill().getPaint().invoke(still);
+        assertEquals("blurred", EpisodePeekCueKt.getPeekStill().getName());
+        assertEquals(120, soft.getWidth());
+        Map<Bitmap, Object> glares = getStaticField(EpisodePeekCueKt.class, "glares");
+        assertTrue("read before the row ever asks", glares.containsKey(soft));
+    }
+
+    /** The hidden row with the remote on it, for review: a dark, a mixed and a near-white still, blurred as the TV blurs them. */
+    @Test public void picturesOfTheHintOnDarkMixedAndNearWhiteStills() throws Exception {
+        var scenes = new java.util.LinkedHashMap<String, int[]>(); // sky, ground, window
+        scenes.put("dark", new int[] { 0xff14202e, 0xff0b0f16, 0xff3c5570 });
+        scenes.put("mixed", new int[] { 0xff1d2430, 0xff6b3f2a, 0xfffff1d0 });
+        scenes.put("near-white", new int[] { 0xfff4f6f8, 0xffdfe4e8, 0xffaab6c2 });
+        try {
+            for (var one : scenes.entrySet()) {
+                int[] c = one.getValue();
+                Scene.art = canvas -> {
+                    float w = canvas.getWidth(), h = canvas.getHeight();
+                    Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                    canvas.drawColor(c[0]);
+                    paint.setColor(c[1]);
+                    canvas.drawRect(0, h * .62f, w, h, paint);
+                    paint.setColor(c[2]);
+                    canvas.drawRect(w * .66f, h * .3f, w * .94f, h * .7f, paint);
+                    canvas.drawCircle(w * .28f, h * .72f, h * .2f, paint);
+                };
+                Scene.frosted = true;
+                try (Scene scene = new Scene(false, true)) {
+                    TextView cue = getField(scene.select(3), "hint");
+                    assertEquals(one.getKey(), one.getKey().equals("near-white"), labelled(cue));
+                    scene.frame("adaptive-" + one.getKey());
+                }
+            }
+        } finally {
+            Scene.art = null;
+            Scene.frosted = false;
+        }
     }
 
     @Test public void talkBackReadsTheStoryOnceWhenShownAndSaysWhenItHides() throws Exception {
@@ -396,6 +515,10 @@ public class EpisodePeekScenesTest {
     private static final class Scene implements AutoCloseable {
         /** A flat still of this colour, instead of the usual drawing. */
         static Integer tone;
+        /** A drawing of a test's own, instead of the usual one. */
+        static java.util.function.Consumer<Canvas> art;
+        /** The hidden copies are the real blur of the drawing. */
+        static boolean frosted;
         final ActivityController<DetailsActivity> controller;
         final DetailsActivity activity;
         final FrameLayout root;
@@ -429,7 +552,7 @@ public class EpisodePeekScenesTest {
                 if (i < 5) {
                     episode.put("thumbnail", ART + i).put("overview", i < 3 ? "The station tracks a new signal." : PLOT);
                     sharp[i] = still(i, false);
-                    blurred[i] = still(i, true);
+                    blurred[i] = frosted ? EpisodePeekCueKt.getPeekStill().getPaint().invoke(still(i, false)) : still(i, true);
                     LruCache<String, Bitmap> cache = getStaticField(Images.class, "cards");
                     cache.put(ART + i + "#" + dp(216), sharp[i]);
                     cache.put(ART + i + "#" + dp(216) + "#blurred", blurred[i]);
@@ -533,6 +656,10 @@ public class EpisodePeekScenesTest {
         private static Bitmap still(int i, boolean soft) {
             Bitmap bitmap = Bitmap.createBitmap(432, 242, Bitmap.Config.ARGB_8888);
             Canvas canvas = new Canvas(bitmap);
+            if (art != null) {
+                art.accept(canvas);
+                return bitmap;
+            }
             if (tone != null) {
                 canvas.drawColor(tone);
                 return bitmap;
