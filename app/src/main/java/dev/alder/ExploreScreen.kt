@@ -1017,7 +1017,8 @@ abstract class ExploreScreen : Screen() {
             loading = true
             val list = shownWatchlist
             val offset = if (next == 1) 0 else catalogueCards.size
-            background({ list?.page(offset, focusIndex) ?: page(q, next) }) { result ->
+            // My Lists' own titles are in memory: no wait behind the lookups every screen shares the pool for.
+            background({ list?.page(offset, focusIndex) ?: page(q, next) }, if (ownTitles) java.util.concurrent.Executor { it.run() } else pool) { result ->
                 if (generation != g) return@background
                 loading = false
                 if (list !== shownWatchlist) return@background more()
