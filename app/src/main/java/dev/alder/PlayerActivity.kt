@@ -533,7 +533,7 @@ private const val REBUFFER_MS = 4_000
 /**
  * A room's film opens on a small off-screen surface, before there is a player screen. This ends its decoder with that surface
  * instead of moving it, so the screen's surface gets a fresh one, as in solo playback. From then on it is Media3's own renderer.
- * The new decoder can only start on a key frame: [PlayerActivity.acceptRoomFile] seeks for it.
+ * The new decoder can only start on a key frame: [leaveLobbySurface] goes back to it.
  */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal class LobbyVideoRenderer(builder: Builder) : MediaCodecVideoRenderer(builder) {
@@ -547,6 +547,15 @@ internal class LobbyVideoRenderer(builder: Builder) : MediaCodecVideoRenderer(bu
     // Without either, Media3 releases the decoder when its surface goes, and opens none until the next surface comes.
     override fun shouldUsePlaceholderSurface(codecInfo: MediaCodecInfo) = surfaces > 1 && super.shouldUsePlaceholderSurface(codecInfo)
     override fun shouldUseDetachedSurface(codecInfo: MediaCodecInfo) = surfaces > 1 && super.shouldUseDetachedSurface(codecInfo)
+}
+
+/**
+ * The lobby's film has shown its first picture off screen: its decoder goes, and the film goes back to the key frame for the next
+ * one. Some files must be opened again for that, so the lobby does it and waits, before the room counts on this TV.
+ */
+internal fun ExoPlayer.leaveLobbySurface() {
+    clearVideoSurface()
+    seekTo(currentPosition + 1) // Media3 ignores a seek to where it already is
 }
 
 /** Lobby preparation ([offScreen]) and solo playback use the same renderers, selector and buffers. */
@@ -674,7 +683,6 @@ class PlayerActivity : Screen() {
         }).also { roomExit = it }
     }
 
-    private var fromLobby = false // the player came from a lobby, and its decoder starts afresh on this screen
     private var boundRoomFile: RoomFile? = null
     // The first reopen takes the bound copy off this player. Its proof still holds for later tries of its row.
     internal fun roomEvidence(row: Stream, view: RoomSession.Snapshot) =
@@ -727,9 +735,6 @@ class PlayerActivity : Screen() {
                 item = result.getOrNull() ?: Library.newItem(movie.id, type, movie.title, null)
         }
         boundRoomFile = file
-        // [LobbyVideoRenderer]: its new decoder needs the key frame the old one had. Media3 ignores a seek to where it already is.
-        if (fromLobby) player.seekTo(player.currentPosition + 1)
-        fromLobby = false
         openedFor = file.source
         opened = file.opened
         started = true
@@ -991,7 +996,6 @@ class PlayerActivity : Screen() {
             retryWithPcm = entry.audio.pcm && !decodeAudio
             dialogueProcessor = entry.processor
             textRenderer = entry.renderer
-            fromLobby = true
             entry.decoder
         }
         player.setPlaybackSpeed(speed)
