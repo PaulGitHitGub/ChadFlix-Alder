@@ -868,4 +868,276 @@ class OpenedListTest {
 
     @Test fun oneThingPerCorner() = corners(false)
     @Test fun oneThingPerCornerAtLarge() = corners(true)
+
+    // ---------- the UI review's findings (2026-12-21), from the reviewer's own checks ----------
+
+    private fun onScreen(v: View = focus()!!) = box(v).let { it.top >= 0 && it.bottom <= home.resources.displayMetrics.heightPixels }
+    private fun seen() = "${where()} at ${box(focus()!!)}"
+    private fun lower() { assertTrue(view().findViewWithTag<View>("card:lbx:letterboxd-list-criterion").requestFocus()); idle(1500); assertTrue(seen(), onScreen()) }
+    private fun errorCard(): ViewGroup = callInstanceMethod(home, "failed", ClassParameter.from(String::class.java, "Couldn't load your library"),
+        ClassParameter.from(kotlin.jvm.functions.Function0::class.java, {}))
+    /** A film more or less at the top of [list], as an edit elsewhere or a sync brings it. */
+    private fun toggle(list: String, i: Int) { Settings.watchlists(home).toggle(list, saved(films[i], filmId(i), "movie")) }
+
+    // 1. The highlighted card stays on screen when My Lists draws itself again.
+    @Test fun aChangeKeepsALowerCardOnScreen() {
+        myLists()
+        lower()
+        toggle("Films Only", 9)
+        redraw(); idle(1500)
+        assertEquals("card:lbx:letterboxd-list-criterion", where())
+        assertTrue(seen(), onScreen())
+    }
+
+    @Test fun theErrorCardComingAndGoingKeepsALowerCardOnScreen() {
+        myLists()
+        lower()
+        view().notice = errorCard(); idle(1500)
+        assertTrue(seen(), onScreen())
+        view().notice = null; idle(1500)
+        assertTrue(seen(), onScreen())
+        assertEquals("card:lbx:letterboxd-list-criterion", where())
+    }
+
+    @Test fun offlineAfterBackFromALowerListItsCardStaysOnScreen() {
+        myLists()
+        openFrom("lbx:letterboxd-list-criterion")
+        key(KeyEvent.KEYCODE_BACK); home(); idle(1500)
+        assertTrue(seen(), onScreen())
+        view().notice = errorCard(); idle(1500)
+        assertEquals("card:lbx:letterboxd-list-criterion", where())
+        assertTrue(seen(), onScreen())
+    }
+
+    @Test fun aChangeWithTheIndexOpenKeepsItsRowAndThePageBehindInPlace() {
+        myLists()
+        lower()
+        val card = view().findViewWithTag<View>("card:lbx:letterboxd-list-criterion")
+        repeat(3) { left() }
+        assertEquals("src:LETTERBOXD", where())
+        ok(); repeat(3) { down() }
+        assertEquals("sub:LETTERBOXD:lbx:letterboxd-list-criterion", where())
+        idle(1500)
+        assertTrue(onScreen(card) && onScreen())
+        toggle("Films Only", 9)
+        redraw(); idle(1500)
+        assertTrue(where(), where().endsWith("letterboxd-list-criterion"))
+        assertTrue(seen(), onScreen())
+        assertTrue(onScreen(view().findViewWithTag("card:lbx:letterboxd-list-criterion")))
+    }
+
+    // 2. A Notify Me check goes on from My Lists into a list and back; leaving both still ends it.
+    private fun active(): Any? = getField(NotifyChecks, "active")
+
+    /** Two waiting films due now, and one add-on that only [ServerSocket] answers. */
+    private fun dueFilms(sources: ServerSocket): NotifyStore {
+        app.getSharedPreferences("settings", 0).edit().putBoolean("episodeAlerts@p1", false).commit()
+        setStaticField(Device::class.java, "known", Device(true, true, false, false, 1080))
+        val addon = Addon(JSONObject().put("transportUrl", "https://fixture.invalid/manifest.json").put("manifest", JSONObject().put("id", "fixture${sources.localPort}")
+            .put("name", "Torrentio").put("resources", JSONArray().put("stream")).put("types", JSONArray().put("movie"))))
+        setField(addon, "base", "http://127.0.0.1:${sources.localPort}")
+        getField<MutableMap<String, List<Addon>>>(Stremio, "addonsCache")["ml-fixture"] = listOf(addon)
+        val store = NotifyMe.store(home, "showing:Releases:notify@p1")
+        val today = LocalDate.now().toEpochDay()
+        val due = listOf(4, 5).map { i -> NotifyFilm(filmId(i), films[i].name, now + i, films[i].out, "/${films[i].file}.jpg", null, today, 0L, 0L, 0L, false, false, null, null) }
+        assertTrue(store.write(NotifyList(due, 0, 0, 0, emptyMap())))
+        callInstanceMethod<Any?>(home, "readNotify"); redraw()
+        return store
+    }
+
+    /** The next request the check makes, held open; null when none comes. */
+    private fun asked(sources: ServerSocket, tries: Int = 150): Pair<java.net.Socket, String>? {
+        sources.soTimeout = 20
+        repeat(tries) {
+            idle(40)
+            try {
+                val c = sources.accept()
+                c.soTimeout = 3000
+                val r = c.getInputStream().bufferedReader()
+                val path = r.readLine().split(" ")[1]
+                while (r.readLine()?.isNotEmpty() == true) Unit
+                return c to path
+            } catch (_: java.net.SocketTimeoutException) {}
+        }
+        return null
+    }
+
+    private fun answer(c: java.net.Socket) {
+        val streams = JSONArray()
+        for (g in listOf("FLUX", "BYNDR")) streams.put(JSONObject().put("url", "https://media.invalid/play").put("name", "4K WEB-DL")
+            .put("description", "Film.2026.2160p.WEB-DL-$g").put("behaviorHints", JSONObject().put("videoSize", 40_000_000_000L)))
+        val body = JSONObject().put("streams", streams).toString()
+        c.use { it.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n$body".toByteArray()) }
+    }
+
+    private fun checked() { for (i in 0 until 200) { if (active() == null) return; Thread.sleep(10); idle(10) } }
+
+    @Test fun aNotifyCheckGoesOnInAnOpenedList() = ServerSocket(0, 4, InetAddress.getByName("127.0.0.1")).use { sources ->
+        myLists()
+        val store = dueFilms(sources)
+        NotifyChecks.start(home)
+        val first = asked(sources)!!
+        assertEquals("/stream/movie/${filmId(4)}.json", first.second)
+        openFrom("wl:Films Only")
+        assertNotNull("Opening a list leaves the check running", active())
+        answer(first.first)
+        val second = asked(sources)
+        assertEquals("/stream/movie/${filmId(5)}.json", second?.second)
+        // And on again behind Back.
+        key(KeyEvent.KEYCODE_BACK); home()
+        assertNotNull("Back leaves it running too", active())
+        answer(second!!.first)
+        checked()
+        assertEquals(listOf(true, true), store.list!!.films.map { it.ready })
+        assertNull("Nothing is asked twice", asked(sources, 10))
+    }
+
+    @Test fun aNotifyCheckAnswersTheListOnScreen() = ServerSocket(0, 4, InetAddress.getByName("127.0.0.1")).use { sources ->
+        myLists()
+        val store = dueFilms(sources)
+        NotifyChecks.start(home)
+        val first = asked(sources)!!
+        openFrom("notify")
+        assertFalse(names().toString(), text().contains("2 Ready"))
+        answer(first.first)
+        answer(asked(sources)!!.first)
+        checked(); idle(500)
+        assertEquals(2, store.list!!.films.count { it.ready })
+        assertTrue(text(), text().contains("2 Ready"))
+        assertTrue("The banner is over the list: ${text()}", text().contains("NOW AVAILABLE"))
+    }
+
+    /** The new-episode half: a show being watched has an episode out today; the check is under way when the list opens. */
+    @Test fun aNewEpisodeCheckGoesOnInAnOpenedList() {
+        myLists()
+        val today = LocalDate.now()
+        val state = JSONObject().put("video_id", "tt2:3:3").put("timeOffset", 2000).put("lastWatched", java.time.Instant.now().minusSeconds(86_400).toString())
+        val show = JSONObject().put("_id", "tt2").put("type", "series").put("state", state)
+        val aired = JSONObject().put("season_number", 3).put("episode_number", 4).put("name", "Today").put("air_date", "$today")
+        Http.keep(Tmdb.findUrl("tt2"), null, """{"tv_results":[{"id":2}]}""")
+        Http.keep(Tmdb.exploreUrl("tv/2", mapOf("append_to_response" to "external_ids")), null,
+            JSONObject().put("id", 2).put("name", "Series").put("adult", false).put("last_episode_to_air", aired).toString())
+        Http.keep(Tmdb.seasonUrl(2, 3), null, JSONObject().put("season_number", 3).put("episodes", JSONArray().put(aired)).toString())
+        app.getSharedPreferences("settings", 0).edit().putBoolean("episodeAlerts@p1", true).remove("showing:Releases:notify:batch@p1").commit()
+        val go = java.util.concurrent.CountDownLatch(1)
+        NotifyChecks.startEpisodes(home, Profiles.active(home)!!, object : AbstractList<JSONObject>() {
+            override val size = 1
+            override fun get(index: Int) = show.also { go.await() }
+        })
+        val job = getField<kotlinx.coroutines.Job>(NotifyChecks, "episodes")
+        assertTrue(job.isActive)
+        openFrom("notify")
+        go.countDown()
+        for (i in 0 until 200) { if (!job.isActive) break; Thread.sleep(10); idle(10) }
+        assertFalse("The check was not stopped", job.isCancelled)
+        assertEquals(listOf(4), NotifyMe.store(page, "showing:Releases:notify@p1").list!!.episodes.map { it.episode.number })
+        idle(300)
+        assertTrue(names().toString(), names().contains("Series"))
+        assertTrue(text(), text().contains("NEW EPISODE"))
+    }
+
+    @Test fun leavingAnOpenedListForAnotherPageEndsTheNotifyCheck() = ServerSocket(0, 4, InetAddress.getByName("127.0.0.1")).use { sources ->
+        myLists()
+        dueFilms(sources)
+        NotifyChecks.start(home)
+        val first = asked(sources)!!
+        openFrom("wl:Films Only")
+        assertNotNull(active())
+        pageControl.pause() // a title's page, the player, or the TV's own Home
+        assertNull(active())
+        first.first.close()
+        assertNull(asked(sources, 60))
+    }
+
+    // 3. Titles in memory are there at once, whatever the network threads are doing.
+    @Test fun aListInMemoryOpensSortsAndSwitchesWhileTheNetworkIsBusy() {
+        myLists()
+        val hold = java.util.concurrent.CountDownLatch(1)
+        repeat(6) { Screen.pool.execute { hold.await() } }
+        try {
+            openFrom("wl:Films Only")
+            assertEquals(3, names().size)
+            assertEquals(films[2].name, where())
+            up(); ok(); pick("A–Z")
+            assertEquals(listOf("Arrival", "Dune: Part Two", "Interstellar"), names())
+            left(); up(); idle(400) // the list above, from the Index
+            assertEquals(24, names().size)
+        } finally { hold.countDown() }
+        settle()
+    }
+
+    // 4. A change keeps the remote's title, wherever the remote is and however soon the next one comes.
+    @Test fun twoQuickChangesKeepTheRemoteOnItsTitle() {
+        myLists()
+        openFrom("wl:Weekend Picks")
+        repeat(4) { right() }
+        val on = where()
+        toggle("Weekend Picks", 0); callInstanceMethod<Any?>(home, "redrawLibrary")
+        toggle("Weekend Picks", 13); callInstanceMethod<Any?>(home, "redrawLibrary")
+        settle()
+        assertEquals(on, where())
+        assertEquals("7 of 26", position())
+    }
+
+    @Test fun aChangeWhileOnSortFilterOrTheIndexKeepsThePlace() {
+        myLists()
+        openFrom("wl:Weekend Picks")
+        repeat(4) { right() }
+        val on = where()
+        up()
+        for ((n, at) in listOf("Sort", "Filter").withIndex()) {
+            if (n == 1) up()
+            assertSame(pill(at), focus())
+            toggle("Weekend Picks", if (n == 0) 0 else 13); redraw(); settle()
+            assertSame("The remote stays on $at", pill(at), focus())
+            assertEquals("${6 + n} of ${25 + n}", position())
+        }
+        down(); down()
+        assertEquals(on, where())
+        // In the open Index, from the last row: the posters stay where they were and Right goes back to the title.
+        repeat(2) { down() }
+        while ((focus()!!.parent as ViewGroup).indexOfChild(focus()) > 0) left()
+        val low = where()
+        val scrolled = callInstanceMethod<View>(page, "getResultsScroll").scrollY
+        assertTrue(scrolled > 0)
+        left()
+        assertEquals("sub:WATCHLISTS:wl:Weekend Picks", where())
+        toggle("Weekend Picks", 14); redraw(); settle()
+        assertEquals("sub:WATCHLISTS:wl:Weekend Picks", where())
+        assertEquals(scrolled, callInstanceMethod<View>(page, "getResultsScroll").scrollY)
+        assertTrue("Its picture is loaded", getField(cards().first { (it.tag as Meta).name == low }, "wanted"))
+        right()
+        assertEquals(low, where())
+    }
+
+    @Test fun aSortOrFilterJustPickedStillStartsAtTheTop() {
+        myLists()
+        openFrom("wl:Weekend Picks")
+        repeat(4) { right() }
+        up(); ok(); pick("A–Z"); settle()
+        assertEquals("1 of 24", position())
+        down()
+        assertEquals(names().first(), where())
+        // A change now keeps that first title, not the one before the sort.
+        toggle("Weekend Picks", 0); redraw(); settle()
+        assertEquals("Arcane", where())
+    }
+
+    @Test fun afterTheCalendarFromTheIndexBackLandsOnTheListsCard() {
+        myLists()
+        openFrom("wl:Films Only")
+        callInstanceMethod<Any?>(home, "openCalendar") // what the Index's Coming This Week row runs
+        key(KeyEvent.KEYCODE_BACK); home()
+        assertEquals("card:wl:Films Only", where())
+    }
+
+    @Test fun backFromTheCalendarTabIsStillOnThePagesName() {
+        myLists()
+        openFrom("wl:Films Only")
+        key(KeyEvent.KEYCODE_BACK); home()
+        callInstanceMethod<Any?>(home, "openCalendar")
+        homeControl.pause().stop().restart().start().resume()
+        idle(500)
+        assertTrue(where(), getField<ViewGroup>(home, "header").hasFocus())
+    }
 }
