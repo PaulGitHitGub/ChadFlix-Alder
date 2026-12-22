@@ -364,14 +364,14 @@ class SidePagesScenesTest {
 
     @Test fun rowNamesDoNotStickOutBesideTheOpenIndex() {
         page(movie = true, specs = addOnRows)
-        fun headings() = built.values.map { callInstanceMethod<View>(it, "getHeadingView").alpha }.toSet()
-        assertEquals(setOf(1f), headings())
+        fun headings() = built.values.map { callInstanceMethod<View>(it, "getHeadingView").clipBounds?.isEmpty == true }.toSet()
+        assertEquals(setOf(false), headings())
         key(KeyEvent.KEYCODE_DPAD_LEFT)
         assertTrue(open())
-        assertEquals(setOf(0f), headings())
+        assertEquals(setOf(true), headings())
         key(KeyEvent.KEYCODE_BACK)
         assertFalse(open())
-        assertEquals(setOf(1f), headings())
+        assertEquals(setOf(false), headings())
     }
 
     private fun pageNavigation(large: Boolean) {
