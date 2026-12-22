@@ -134,7 +134,9 @@ internal class BrowseIndex<R : Any>(private val s: Screen, top0: Int, height: In
         "cal" -> R.drawable.ic_release_calendar
         "studio" -> R.drawable.ic_rail_studio
         "genres" -> R.drawable.ic_rail_genres
-        else -> if (group.startsWith("g:")) genreGlyph(first.key) else R.drawable.ic_rail_genres
+        // An add-on's own row is no genre, so it never wears the Genres icon: AI Search's mic for AI's picks, else a list's layers.
+        else -> if (group.startsWith("g:")) genreGlyph(first.key)
+            else if (AI.containsMatchIn(first.key)) R.drawable.ic_ai_mic else R.drawable.ic_layers
     }
 
     /** The rail and the Index mark where the remote is: [row]'s group (nothing from the top bar). Nothing if unchanged. */
@@ -249,6 +251,8 @@ internal class BrowseIndex<R : Any>(private val s: Screen, top0: Int, height: In
     fun cancel() = side.cancel()
 
     companion object {
+        private val AI = Regex("\\bAI\\b")
+
         /** Round 2's genre glyphs; Action & Adventure and Sci-Fi & Fantasy share their film twin's. */
         fun genreGlyph(title: String) = when (title) {
             "Action", "Action & Adventure" -> R.drawable.ic_genre_action

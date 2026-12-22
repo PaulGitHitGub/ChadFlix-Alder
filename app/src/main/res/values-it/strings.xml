@@ -1177,6 +1177,8 @@
     <string name="side_index">Indice laterale</string>
     <string name="side_icons_only">Solo icone</string>
     <string name="side_display_tip">Con l’indice laterale, premi Sinistra dalla prima locandina per cambiare riga.</string>
+    <string name="side_classic_ticks_tip">I segni classici indicano dove sei con brevi linee a lato.</string>
+    <string name="side_icons_only_tip">Solo icone indica dove sei con le icone a lato. Non apre alcun menu.</string>
     <!-- My Lists (mylists-20261219) -->
     <string name="mylists_pinned">Fissate</string>
     <string name="mylists_default">Predefinito</string>

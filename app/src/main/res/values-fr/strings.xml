@@ -1178,6 +1178,8 @@
     <string name="side_index">Index latéral</string>
     <string name="side_icons_only">Icônes uniquement</string>
     <string name="side_display_tip">Avec l’index latéral, appuyez sur Gauche depuis la première affiche pour changer de rangée.</string>
+    <string name="side_classic_ticks_tip">Les repères classiques indiquent votre position par de courts traits sur le côté.</string>
+    <string name="side_icons_only_tip">Icônes seules indique votre position par des icônes sur le côté. Aucun menu ne s’ouvre.</string>
     <!-- My Lists (mylists-20261219) -->
     <string name="mylists_pinned">Épinglées</string>
     <string name="mylists_default">Par défaut</string>

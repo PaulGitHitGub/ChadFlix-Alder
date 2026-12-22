@@ -1712,14 +1712,15 @@ class SettingsActivity : Screen() {
                             offViews.firstOrNull()?.nextFocusUpId = last.id
                         }
                         val style = HomeStyle.navigation(this, key)
-                        display = pageChoice(title, openPill(), R.string.side_display, R.string.side_display_tip,
+                        display = pageChoice(title, openPill(), R.string.side_display,
+                            listOf(R.string.side_classic_ticks_tip, R.string.side_display_tip, R.string.side_icons_only_tip),
                             listOf(R.string.side_classic_ticks, R.string.side_index, R.string.side_icons_only), style.ordinal) {
                             val selected = HomeStyle.Navigation.entries[it]
                             HomeStyle.setNavigation(this, key, selected)
                             showGenres(selected == HomeStyle.Navigation.INDEX)
                         }
                         displayRow = display
-                        genres = pageChoice(title, display, R.string.side_genres_setting, R.string.side_genres_tip,
+                        genres = pageChoice(title, display, R.string.side_genres_setting, List(2) { R.string.side_genres_tip },
                             listOf(R.string.side_genres_grouped, R.string.side_genres_each), if (HomeStyle.genresEach(this, key)) 1 else 0) {
                             HomeStyle.setGenresEach(this, key, it == 1)
                         }
@@ -2471,14 +2472,14 @@ class SettingsActivity : Screen() {
         }
     }
 
-    private fun pageChoice(pageName: String, above: View, label: Int, tip: Int, options: List<Int>,
+    private fun pageChoice(pageName: String, above: View, label: Int, tips: List<Int>, options: List<Int>,
                            selected: Int, save: (Int) -> Unit): View {
         val names = options.map { getString(it) }
         var checked = selected
         val shown = text(names[checked], BODY, color = TEXT_2).apply { opens() }
         lateinit var row: SettingView
         row = settingRow(getString(label), shown,
-            getString(tip), openOnRight = true, focus = { has ->
+            getString(tips[checked]), openOnRight = true, focus = { has ->
                 row.background = if (has) HomeStyle.pill(HomeStyle.WHITE) else null
                 row.name?.setTextColor(if (has) HomeStyle.BLACK else TEXT)
                 shown.setTextColor(if (has) HomeStyle.BLACK else TEXT_2)
@@ -2488,6 +2489,7 @@ class SettingsActivity : Screen() {
                 checked = i
                 save(i)
                 shown.text = names[i]
+                row.swapHelp(getString(tips[i]))
             }
         }
         return row.apply {

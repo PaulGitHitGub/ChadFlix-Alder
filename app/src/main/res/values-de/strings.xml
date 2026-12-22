@@ -1169,6 +1169,8 @@
     <string name="side_index">Seitenindex</string>
     <string name="side_icons_only">Nur Symbole</string>
     <string name="side_display_tip">Mit dem Seitenindex kannst du vom ersten Poster aus mit der linken Pfeiltaste zwischen Reihen wechseln.</string>
+    <string name="side_classic_ticks_tip">Klassische Striche zeigen mit kurzen Linien am Rand, wo du bist.</string>
+    <string name="side_icons_only_tip">Nur Symbole zeigt mit Symbolen am Rand, wo du bist. Es öffnet sich kein Menü.</string>
     <!-- My Lists (mylists-20261219) -->
     <string name="mylists_pinned">Angeheftet</string>
     <string name="mylists_default">Standard</string>

@@ -1270,6 +1270,8 @@
     <string name="side_index">فهرس جانبي</string>
     <string name="side_icons_only">الأيقونات فقط</string>
     <string name="side_display_tip">مع الفهرس الجانبي، اضغط على السهم الأيسر عند الملصق الأول للتنقل بين الصفوف.</string>
+    <string name="side_classic_ticks_tip">تحدد العلامات الكلاسيكية موضعك بخطوط قصيرة على الجانب.</string>
+    <string name="side_icons_only_tip">تحدد الأيقونات فقط موضعك بأيقونات على الجانب، ولا تفتح قائمة.</string>
     <!-- My Lists (mylists-20261219) -->
     <string name="mylists_pinned">مثبّتة</string>
     <string name="mylists_default">افتراضي</string>
