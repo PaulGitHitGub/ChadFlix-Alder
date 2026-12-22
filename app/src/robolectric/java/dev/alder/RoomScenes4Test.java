@@ -897,6 +897,24 @@ public class RoomScenes4Test {
         assertTrue(a.isFinishing());
     }
 
+    /** The host's Choose Another Source with a copy most of the room can watch: the longer tag fits where Best Match stands. */
+    @Test public void theBestForEveryoneTagFitsItsRow() throws Exception {
+        StreamsActivity a = files();
+        View root = a.getWindow().getDecorView();
+        LinearLayout rows = getField(a, "rowsShown");
+        setField(a, "bestWords", R.string.streams_best_for_everyone);
+        rows.removeViewAt(2);
+        rows.addView((View) callInstanceMethod(a, "streamRow", ClassParameter.from(Stream.class, file("Inception.2010.2160p.UHD.BluRay.REMUX.DV.DDP5.1.mkv", 79)),
+            ClassParameter.from(boolean.class, true), ClassParameter.from(boolean.class, false)), 2);
+        rows.getChildAt(2).requestFocus();
+        idle(300);
+        TextView tag = (TextView) find(root, "BEST FOR EVERYONE");
+        assertNotNull(tag);
+        assertEquals("one line, whole", 1, tag.getLineCount());
+        assertEquals(0, tag.getLayout().getEllipsisCount(0));
+        shot("H3-best-for-everyone", root, null);
+    }
+
     @Test public void aTorrentAsksFirstAndCancelOpensNothing() throws Exception {
         StreamsActivity a = files();
         LinearLayout rows = getField(a, "rowsShown");

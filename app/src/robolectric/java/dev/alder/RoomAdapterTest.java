@@ -1289,6 +1289,158 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertEquals(1, getLinks().size());
     }
 
+    // Level 5, the host's TV: its own copies are of the room's cut and of a 25 fps one, already read.
+    private final Stream longer = new Stream("[RD+] 1080p", "", "https://fixture.invalid/longer.mkv", Map.of(), 0, null, null, null);
+    private void hostWithTwoCuts() {
+        level = 5;
+        host();
+        openingRow = null;
+        RoomIdentity.Copy ours = new RoomIdentity.Copy(film.getId(), source("First").getStream(), new RoomTiming(80000, 23976),
+            new byte[0], new byte[16], "a", null, 0L);
+        RoomIdentity.Copy other = new RoomIdentity.Copy(film.getId(), longer, new RoomTiming(90000, 25000), new byte[0], new byte[16], "b", null, 0L);
+        org.robolectric.util.ReflectionHelpers.setField((Object) getField(adapter, "autoSwitch"), "copies", List.of(ours, other));
+    }
+    private void guests(int seq, String... phases) {
+        StringBuilder rows = new StringBuilder("[1,\"Jo\",\"fileReady\",true,false]");
+        for (int i = 0; i < phases.length; i++) rows.append(",[").append(i + 2).append(",\"Pat\",\"").append(phases[i]).append("\",false,false]");
+        getLink().receive("PEOPLE", "\"g\":1,\"seq\":" + seq + ",\"members\":[" + rows + "]");
+        getLink().receive("STATE", "\"g\":1,\"rev\":1,\"mode\":\"lobby\",\"at\":0,\"media\":0,\"until\":80000,\"actor\":1,\"cause\":\"create\"");
+    }
+    private void cuts(int member, String copies) { getLink().receive("COPIES", "\"g\":1,\"member\":" + member + ",\"copies\":" + copies); }
+    /** The copy the host's TV began to open by itself, once its pool and main threads have run. */
+    private Stream switching() throws Exception {
+        for (int i = 0; i < 50 && openingRow == null; i++) {
+            Thread.sleep(10);
+            shadowOf(android.os.Looper.getMainLooper()).idle();
+        }
+        return openingRow;
+    }
+    private RoomFile longerFile() {
+        return new RoomFile(film, new PlaybackSource(longer, null), new Opened("", Map.of(), null, 8000,
+            () -> { released++; return Unit.INSTANCE; }), getField(screen, "player"), new DialogueAudioProcessor(),
+            null, true, new RoomTiming(90000, 25000), null);
+    }
+
+    @Test public void aGuestWithoutTheRoomsCutMovesTheHostsTvToOneItHas() throws Exception {
+        hostWithTwoCuts();
+        guests(5, "checking");
+        cuts(2, "[[90000,25000,1]]");
+        alive(4900);
+        assertNull("TVs joining together cause one switch", switching());
+        alive(200);
+        assertSame(longer, switching());
+        assertTrue("not before the copy has opened", sent("SET_TITLE").isEmpty());
+        assertNull("nothing over the lobby", ui.getStep());
+        complete.invoke(longerFile());
+        assertEquals(1, sent("SET_TITLE").size());
+        org.json.JSONObject change = sent("SET_TITLE").get(0);
+        assertEquals(film.getId(), change.getString("movie"));
+        assertEquals(90000, change.getLong("duration"));
+        assertEquals(25000, change.getInt("fpsMilli"));
+        getLink().receive("TITLE", "\"movie\":\"tt1234567\",\"g\":2,\"duration\":90000,\"fpsMilli\":25000");
+        getLink().receive("HOST", "\"member\":1,\"term\":1,\"previous\":1,\"until\":0");
+        getLink().receive("PEOPLE", "\"g\":2,\"seq\":6,\"members\":[[1,\"Jo\",\"fileReady\",true,false],[2,\"Pat\",\"joined\",false,false]]");
+        getLink().receive("STATE", "\"g\":2,\"rev\":2,\"mode\":\"lobby\",\"at\":0,\"media\":0,\"until\":90000,\"actor\":1,\"cause\":\"title\"");
+        assertEquals("the lobby says Source Changed", RoomLobby.Change.FILE, ui.getState().getChange());
+        assertEquals("the first copy is closed", 1, released);
+        assertFalse(session.getClosed());
+    }
+
+    @Test public void aGuestReadyOnTheRoomsCutKeepsIt() throws Exception {
+        hostWithTwoCuts();
+        guests(5, "checking", "fileReady");
+        cuts(2, "[[90000,25000,1]]");
+        cuts(3, "[[80000,23976,1]]");
+        alive(20000);
+        assertNull(switching());
+    }
+
+    @Test public void aGuestStillCheckingHoldsTheSwitchForAWhile() throws Exception {
+        hostWithTwoCuts();
+        guests(5, "checking", "checking", "checking");
+        cuts(2, "[[90000,25000,1]]");
+        cuts(3, "[[90000,25000,1]]");
+        alive(14900);
+        assertNull("the third may have the room's cut", switching());
+        guests(6, "checking", "checking", "loading");
+        assertNull(switching());
+        alive(200);
+        assertSame("a check that never ends holds nobody for good", longer, switching());
+    }
+
+    @Test public void aGuestThatTurnsReadyWhileTheOthersWaitIsNotDropped() throws Exception {
+        hostWithTwoCuts();
+        guests(5, "checking", "checking", "checking");
+        cuts(2, "[[90000,25000,1]]");
+        cuts(3, "[[90000,25000,1]]");
+        alive(8000);
+        guests(6, "checking", "checking", "fileReady");
+        alive(20000);
+        assertNull(switching());
+        assertTrue(sent("SET_TITLE").isEmpty());
+    }
+
+    @Test public void theHostsOwnChoiceStays() throws Exception {
+        hostWithTwoCuts();
+        button("change").performClick();
+        adapter.useFile(source("Other").getStream());
+        complete.invoke(null);
+        adapter.cancelCreate();
+        openingRow = null;
+        guests(5, "checking");
+        cuts(2, "[[90000,25000,1]]");
+        alive(20000);
+        assertNull(switching());
+        assertTrue(sent("SET_TITLE").isEmpty());
+    }
+
+    /** Choose Another Source, on the host: the copy most of the room can watch has the one tag, in Best Match's place. */
+    @Test public void chooseAnotherSourceMarksTheCopyBestForEveryone() throws Exception {
+        hostWithTwoCuts();
+        Object auto = getField(adapter, "autoSwitch");
+        Map<String, List<Addon>> addons = getField(Stremio.INSTANCE, "addonsCache");
+        String body = "{\"streams\":[{\"name\":\"[RD+] 2160p\",\"url\":\"https://fixture.invalid/first.mkv\"}," +
+            "{\"name\":\"[RD+] 1080p\",\"url\":\"" + longer.getUrl() + "\"}]}";
+        try (java.net.ServerSocket server = new java.net.ServerSocket(0, 4, java.net.InetAddress.getByName("127.0.0.1"))) {
+            Thread answers = new Thread(() -> {
+                while (true) try (java.net.Socket c = server.accept()) {
+                    java.io.BufferedReader in = new java.io.BufferedReader(new java.io.InputStreamReader(c.getInputStream()));
+                    for (String line; (line = in.readLine()) != null && !line.isEmpty(); );
+                    c.getOutputStream().write(("HTTP/1.1 200 OK\r\nContent-Length: " + body.length() + "\r\nConnection: close\r\n\r\n" + body).getBytes());
+                } catch (java.io.IOException e) { if (server.isClosed()) return; }
+            });
+            answers.setDaemon(true);
+            answers.start();
+            Addon addon = new Addon(new org.json.JSONObject().put("transportUrl", "https://fixture.invalid/manifest.json")
+                .put("manifest", new org.json.JSONObject().put("id", "fixture.sources").put("name", "Sources")
+                    .put("resources", new org.json.JSONArray().put("stream")).put("types", new org.json.JSONArray().put("movie"))));
+            org.robolectric.util.ReflectionHelpers.setField(addon, "base", "http://127.0.0.1:" + server.getLocalPort());
+            addons.put("fixture", List.of(addon));
+            button("change").performClick();
+            Intent asked = shadowOf(lobby.get()).getNextStartedActivity();
+            for (String best : new String[]{longer.getUrl(), null}) {
+                org.robolectric.util.ReflectionHelpers.setField(auto, "best", best);
+                ActivityController<StreamsActivity> list = Robolectric.buildActivity(StreamsActivity.class, asked).setup();
+                android.widget.LinearLayout rows = getField(list.get(), "rowsShown");
+                for (int i = 0; i < 300 && words(rows).stream().noneMatch(w -> w.startsWith("BEST")); i++) {
+                    Thread.sleep(10);
+                    shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(20));
+                }
+                assertEquals("" + words(rows), best != null ? 1 : 0, java.util.Collections.frequency(words(rows), "BEST FOR EVERYONE"));
+                assertEquals("" + words(rows), best != null ? 0 : 1, java.util.Collections.frequency(words(rows), "BEST MATCH"));
+                if (best != null) assertTrue("on that copy's own row", words(rows.getChildAt(1)).contains("BEST FOR EVERYONE"));
+                list.pause().stop().destroy();
+            }
+        } finally { addons.remove("fixture"); }
+    }
+    private static List<String> words(View v) {
+        List<String> all = new java.util.ArrayList<>();
+        if (v instanceof android.widget.TextView) all.add(((android.widget.TextView) v).getText().toString());
+        if (v instanceof android.view.ViewGroup) for (int i = 0; i < ((android.view.ViewGroup) v).getChildCount(); i++)
+            all.addAll(words(((android.view.ViewGroup) v).getChildAt(i)));
+        return all;
+    }
+
     @Test public void startGoesWithReadyGuestsAndExcludesOnlyWaitingSeats() throws Exception {
         host();
         getLink().receive("PEOPLE", "\"g\":1,\"seq\":5,\"members\":[[1,\"Jo\",\"fileReady\",true,false],[2,\"Ready\",\"fileReady\",true,false],[3,\"Late\",\"checking\",false,false]]");
