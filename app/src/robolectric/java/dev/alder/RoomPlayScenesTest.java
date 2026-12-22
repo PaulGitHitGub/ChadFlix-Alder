@@ -6541,7 +6541,7 @@ public class RoomPlayScenesTest {
         RoomPlayUi.INSTANCE.show(RoomFixturesKt.withRecap(with(people(false, W), new RoomNotice(14, NoticeKind.TRACK_MISSING, null, null), false,
             java.util.Set.of(), null, null, null, false), STORY));
         idle(50);
-        assertNotNull(inCard("Your preferred track isn’t available."));
+        assertNotNull(inCard("Your preferred track isn’t available. Choose another track on this TV."));
         assertTrue("the track card leaves it up", storyUp());
         assertEquals("its count waits", 0L, (long) (Long) getField(layer(), "storySince"));
         idle(8_500); // the track card answers itself after 8 s on screen
