@@ -1606,8 +1606,8 @@ internal class RoomPlayLayer @JvmOverloads constructor(
      *  host's too is a guest's: the room may have a new host by now, and nothing can be sent to it (no End for Everyone). */
     private fun leaveShape(s: RoomPlay) = if (!s.canSeek || s.link == Link.FAILED) 0 else if (s.viewers.size > 1) 1 else 2
 
-    /** Back over the picture, or Leave Room in People: Stay, Exit and Continue Alone, with the host's End
-     *  for Everyone; the host on their own gets only Stay and Exit. The movie plays on. */
+    /** Back over the picture, or Leave Room in People: Stay, Leave Room and Continue Alone, with the host's End
+     *  for Everyone; the host on their own gets only Stay and Leave Room. The movie plays on. */
     fun askLeave() {
         val s = drawn ?: return
         if (s.alone) return
@@ -1616,7 +1616,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         val more = if (leaveAsked == 2) emptyList() else listOfNotNull(screen.getString(R.string.rp_continue_alone) to ::goAlone,
             (screen.getString(R.string.room_end_everyone) to { if (drawn?.canSeek == true) actions?.endRoom() }).takeIf { leaveAsked == 1 })
         ask(ASK_LEAVE, screen.getString(R.string.room_leave_q), body, {},
-            screen.getString(R.string.room_stay) to {}, screen.getString(R.string.key_exit) to ::exit, *more.toTypedArray())
+            screen.getString(R.string.room_stay) to {}, screen.getString(R.string.room_leave) to ::exit, *more.toTypedArray())
     }
 
     /** A question over the whole picture. Its first button is Stay (Leave Room?), or Exit on Room Closed. A button
