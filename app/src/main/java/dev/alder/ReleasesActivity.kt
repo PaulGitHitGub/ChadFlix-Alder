@@ -533,7 +533,7 @@ class ReleasesActivity : Screen() {
             addView(avatar, FrameLayout.LayoutParams(dp(30), dp(30)))
         }
         bar.addView(avatarBox, FrameLayout.LayoutParams(dp(30), dp(30), Gravity.START or Gravity.CENTER_VERTICAL))
-        nav = LinearLayout(this).apply {
+        nav = NavBar(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(4), dp(4), dp(4), dp(4))
         }

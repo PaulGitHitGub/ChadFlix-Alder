@@ -1916,7 +1916,7 @@ class MainActivity : Screen() {
             addView(avatar, FrameLayout.LayoutParams(dp(30), dp(30)))
         }
         // Every destination in one dark capsule, Search first as an icon (Left from Home), like Google TV's top bar.
-        val nav = LinearLayout(this).apply {
+        val nav = NavBar(this).apply {
             navBar = this
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(4), dp(4), dp(4), dp(4))
