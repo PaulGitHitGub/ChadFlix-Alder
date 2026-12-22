@@ -266,11 +266,11 @@ internal class MediaCardView(
         }) }
     }
     private val countView by countMade
-    // ChadFlix: the widened card's "1h 56m Left" (SemiBold 14) over "Ends at 10:36 PM" (Medium 12, TEXT_2), right on the
+    // ChadFlix: the widened card's "1h 56m Left" (SemiBold 14) over "Ends at 10:36 PM" (Medium 12, gold: design rule 6), right on the
     // bar and clear of the logo. As wide as the widened card, so the widening never re-measures it.
     private val wideMade = lazy {
         // Each line as wide as the stack, its words at its end: a new minute's text then needs no layout.
-        val ends = screen.footText(Screen.SMALL, false, Screen.TEXT_2).apply { gravity = Gravity.END }
+        val ends = screen.footText(Screen.SMALL, false, Screen.TUNGSTEN).apply { gravity = Gravity.END }
         object : LinearLayout(screen) { override fun hasOverlappingRendering() = false }.apply { // fades with a trailer: no layer
             orientation = LinearLayout.VERTICAL
             visibility = View.INVISIBLE

@@ -150,6 +150,7 @@ public class CwTimeTest {
         assertEquals(View.VISIBLE, wide.getVisibility());
         assertEquals(1f, wide.getAlpha(), 0f);
         assertEquals("3 New  •  1h 23m Left", ((TextView) wide.getChildAt(0)).getText().toString());
+        assertEquals("Ends at is gold outside the player (design rule 6)", Screen.TUNGSTEN, ((TextView) wide.getChildAt(1)).getCurrentTextColor());
         assertTrue(!left.isInitialized() || ((View) left.getValue()).getVisibility() != View.VISIBLE);
         assertEquals(View.INVISIBLE, count.getVisibility());
 
