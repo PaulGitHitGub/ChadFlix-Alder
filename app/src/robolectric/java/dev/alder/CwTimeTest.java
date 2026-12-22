@@ -110,6 +110,16 @@ public class CwTimeTest {
 
         String dir = System.getProperty("voiceFrames");
         if (dir != null) {
+            // The TV stamps "Ends at" only on a focused card on screen (stampEnds): put it on for the picture.
+            LinearLayout stack = ((Lazy<LinearLayout>) getField(wide, "wideMade")).getValue();
+            TextView ends = (TextView) stack.getChildAt(1);
+            ends.setText(HomeStyle.INSTANCE.endsAt(home, java.time.LocalDate.of(2026, 12, 21).atTime(21, 40)
+                .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()));
+            ends.setVisibility(View.VISIBLE);
+            unscroll(wide);
+            wide.measure(View.MeasureSpec.makeMeasureSpec(wide.getWidth(), View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(wide.getHeight(), View.MeasureSpec.EXACTLY));
+            wide.layout(wide.getLeft(), wide.getTop(), wide.getRight(), wide.getBottom());
             File out = new File(dir);
             out.mkdirs();
             save(new File(out, System.getProperty("cwFrame", "cw-row.png")), frame(cards));
