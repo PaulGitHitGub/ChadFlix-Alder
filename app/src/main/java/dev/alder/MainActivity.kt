@@ -4953,7 +4953,7 @@ class MainActivity : Screen() {
     })
 
     private fun pagesChip(e: ListEntry): String? {
-        val on = LIST_PAGES.filter { e.id in listsOn(it) }
+        val on = LIST_PAGES.filter { it != LISTS_ON_MY_LISTS && e.id in listsOn(it) } // My Lists is this page
         return when (on.size) {
             0 -> null
             1 -> getString(R.string.mylists_on_page, listPageName(on[0]))

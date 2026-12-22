@@ -330,7 +330,7 @@ public class MyListsScenesTest {
         assertNull(view().findViewWithTag("pin:" + id + ":0"));
         View card = view().findViewWithTag("card:" + id);
         String metadata = words((View) card.getParent());
-        assertTrue(metadata, metadata.contains("87 Titles · 5 New") && metadata.contains("On My Lists") && !metadata.contains("Updated"));
+        assertTrue(metadata, metadata.contains("87 Titles · 5 New") && !metadata.contains("On My Lists") && !metadata.contains("Updated"));
         focusTag("card:" + id);
         shot("17-compact-pins");
         key(KeyEvent.KEYCODE_DPAD_LEFT);
