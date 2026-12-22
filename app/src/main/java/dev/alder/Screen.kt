@@ -2010,14 +2010,15 @@ abstract class Screen : Activity() {
         var shownVersion = version
         fun Card.still() = art?.takeIf { it.substringAfter('/') in shipped }
 
-        // Pictures: decoded on a pool thread at the slot's size; the card shown and the ones either side of it are kept
+        // Pictures: decoded on [reader]'s thread at the slot's size; the card shown and the ones either side of it are kept
         // (at most 3, about 1042 x 586 on a 1080p screen, hardware bitmaps freed by the GC once dropped).
         val slot = fixed(520)
         val slotHeight = fixed(293)
         val pictures = HashMap<String, Bitmap>()
         val glows = HashMap<String, Int>()
         val loading = HashSet<String>()
-        val wanted = java.util.concurrent.atomic.AtomicReference(emptyList<String>()) // trimPictures()'s, for the pool
+        val wanted = java.util.concurrent.atomic.AtomicReference(emptyList<String>()) // trimPictures()'s, for [reader]
+        val reader = Executors.newSingleThreadExecutor() // its own: [pool] can be full of Home's requests
         var open = true
         var shown: String? = null
         var behind: String? = null
@@ -2078,9 +2079,9 @@ abstract class Screen : Activity() {
             return paths
         }
         fun load(path: String) {
-            if (path in pictures || !loading.add(path)) return
+            if (!open || path in pictures || !loading.add(path)) return // closed: [reader] is too
             val of = reading
-            pool.execute {
+            reader.execute {
                 var passed = false // its card went by while it waited
                 val bitmap = synchronized(pictures) { // one whole screenshot (8 MB) in memory at a time
                     passed = path !in wanted.get()
@@ -2250,6 +2251,8 @@ abstract class Screen : Activity() {
         }
         dialog.setOnDismissListener {
             open = false
+            wanted.set(emptyList()) // what still waits is skipped
+            reader.shutdown()
             if (news === dialog) news = null
             fade.cancel()
             picture.setImageDrawable(null)

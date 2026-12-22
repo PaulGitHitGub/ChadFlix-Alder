@@ -474,6 +474,18 @@ public class WhatsNewDeckTest {
         assertFalse(dialog.isShowing());
     }
 
+    /** Home's requests can hold every shared thread (a TV just woken, no network yet): the deck's pictures don't wait for them. */
+    @Test public void picturesDoNotWaitForHomesRequests() throws Exception {
+        java.util.concurrent.CountDownLatch answered = new java.util.concurrent.CountDownLatch(1);
+        try {
+            for (int i = 0; i < 6; i++) Screen.Companion.getPool$app().execute(() -> {
+                try { answered.await(); } catch (InterruptedException e) { throw new AssertionError(e); }
+            });
+            open("1.4-chadflix.30");
+            assertNotNull("card 1's picture", pictureView().getDrawable());
+        } finally { answered.countDown(); }
+    }
+
     void homeWaits() {
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(1_600));
         idle();
