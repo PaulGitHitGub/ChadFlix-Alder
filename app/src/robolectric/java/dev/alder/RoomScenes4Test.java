@@ -317,11 +317,6 @@ public class RoomScenes4Test {
         assertNotNull(find(card, "After 30 seconds, the longest-joined guest still here will host."));
         assertEquals(3, PillsWhole.check(card));
         shot("H-leave-host", root, ask);
-        // A picture only, for the owner: this card with "Leave Room" for the hand-over button. The app keeps its words.
-        android.widget.TextView keep = (android.widget.TextView) find(card, "Leave, Keep It Going");
-        keep.setText("Leave Room");
-        shot("mock-host-leave-room", root, ask);
-        keep.setText("Leave, Keep It Going");
         tap(ask, "Stay");
         assertTrue(calls.isEmpty());
         tap(pressLeave(a), "Leave Room");
