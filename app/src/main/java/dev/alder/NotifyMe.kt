@@ -13,6 +13,9 @@ import android.widget.Toast
 /** Main thread. Movie and series IDs occupy independent namespaces. */
 internal object NotifyMe {
     var screen: Screen? = null
+        set(v) { field = v; turning = false }
+    /** Between My Lists and a list opened from it, until the other is on screen: a check goes on from one to the other. */
+    var turning = false
     @Volatile private var cached: NotifyStore? = null
     val tracking get() = cached?.list?.films?.isNotEmpty() == true
     private var notice: View? = null
@@ -41,9 +44,10 @@ internal object NotifyMe {
 
     fun leave(s: Screen) {
         if (screen !== s) return
+        hide()
+        if (turning) return
         screen = null
         if (cached != null) NotifyChecks.cancel()
-        hide()
     }
 
     fun isSet(id: String): Boolean {

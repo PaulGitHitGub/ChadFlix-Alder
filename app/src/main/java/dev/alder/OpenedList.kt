@@ -128,6 +128,7 @@ class OpenedListActivity : ExploreScreen() {
 
     override fun finish() {
         landing = card
+        if (resumedNow && from != null) NotifyMe.turning = true
         super.finish()
     }
 

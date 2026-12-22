@@ -63,6 +63,13 @@ internal object NotifyChecks {
     private var episodes: Job? = null
     fun cancel() { active?.cancel(); active = null; episodes?.cancel(); episodes = null }
 
+    /** The screen in front now: a check begun on My Lists can end over a list opened from it. No banner in between ([NotifyMe.turning]). */
+    private fun tell(found: List<NotifyFilm>) {
+        val on = NotifyMe.screen ?: return
+        on.notifyChecked()
+        if (found.isNotEmpty() && !NotifyMe.turning) on.nowWatchable(found)
+    }
+
     // My Lists has just refreshed the profile's library. Never fetch a library or probe add-ons for TV.
     fun startEpisodes(s: Screen, profile: Profile, library: List<JSONObject>) {
         if (!s.resumedNow || episodes?.isActive == true) return
@@ -76,7 +83,7 @@ internal object NotifyChecks {
         if (!episodeCheckDue(prefs, profile.id, now, followed) || !followed && library.isEmpty()) return
         val automatic = prefs.getBoolean("$EPISODE_ALERTS@${profile.id}", true)
         fun current() = snapshot.shows == store.list?.shows && prefs.getBoolean("$EPISODE_ALERTS@${profile.id}", true) == automatic
-        fun valid() = s.resumedNow && !s.isFinishing && store.current() && current() &&
+        fun valid() = NotifyMe.screen != null && !s.isFinishing && store.current() && current() &&
             Profiles.active(s)?.let { it.id == profile.id && it.authKey == profile.authKey } == true &&
             !Profiles.signedOut(s, profile.id)
         if (!valid()) return
@@ -103,8 +110,7 @@ internal object NotifyChecks {
             if (next != list && store.write(next)) {
                 val fresh = next.episodes.filter { it.at == now }.map { it.card() }
                 NotifyLog.add(store, fresh) // the center's history, with the save: the bell never counts what it can't show
-                s.notifyChecked()
-                if (fresh.isNotEmpty()) s.nowWatchable(fresh)
+                tell(fresh)
             }
         }
     }
@@ -136,7 +142,7 @@ internal object NotifyChecks {
         val key = profile.authKey
         if (key.isBlank() || Profiles.signedOut(s, profile.id) || accountBlocked == profile.id) return
         val inventory = Stremio.liveAddons(key)
-        fun valid() = s.resumedNow && !s.isFinishing && store.current() && !Profiles.signedOut(s, profile.id) &&
+        fun valid() = NotifyMe.screen != null && !s.isFinishing && store.current() && !Profiles.signedOut(s, profile.id) &&
             Profiles.active(s)?.let { it.id == profile.id && it.authKey == key } == true &&
             (inventory == null || Stremio.liveAddons(key) === inventory)
         val arrivals = mutableListOf<NotifyFilm>()
@@ -267,10 +273,7 @@ internal object NotifyChecks {
                 else if (e is Stremio.ApiException || e is HttpError) accountBlocked = profile.id
             }
             if (startedFilm != null && startedFilm === current) record(null)
-            if (valid()) {
-                s.notifyChecked()
-                if (arrivals.isNotEmpty()) s.nowWatchable(arrivals)
-            }
+            if (valid()) tell(arrivals)
         }
         active = job
         job.invokeOnCompletion { if (active === job) active = null }

@@ -476,6 +476,7 @@ internal class MyListsView(private val s: Screen, val host: Host, topPx: Int, he
     private fun openList(e: ListEntry) {
         val list = if (e.view == 0) e else groups.flatMap { it.entries }.firstOrNull { it.source == ListSource.NOTIFY && it.isList } ?: return
         OpenedListActivity.from = this
+        NotifyMe.turning = true
         s.startActivity(android.content.Intent(s, OpenedListActivity::class.java).putExtra(OpenedListActivity.LIST, list.id)
             .putExtra(OpenedListActivity.CARD, "card:${e.id}").putExtra(OpenedListActivity.VIEW, e.view)
             .addFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)) // a second OK before it shows opens nothing more
