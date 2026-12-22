@@ -1378,7 +1378,6 @@
         <item quantity="many">في %1$d صفحة</item>
         <item quantity="other">في %1$d صفحة</item>
     </plurals>
-    <string name="mylists_part_of_notify">جزء من أبلغني</string>
     <plurals name="mylists_views">
         <item quantity="zero">لا طرق عرض</item>
         <item quantity="one">طريقة عرض واحدة</item>

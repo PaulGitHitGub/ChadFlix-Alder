@@ -330,7 +330,7 @@ public class MyListsScenesTest {
         assertNull(view().findViewWithTag("pin:" + id + ":0"));
         View card = view().findViewWithTag("card:" + id);
         String metadata = words((View) card.getParent());
-        assertTrue(metadata, metadata.contains("87 Titles · 5 New") && metadata.contains("On My Lists") && metadata.contains("Updated"));
+        assertTrue(metadata, metadata.contains("87 Titles · 5 New") && !metadata.contains("On My Lists") && !metadata.contains("Updated"));
         focusTag("card:" + id);
         shot("17-compact-pins");
         key(KeyEvent.KEYCODE_DPAD_LEFT);
@@ -460,7 +460,7 @@ public class MyListsScenesTest {
         String page = words(view());
         assertTrue(page, page.contains("Notify Me") && page.contains("Watchlists") && page.contains("Weekend Movies") && page.contains("Liked Movies")
             && page.contains("Friends’ Watchlists") && page.contains("On 2 Pages") && page.contains("1 Waiting · Updated Today")
-            && page.contains("Updated Just Now") && page.contains("87 Titles · 5 New"));
+            && page.contains("Updated Just Now") && page.contains("87 Titles · 5 New") && !page.contains("Part of Notify Me"));
         shot("01-my-lists-top");
         shot("14-rail-collapsed");
         // Left: the Index opens over the content on Notify Me; nothing in the content moved.

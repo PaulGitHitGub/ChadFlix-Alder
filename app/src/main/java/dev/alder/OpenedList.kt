@@ -281,7 +281,7 @@ class OpenedListActivity : ExploreScreen() {
         if (!filtered) { // its controls are away: the words hold the remote, and the list's menu
             words.isFocusable = true
             if (android.os.Build.VERSION.SDK_INT >= 26) words.defaultFocusHighlightEnabled = false
-            words.setOnLongClickListener { lists?.host?.listMenu(e, this) ?: finish(); true }
+            words.setOnLongClickListener { lists?.host?.listMenu(entry!!, this) ?: finish(); true }
         }
         if (takes) (if (filtered) filterPill.view else words).requestFocus()
     }

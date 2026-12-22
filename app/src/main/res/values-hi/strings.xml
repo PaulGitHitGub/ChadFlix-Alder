@@ -1249,7 +1249,6 @@
         <item quantity="one">%1$d पेज पर</item>
         <item quantity="other">%1$d पेजों पर</item>
     </plurals>
-    <string name="mylists_part_of_notify">मुझे बताएँ का हिस्सा</string>
     <plurals name="mylists_views">
         <item quantity="one">%1$d व्यू</item>
         <item quantity="other">%1$d व्यू</item>

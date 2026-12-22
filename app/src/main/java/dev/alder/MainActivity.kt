@@ -4724,7 +4724,6 @@ class MainActivity : Screen() {
             append(lit)
             setSpan(android.text.style.ForegroundColorSpan(color), at, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
-        val part = getString(R.string.mylists_part_of_notify)
         // Notify Me checks its titles every day: it is always "Updated Today" (owner note 8).
         val today = getString(R.string.mylists_updated_today)
         /** "4 Titles · 3 Ready · 1 Waiting · Updated Today", the ready count in red. */
@@ -4735,9 +4734,9 @@ class MainActivity : Screen() {
                 plural(R.plurals.notify_waiting, waiting.size) + MyListsView.DOT + today, counts, news = news,
                 emptyLine = getString(R.string.mylists_press_bell)),
             ListEntry("notify:ready", ListSource.NOTIFY, getString(R.string.notify_ready_now), getString(R.string.notify_ready_now), ready.map(::title),
-                line(ready.size, getString(R.string.mylists_to_watch_today).takeIf { ready.isNotEmpty() }), part, counts, view = 1, news = ready.size),
+                line(ready.size, getString(R.string.mylists_to_watch_today).takeIf { ready.isNotEmpty() }), "", counts, view = 1, news = ready.size),
             ListEntry("notify:waiting", ListSource.NOTIFY, getString(R.string.notify_wait), getString(R.string.notify_wait), waiting.map(::title),
-                line(waiting.size, next?.let { getString(R.string.mylists_next, java.time.LocalDate.ofEpochDay(it).releaseDate("MMMd")) }), part, counts, view = 2),
+                line(waiting.size, next?.let { getString(R.string.mylists_next, java.time.LocalDate.ofEpochDay(it).releaseDate("MMMd")) }), "", counts, view = 2),
         )
         return ListGroup(ListSource.NOTIFY, name, plural(R.plurals.mylists_views, entries.size), entries, titles.size.toString(), news > 0, single = true)
     }
@@ -4916,11 +4915,9 @@ class MainActivity : Screen() {
                 append(newCountLabel(news))
                 setSpan(android.text.style.ForegroundColorSpan(HomeStyle.LIST_RED), from, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
-            val updated = at.takeIf { it > 0 }?.let(::updatedLine).orEmpty()
-            val meta = android.text.SpannableStringBuilder(counted).apply { if (updated.isNotEmpty()) append(MyListsView.DOT).append(updated) }
             // In the Index, under Letterboxd, a leading "Letterboxd" is dropped ("Watchlist"); elsewhere the full name.
             val short = name.removePrefix(getString(R.string.tab_letterboxd)).trim().ifEmpty { name }
-            return ListEntry(id, ListSource.LETTERBOXD, name, short, titles, counted, updated, meta, news = news, updatedAt = at, syncs = true,
+            return ListEntry(id, ListSource.LETTERBOXD, name, short, titles, counted, "", counted, news = news, updatedAt = at, syncs = true,
                 emptyLine = getString(R.string.mylists_add_on_lbx))
         }
         val (friends, own) = lists.partition { LetterboxdLanding.group(it.first.id) == R.string.lbx_friends_watchlists }
@@ -4956,7 +4953,7 @@ class MainActivity : Screen() {
     })
 
     private fun pagesChip(e: ListEntry): String? {
-        val on = LIST_PAGES.filter { e.id in listsOn(it) }
+        val on = LIST_PAGES.filter { it != LISTS_ON_MY_LISTS && e.id in listsOn(it) } // My Lists is this page
         return when (on.size) {
             0 -> null
             1 -> getString(R.string.mylists_on_page, listPageName(on[0]))
@@ -5034,7 +5031,17 @@ class MainActivity : Screen() {
                 if (!lbxLoading) { toast(getString(R.string.mylists_syncing)); loadLetterboxdLists(fresh = true) }
             })
         }
-        if (actions.isNotEmpty()) on.choose(e.name, actions.map { it.first }, header = false) { actions[it].second() }
+        // A synced list says when it last was, grey at the end of Sync Now: its card and heading no longer do.
+        val synced = if (e.syncs && e.updatedAt > 0) updatedLine(e.updatedAt) else null
+        if (actions.isNotEmpty()) on.choose(e.name, actions.map { it.first }, header = false, shown = { rows ->
+            val row = rows.getOrNull(actions.indexOfFirst { it.first == getString(R.string.mylists_sync_now) })
+            if (synced != null && row != null) {
+                val end = EndText(android.graphics.Paint(row.paint), synced, TEXT_2)
+                end.setBounds(0, 0, end.intrinsicWidth, end.intrinsicHeight)
+                row.setCompoundDrawablesRelative(null, null, end, null)
+                row.compoundDrawablePadding = dp(24)
+            }
+        }) { actions[it].second() }
     }
 
     private val myListsHost = object : MyListsView.Host {
