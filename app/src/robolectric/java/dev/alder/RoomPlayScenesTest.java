@@ -6573,17 +6573,21 @@ public class RoomPlayScenesTest {
         done();
     }
 
-    /** A guest's Left and Right still bring the timeline alone with the card up, and the card stays. */
-    @Test public void persistCardStaysOverAGuestsTimeline() throws Exception {
+    /** A guest's Left and Right still bring the timeline alone with the card up. Their "Only the host" pill reaches into the
+     *  card's corner, so the card steps aside under it and comes back when it goes. */
+    @Test public void persistCardAndAGuestsTimeline() throws Exception {
         for (int key : new int[]{KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT}) {
             open(story(STORY), false);
             idle(400);
             down(key);
             idle(400);
             assertTrue("the timeline alone", barOnly());
-            assertTrue("the card stays", storyUp());
-            assertTrue("it ends above the timeline", bottomOf(storyCard()) <= where(timeRow())[1]);
-            shot("persist-guest-bar-" + key);
+            assertTrue("not closed", storyUp());
+            assertTrue("aside under the pill", (Boolean) getField(layer(), "storyAside"));
+            idle(3_000); // the pill goes (NOTICE_MS)
+            assertFalse("back", (Boolean) getField(layer(), "storyAside"));
+            assertEquals(1f, storyCard().getAlpha(), 0f);
+            shot("persist-guest-bar-back-" + key);
             done();
         }
     }
