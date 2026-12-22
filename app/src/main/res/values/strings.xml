@@ -983,8 +983,8 @@
     <string name="rp_reconnecting_dots">Reconnecting…</string>
     <string name="rp_conn_failed">Couldn’t Reconnect</string>
     <string name="rp_back_in_room">You’re back in the room.</string>
-    <string name="rp_track_missing">Your preferred track isn’t available.</string>
-    <string name="rp_track_other">Choose another track on this TV.</string>
+    <string name="rp_track_missing">Track Unavailable</string>
+    <string name="rp_track_other">Your preferred track isn’t available. Choose another track on this TV.</string>
     <string name="rp_keep_current">Keep Current</string>
     <plurals name="rp_new_host_in">
         <item quantity="one">New host in %1$d second.</item>
