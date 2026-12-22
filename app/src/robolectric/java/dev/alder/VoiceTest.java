@@ -55,6 +55,8 @@ public class VoiceTest {
     private volatile int movieSkip;
     private volatile CountDownLatch gate = new CountDownLatch(1); // "hold" (every read) and "gridMore" (later pages) wait on it
     private final List<String> asked = Collections.synchronizedList(new ArrayList<>()); // AI search paths, in order
+    private String question; // [ask]'s latest words
+    private final Set<String> earlier = new HashSet<>();
     private static final String[] SCENE_FILMS = {"dune2-p","arrival-p","interstellar-p","inception-p","matrix-p","oppenheimer-p",
         "parasite-p","shawshank-p","darkknight-p","getout-p","knivesout-p","pulpfiction-p","whiplash-p","yourname-p"};
     private static final String[] SCENE_SHOWS = {"dark-p","severance-p","tlou-p","p-chernobyl","p-strangerthings","p-shogun",
@@ -1562,6 +1564,8 @@ public class VoiceTest {
 
     /** Typed (Ask AI's own entry point) or said: either way the same rules. */
     private void ask(String words, boolean voice) throws Exception {
+        if (question != null) earlier.add(question);
+        earlier.remove(question = words);
         asked.clear();
         if (voice) {
             if (getField(ai, "mode") != AiStage.IDLE) press(KEYCODE_BACK);
@@ -1574,9 +1578,15 @@ public class VoiceTest {
         until(() -> getField(ai, "mode") == AiStage.RESULTS);
     }
 
+    /** The catalogs asked since [ask]. An earlier question's next page may reach the server after asked.clear(): not counted. */
     private Set<String> askedTypes() {
         var types = new TreeSet<String>();
-        synchronized (asked) { for (String p : asked) types.add(p.split("/")[2]); }
+        synchronized (asked) {
+            for (String p : asked) {
+                String path = android.net.Uri.decode(p);
+                if (earlier.stream().noneMatch(w -> path.contains("/search=" + w + "&skip="))) types.add(p.split("/")[2]);
+            }
+        }
         return types;
     }
 
