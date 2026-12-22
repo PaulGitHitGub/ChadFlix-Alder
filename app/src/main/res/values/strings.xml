@@ -1255,7 +1255,6 @@
         <item quantity="one">On %1$d Page</item>
         <item quantity="other">On %1$d Pages</item>
     </plurals>
-    <string name="mylists_part_of_notify">Part of Notify Me</string>
     <plurals name="mylists_views">
         <item quantity="one">%1$d View</item>
         <item quantity="other">%1$d Views</item>

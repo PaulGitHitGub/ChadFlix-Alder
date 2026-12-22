@@ -460,7 +460,7 @@ public class MyListsScenesTest {
         String page = words(view());
         assertTrue(page, page.contains("Notify Me") && page.contains("Watchlists") && page.contains("Weekend Movies") && page.contains("Liked Movies")
             && page.contains("Friends’ Watchlists") && page.contains("On 2 Pages") && page.contains("1 Waiting · Updated Today")
-            && page.contains("Updated Just Now") && page.contains("87 Titles · 5 New"));
+            && page.contains("Updated Just Now") && page.contains("87 Titles · 5 New") && !page.contains("Part of Notify Me"));
         shot("01-my-lists-top");
         shot("14-rail-collapsed");
         // Left: the Index opens over the content on Notify Me; nothing in the content moved.

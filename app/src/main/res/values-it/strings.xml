@@ -1258,7 +1258,6 @@
         <item quantity="one">In %1$d pagina</item>
         <item quantity="other">In %1$d pagine</item>
     </plurals>
-    <string name="mylists_part_of_notify">Parte di Avvisami</string>
     <plurals name="mylists_views">
         <item quantity="one">%1$d vista</item>
         <item quantity="other">%1$d viste</item>

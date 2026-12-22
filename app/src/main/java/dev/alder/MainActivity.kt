@@ -4723,7 +4723,6 @@ class MainActivity : Screen() {
             append(lit)
             setSpan(android.text.style.ForegroundColorSpan(color), at, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
-        val part = getString(R.string.mylists_part_of_notify)
         // Notify Me checks its titles every day: it is always "Updated Today" (owner note 8).
         val today = getString(R.string.mylists_updated_today)
         /** "4 Titles · 3 Ready · 1 Waiting · Updated Today", the ready count in red. */
@@ -4734,9 +4733,9 @@ class MainActivity : Screen() {
                 plural(R.plurals.notify_waiting, waiting.size) + MyListsView.DOT + today, counts, news = news,
                 emptyLine = getString(R.string.mylists_press_bell)),
             ListEntry("notify:ready", ListSource.NOTIFY, getString(R.string.notify_ready_now), getString(R.string.notify_ready_now), ready.map(::title),
-                line(ready.size, getString(R.string.mylists_to_watch_today).takeIf { ready.isNotEmpty() }), part, counts, view = 1, news = ready.size),
+                line(ready.size, getString(R.string.mylists_to_watch_today).takeIf { ready.isNotEmpty() }), "", counts, view = 1, news = ready.size),
             ListEntry("notify:waiting", ListSource.NOTIFY, getString(R.string.notify_wait), getString(R.string.notify_wait), waiting.map(::title),
-                line(waiting.size, next?.let { getString(R.string.mylists_next, java.time.LocalDate.ofEpochDay(it).releaseDate("MMMd")) }), part, counts, view = 2),
+                line(waiting.size, next?.let { getString(R.string.mylists_next, java.time.LocalDate.ofEpochDay(it).releaseDate("MMMd")) }), "", counts, view = 2),
         )
         return ListGroup(ListSource.NOTIFY, name, plural(R.plurals.mylists_views, entries.size), entries, titles.size.toString(), news > 0, single = true)
     }
