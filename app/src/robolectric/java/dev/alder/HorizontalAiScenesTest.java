@@ -74,7 +74,7 @@ public class HorizontalAiScenesTest {
         "Dept. Q", "Duster", "The Studio", "The Eternaut");
     private static final int SHARED_OFFSET = MOVIES.size() + SHOWS.size();
 
-    private enum Pages { TYPED_CATALOGS, MIXED_SHORT, MOVIES_ONLY_NEXT, NEWER_SHOWS_NEXT, NEWER_MOVIE_WITH_SHOW_PILL }
+    private enum Pages { TYPED_CATALOGS, MIXED_SHORT, MOVIES_ONLY_NEXT, NEWER_SHOWS_NEXT, NEWER_MOVIE_WITH_SHOW_PILL, NOTHING }
 
     private final Application app = RuntimeEnvironment.getApplication();
     private final String art = System.getProperty("voiceArt");
@@ -272,6 +272,23 @@ public class HorizontalAiScenesTest {
         assertEquals(selectedId, ((Meta) focus().getTag()).getId());
     }
 
+    @Test public void emptyAutoSearchDoesNotShiftTheNextResultsAtLargeText() throws Exception {
+        start(115, Pages.NOTHING);
+        assertEquals(AiStage.IDLE, getField(ai, "mode"));
+        press(KEYCODE_DPAD_UP);
+        assertTrue(focus().performClick());
+        advance(100);
+        var speech = new Bundle();
+        speech.putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION, new ArrayList<>(List.of(PROMPT)));
+        shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer()).triggerOnResults(speech);
+        for (int i = 0; i < 150 && getField(ai, "mode") != AiStage.EMPTY; i++) { Thread.sleep(20); advance(40); }
+        assertEquals("reads " + reads + " " + serverFailure, AiStage.EMPTY, getField(ai, "mode"));
+        View scroll = getField(activity, "resultsScroll");
+        assertNotEquals("the empty Auto search left no shift to reset", 0f, scroll.getTranslationX(), 0f);
+        callInstanceMethod(ai, "cancelRequests");
+        assertEquals(0f, scroll.getTranslationX(), 0f);
+    }
+
     private void start(int size, Pages fixturePages) throws Exception {
         pages = fixturePages;
         new Instrumentation().setInTouchMode(false);
@@ -395,7 +412,9 @@ public class HorizontalAiScenesTest {
         int offset = path.contains("&skip=") ? Integer.parseInt(path.split("&skip=")[1].split("[.]")[0]) : 0;
         reads.add(type + ":" + offset);
         var items = new JSONArray();
-        if (type.equals("all") && pages != Pages.MIXED_SHORT) {
+        if (pages == Pages.NOTHING) {
+            // No title of either kind.
+        } else if (type.equals("all") && pages != Pages.MIXED_SHORT) {
             sharedPage(items, offset);
         } else if (offset == 0 && type.equals("all")) {
             items.put(title("movie", 0)).put(title("series", 0)).put(title("movie", 1)).put(title("series", 1));

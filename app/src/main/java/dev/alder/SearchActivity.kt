@@ -1712,7 +1712,7 @@ class SearchActivity : ExploreScreen() {
             request++
             sections.forEach { it.cancel() }
             sections = emptyList()
-            if (autoRows.isNotEmpty()) resultsScroll.translationX = 0f
+            resultsScroll.translationX = 0f // an Auto search with no rows shifted it too
             autoRows.clear()
             autoPending.clear()
             autoPageOrder = 0
