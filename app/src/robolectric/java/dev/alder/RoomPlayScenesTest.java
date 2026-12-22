@@ -6561,6 +6561,18 @@ public class RoomPlayScenesTest {
         done();
     }
 
+    @Test public void persistThirtySecondsToTheMillisecond() throws Exception {
+        open(story(STORY), false);
+        idle(400);
+        long since = getField(layer(), "storySince");
+        assertTrue("counting", since != 0L);
+        idle(29_999 - (android.os.SystemClock.uptimeMillis() - since));
+        assertTrue("a millisecond short of 30 s of picture", storyUp());
+        idle(1);
+        assertFalse("30 s of picture", storyUp());
+        done();
+    }
+
     /** Design gate item 7: the 700 ms self-fade, the step-aside fade, and the host's Waiting for and the failure rows beside it. */
     @Test public void persistMotionScenes() throws Exception {
         pacedFrames();
