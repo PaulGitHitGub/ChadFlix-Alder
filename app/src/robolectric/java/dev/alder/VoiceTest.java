@@ -702,6 +702,7 @@ public class VoiceTest {
         // Round 2: Up from the first row is the Show pill, Up again Ask Again; Left and Right stay on either.
         press(KEYCODE_DPAD_UP);
         assertSame(pill(), focus());
+        until(() -> sections().stream().noneMatch(AiSection::getLoading)); // each row reads its next page by itself; finish those before counting
         asked.clear();
         press(KEYCODE_DPAD_LEFT);
         press(KEYCODE_DPAD_RIGHT);
