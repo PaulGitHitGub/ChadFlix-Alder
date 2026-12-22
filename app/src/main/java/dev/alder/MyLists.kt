@@ -78,6 +78,8 @@ internal class ListTitle(
     // Keep the original in the payload for saves and as a fallback if MetaHub has no picture.
     val poster = plainPoster(key, poster)
     val posterFallback = poster.takeIf { it != this.poster }
+    /** A list card's cover takes the add-on's plain picture, without Letterboxd's rating drawn on it (card labels 7). */
+    val plainCover by lazy { Stremboxd.poster(this.poster)?.picture }
 }
 
 /** One list (or one of Notify Me's views, [view] 1 Ready Now and 2 Waiting): what its card, Index row and header say. */
@@ -621,7 +623,7 @@ internal class MyListsView(private val s: Screen, val host: Host, topPx: Int, he
                     val slice = strip.getChildAt(k) as ImageView
                     val t = e.coverTitles.getOrNull(k)
                     if (!near || t?.poster == null) { slice.setImageDrawable(null); continue }
-                    Images.load(t.poster, slice, cardW / 2, orElse = t.posterFallback, look = if (host.blurs(t)) Images.blurred else null, tagByVariant = true)
+                    Images.load(t.plainCover ?: t.poster, slice, cardW / 2, orElse = if (t.plainCover != null) t.poster else t.posterFallback, look = if (host.blurs(t)) Images.blurred else null, tagByVariant = true)
                 }
             }
         }

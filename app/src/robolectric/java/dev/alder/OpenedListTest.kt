@@ -194,13 +194,37 @@ class OpenedListTest {
         return home
     }
 
-    private fun letterboxd(home: MainActivity) {
+    /** The add-on's picture with the score on it, over the plain one it names. */
+    private fun rated(file: String) = "http://127.0.0.1:${server.localPort}/poster?rating=4.2&url=" + java.net.URLEncoder.encode(url(file), "UTF-8")
+
+    /** Card labels 7: a list card's three pictures carry no Letterboxd rating, in its section and under Pinned; other cards load as before. */
+    @Test fun listCardCoversShowNoRating() {
+        myLists()
+        letterboxd(home, rated = true)
+        HomeStyle.setRowOn(home, LISTS_ON_MY_LISTS, "lbx:letterboxd-list-horror", true)
+        redraw()
+        fun covers(id: String): List<String> {
+            val card = view().findViewWithTag<View>("card:$id")
+            card.requestFocus(); idle(400)
+            fun all(v: View): List<View> = listOf(v) + (v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } }.orEmpty()
+            return all(card).mapNotNull { (it.tag as? ImageVariant)?.url }
+        }
+        for (id in listOf("lbx:letterboxd-watchlist", "lbx:letterboxd-list-horror")) { // its section, then Pinned
+            val urls = covers(id)
+            assertEquals(id, 3, urls.size)
+            assertTrue("$id $urls", urls.none { "/poster?" in it })
+        }
+        val own = covers("wl:Weekend Picks")
+        assertTrue(own.toString(), own.isNotEmpty() && own.none { "/poster?" in it })
+    }
+
+    private fun letterboxd(home: MainActivity, rated: Boolean = false) {
         val manifest = JSONObject().put("id", "community.stremboxd").put("name", "Stremboxd").put("catalogs", JSONArray())
         val addon = Addon(JSONObject().put("manifest", manifest).put("transportUrl", "http://127.0.0.1/manifest.json"))
         val catalogs = listOf("letterboxd-watchlist" to "Watchlist", "letterboxd-list-horror" to "Horror Essentials", "letterboxd-list-criterion" to "Criterion Gaps").mapIndexed { n, (id, name) ->
             Pair(Addon.Catalog(addon, "movie", id, name, false, emptyList(), emptyMap()), (0 until listOf(87, 41, 63)[n]).map { i ->
                 val f = films[i % films.size]
-                Meta(saved(f, if (i < films.size) filmId(i) else "tt59%05d".format(i + n * 100), "movie").json())
+                Meta(saved(f, if (i < films.size) filmId(i) else "tt59%05d".format(i + n * 100), "movie").json().apply { if (rated) put("poster", rated(f.file)) })
             })
         }
         setField(home, "lbxAt", catalogs.associate { "lbx:${it.first.id}" to now - 2 * 3_600_000L })
