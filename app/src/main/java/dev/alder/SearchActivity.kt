@@ -1730,6 +1730,7 @@ class SearchActivity : ExploreScreen() {
             prompt = query
             show(AiStage.WAIT)
             firstPoster = null
+            NotifyMe.solved(this@SearchActivity)
             results.removeAllViews()
             clearGrid()
             clearListHero("")
@@ -2121,6 +2122,7 @@ class SearchActivity : ExploreScreen() {
     }
 
     private fun showEmpty() {
+        NotifyMe.solved(this)
         results.removeAllViews()
         val clearBtn = pill(R.string.search_clear).quietPill().apply { // A-905: never a second lit thing beside a key
             setOnClickListener {
@@ -2142,7 +2144,8 @@ class SearchActivity : ExploreScreen() {
     }
 
     private fun showFailed(message: String, retry: () -> Unit): View {
-        val card = failed(message, retry)
+        if (cards.isNotEmpty()) return View(this).also { NotifyMe.problem(this, message, retry = retry) }
+        val card = problemAlone(message, retry)
         val btn = card.getChildAt(1)?.apply {
             setOnKeyListener { _, code, event ->
                 if (event.action == KeyEvent.ACTION_DOWN && code == KeyEvent.KEYCODE_DPAD_LEFT)
@@ -2151,11 +2154,12 @@ class SearchActivity : ExploreScreen() {
             }
         }
         resultsAction = btn
-        results.addView(card)
+        results.addView(card, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(48) })
         return card
     }
 
     private fun search(moveFocus: Boolean, previous: Failure? = null) {
+        NotifyMe.solved(this)
         val query = input.text.toString().trim()
         searched = query
         val token = ++request

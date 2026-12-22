@@ -161,8 +161,10 @@ public class MyListsScenesTest {
         View lists = view();
         assertNotNull("My Lists is on screen", lists);
         // Offline here, so the page also says it couldn't load the Stremio library: taken away, as with a signed-in account.
-        for (int i = 0; i < 100 && view().getNotice() == null; i++) { idle(50); Thread.sleep(20); }
-        view().setNotice(null);
+        for (int i = 0; i < 100 && !view().getFailed(); i++) { idle(50); Thread.sleep(20); }
+        idle(100); // its message is posted
+        view().setFailed(false);
+        NotifyMe.INSTANCE.solved(home);
         idle(100);
         Map<Object, View> nav = getField(home, "navItems");
         Object page = getStaticField(Class.forName("dev.alder.MainActivity$Page"), "LIBRARY");

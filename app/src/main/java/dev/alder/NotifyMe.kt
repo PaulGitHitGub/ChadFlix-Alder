@@ -28,11 +28,100 @@ internal object NotifyMe {
         val f = upFrom
         upFrom = null
         val n = notice
-        if (n != null && f != null && f.isFocused && n.isAttachedToWindow && f.focusSearch(View.FOCUS_UP) == null) {
-            back = f
-            n.isFocusable = true
-            n.requestFocus()
+        if (n != null && f != null && f.isFocused && n.isAttachedToWindow && f.focusSearch(View.FOCUS_UP) == null) take(n, f, 0)
+    }
+
+    // ---------- a screen's standing system error, in the banner's place ----------
+    /** [told]: its 6 seconds as a banner are over. */
+    class Problem(val message: String, var retry: () -> Unit, val failed: Int) { var told = false }
+    private var problemFrame: View? = null
+    /** The arrow that took the remote to the error from where it was: pressed again it carries on past. 0: none does. */
+    private var onward = 0
+
+    /** The one standing error of [s]; [failed] add-ons behind it. The same words again only renew the retry. */
+    fun problem(s: Screen, message: String, failed: Int = 1, retry: () -> Unit) {
+        val p = s.problem
+        if (p != null && p.message == message) { p.retry = retry; return }
+        s.problem = Problem(message, retry, failed)
+        // Else after the notification, the center or the box over the page, or once this screen is in front ([restore]).
+        if (s === screen && free(s) && (notice == null || errorUp)) showProblem(s)
+    }
+
+    /** It loaded, or the page of [s] is gone. */
+    fun solved(s: Screen) {
+        s.problem = null
+        s.said = null
+        if (errorUp && s === notice?.context) clear()
+    }
+
+    /** Whether the error card is in the corner now. */
+    val errorUp get() = notice != null && notice === problemFrame
+
+    /** A box opening over the page: the error waits behind it, and [restore] brings it back. */
+    fun stepAside() { if (errorUp) clear() }
+
+    /** The error returns to the corner once nothing else is in it. */
+    fun restore() {
+        val s = screen ?: return
+        if (notice == null && free(s)) showProblem(s)
+    }
+
+    private fun free(s: Screen) = s.center?.open != true && !s.boxOpen
+
+    /** My Lists writes "4 Lists" where the line goes: the count steps aside while the error is up. */
+    private fun listSummary(s: Screen, shown: Boolean) {
+        s.window.decorView.findViewWithTag<View>("list-summary")?.visibility = if (shown) View.VISIBLE else View.INVISIBLE
+    }
+
+    private fun showProblem(s: Screen) {
+        val p = s.problem ?: return
+        clear()
+        val open = s.problemOpen(p.message)
+        val folded = s.problemFolded(p.message, p.failed)
+        val card = FrameLayout(s).apply {
+            addView(open, FrameLayout.LayoutParams(-2, -2, Gravity.END))
+            addView(folded, FrameLayout.LayoutParams(-2, -2, Gravity.END))
         }
+        val frame = place(s, card, -2)
+        problemFrame = frame
+        // the button alone shows focus: no square system highlight over the rounded card
+        if (android.os.Build.VERSION.SDK_INT >= 26) frame.defaultFocusHighlightEnabled = false
+        frame.contentDescription = folded.contentDescription
+        listSummary(s, false)
+        s.announceProblem(frame, p.message)
+        // The line is centred in the strip under the top bar, on the same right edge as the banner.
+        fun fold(full: Boolean) {
+            open.visibility = if (full) View.VISIBLE else View.GONE
+            folded.visibility = if (full) View.GONE else View.VISIBLE
+            val at = frame.layoutParams as FrameLayout.LayoutParams
+            at.topMargin = s.dp(if (full) 56 else ErrorPopup.LINE_TOP) - frame.paddingTop
+            frame.layoutParams = at
+        }
+        fold(!p.told)
+        val later = Runnable { p.told = true; if (!frame.isFocused) fold(false) }
+        timer = later
+        frame.setOnFocusChangeListener { v, has ->
+            // No ring round the card: its button turns white, as every focused button does.
+            for (face in listOf(open, folded)) litProblem(face, has)
+            if (has) fold(true)
+            else if (notice === v) { v.isFocusable = false; fold(!p.told) }
+        }
+        if (!p.told) frame.postDelayed(later, 6_000)
+    }
+
+    /** The remote goes to the card in the corner from [from]. */
+    private fun take(n: View, from: View, arrow: Int) {
+        back = from
+        onward = arrow
+        n.isFocusable = true
+        n.requestFocus()
+    }
+
+    /** The remote goes back where it was; if that is gone, to whatever the screen offers. */
+    private fun letGo(n: View) {
+        if (back?.let { it.isAttachedToWindow && it.requestFocus() } == true) return
+        n.isFocusable = false
+        n.clearFocus()
     }
 
     fun store(s: Screen, key: String = Settings.profileKey(s, NOTIFY_KEY)): NotifyStore {
@@ -44,7 +133,7 @@ internal object NotifyMe {
 
     fun leave(s: Screen) {
         if (screen !== s) return
-        hide()
+        clear()
         if (turning) return
         screen = null
         if (cached != null) NotifyChecks.cancel()
@@ -84,7 +173,20 @@ internal object NotifyMe {
      * screen gives it the remote ([key]) and the white poster border, 6 px out; its time waits while it has the remote.
      */
     fun show(s: Screen, card: View) {
-        hide()
+        clear()
+        val frame = place(s, card, s.dp(278) + 4 * HomeStyle.ringOut(s))
+        val gone = Runnable { if (notice === frame) hide() }
+        frame.setOnFocusChangeListener { v, has ->
+            v.foreground.alpha = if (has) 255 else 0
+            if (has) v.removeCallbacks(gone)
+            else if (notice === v) { v.isFocusable = false; v.postDelayed(gone, maxOf(hideAt - android.os.SystemClock.uptimeMillis(), 2_500L)) }
+        }
+        timer = gone
+        hideAt = android.os.SystemClock.uptimeMillis() + 6_000
+        frame.postDelayed(gone, 6_000)
+    }
+
+    private fun place(s: Screen, card: View, width: Int): FrameLayout {
         val host = s.findViewById<FrameLayout>(android.R.id.content)
         val ring = HomeStyle.ringOut(s)
         val out = 2 * ring
@@ -97,24 +199,22 @@ internal object NotifyMe {
                 alpha = 0
             }
         }
-        val gone = Runnable { if (notice === frame) hide() }
-        frame.setOnFocusChangeListener { v, has ->
-            v.foreground.alpha = if (has) 255 else 0
-            if (has) v.removeCallbacks(gone)
-            else if (notice === v) { v.isFocusable = false; v.postDelayed(gone, maxOf(hideAt - android.os.SystemClock.uptimeMillis(), 2_500L)) }
-        }
         notice = frame
-        timer = gone
-        host.addView(frame, FrameLayout.LayoutParams(s.dp(278) + 2 * out, -2, Gravity.TOP or Gravity.END).apply {
+        host.addView(frame, FrameLayout.LayoutParams(width, -2, Gravity.TOP or Gravity.END).apply {
             topMargin = s.dp(56) - out; marginEnd = s.dp(36) - out
         })
-        hideAt = android.os.SystemClock.uptimeMillis() + 6_000
-        frame.postDelayed(gone, 6_000)
+        return frame
     }
 
     /** The banner goes now (its time up, Back on it, the center opening, the screen left); the remote goes back first. */
     fun hide() {
+        clear()
+        restore()
+    }
+
+    private fun clear() {
         val n = notice ?: return
+        if (n === problemFrame) { listSummary(n.context as Screen, true); problemFrame = null }
         notice = null
         timer?.let(n::removeCallbacks)
         timer = null
@@ -129,28 +229,49 @@ internal object NotifyMe {
      * While the banner shows: Up from the screen's top-most stop reaches it, once the screen has had the key and kept the
      * remote where it was (Home's rows, a title page's sections and Search steer Up themselves); there OK opens the center,
      * Down or Back lets go.
+     *
+     * A system error sits between the top bar and the first row, so it is also a stop on the way from one to the other
+     * ([Screen.underBar]), as a page's chips are: the same arrow again carries on. OK tries again; Back returns.
      */
     fun key(s: Screen, e: KeyEvent): Boolean {
         val n = notice?.takeIf { it.context === s && it.isAttachedToWindow } ?: return false
+        val error = n === problemFrame
         if (n.isFocused) {
             when (e.keyCode) {
                 KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE -> return false
             }
             if (e.action != KeyEvent.ACTION_DOWN || e.repeatCount > 0) return true
             when (e.keyCode) {
-                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
-                    val from = back
-                    back = null
-                    s.openNotifications(from)
-                }
-                KeyEvent.KEYCODE_DPAD_DOWN -> back?.takeIf { it.isAttachedToWindow }?.requestFocus() ?: hide()
-                KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> hide()
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER ->
+                    if (error) {
+                        letGo(n)
+                        s.problem?.retry?.invoke()
+                    } else {
+                        val from = back
+                        back = null
+                        s.openNotifications(from)
+                    }
+                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN ->
+                    if (error) {
+                        val past = e.keyCode == onward
+                        letGo(n)
+                        return !past // the screen then takes the arrow from where the remote was
+                    } else if (e.keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
+                        back?.takeIf { it.isAttachedToWindow }?.requestFocus() ?: hide()
+                    }
+                // The error holds the only Try Again: Back leaves it where it is.
+                KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> if (error) letGo(n) else hide()
             }
             return true
         }
-        if (e.keyCode != KeyEvent.KEYCODE_DPAD_UP || e.action != KeyEvent.ACTION_DOWN) return false
+        if (e.action != KeyEvent.ACTION_DOWN || (e.keyCode != KeyEvent.KEYCODE_DPAD_UP && e.keyCode != KeyEvent.KEYCODE_DPAD_DOWN)) return false
         val focus = s.window.decorView.findFocus() ?: return false
-        if (focus.focusSearch(View.FOCUS_UP) != null) return false
+        // A held arrow runs on past it.
+        if (error && e.repeatCount == 0 && s.underBar(focus, e.keyCode)) {
+            take(n, focus, e.keyCode)
+            return true
+        }
+        if (e.keyCode != KeyEvent.KEYCODE_DPAD_UP || focus.focusSearch(View.FOCUS_UP) != null) return false
         upFrom = focus
         n.removeCallbacks(takeUp)
         n.post(takeUp)
@@ -297,7 +418,7 @@ internal fun Screen.nowWatchable(arrivals: List<NotifyFilm>) {
     val films = arrivals.filter { NotifyKinds.pops(store, it) && (this as? DetailsActivity)?.showsFilm(it) != true }
     val f = films.firstOrNull() ?: return
     val banner = LinearLayout(this).apply {
-        background = rounded(0xff181512.toInt(), 8).apply { setStroke(dp(1), Screen.GLASS_EDGE) }
+        background = popupFace()
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(9), dp(15) / 2, dp(12), dp(15) / 2) // design C 4: 147 px tall
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES

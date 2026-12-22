@@ -1297,4 +1297,9 @@
     <string name="notif_star">%1$s stella</string>
     <string name="notif_signed_out">Disconnesso</string>
     <string name="notif_sign_in_keep">Accedi per continuare i controlli</string>
+    <string name="popup_check_connection">Controlla la connessione.</string>
+    <plurals name="popup_addons_failed">
+        <item quantity="one">%1$d add-on non caricato</item>
+        <item quantity="other">%1$d add-on non caricati</item>
+    </plurals>
 </resources>

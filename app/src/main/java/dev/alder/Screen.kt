@@ -266,6 +266,7 @@ abstract class Screen : Activity() {
         resumedNow = true
         ProgramCache.awaitFrame(window.decorView)
         NotifyMe.screen = this
+        NotifyMe.restore()
         CinemaOnly.onChange = cinemaChanged
         Watched.hiding = Settings.hideWatched(this) // ChadFlix: Settings › Hide Watched Movies, this profile's
         if (cinemaCards) CinemaOnly.remark(window.decorView, focused = true)
@@ -283,6 +284,17 @@ abstract class Screen : Activity() {
     /** The top bar's bell (Home, Search, Calendar), and the Notification Center once it has been opened here. */
     internal var bell: Bell? = null
     internal var center: NotifyCenter? = null
+    /** This screen's standing system error, kept while another screen is in front ([NotifyMe.problem]). */
+    internal var problem: NotifyMe.Problem? = null
+    /** The failure last read out to a screen reader ([announceProblem]). */
+    internal var said: String? = null
+    /** A box stands over the page (Search's Filters): a system error waits behind it. */
+    internal open val boxOpen: Boolean get() = false
+    /**
+     * Whether [key] (Up or Down) from [focus] crosses the strip under the top bar, between the bar and the page's first
+     * row, where a system error's line waits.
+     */
+    internal open fun underBar(focus: View, key: Int): Boolean = false
     /** The center has just opened over this screen: nothing under the scrim needs to play. */
     internal open fun centerOpened() {}
 
@@ -2230,6 +2242,9 @@ abstract class Screen : Activity() {
     protected fun emptyState(message: CharSequence) = text(message.toString(), BODY, color = TEXT_2).onArt()
 
     protected fun emptyState(words: Int) = emptyState(getString(words))
+
+    /** [failed]'s button on its own. */
+    internal fun failedButton(retry: () -> Unit): TextView = failed("", retry).getChildAt(1) as TextView
 
     /** One glass error card with a plain message and a next action. */
     protected fun failed(message: String, retry: () -> Unit) = column(Gravity.START,

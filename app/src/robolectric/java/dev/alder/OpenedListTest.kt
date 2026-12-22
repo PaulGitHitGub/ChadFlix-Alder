@@ -952,8 +952,6 @@ class OpenedListTest {
     private fun onScreen(v: View = focus()!!) = box(v).let { it.top >= 0 && it.bottom <= home.resources.displayMetrics.heightPixels }
     private fun seen() = "${where()} at ${box(focus()!!)}"
     private fun lower() { assertTrue(view().findViewWithTag<View>("card:lbx:letterboxd-list-criterion").requestFocus()); idle(1500); assertTrue(seen(), onScreen()) }
-    private fun errorCard(): ViewGroup = callInstanceMethod(home, "failed", ClassParameter.from(String::class.java, "Couldn't load your library"),
-        ClassParameter.from(kotlin.jvm.functions.Function0::class.java, {}))
     /** A film more or less at the top of [list], as an edit elsewhere or a sync brings it. */
     private fun toggle(list: String, i: Int) { Settings.watchlists(home).toggle(list, saved(films[i], filmId(i), "movie")) }
 
@@ -967,12 +965,12 @@ class OpenedListTest {
         assertTrue(seen(), onScreen())
     }
 
-    @Test fun theErrorCardComingAndGoingKeepsALowerCardOnScreen() {
+    @Test fun aFailedLoadComingAndGoingKeepsALowerCardOnScreen() {
         myLists()
         lower()
-        view().notice = errorCard(); idle(1500)
+        view().failed = true; idle(1500)
         assertTrue(seen(), onScreen())
-        view().notice = null; idle(1500)
+        view().failed = false; idle(1500)
         assertTrue(seen(), onScreen())
         assertEquals("card:lbx:letterboxd-list-criterion", where())
     }
@@ -982,7 +980,7 @@ class OpenedListTest {
         openFrom("lbx:letterboxd-list-criterion")
         key(KeyEvent.KEYCODE_BACK); home(); idle(1500)
         assertTrue(seen(), onScreen())
-        view().notice = errorCard(); idle(1500)
+        view().failed = true; idle(1500)
         assertEquals("card:lbx:letterboxd-list-criterion", where())
         assertTrue(seen(), onScreen())
     }

@@ -88,6 +88,7 @@ class AddonsActivity : Screen() {
 
     /** Redraws the list, focusing [focus] (an add-on URL), or its first row. */
     private fun show(focus: String? = null, message: String? = null, retry: (() -> Unit)? = null, loading: Boolean = false) {
+        NotifyMe.solved(this)
         list.removeAllViews()
         list.addView(text(R.string.my_addons, SERIF_TITLE, serif = true).onArt(), LinearLayout.LayoutParams(-1, -2).apply {
             leftMargin = dp(8); topMargin = dp(8)
@@ -106,10 +107,12 @@ class AddonsActivity : Screen() {
             leftMargin = dp(16); topMargin = dp(16)
         })
         if (message != null && retry != null) {
-            val card = failed(message, retry)
-            list.addView(card, LinearLayout.LayoutParams(-1, -2))
-            if (addons.isEmpty()) {
-                card.getChildAt(card.childCount - 1).post { card.getChildAt(card.childCount - 1).requestFocus() }
+            // With add-ons listed below, the banner; with none, the card in their place.
+            if (addons.isNotEmpty()) NotifyMe.problem(this, message, retry = retry)
+            else {
+                val card = problemAlone(message, retry)
+                list.addView(card, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(24) })
+                card.getChildAt(1).post { card.getChildAt(1).requestFocus() }
                 return
             }
         }

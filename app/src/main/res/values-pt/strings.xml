@@ -1298,4 +1298,9 @@
     <string name="notif_star">%1$s estrela</string>
     <string name="notif_signed_out">Sessão encerrada</string>
     <string name="notif_sign_in_keep">Entre para continuar verificando</string>
+    <string name="popup_check_connection">Verifique sua conexão.</string>
+    <plurals name="popup_addons_failed">
+        <item quantity="one">%1$d complemento não carregado</item>
+        <item quantity="other">%1$d complementos não carregados</item>
+    </plurals>
 </resources>

@@ -1298,4 +1298,9 @@
     <string name="notif_star">%1$s étoile</string>
     <string name="notif_signed_out">Déconnecté</string>
     <string name="notif_sign_in_keep">Reconnectez-vous pour continuer</string>
+    <string name="popup_check_connection">Vérifiez votre connexion.</string>
+    <plurals name="popup_addons_failed">
+        <item quantity="one">%1$d extension non chargée</item>
+        <item quantity="other">%1$d extensions non chargées</item>
+    </plurals>
 </resources>

@@ -1289,4 +1289,9 @@
     <string name="notif_star">%1$s स्टार</string>
     <string name="notif_signed_out">साइन आउट</string>
     <string name="notif_sign_in_keep">जाँच जारी रखने के लिए साइन इन करें</string>
+    <string name="popup_check_connection">अपना कनेक्शन जाँचें।</string>
+    <plurals name="popup_addons_failed">
+        <item quantity="one">%1$d ऐड-ऑन लोड नहीं हो सका</item>
+        <item quantity="other">%1$d ऐड-ऑन लोड नहीं हो सके</item>
+    </plurals>
 </resources>

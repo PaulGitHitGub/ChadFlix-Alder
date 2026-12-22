@@ -616,6 +616,7 @@ internal class NotifyCenter(private val s: Screen) {
     fun close(animate: Boolean = true) {
         if (!open) return
         open = false
+        NotifyMe.restore()
         from?.takeIf { it.isAttachedToWindow }?.requestFocus()
         from = null
         s.bell?.style()
