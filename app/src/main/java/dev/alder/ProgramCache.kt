@@ -8,6 +8,7 @@ import android.content.Context
 import android.os.Build
 import android.os.FileObserver
 import android.os.Process
+import android.util.Log
 import android.view.View
 import java.io.File
 import java.io.OutputStream
@@ -49,6 +50,9 @@ internal object ProgramCache {
                 trial = tried
                 setAside = thread { if (!(if (copy == tried) tried.setWritable(true) else kept.renameTo(tried))) copy.delete() }
             } else thread { copy.delete() }
+            // Android halves the file at 1 MB, and builds again what it lost: nothing else shows its size on a viewer's TV.
+            val restored = trial != null
+            thread { Log.d("Alder", "GPU programs: ${live.length()} bytes, restored $restored") }
             // Android writes the file 4 seconds after a new program, on its own thread, and closes it once whole. Leaving the
             // app is no moment to copy it: that comes before the last write, and not at all on sleep or an update from Home.
             watch = object : FileObserver(device.codeCacheDir, CLOSE_WRITE) {
