@@ -771,7 +771,7 @@ public class NotifyProbeTest {
         // My Lists' Play Now: the same.
         var home = Robolectric.buildActivity(TestScreen.class).setup().get();
         boolean[] played = {false};
-        NotifyMeKt.notifyMenu(home,new WatchTitle("tt2","movie","Movie Two",null,null,"2026",null,List.of(),null,null,null,null), true,
+        NotifyMeKt.notifyMenu(home,new WatchTitle("tt2","movie","Movie Two",null,null,"2026",null,List.of(),null,null,null,null),
             () -> { played[0] = true; return kotlin.Unit.INSTANCE; });
         click(ShadowDialog.getLatestDialog().getWindow().getDecorView(),"Play Now");
         assertTrue(played[0]);
@@ -913,6 +913,34 @@ public class NotifyProbeTest {
         assertNull(shadowOf(a).getNextStartedActivity());
     }
 
+    /** Design rule 7: a Hold OK menu's heading sits at the left, in line with its choices. */
+    @Test public void holdMenuHeadingsSitLeft() throws Exception {
+        var home = Robolectric.buildActivity(TestScreen.class).setup().get();
+        assertTrue(own(home).write(new NotifyList(List.of(waiting),0,0,0,Map.of())));
+        var title = new WatchTitle("tt1","movie","Movie One",null,null,"2026",null,List.of(),null,null,null,null);
+        NotifyMeKt.notifyMenu(home,title,() -> kotlin.Unit.INSTANCE);
+        assertHeadingLeft("Movie One");
+        NotifyMeKt.notifyEpisodeMenu(home,waiting,() -> kotlin.Unit.INSTANCE);
+        assertHeadingLeft("Movie One");
+        home.holdMenu$app(title,null,null,() -> kotlin.Unit.INSTANCE,null);
+        assertHeadingLeft("Movie One");
+    }
+
+    private static void assertHeadingLeft(String name) {
+        var dialog = ShadowDialog.getLatestDialog();
+        var queue = new java.util.ArrayDeque<View>(List.of(dialog.getWindow().getDecorView()));
+        while (!queue.isEmpty()) {
+            View v = queue.remove();
+            if (v instanceof TextView && ((TextView)v).getText().toString().startsWith(name)) {
+                assertNotEquals(android.view.Gravity.CENTER_HORIZONTAL, ((TextView)v).getGravity() & android.view.Gravity.HORIZONTAL_GRAVITY_MASK);
+                dialog.dismiss();
+                return;
+            }
+            if (v instanceof ViewGroup) for (int i=0; i<((ViewGroup)v).getChildCount(); i++) queue.add(((ViewGroup)v).getChildAt(i));
+        }
+        fail("no heading " + name);
+    }
+
     /** Recheck must-fix 6: a hit not reconfirmed (Last Found) is no Ready count, dot, Ready from Notify Me or Play Now. */
     @Test public void aLastFoundHitClaimsNothing() throws Exception {
         var home = Robolectric.buildActivity(TestScreen.class).setup().get();
@@ -921,7 +949,7 @@ public class NotifyProbeTest {
         assertEquals(1,list.getUnread()); // ready's alone
         assertSame(ready,list.sorted().get(0));
         assertTrue(own(home).write(list));
-        NotifyMeKt.notifyMenu(home,new WatchTitle("tt4","movie","Movie Four",null,null,"2026",null,List.of(),null,null,null,null), true,
+        NotifyMeKt.notifyMenu(home,new WatchTitle("tt4","movie","Movie Four",null,null,"2026",null,List.of(),null,null,null,null),
             () -> kotlin.Unit.INSTANCE);
         String menu = words(ShadowDialog.getLatestDialog().getWindow().getDecorView());
         assertFalse(menu,menu.contains("Play Now"));

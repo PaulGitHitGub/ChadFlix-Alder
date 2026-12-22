@@ -5039,7 +5039,7 @@ class MainActivity : Screen() {
     private val myListsHost = object : MyListsView.Host {
         override fun openTitle(t: ListTitle, on: Screen) {
             when (val p = t.payload) {
-                is Item -> if (p.notify?.needsId == true) on.notifyMenu(watchTitle(p), header = false) { play(p, on = on) } else openDetails(p, on)
+                is Item -> if (p.notify?.needsId == true) on.notifyMenu(watchTitle(p)) { play(p, on = on) } else openDetails(p, on)
                 is WatchTitle -> { leftForTitle = true; on.startActivity(if (p.part != null) guideIntent(p) else homeDetailsIntent(p.type, p.id, p.name, p.poster, p.background, null, null)) }
                 is List<*> -> (p.firstOrNull() as? WatchTitle)?.let { leftForTitle = true; on.startActivity(guideIntent(it)) } // Liked Seasons
                 is Meta -> { leftForTitle = true; on.startActivity(homeDetailsIntent(p.type, p.id, p.name, p.poster, p.background, null, p.logo)) }
@@ -5056,8 +5056,8 @@ class MainActivity : Screen() {
                             getString(if (film.show.muted) R.string.notify_me else R.string.notify_stop)), header = false) {
                             if (it == 0) openDetails(p, on) else NotifyMe.set(on, watchTitle(p), film.show.tmdb, film.show.muted)
                         }
-                        film?.episode != null -> on.notifyEpisodeMenu(film, header = false) { openDetails(p, on) }
-                        film != null -> on.notifyMenu(watchTitle(p), header = false) { play(p, on = on) }
+                        film?.episode != null -> on.notifyEpisodeMenu(film) { openDetails(p, on) }
+                        film != null -> on.notifyMenu(watchTitle(p)) { play(p, on = on) }
                         else -> this@MainActivity.listMenu(p, on)
                     }
                 }
@@ -5301,7 +5301,7 @@ class MainActivity : Screen() {
     private fun rowMenu(row: Row, item: Item, continueRow: Boolean) {
         val actions = menuActions(row, item, continueRow)
         choose(if (item.canSave) named(watchTitle(item)) else item.name.ifEmpty { HomeStyle.rowName(this, row.title) },
-            actions.map { it.first }, header = !page.hasGenreShortcuts) { actions[it].second() }
+            actions.map { it.first }, header = false) { actions[it].second() }
     }
 
     /** What [rowMenu] offers a card: the poster menu (A-910), then the row's own; the Hold OK tip names the same. */
@@ -5917,7 +5917,7 @@ class MainActivity : Screen() {
             // A channel has no title page to show: OK plays it, and holding OK lists its sources. ChadFlix: a movie in
             // Continue Watching resumes straight away too. A show opens its title page.
             setOnClickListener {
-                if (film?.needsId == true) notifyMenu(watchTitle(item), header = !page.hasGenreShortcuts) { play(item) }
+                if (film?.needsId == true) notifyMenu(watchTitle(item)) { play(item) }
                 else if (item.feedCatalog != null) openActivityFeed(item.feedCatalog)
                 else if (more) startSearch(item)
                 else if (HomeStyle.isTile(item.id)) showingMenu(this@Row)
@@ -5931,11 +5931,11 @@ class MainActivity : Screen() {
                 usedHoldOk()
                 when {
                     film?.show != null -> choose(item.name, listOf(getString(R.string.notify_open),
-                        getString(if (film.show.muted) R.string.notify_me else R.string.notify_stop)), header = !page.hasGenreShortcuts) { // the poster menu's words
+                        getString(if (film.show.muted) R.string.notify_me else R.string.notify_stop)), header = false) { // the poster menu's words
                         if (it == 0) openDetails(item) else NotifyMe.set(this@MainActivity, watchTitle(item), film.show.tmdb, film.show.muted)
                     }
-                    film?.episode != null -> notifyEpisodeMenu(film, header = !page.hasGenreShortcuts) { openDetails(item) }
-                    film != null -> notifyMenu(watchTitle(item), header = !page.hasGenreShortcuts) { play(item) }
+                    film?.episode != null -> notifyEpisodeMenu(film) { openDetails(item) }
+                    film != null -> notifyMenu(watchTitle(item)) { play(item) }
                     (compact || feed) && HomeStyle.isTile(item.id) -> showingMenu(this@Row)
                     page == Page.LIBRARY -> listMenu(item)
                     else -> rowMenu(this@Row, item, continueRow)

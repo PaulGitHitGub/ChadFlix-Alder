@@ -2008,7 +2008,7 @@ class DetailsActivity : Screen() {
         val part = SavedPart(metaId, video.season, video.episode, video.id, name, showPoster = meta?.poster ?: poster)
         options += R.string.add_to_a_watchlist
         options += part.likeLabel(part.id in likedParts)
-        choose(title, options.map(::getString), message = message, header = true, wideHeading = true, inlineMessage = true) { selected ->
+        choose(title, options.map(::getString), message = message, header = false, wideHeading = true, inlineMessage = true) { selected ->
             when (options[selected]) {
                 R.string.action_choose_source -> {
                     val next = videos.getOrNull(videos.indexOf(video) + 1)?.id
@@ -2063,7 +2063,7 @@ class DetailsActivity : Screen() {
         val option = plural(if (allWatched) R.plurals.mark_episodes_unwatched else R.plurals.mark_episodes_watched, changes)
         val labels = listOf(option, getString(R.string.add_to_a_watchlist), getString(part.likeLabel(part.id in likedParts)),
             getString(R.string.action_cancel))
-        choose(title, labels, focus = labels.lastIndex, guideMenu = true) { selected ->
+        choose(title, labels, focus = labels.lastIndex, header = false, guideMenu = true) { selected ->
             if (selected == labels.lastIndex) return@choose
             if (selected == 0) markSeasonWatched(season, !allWatched)
             else background({ Tmdb.savedSeason(metaId, season) }) { result ->

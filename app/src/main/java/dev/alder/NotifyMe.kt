@@ -253,7 +253,7 @@ internal fun Screen.notifyPlayed(id: String) {
  * A My Lists Notify Me poster's hold menu (design C 4): Play Now, Move to Watchlist and Remove from Notify Me once it's ready;
  * Open Details and Stop Notifying while it waits.
  */
-internal fun Screen.notifyMenu(title: WatchTitle, header: Boolean, play: () -> Unit) {
+internal fun Screen.notifyMenu(title: WatchTitle, play: () -> Unit) {
     val store = NotifyMe.store(this)
     val old = store.list?.find(title.id) ?: return
     fun remove() {
@@ -276,13 +276,13 @@ internal fun Screen.notifyMenu(title: WatchTitle, header: Boolean, play: () -> U
     }
     val message = old.takeIf { it.ready }?.let { getString(if (it.verified) R.string.notify_ready_note else R.string.notify_last_note,
         it.tier ?: getString(R.string.notify_non_cam)) }
-    choose(old.name, actions.map { it.first }, message, header = header && message == null) { actions[it].second() }
+    choose(old.name, actions.map { it.first }, message, header = false) { actions[it].second() }
 }
 
-internal fun Screen.notifyEpisodeMenu(card: NotifyFilm, header: Boolean, open: () -> Unit) {
+internal fun Screen.notifyEpisodeMenu(card: NotifyFilm, open: () -> Unit) {
     val store = NotifyMe.store(this)
     val actions = listOf(getString(R.string.notify_open), getString(R.string.remove_from_list, getString(R.string.notify_me)))
-    choose(card.name, actions, header = header) { index ->
+    choose(card.name, actions, header = false) { index ->
         if (index == 0) open() else store.list?.let {
             if (store.write(it.readEpisode(card.id, remove = true))) notifyChanged()
         }

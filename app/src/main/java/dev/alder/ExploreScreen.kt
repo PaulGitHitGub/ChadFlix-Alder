@@ -808,7 +808,7 @@ abstract class ExploreScreen : Screen() {
 
     private fun watchPartMenu(title: WatchTitle, list: Watchlist) {
         val label = "${title.name} · ${partLabel(requireNotNull(title.part))}"
-        choose(label, listOf(getString(R.string.remove_watchlist), getString(R.string.add_to_a_watchlist)), guideMenu = true) {
+        choose(label, listOf(getString(R.string.remove_watchlist), getString(R.string.add_to_a_watchlist)), header = false, guideMenu = true) {
             if (it == 0) {
                 Settings.watchlists(this).toggle(list.name, title)
                 toast(getString(R.string.removed_from_liked_list, list.name))
@@ -1862,7 +1862,7 @@ abstract class ExploreScreen : Screen() {
                 setOnLongClickListener {
                     val roles = listOf("actor" to R.string.ex_actor,"director" to R.string.ex_director,
                         "writer" to R.string.ex_writer,"any" to R.string.ex_role)
-                    choose(p.name,roles.map { getString(it.second) },checked=roles.indexOfFirst { it.first==p.role }) {
+                    choose(p.name,roles.map { getString(it.second) },checked=roles.indexOfFirst { it.first==p.role },header=false) {
                         selectPerson(p.copy(role=roles[it].first))
                     }
                     true
