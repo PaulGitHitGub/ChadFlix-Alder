@@ -3305,6 +3305,11 @@ class MainActivity : Screen() {
             if (savedLists) {
                 librarySlot = slot
                 if (library.isEmpty()) showLibrary(slot) // local lists remain usable while the library loads or is offline
+                // Opened straight on My Lists, no tab was pressed and the page itself has the remote, which draws nothing:
+                // Filter takes it. A remote that is already somewhere stays there.
+                content.post {
+                    if (g == generation && window.decorView.findFocus().let { it == null || it === scroller }) myLists?.enter()
+                }
             }
             var shown: String? = null // what's on screen, to tell whether the fresh library changed anything
             var fresh = false

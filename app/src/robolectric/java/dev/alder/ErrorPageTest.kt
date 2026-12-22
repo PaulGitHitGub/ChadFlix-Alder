@@ -59,6 +59,7 @@ class ErrorPageTest {
         @Volatile var addonsDown = false
         @Volatile var brokenDown = true
         @Volatile var holdBroken: CountDownLatch? = null
+        @Volatile var holdLibrary: CountDownLatch? = null
         @Volatile var broken = listOf("MDBList")
         var asked = 0
 
@@ -98,6 +99,7 @@ class ErrorPageTest {
             when {
                 path == "/api/datastoreGet" -> {
                     asked++
+                    holdLibrary?.await(30, TimeUnit.SECONDS)
                     if (libraryDown) return@use
                     body = library().toByteArray()
                 }
@@ -395,6 +397,77 @@ class ErrorPageTest {
         server.addonsDown = false
         comeBack()
         await("it gone") { !says("Reach Stremio") }
+    }
+
+    // ---------- ChadFlix opening straight on My Lists ----------
+
+    /** My Lists as the start page, with one list saved: no page is asked for, and no key is pressed. */
+    private fun openOnMyLists(): MainActivity {
+        Settings.setTabShown(app, "library", true)
+        app.getSharedPreferences("settings", 0).edit().putString(Settings.profileKey(app, "startTab"), "library").commit()
+        Settings.watchlists(app).create("Weekend Movies", null)
+        val c = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
+        opened += c
+        screen = c.get()
+        idle(300)
+        return c.get()
+    }
+
+    /** On the Filter pill itself, not on a container that holds it (which draws no focus). */
+    private fun onFilter() = focus()?.let { it !is android.widget.ScrollView && words(it).startsWith(screen.getString(R.string.mylists_filter)) &&
+        !words(it).contains("Weekend Movies") } == true
+    private fun onCard() = (focus()?.tag as? String)?.startsWith("card:") == true
+    private fun at() = focus()?.let { "${it.javaClass.name} ${it.tag} '${words(it)}'" }
+
+    @Test fun startingOnMyListsWithTheLibraryDownShowsTheRemoteOnFilter() {
+        server.libraryDown = true
+        openOnMyLists()
+        await("the failure") { says("Stremio Library") }
+        settle(10)
+        assertTrue("before a key: ${at()}", onFilter())
+        idle(7_000)
+        assertTrue("after the message folds: ${at()}", onFilter())
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertTrue("one Down: ${at()}", onCard())
+        press(KeyEvent.KEYCODE_DPAD_UP)
+        assertTrue("and back: ${at()}", onFilter())
+    }
+
+    @Test fun startingOnMyListsShowsTheRemoteOnFilter() {
+        openOnMyLists()
+        settle(30)
+        assertTrue("before a key: ${at()}", onFilter())
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertTrue("one Down: ${at()}", onCard())
+    }
+
+    @Test fun aLibraryThatFailsLateLeavesTheRemoteWhereItWent() {
+        server.libraryDown = true
+        server.holdLibrary = CountDownLatch(1)
+        openOnMyLists()
+        settle(10)
+        assertTrue("before the answer: ${at()}", onFilter())
+        // Past the empty Notify Me card, which a failed load takes away, to the saved list.
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertEquals("${at()}", "card:wl:Weekend Movies", focus()?.tag)
+        server.holdLibrary!!.countDown()
+        await("the failure") { says("Stremio Library") }
+        settle(10)
+        assertEquals("${at()}", "card:wl:Weekend Movies", focus()?.tag) // the cards are drawn again: the same one keeps the remote
+    }
+
+    @Test fun aLibraryThatArrivesLateLeavesTheRemoteWhereItWent() {
+        server.holdLibrary = CountDownLatch(1)
+        openOnMyLists()
+        settle(10)
+        assertTrue("before the answer: ${at()}", onFilter())
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        val went = words(focus()!!)
+        assertFalse(onFilter())
+        server.holdLibrary!!.countDown()
+        settle(30)
+        assertEquals(went, focus()?.let { words(it) })
     }
 
     @Test fun theTitlePageStartsOnTryAgain() {
