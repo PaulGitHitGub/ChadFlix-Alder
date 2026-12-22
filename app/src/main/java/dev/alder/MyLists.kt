@@ -93,7 +93,8 @@ internal class ListEntry(
     /** What an empty opened list says. */
     val emptyLine: String = "",
 ) {
-    val coverTitles = if (source == ListSource.NOTIFY) titles.asSequence().filter { it.poster != null }.take(3).toList() else titles
+    val coverTitles = if (source == ListSource.NOTIFY) titles.asSequence().filter { it.poster != null }.take(3).toList()
+        else titles.filter { it.poster != null || it.posterFallback == null } // a rated poster with no plain one: the next title's
     val isList get() = view == 0 && dashed == 0
 }
 

@@ -355,7 +355,6 @@ class OpenedListActivity : ExploreScreen() {
     internal override fun dressTitle(card: MediaCardView, meta: Meta) {
         val t = titleOf[meta] ?: return
         val host = lists?.host ?: return
-        t.posterFallback?.let { card.posterFallback = it }
         // One thing per corner. Notify Me's tag, and a season's or episode's own progress, use the corner that says "Watched" or
         // "In Theaters Only", and Notify Me's facts say it in full: those marks stay off such a poster.
         if (t.tag != null && !t.tagStart || t.payload is List<*> || (t.payload as? WatchTitle)?.part != null) {

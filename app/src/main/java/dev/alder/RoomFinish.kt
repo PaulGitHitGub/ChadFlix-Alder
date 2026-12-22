@@ -314,7 +314,7 @@ class MovieFinishedActivity : Screen() {
         rail.strip.removeAllViews()
         railMovies = movies
         movies.forEachIndexed { i, meta ->
-            val card = MediaCardView(this, meta.name, meta.poster, meta.background, widthPx = dp(152), heightPx = dp(248),
+            val card = MediaCardView(this, meta.name, Images.shownPoster(meta.id, meta.poster), meta.background, widthPx = dp(152), heightPx = dp(248),
                 dimAlpha = 0f, fadeIn = false, retryOnFailure = true, home = true, nameYear = meta.year?.take(4)).apply {
                 tag = "r$i"
                 // Up: the first poster to Search Movies, the rest to Cancel; Down stops.

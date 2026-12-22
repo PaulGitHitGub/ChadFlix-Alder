@@ -133,7 +133,7 @@ class StreamsActivity : Screen() {
         }
         val art = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0f }
         val still = intent.getStringExtra("still")
-        val backArt = intent.getStringExtra("background") ?: intent.getStringExtra("poster")
+        val backArt = intent.getStringExtra("background") ?: plainPoster(intent.getStringExtra("id").orEmpty(), intent.getStringExtra("poster"))
         // A place to resume means it's started: the player passes on the extras it was opened with, when it may not have been.
         val blurStill = intent.getBooleanExtra("blurStill", false) && intent.getLongExtra("resumeAt", 0L) <= 0L
         Images.load(still ?: backArt, art, resources.displayMetrics.widthPixels, orElse = backArt.takeIf { still != null },

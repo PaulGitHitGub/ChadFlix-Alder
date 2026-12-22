@@ -915,15 +915,10 @@ abstract class ExploreScreen : Screen() {
             val band = row
             val column = band.childCount
             val listed = meta.letterboxdPoster?.picture ?: meta.poster
-            // A watchlist shows a rated poster saved from Ask AI plain, as Home does, falling back to it.
-            val poster = when {
-                aiSearch -> aiPoster(meta.id, listed)
-                watchlist != null -> Images.shownPoster(meta.id, listed)
-                else -> listed
-            }
+            val poster = Images.shownPoster(meta.id, listed) // never a rated one; what's saved from here keeps [listed]
             val card = MediaCardView(this@ExploreScreen,meta.name,poster,null,widthPx = cellWidth,heightPx = cellHeight,
                 dimAlpha = 0f,fadeIn = false,home = true).apply {
-                if (!aiSearch) posterFallback = meta.letterboxdPoster?.wrapper ?: listed.takeIf { it != poster }
+                if (!aiSearch) posterFallback = meta.letterboxdPoster?.wrapper
                 saved?.part?.let(::showPart)
                 if (watchlist != null) bindWatchState(this, meta)
                 // ChadFlix: "In Cinemas" or "Watched" (a Letterboxd list, a watchlist, a filmography)
@@ -946,7 +941,7 @@ abstract class ExploreScreen : Screen() {
             var resolving = false
             fun openTitle(id: String, save: Boolean) {
                 // What's saved from here (Like, a watchlist, the title page, the player) keeps the listed poster, never only MetaHub's
-                // guess; Home and watchlists draw a rated one plain ([Images.shownPoster]).
+                // guess; every card draws a rated one plain ([plainPoster]).
                 if (save) holdMenu(WatchTitle(id,meta.type,meta.name,listed,meta.background).withMeta(meta))
                 else startActivity(Intent(this@ExploreScreen,DetailsActivity::class.java).putExtra("id",id).putExtra("type",meta.type)
                     .putExtra("name",meta.name).putExtra("poster",listed).putExtra("background",Tmdb.savedBackdrop(meta.id) ?: meta.background).apply { // the kept title-free one first
@@ -1467,8 +1462,7 @@ abstract class ExploreScreen : Screen() {
         val exact = aiSearch && meta.type != "movie" && meta.type != "series"
         val art = meta.background ?: when {
             !exact && meta.savedPart == null -> Images.backgroundFor(meta.id)
-            aiSearch -> aiPoster(meta.id, meta.poster)
-            else -> meta.poster
+            else -> plainPoster(meta.id, meta.poster)
         }
         if (aiSearch) picture.fitArtwork(exact && meta.background == null)
         if (art == null) {
