@@ -56,6 +56,9 @@ class ListCardsTest {
         "Two" to listOf("tmdb:4" to null, "tmdb:5" to null),
         "Three" to listOf("tmdb:6" to null, "tmdb:7" to null, "tmdb:8" to null),
         "Empty" to listOf(),
+        "Season" to listOf("tt0000010" to null),
+        "Art" to listOf("tt0000011" to "wide"),
+        "Blank" to listOf("tmdb:9" to "blank"),
     )
 
     @Before fun setup() {
@@ -121,10 +124,14 @@ class ListCardsTest {
         for ((name, titles) in lists) {
             saved.create(name, null)
             titles.forEach { (id, wide) ->
-                saved.toggle(name, WatchTitle(id, "movie", "Title $id", "$base/tall-$id.png", wide?.let { "$base/$it-$id.png" },
-                    "2024", null, listOf(), null, null, null, null))
+                // A saved season's background is its own tall poster; a blank title's poster does not load.
+                val poster = if (wide == "blank") "$base/missing-$id.png" else "$base/tall-$id.png"
+                val background = if (name == "Season") poster else wide?.takeIf { it != "blank" }?.let { "$base/$it-$id.png" }
+                saved.toggle(name, WatchTitle(id, if (name == "Season") "series" else "movie", "Title $id", poster, background,
+                    "2024", null, listOf(), null, null, null, if (name == "Season") SavedPart(id, 2, showPoster = poster) else null))
             }
         }
+        HomeStyle.setRowOn(screen, "Lists:Movies", "wl:Empty", true) // an empty list shown on a page
         setField(screen, "library", listOf<JSONObject>())
         setField(screen, "lbxLists", listOf<ListEntry>())
         setField(screen, "lbxLoading", false)
@@ -133,7 +140,7 @@ class ListCardsTest {
         settle()
         // At Large text the last rows start below the screen; their pictures load as they come near.
         var i = 0
-        while (i++ < 200 && lists.filter { it.second.isNotEmpty() }.any { (name, _) -> pictures(name).any { it.drawable == null } }) settle(1)
+        while (i++ < 200 && lists.filter { it.second.isNotEmpty() && it.first != "Blank" }.any { (name, _) -> pictures(name).any { it.drawable == null } }) settle(1)
         settle(5)
     }
 
@@ -150,7 +157,7 @@ class ListCardsTest {
         assertEquals("the horizontal picture", 16f / 9f, bitmap(wide)!!.width.toFloat() / bitmap(wide)!!.height, 0.02f)
         assertTrue("decoded near the card's size", bitmap(wide)!!.width < 2 * wide.width)
         assertEquals("its name over it", View.VISIBLE, overlay("One Wide")!!.visibility)
-        for (name in listOf("One Tall", "One Broken")) {
+        for (name in listOf("One Tall", "One Broken", "Season")) {
             val poster = pictures(name).single()
             assertEquals(name, ImageView.ScaleType.MATRIX, poster.scaleType)
             assertEquals("$name: a poster carries its own title", View.INVISIBLE, overlay(name)!!.visibility)
@@ -167,7 +174,11 @@ class ListCardsTest {
         assertTrue("to the right edge", two[1].right >= card("Two").width - 1)
         assertEquals(3, pictures("Three").size)
         assertNull(overlay("Two"))
+        assertNull("no picture at all", pictures("Blank").single().drawable)
+        assertEquals("its name stands in", View.VISIBLE, overlay("Blank")!!.visibility)
+        assertEquals(View.VISIBLE, (overlay("Blank") as ViewGroup).getChildAt(0).visibility)
         val empty = card("Empty")
+        assertTrue("keeps its page label", all(empty, { it is android.widget.TextView && it.text.toString() == "On Movies" }).size == 1)
         assertTrue("one card, no strips", all(empty, { it is LinearLayout }).isEmpty())
         val icon = (all(empty, { it is ImageView }).single() as ImageView).drawable
         val bookmark = screen.getDrawable(R.drawable.ic_save)!!.mutate().apply { setTint(Screen.TEXT_2) }
@@ -183,6 +194,29 @@ class ListCardsTest {
         app.getSharedPreferences("settings", 0).edit().putInt("uiScale", 115).commit()
         open()
         check()
+    }
+
+    @Test fun theNameIsBackWhenTitleArtThatLoadedOnceFails() {
+        open()
+        val width: Int = getField(view(), "cardW")
+        val cache = getField<android.util.LruCache<String, Bitmap>>(Images, "cards")
+        val art = "${Images.logoFor("tt0000011")}#$width#trimmed"
+        cache.put(art, Bitmap.createBitmap(300, 60, Bitmap.Config.ARGB_8888).apply { eraseColor(-1) })
+        fun reload() {
+            callInstanceMethod<Any>(view(), "unloadCatalogue")
+            callInstanceMethod<Any>(view(), "loadNear", org.robolectric.util.ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, true))
+            settle()
+        }
+        fun name() = (overlay("Art") as ViewGroup).getChildAt(0)
+        fun logo() = (overlay("Art") as ViewGroup).getChildAt(1)
+        reload()
+        assertEquals("the art stands for the name", View.VISIBLE, logo().visibility)
+        assertEquals(View.INVISIBLE, name().visibility)
+        cache.remove(art) // and MetaHub is out of reach
+        reload()
+        assertEquals(View.VISIBLE, overlay("Art")!!.visibility)
+        assertEquals("the name is back", View.VISIBLE, name().visibility)
+        assertEquals(View.GONE, logo().visibility)
     }
 
     @Test fun picturesLetGoAndComeBack() {

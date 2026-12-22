@@ -82,9 +82,14 @@ internal class ListTitle(
     val plainCover by lazy { Stremboxd.poster(this.poster)?.picture }
 }
 
-/** The title's horizontal picture, from what the list item already holds or else its IMDb id: nothing is looked up. */
-private fun landscape(t: ListTitle): String? =
-    (t.payload as? WatchTitle)?.background ?: (t.payload as? Meta)?.background ?: Images.backgroundFor(t.key)
+/**
+ * The title's horizontal picture, from what the list item already holds or else its IMDb id: nothing is looked up.
+ * A saved season's own "background" is its tall poster, so it is not taken; an episode's still is.
+ */
+private fun landscape(t: ListTitle): String? {
+    val saved = (t.payload as? WatchTitle)?.takeIf { it.part == null || it.part.episode != null }
+    return saved?.background ?: (t.payload as? Meta)?.background ?: Images.backgroundFor(t.key)
+}
 
 /** One list (or one of Notify Me's views, [view] 1 Ready Now and 2 Waiting): what its card, Index row and header say. */
 internal class ListEntry(
@@ -452,13 +457,14 @@ internal class MyListsView(private val s: Screen, val host: Host, topPx: Int, he
                     background = pill(HomeStyle.LIST_RED).apply { setStroke(u(2), 0x66000000) }
                     setPadding(u(10), 0, u(10), 0)
                 }, LayoutParams(-2, u(40), Gravity.TOP or Gravity.END).apply { topMargin = u(10); marginEnd = u(12) })
-                chip(e)?.let { chip ->
-                    addView(text(chip, 22, 700, Screen.TEXT).apply {
-                        gravity = Gravity.CENTER_VERTICAL
-                        background = GradientDrawable().apply { setColor(0xB0000000.toInt()); cornerRadius = u(8).toFloat() }
-                        setPadding(u(12), 0, u(12), 0)
-                    }, LayoutParams(-2, u(36), Gravity.BOTTOM or Gravity.START).apply { leftMargin = u(12); bottomMargin = u(12) })
-                }
+            }
+            // The page label: on a card with pictures, and on an empty list's.
+            if (icon == 0 || e.dashed == 0 && e.source != ListSource.NOTIFY) chip(e)?.let { chip ->
+                addView(text(chip, 22, 700, Screen.TEXT).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    background = GradientDrawable().apply { setColor(0xB0000000.toInt()); cornerRadius = u(8).toFloat() }
+                    setPadding(u(12), 0, u(12), 0)
+                }, LayoutParams(-2, u(36), Gravity.BOTTOM or Gravity.START).apply { leftMargin = u(12); bottomMargin = u(12) })
             }
             val ring = HomeStyle.ring(s, 8f)
             val out = HomeStyle.ringOut(s)
@@ -649,7 +655,8 @@ internal class MyListsView(private val s: Screen, val host: Host, topPx: Int, he
         picture.setImageDrawable(null)
         card.findViewWithTag<FrameLayout>(ON_PICTURE)?.let {
             it.visibility = View.INVISIBLE
-            (it.getChildAt(1) as ImageView).run { tag = null; setImageDrawable(null) }
+            it.getChildAt(0).visibility = View.VISIBLE // the name, until the art is in again
+            (it.getChildAt(1) as ImageView).run { tag = null; setImageDrawable(null); visibility = View.GONE }
         }
     }
 
@@ -678,7 +685,7 @@ internal class MyListsView(private val s: Screen, val host: Host, topPx: Int, he
             over.visibility = View.INVISIBLE
             picture.scaleType = ImageView.ScaleType.MATRIX
             Images.load(t.plainCover ?: t.poster, picture, cardW, orElse = if (t.plainCover != null) t.poster else t.posterFallback,
-                look = look, tagByVariant = true) {
+                look = look, tagByVariant = true, failed = { over.visibility = View.VISIBLE }) { // no picture at all: its name
                 val d = picture.drawable ?: return@load
                 val scale = maxOf(cardW.toFloat() / d.intrinsicWidth, cardH.toFloat() / d.intrinsicHeight)
                 picture.imageMatrix = android.graphics.Matrix().apply {
