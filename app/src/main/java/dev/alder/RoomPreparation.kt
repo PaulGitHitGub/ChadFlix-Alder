@@ -267,13 +267,14 @@ internal class RoomPreparation(
                     roomPhase { "prepare reopen=${start > 0}" }
                     listener = object : Player.Listener {
                         var frame = false
+                        var left = owner != null // the lobby's surface; the player screen keeps its own
                         var checking = false
                         override fun onPlayerError(error: PlaybackException) {
                             main.post {
                                 if (stale()) return@post
                                 if (!audio.pcm && audioOutputFailure(error.errorCode) && !checking) {
                                     audio.pcm = true
-                                    frame = false
+                                    frame = left && owner == null // off the lobby's surface no first picture comes again
                                     player.prepare()
                                 } else finish(null)
                             }
@@ -283,8 +284,14 @@ internal class RoomPreparation(
 
                         fun verify() {
                             if (stale() || checking || !frame || player.playbackState != Player.STATE_READY) return
-                            checking = true
                             main.removeCallbacks(timeout)
+                            if (!left) { // the checks wait for the film to be ready again
+                                left = true
+                                main.postDelayed(timeout, link.startWait ?: 12000L)
+                                player.leaveLobbySurface()
+                                return
+                            }
+                            checking = true
                             roomPhase { "verify frameReadyMs=${SystemClock.elapsedRealtime() - began}" }
                             val duration = player.duration
                             if (!player.isCurrentMediaItemSeekable || player.isCurrentMediaItemLive || player.playWhenReady ||
@@ -341,12 +348,12 @@ internal class RoomPreparation(
         processor.enabled = Settings.clearDialogue(app)
         // A paused frame requires a real output until the activity's PlayerView takes over.
         output = ImageReader.newInstance(16, 16, ImageFormat.PRIVATE, 2)
-        return moviePlayer(app, processor, { audio.pcm }, { renderer = it }).apply {
+        return moviePlayer(app, processor, { audio.pcm }, { renderer = it }, offScreen = true).apply {
             decoder = this
             addAnalyticsListener(audio)
             trackSelectionParameters = trackSelectionParameters.buildUpon()
                 .setPreferredAudioLanguage(Settings.audioLanguage(app)).build()
-            setVideoSurface(output!!.surface)
+            setVideoSurface(output!!.surface) // once only: [LobbyVideoRenderer] takes the next one for the screen's
         }
     }
 
