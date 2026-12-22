@@ -190,6 +190,40 @@ public class RoomScenesTest {
         for (char d : digits.toCharArray()) press(a, KeyEvent.KEYCODE_0 + (d - '0'));
     }
 
+    @Test public void theNumberPadStaysOnThePageAtBothTextSizes() throws Exception {
+        for (int scale : new int[]{100, 115}) {
+            app.getSharedPreferences("settings", 0).edit().putInt("uiScale", scale).commit();
+            JoinRoomActivity a = join().get();
+            View root = a.getWindow().getDecorView();
+            type(a, "6226");
+            shot("G2-join-pad-" + scale, root, null);
+            List<View> keys = getField(a, "keys");
+            float density = a.getResources().getDisplayMetrics().density;
+            View tiles = ((List<View>) getField(a, "tiles")).get(3), cancel = (View) find(root, "Cancel");
+            int[] at = new int[2], left = new int[2], stop = new int[2];
+            tiles.getLocationInWindow(left);
+            cancel.getLocationInWindow(stop);
+            int used = Math.max(left[0] + tiles.getWidth(), stop[0] + cancel.getWidth());
+            for (int i = 0; i < 12; i++) {
+                View key = keys.get(i);
+                key.getLocationInWindow(at);
+                if (scale == 100) {
+                    assertArrayEquals("key " + i + " has not moved", new int[]{1148 + i % 3 * 192, 150 + i / 3 * 164, 176, 148},
+                        new int[]{at[0], at[1], key.getWidth(), key.getHeight()});
+                } else {
+                    assertEquals((int) (88 * density), key.getWidth());
+                    assertEquals((int) (74 * density), key.getHeight());
+                    assertTrue("key " + i + " ends at " + (at[0] + key.getWidth()), at[0] + key.getWidth() <= 1920 - (int) (48 * density));
+                    assertTrue("clear of the code and buttons", at[0] > used);
+                    assertTrue("bottom row on screen", at[1] + key.getHeight() <= 1080);
+                }
+            }
+            controller.pause().stop().destroy();
+            controller = null;
+        }
+        app.getSharedPreferences("settings", 0).edit().remove("uiScale").commit();
+    }
+
     @Test public void joinRoomTypesFourDigitsAndJoinsOnlyWhenComplete() throws Exception {
         JoinRoomActivity a = join().get();
         View root = a.getWindow().getDecorView();

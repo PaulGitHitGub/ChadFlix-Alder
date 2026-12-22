@@ -221,9 +221,9 @@ class MovieFinishedActivity : Screen() {
         cancel.nextFocusLeftId = search.id
         page.addView(cancel, at(672, 200, -2, 68))
         rail = HorizontalCardRail(this, dp(8), dp(48), dp(5), dp(48), dp(5))
-        page.addView(rail.scroller, at(0, 320, 1920, -2))
+        page.addView(rail.scroller, at(0, 320, -1, -2)) // the screen's width: 1920 by the grid is wider than it at Large
         spinner = roomFace().apply { ringOnly = true; visibility = View.GONE }
-        page.addView(spinner, at(920, 538, 80, 80))
+        page.addView(spinner, at(0, 538, 80, 80).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL })
         return page
     }
 

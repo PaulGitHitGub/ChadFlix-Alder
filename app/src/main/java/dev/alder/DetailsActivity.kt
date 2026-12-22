@@ -1734,10 +1734,25 @@ class DetailsActivity : Screen() {
                     hint = it
                     frame.addView(it, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
                 }
+                labelHint()
                 cue.visibility = View.VISIBLE
                 cue.alpha = if (animationsOn()) 0f else 1f
                 if (cue.alpha == 0f) cue.enter(FOCUS_MS).alpha(1f).start()
             }
+        }
+
+        /** The hint's dark label, only where the hidden still is too bright behind the words. A late still asks again. */
+        fun labelHint() {
+            val cue = hint ?: return
+            if (peeked || peekVideo == null || guideHover !== this) return
+            val width = dp(EPISODE_WIDTH)
+            cue.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.AT_MOST), View.MeasureSpec.UNSPECIFIED)
+            val left = (width - cue.measuredWidth) / 2 // centred, in either direction
+            val words = android.graphics.Rect(left + cue.paddingLeft, cue.paddingTop,
+                left + cue.measuredWidth - cue.paddingRight, cue.measuredHeight - cue.paddingBottom)
+            val picture = (still.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap // none: the dark placeholder
+            cue.background.alpha =
+                if (picture != null && needsPeekLabel(picture, words, width, dp(EPISODE_WIDTH * 9 / 16))) 255 else 0
         }
 
         fun showPeek(): Boolean {
@@ -1752,6 +1767,7 @@ class DetailsActivity : Screen() {
                 story.alpha = if (animated) 0f else 1f
                 story.visibility = View.VISIBLE
                 hidden.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                announceForAccessibility(video.overview) // TalkBack doesn't read a focused row again when its words change
             }
             fun fade(amount: Float) {
                 story.alpha = amount
@@ -1789,6 +1805,12 @@ class DetailsActivity : Screen() {
                 story.visibility = View.INVISIBLE
                 story.text = null
                 hidden.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                // Said only if the remote is still on this row once the key is done (Down on the last one): another row reads itself.
+                post {
+                    if (hidePlot && !peeked && guideRows.isFocused && guideRows.hasWindowFocus() && guideRows.selectedView === this) {
+                        announceForAccessibility(getString(R.string.story_hidden))
+                    }
+                }
             }
             story.alpha = 1f
             hidden.alpha = 1f
@@ -1798,7 +1820,7 @@ class DetailsActivity : Screen() {
             blurredStill = null
             val video = peekVideo ?: return
             if (still.drawable == null) Images.load(video.thumbnail, still, dp(EPISODE_WIDTH), orElse = meta?.background,
-                look = Images.blurred, tagByVariant = true)
+                look = peekStill, tagByVariant = true) { labelHint() }
         }
         var progress: View? = null
         var shut: CharSequence = "" // the badge's words, and with the air date once the row is chosen (A-016)
@@ -1913,7 +1935,7 @@ class DetailsActivity : Screen() {
                 mark(episodeCorner(seen, if (started) timeLeft(duration, resume) else null, getString(R.string.card_watched)),
                     episodeBar(started, resume, duration, seen, leftOff?.getFloat(video.id, 0f)?.takeIf { it > 0f }))
                 Images.load(video.thumbnail, still, dp(EPISODE_WIDTH), orElse = meta?.background,
-                    look = if (spoils) Images.blurred else null, tagByVariant = true)
+                    look = if (spoils) peekStill else null, tagByVariant = true) { labelHint() }
             }
         }
     }
