@@ -256,6 +256,9 @@ public class NotifyProbeTest {
             Http.INSTANCE.keep(Tmdb.INSTANCE.exploreUrl$app("tv/2",Map.of("append_to_response","external_ids")),null,tv.toString());
             Http.INSTANCE.keep(Tmdb.INSTANCE.seasonUrl$app(2,3),null,new JSONObject().put("season_number",3)
                 .put("episodes",new org.json.JSONArray().put(aired).put(next)).toString());
+            // No add-on: the alert goes by the air date.
+            Map<String,List<Addon>> addons = getField(Stremio.INSTANCE,"addonsCache");
+            addons.put("fixture", List.of());
             var store = NotifyMe.INSTANCE.store(screen,"showing:Releases:notify@" + profile.getId());
             if (followed) {
                 screen.getSharedPreferences("settings",0).edit().putBoolean("episodeAlerts@" + profile.getId(),false).apply();

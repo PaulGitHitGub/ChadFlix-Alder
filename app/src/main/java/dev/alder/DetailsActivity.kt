@@ -358,6 +358,7 @@ class DetailsActivity : Screen() {
     private var withSources = true // Sources beside Notify Me: once in theaters, or with an early copy confirmed
     private var note: TextView? = null
     private var updateBell: (() -> Unit)? = null // the Notify Me button's look, set or not
+    private var askedOnPlay = false // this page asked for its waiting film once it could be played
     private var waitingForCinema = false // a recent film's first verdict: the column waits for it (at most REVEAL_WAIT_MS)
     private var askingCinema = false // the page's own check is asking the add-ons: its note doesn't yet say they had nothing
 
@@ -373,6 +374,12 @@ class DetailsActivity : Screen() {
         val today = localEpochDay()
         val slate = awaited(today)
         shownVerdict = verdictKey(slate, today)
+        // Play, by this film's dates or its good copy, while Notify Me still waits: its check runs now, once ([NotifyFilm.turned]).
+        if (!askedOnPlay && notifyFilm?.let { !it.ready && !it.turned } == true &&
+            (CinemaOnly.early(metaId) || CinemaOnly.slate(metaId)?.on(today) == false)) {
+            askedOnPlay = true
+            main.post { if (resumedNow) NotifyChecks.start(this, metaId, turned = true) else askedOnPlay = false }
+        }
         val wait = slate != null
         val ahead = wait && (slate?.opens ?: Long.MAX_VALUE) > today
         val sources = !ahead || notifyFilm?.verified == true

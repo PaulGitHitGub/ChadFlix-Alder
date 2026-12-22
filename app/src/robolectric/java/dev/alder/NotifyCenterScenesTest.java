@@ -733,7 +733,7 @@ public class NotifyCenterScenesTest {
         MainActivity home = home("home.png", true);
         NotifyFilm ray = film("tt9000009", "Ray Gunn", "raygunn", now, true, "1080p");
         NotifyStore store = NotifyMe.INSTANCE.store(home, KEY);
-        assertTrue(store.write(store.getList().copy(appendFilm(store.getList(), ray), 0, 0, 0, Map.of(), store.getList().getEpisodes(), List.of())));
+        assertTrue(store.write(store.getList().copy(appendFilm(store.getList(), ray), 0, 0, 0, Map.of(), store.getList().getEpisodes(), List.of(), List.of())));
         arrive(home, store, List.of(ray));
         TextView link = text(home.findViewById(android.R.id.content), "Notifications ›");
         assertNotNull(link);
@@ -760,7 +760,7 @@ public class NotifyCenterScenesTest {
         key(KeyEvent.KEYCODE_DPAD_DOWN);
         String on = rowTitle(1);
         EpisodeNotice next = episode("tt8000005", 1005, "Shōgun", "shogun", 2, 1, "Rising Tide", System.currentTimeMillis(), true);
-        assertTrue(store.write(store.getList().copy(store.getList().getFilms(), 0, 0, 0, Map.of(), appendEpisode(store.getList(), next), List.of())));
+        assertTrue(store.write(store.getList().copy(store.getList().getFilms(), 0, 0, 0, Map.of(), appendEpisode(store.getList(), next), List.of(), List.of())));
         arrive(home, store, List.of(next.card()));
         assertNull(getField(NotifyMe.INSTANCE, "notice"));
         assertEquals("Shōgun", rowTitle(0));
@@ -789,7 +789,7 @@ public class NotifyCenterScenesTest {
         NotifyStore store = seed(title, false);
         assertTrue(store.write(store.getList().read("tt9000001"))); // its own page: read
         EpisodeNotice shogun = episode("tt8000005", 1005, "Shōgun", "shogun", 2, 1, "Rising Tide", System.currentTimeMillis(), true);
-        assertTrue(store.write(store.getList().copy(store.getList().getFilms(), 0, 0, 0, Map.of(), appendEpisode(store.getList(), shogun), List.of())));
+        assertTrue(store.write(store.getList().copy(store.getList().getFilms(), 0, 0, 0, Map.of(), appendEpisode(store.getList(), shogun), List.of(), List.of())));
         idle(300);
         arrive(title, store, List.of(shogun.card()));
         assertNull(getField(title, "bell"));

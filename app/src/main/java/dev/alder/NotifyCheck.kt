@@ -4,6 +4,8 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.util.concurrent.atomic.AtomicBoolean
@@ -44,11 +46,21 @@ internal suspend fun <T> boundedProbe(work: ((HttpURLConnection) -> Unit) -> T):
         }
     }
 
+/** An aired episode no add-on has is asked for until this long after its air date, as long as an alert is kept. */
+private const val PENDING_DAYS = 30L
+/** From this many days after its air date any playable copy counts, camera and screener ones aside: TV is often only ever HDTV. */
+private const val ANY_COPY_DAYS = 2L
+/** A week after its air date a never-found episode is asked once a day, as films are. */
+private const val SLOW_DAYS = 7L
+/** TMDB named no length: a short episode's, so the good-copy size floor doesn't turn a real copy away. */
+private const val EPISODE_MIN = 20
+
 internal class NotifyBudget {
     var calls = 0
         private set
+    val left get() = 10 - calls
     fun take(): Boolean {
-        if (calls >= 10) return false
+        if (left <= 0) return false
         calls++
         return true
     }
@@ -61,6 +73,14 @@ internal object NotifyChecks {
     private val last = mutableMapOf<Int, Long>() // manifest ID hashes only, across manual and automatic batches
     private var accountBlocked: String? = null
     private var episodes: Job? = null
+    private val turn = Mutex() // the film and episode checks ask one at a time
+
+    /** Two seconds between requests to one add-on, whichever check made the last. Only inside [turn]. */
+    private suspend fun space(provider: Int?) {
+        provider ?: return
+        last[provider]?.let { delay(it + 2_000L - SystemClock.elapsedRealtime()) }
+        last[provider] = SystemClock.elapsedRealtime()
+    }
     fun cancel() { active?.cancel(); active = null; episodes?.cancel(); episodes = null }
 
     /** The screen in front now: a check begun on My Lists can end over a list opened from it. No banner in between ([NotifyMe.turning]). */
@@ -70,7 +90,8 @@ internal object NotifyChecks {
         if (found.isNotEmpty() && !NotifyMe.turning) on.nowWatchable(found)
     }
 
-    // My Lists has just refreshed the profile's library. Never fetch a library or probe add-ons for TV.
+    // My Lists has just refreshed the profile's library; never fetch it here. An aired episode alerts once the profile's
+    // own add-ons have a good copy, the rule a film out at home goes by; with no add-on to ask, on its air date.
     fun startEpisodes(s: Screen, profile: Profile, library: List<JSONObject>) {
         if (!s.resumedNow || episodes?.isActive == true) return
         val prefs = s.getSharedPreferences("settings", 0)
@@ -105,13 +126,106 @@ internal object NotifyChecks {
                 }
             }
             if (!valid()) return@launch
-            val list = store.list ?: return@launch
-            val next = list.withEpisodes(arrivals, now)
-            if (next != list && store.write(next)) {
-                val fresh = next.episodes.filter { it.at == now }.map { it.card() }
-                NotifyLog.add(store, fresh) // the center's history, with the save: the bell never counts what it can't show
-                tell(fresh)
+            fun save(next: NotifyList) {
+                if (!valid() || next != store.list && !store.write(next)) throw CancellationException()
             }
+            val list = store.list ?: return@launch
+            // New finds join the ones still waiting. One no longer wanted (watched, muted, too old) is dropped quietly.
+            val found = list.withEpisodes(arrivals, now)
+            val fresh = found.episodes.filter { it.at == now }.map { it.episode }
+            val waiting = (list.pending + fresh.filter { e -> list.pending.none { it.episode.key == e.key } }.map { EpisodeNotice(it, 0) })
+                .filter { p ->
+                    val e = p.episode
+                    today.toEpochDay() - e.day.toEpochDay() <= PENDING_DAYS && found.episodes.none { it.episode.key == e.key && it.at != now } &&
+                        list.shows.none { it.muted && it.matches(e.show, "tmdb:${e.tmdb}") } &&
+                        shows.any { (it.id == e.show || it.id == "tmdb:${e.tmdb}") && it.awaits(e) }
+                }
+            save(found.copy(episodes = found.episodes.filter { it.at != now }, pending = waiting))
+            val alerts = mutableListOf<NotifyFilm>()
+            withTimeoutOrNull(30_000L) { askEpisodes(s, profile, store, waiting.sortedBy { it.at }, ::valid, alerts) }
+            if (valid() && alerts.isNotEmpty()) tell(alerts)
+        }
+    }
+
+    /** At most [NotifyBudget]'s requests, one at a time and two seconds apart to one add-on; the rest wait for the next check. */
+    private suspend fun askEpisodes(s: Screen, profile: Profile, store: NotifyStore, waiting: List<EpisodeNotice>,
+                                    valid: () -> Boolean, alerts: MutableList<NotifyFilm>) {
+        val key = profile.authKey
+        val now = System.currentTimeMillis()
+        if (waiting.isEmpty() || accountBlocked == profile.id || store.list!!.cooldown - now in 1..MAX_RETRY) return
+        fun save(next: NotifyList) {
+            if (!valid() || !store.write(next)) throw CancellationException()
+        }
+        suspend fun <T> request(provider: Int? = null, work: ((HttpURLConnection) -> Unit) -> T): T? = turn.withLock {
+            space(provider)
+            while (inFlight.get()) delay(100)
+            if (!valid()) throw CancellationException()
+            boundedProbe { opened ->
+                if (!inFlight.compareAndSet(false, true)) return@boundedProbe null
+                try { work(opened) } finally { inFlight.set(false) }
+            }
+        }
+        val addons = try {
+            if (key.isBlank()) emptyList() else Stremio.liveAddons(key) ?: request { Stremio.probeAddons(key, it) } ?: return
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) {
+            if (e is HttpError && e.code == 429) save(store.list!!.copy(cooldown = e.retryAt ?: (now + SIX_HOURS)))
+            else if (e is Stremio.ApiException || e is HttpError) accountBlocked = profile.id
+            return
+        }
+        val tv = boundedProbe { Device.of(s.applicationContext) } ?: return
+        val budget = NotifyBudget()
+        val denied = mutableSetOf<Int>()
+        fun slotOf(addon: Addon) = 31 * addon.id.hashCode() + addons.indexOf(addon)
+        fun open(slot: Int) = slot !in denied && (store.list!!.retries[slot] ?: 0L) - System.currentTimeMillis() !in 1..MAX_RETRY
+        for (p in waiting) {
+            val e = p.episode
+            val age = localEpochDay(System.currentTimeMillis()) - e.day.toEpochDay()
+            if (age >= SLOW_DAYS && System.currentTimeMillis() - p.at in 0 until CinemaOnly.DAY_MS) continue
+            val video = "${e.show}:${e.season}:${e.number}"
+            // A show with no IMDb id goes by its air date: add-ons can't answer a TMDB one.
+            val eligible = if (!imdbMovie.matches(e.show)) emptyList() else
+                addons.filter { it.notifyEligible(video, "series") }.distinctBy { it.transportUrl }
+            // Never asked in part for want of requests, unless it is the check's first: the next check has all ten again.
+            if (budget.calls > 0 && eligible.count { open(slotOf(it)) } > budget.left) continue
+            var found = eligible.isEmpty() // no add-on to ask: the air date is the news
+            var asked = false
+            val first = if (eligible.isEmpty()) 0 else p.next % eligible.size
+            var passed = 0 // add-ons gone past, so more than ten are all reached over later checks
+            for (index in eligible.indices) {
+                if (found) break
+                val addon = eligible[(first + index) % eligible.size]
+                val slot = slotOf(addon)
+                if (!open(slot)) { passed++; continue }
+                if (!budget.take()) break
+                passed++
+                asked = true
+                try {
+                    val answer = request(addon.id.hashCode()) { notifyAnswer(Http.probe(addon.streamUrl("series", video), null, it), tv,
+                        supportsTorrentPlayback, e.runtime.takeIf { r -> r > 0 } ?: EPISODE_MIN, any = age >= ANY_COPY_DAYS) }
+                    if (answer == null) denied += slot else found = answer.hit != null
+                } catch (x: CancellationException) { throw x }
+                catch (x: java.net.SocketTimeoutException) { denied += slot }
+                catch (x: HttpError) {
+                    if (x.code == 401 || x.code == 403) denied += slot
+                    if (x.code == 429) {
+                        val at = System.currentTimeMillis()
+                        val retries = store.list!!.retries.filterValues { it - at in 1..MAX_RETRY }
+                        save(store.list!!.copy(retries = retries + (slot to (x.retryAt ?: (at + SIX_HOURS)))))
+                    }
+                } catch (_: Exception) {}
+            }
+            val list = store.list!!
+            val others = list.pending.filter { it.episode.key != e.key }
+            if (found) {
+                val at = System.currentTimeMillis()
+                val next = list.withEpisodes(listOf(e), at).copy(pending = others)
+                save(next)
+                val card = next.episodes.filter { it.episode.key == e.key && it.at == at }.map { it.card() }
+                NotifyLog.add(store, card) // the center's history, with the save: the bell never counts what it can't show
+                alerts += card
+            } else if (asked) save(list.copy(pending = others +
+                p.copy(at = System.currentTimeMillis(), next = (first + passed) % eligible.size)))
         }
     }
 
@@ -132,12 +246,14 @@ internal object NotifyChecks {
         }
     }
 
-    fun start(s: Screen, manual: String? = null) {
+    /** [turned]: the title page of [manual] turned to Play while it waited. Asked even if just checked, and remembered. */
+    @JvmOverloads fun start(s: Screen, manual: String? = null, turned: Boolean = false) {
         val store = NotifyMe.store(s)
         val list = store.list ?: return s.notifyToast(R.string.notify_storage)
         val now = System.currentTimeMillis()
-        val due = list.due(now, localEpochDay(now), manual)
-        if (!s.resumedNow || active != null || inFlight.get() || due.isEmpty()) return
+        val due = list.due(now, localEpochDay(now), manual, turned)
+        // A probe still unwinding after its check gave up; one the episode check is making now is waited for in [turn].
+        if (!s.resumedNow || active != null || inFlight.get() && !turn.isLocked || due.isEmpty()) return
         val profile = Profiles.active(s) ?: return
         val key = profile.authKey
         if (key.isBlank() || Profiles.signedOut(s, profile.id) || accountBlocked == profile.id) return
@@ -156,7 +272,7 @@ internal object NotifyChecks {
             fun save(next: NotifyList) {
                 if (!valid() || !store.write(next)) throw CancellationException()
             }
-            suspend fun <T> request(slot: Int? = null, work: ((HttpURLConnection) -> Unit) -> T): T? {
+            suspend fun <T> request(slot: Int? = null, provider: Int? = null, work: ((HttpURLConnection) -> Unit) -> T): T? {
                 // A timed-out socket may still be unwinding. The outer 30 s deadline includes this wait.
                 while (inFlight.get()) delay(100)
                 ensureActive()
@@ -164,14 +280,18 @@ internal object NotifyChecks {
                 val film = current // null only for the Stremio account inventory
                 val openedAt = AtomicLong()
                 return try {
-                    boundedProbe { opened ->
-                        if (!inFlight.compareAndSet(false, true)) return@boundedProbe null
-                        try {
-                            work { connection ->
-                                opened(connection)
-                                openedAt.set(System.currentTimeMillis())
-                            }
-                        } finally { inFlight.set(false) }
+                    turn.withLock {
+                        space(provider)
+                        while (inFlight.get()) delay(100)
+                        boundedProbe { opened ->
+                            if (!inFlight.compareAndSet(false, true)) return@boundedProbe null
+                            try {
+                                work { connection ->
+                                    opened(connection)
+                                    openedAt.set(System.currentTimeMillis())
+                                }
+                            } finally { inFlight.set(false) }
+                        }
                     }.also { if (it == null && slot != null) denied += slot }
                 } catch (e: java.net.SocketTimeoutException) {
                     if (slot != null) denied += slot
@@ -202,7 +322,7 @@ internal object NotifyChecks {
             }
             fun record(found: Boolean?, label: String? = null, quality: String? = null) {
                 val f = current ?: return
-                val result = f.checked(System.currentTimeMillis(), found, label, quality)
+                val result = f.checked(System.currentTimeMillis(), found, label, quality).let { if (turned) it.copy(turned = true) else it }
                 save(store.list!!.replace(f, result))
                 if (!f.alerted && result.unread) {
                     arrivals += result
@@ -251,11 +371,8 @@ internal object NotifyChecks {
                                 continue
                             }
                             if (!budget.take()) { complete = false; break }
-                            val provider = addon.id.hashCode()
-                            last[provider]?.let { delay(it + 2_000L - SystemClock.elapsedRealtime()) }
                             if (!rotated) { save(store.list!!.copy(rotation = (list.rotation + 1) % eligible.size)); rotated = true }
-                            last[provider] = SystemClock.elapsedRealtime()
-                            val answer = request(slot) { notifyAnswer(Http.probe(addon.streamUrl("movie", film.id), null, it), tv, supportsTorrentPlayback, runtime) }
+                            val answer = request(slot, addon.id.hashCode()) { notifyAnswer(Http.probe(addon.streamUrl("movie", film.id), null, it), tv, supportsTorrentPlayback, runtime) }
                             if (answer?.hit != null && label == null) { label = s.sourceLabel(addon, answer.hit); quality = s.sourceTier(answer.hit) }
                             answer?.groups?.let(groups::addAll)
                             if (groups.size >= need) break

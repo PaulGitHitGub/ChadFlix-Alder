@@ -36,6 +36,8 @@ internal fun NotifyList.toggleShow(title: WatchTitle, tmdb: String?, watching: B
 internal data class EpisodeTarget(val id: String, val watching: WatchingShow?, val follow: ShowAlert?) {
     // TMDB gives dates, not times. Following never announces the backlog already on the calendar.
     fun accepts(e: TvEpisode) = (follow == null || e.day.toEpochDay() > follow.since) && watching?.newToViewer(e) != false
+    /** An episode [accepts] took, still waiting for a copy: earlier ones watched since don't drop it. */
+    fun awaits(e: TvEpisode) = (follow == null || e.day.toEpochDay() > follow.since) && watching?.ahead(e) != false
 }
 
 internal fun NotifyList.targets(library: List<JSONObject>, automatic: Boolean, now: Long): List<EpisodeTarget> {
