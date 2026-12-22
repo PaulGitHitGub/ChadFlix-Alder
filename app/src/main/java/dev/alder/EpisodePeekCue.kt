@@ -1,6 +1,7 @@
 package dev.alder
 
 import android.graphics.Path
+import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.ShapeDrawable
 import android.graphics.drawable.shapes.PathShape
@@ -24,6 +25,8 @@ internal fun Screen.episodePeekHint() = text(R.string.peek_hint, Screen.SMALL, b
     if (resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL) setCompoundDrawables(null, null, glyph, null)
     else setCompoundDrawablesRelative(glyph, null, null, null)
     compoundDrawablePadding = dp(7)
+    // The episode chip's dark fill, so the words read over a pale still; the insets keep its 4 dp sides inside the padding.
+    background = InsetDrawable(rounded(0xB0000000.toInt(), 4), dp(4), dp(8), dp(4), dp(8))
     setPadding(dp(8), dp(8), dp(8), dp(8)) // room for the two shadows
     includeFontPadding = false
     maxLines = 1

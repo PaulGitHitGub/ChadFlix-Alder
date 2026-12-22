@@ -89,7 +89,7 @@ public class EpisodePeekScenesTest {
             TextView cue = getField(hidden, "hint");
             FrameLayout stillFrame = getField(hidden, "frame");
             assertFalse(cue.isFocusable());
-            assertNull(cue.getBackground());
+            assertNotNull("on the episode chip", cue.getBackground());
             assertEquals("Right to Show", cue.getText().toString());
             assertEquals(stillFrame.getWidth(), 2 * cue.getLeft() + cue.getWidth(), 1);
             assertEquals(scene.dp(8), cue.getTop() + cue.getPaddingTop());
@@ -165,6 +165,37 @@ public class EpisodePeekScenesTest {
             assertFalse(peeked(opened));
             assertTrue(scene.activity.isFinishing());
         }
+    }
+
+    /** The hint reads on any still: it sits on the episode chip's dark fill, where it was. */
+    @Test public void theHintReadsOverNearWhiteMidAndDarkStills() throws Exception {
+        var behind = new java.util.LinkedHashMap<String, Integer>();
+        try {
+            for (boolean large : new boolean[] { false, true }) {
+                for (var tone : Map.of("white", 0xfffaf7f0, "mid", 0xff808080, "dark", 0xff101418).entrySet()) {
+                    Scene.tone = tone.getValue();
+                    try (Scene scene = new Scene(large, true)) {
+                        String name = "hint-" + tone.getKey() + "-" + (large ? "large" : "normal");
+                        Object row = scene.select(3);
+                        TextView cue = getField(row, "hint");
+                        assertEquals(scene.dp(8), cue.getTop() + cue.getPaddingTop());
+                        assertEquals(scene.dp(8), cue.getPaddingLeft());
+                        scene.frame(name);
+                        Bitmap drawn = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888);
+                        scene.activity.getWindow().getDecorView().draw(new Canvas(drawn));
+                        int[] at = new int[2];
+                        cue.getLocationInWindow(at);
+                        // Inside the chip, left of the glyph.
+                        int pixel = drawn.getPixel(at[0] + scene.dp(5), at[1] + cue.getHeight() / 2);
+                        behind.put(name, Math.max(Math.max(android.graphics.Color.red(pixel), android.graphics.Color.green(pixel)),
+                            android.graphics.Color.blue(pixel)));
+                    }
+                }
+            }
+        } finally {
+            Scene.tone = null;
+        }
+        assertTrue("brightest channel behind the hint: " + behind, behind.values().stream().allMatch(v -> v < 100));
     }
 
     @Test public void windowLossAndRebindClearRevealAndRtlKeepsPhysicalRight() throws Exception {
@@ -278,6 +309,8 @@ public class EpisodePeekScenesTest {
     }
 
     private static final class Scene implements AutoCloseable {
+        /** A flat still of this colour, instead of the usual drawing. */
+        static Integer tone;
         final ActivityController<DetailsActivity> controller;
         final DetailsActivity activity;
         final FrameLayout root;
@@ -415,6 +448,10 @@ public class EpisodePeekScenesTest {
         private static Bitmap still(int i, boolean soft) {
             Bitmap bitmap = Bitmap.createBitmap(432, 242, Bitmap.Config.ARGB_8888);
             Canvas canvas = new Canvas(bitmap);
+            if (tone != null) {
+                canvas.drawColor(tone);
+                return bitmap;
+            }
             canvas.drawColor(i % 2 == 0 ? 0xff73513a : 0xff173557);
             Paint paint = new Paint();
             paint.setShader(new android.graphics.RadialGradient(340, 30, 205, 0xfffff5e3,
