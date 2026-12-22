@@ -20,7 +20,8 @@ internal class RoomAutoSwitch(
 ) {
     companion object {
         const val BATCH_MS = 5000L
-        /** After the last report, how long a guest whose check is still running holds the switch: it may have the room's cut. */
+        /** How long a guest whose check is still running holds the switch (it may have the room's cut), from the first guest in the
+         *  room without that cut, who waits [RoomSession.SWITCH_WAIT] in all: a later report doesn't start it again. */
         const val HOLD_MS = 15000L
 
         /** A guest that is still finding or opening its copy and has not said the room's cut is missing. */
@@ -49,6 +50,7 @@ internal class RoomAutoSwitch(
     private var manual: String? = null
     private var heard = 0
     private var heardAt = 0L
+    private var since = 0L // when a guest now in the room was first without the room's cut; 0 when none is
     private var ticket = 0
     private var due = false
     /** The host's best row of the cut best for everyone, for one tag on Choose Another Source; null keeps Best Match. */
@@ -71,6 +73,7 @@ internal class RoomAutoSwitch(
         copies = null
         manual = null
         heard = 0
+        since = 0
         due = false
         best = null
     }
@@ -81,19 +84,21 @@ internal class RoomAutoSwitch(
         if (movie != null && movie != title.id) reset()
         if (lobby.mode == "finished") manual = null // the host's own choice held for that film; a rewatch starts over
         if (!view.isHost || lobby.mode != "lobby" || manual == title.id) return
+        val current = timing(view)
+        val missing = lobby.seats.any { !it.host && room.heard[it.member]?.none { cut -> cut.timing.matches(current) } == true }
+        if (!missing) since = 0 else if (since == 0L) since = room.loop.now()
         if (room.heardCount == heard) {
             if (due && copies != null && !busy() && room.loop.now() >= heardAt + BATCH_MS) decide(room, title)
             return
         }
         heard = room.heardCount
         heardAt = room.loop.now()
-        val current = timing(view)
-        // Only a guest missing the room's cut is worth reading this TV's copies for.
-        if (lobby.seats.none { !it.host && room.heard[it.member]?.none { cut -> cut.timing.matches(current) } == true }) return
+        if (!missing) return // only a guest missing the room's cut is worth reading this TV's copies for
         if (copies == null && reading == null) read(room, title)
         due = true
         val ask = ++ticket
-        for (wait in listOf(BATCH_MS, HOLD_MS)) room.later(wait) { if (ask == ticket && due) decide(room, title) }
+        for (wait in listOf(BATCH_MS, maxOf(BATCH_MS, since + HOLD_MS - room.loop.now())).distinct())
+            room.later(wait) { if (ask == ticket && due) decide(room, title) }
     }
 
     private fun timing(view: RoomSession.Snapshot) = RoomTiming(view.title.getLong("duration"), view.title.getInt("fpsMilli"))
@@ -127,7 +132,7 @@ internal class RoomAutoSwitch(
         val mine = copies
         if (mine == null || busy()) { due = true; return }
         val current = timing(view)
-        if (room.loop.now() < heardAt + HOLD_MS && checking(current, lobby, room.heard)) { due = true; return }
+        if (room.loop.now() < since + HOLD_MS && checking(current, lobby, room.heard)) { due = true; return }
         due = false
         val target = target(current, mine, lobby, room.heard)
         val cut = mine.filter { it.timing.matches(target ?: current) }
