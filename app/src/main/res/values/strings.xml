@@ -1154,7 +1154,7 @@
     <string name="notif_open_notify">Open Notify Me</string>
     <string name="hint_notifications">A Letterboxd sign-out always shows in the bell. ChadFlix checks for alerts while it is open.</string>
     <string name="notif_notify_hint">Films on your Notify Me list: when one is watchable, and on its release day.</string>
-    <string name="notif_episodes_hint">New episodes of shows you watch, and shows that air today. Followed shows still alert when this is off.</string>
+    <string name="notif_episodes_hint">New episodes of shows you watch, and shows that air today. Followed shows still alert when this is off. New episodes are checked when you open My Lists.</string>
     <string name="notif_updates">App Updates</string>
     <string name="notif_updates_hint">When a new ChadFlix is ready, and what changed after you install it.</string>
     <string name="notif_banner">Pop-up Banner</string>
