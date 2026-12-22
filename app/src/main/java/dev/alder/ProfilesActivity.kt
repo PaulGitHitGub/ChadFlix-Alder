@@ -281,7 +281,7 @@ class ProfilesActivity : Screen() {
             },
             getString(R.string.profiles_remove) to { withPin(p) { showPicker(); confirmRemove(p) } },
         )
-        choose(p.name, items.map { it.first }) { i -> items[i].second() }
+        choose(p.name, items.map { it.first }, header = false) { i -> items[i].second() }
     }
 
     /** Runs [then] straight away, or once the profile's PIN is typed, so a locked profile can't be changed around it. */

@@ -1129,7 +1129,7 @@ class SettingsActivity : Screen() {
     private fun quickMenu(id: String, label: String) {
         val remove = id in quick.ids
         val action = getString(if (remove) R.string.quick_remove else R.string.quick_add)
-        choose(label, listOf(action)) {
+        choose(label, listOf(action), header = false) {
             if (selectedGroup == Group.QUICK) removeQuick(id)
             else {
                 if (remove) quick.remove(id) else quick.add(id)
