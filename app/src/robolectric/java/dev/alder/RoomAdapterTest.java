@@ -700,15 +700,14 @@ public class RoomAdapterTest extends RoomActivityFixture {
         return player;
     }
 
-    /** The screen's new video decoder ([LobbyVideoRenderer]) needs the film's first key frame, once: the player goes back for it. */
-    @Test public void theFilmFromTheLobbyIsReadAgainFromItsKeyFrameOnce() {
+    /** The lobby has gone back to the film's key frame already ([leaveLobbySurface]): the player screen does not seek for it. */
+    @Test public void theFilmFromTheLobbyIsNotSeekedOnTheHandOver() {
         guestStarts("", List.of("fr"), List.of());
         watching.start().resume();
         assertNotNull(session.getPlayback());
-        assertEquals("before any move the room asks for", 1L, (long) copySeeks.get(0));
         watching.pause().resume();
         tick(2000);
-        assertEquals("not again on the way back to it", 1, java.util.Collections.frequency(copySeeks, 1L));
+        assertFalse("the lobby's own seek is not repeated: " + copySeeks, copySeeks.contains(1L));
     }
 
     /** The countdown runs out on a start by [host]; [languages] is what the service adds to STATE for a TV that takes it. */

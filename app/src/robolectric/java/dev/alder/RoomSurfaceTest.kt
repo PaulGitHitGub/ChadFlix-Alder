@@ -10,7 +10,7 @@ import android.view.Surface
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.datasource.ByteArrayDataSource
-import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import org.junit.After
@@ -38,6 +38,7 @@ class RoomSurfaceTest {
     private val lobby = Surface(SurfaceTexture(1))
     private val screen = Surface(SurfaceTexture(2))
     private var firstFrames = 0
+    @Volatile private var opened = 0 // times the film's file was opened, on the loading thread
     private lateinit var player: ExoPlayer
 
     @Before fun decoder() {
@@ -75,12 +76,12 @@ class RoomSurfaceTest {
     }
 
     /** As [RoomPreparation] does it: paused, on its off-screen surface, until its first picture. */
-    private fun prepared(offScreen: Boolean) {
+    private fun prepared(offScreen: Boolean, film: String = CLIP) {
         player = moviePlayer(app, DialogueAudioProcessor(), { false }, {}, offScreen = offScreen)
         player.addListener(object : Player.Listener { override fun onRenderedFirstFrame() { firstFrames++ } })
         player.setVideoSurface(lobby)
-        val clip = java.util.Base64.getDecoder().decode(CLIP)
-        player.setMediaSource(ProgressiveMediaSource.Factory(DataSource.Factory { ByteArrayDataSource(clip) }).createMediaSource(MediaItem.fromUri("https://fixture.invalid/film.mp4")))
+        val clip = java.util.Base64.getDecoder().decode(film)
+        player.setMediaSource(ProgressiveMediaSource.Factory(ResolvingDataSource.Factory({ ByteArrayDataSource(clip) }) { opened++; it }).createMediaSource(MediaItem.fromUri("https://fixture.invalid/film.mp4")))
         player.prepare()
         until("the lobby's first picture") { firstFrames == 1 && player.playbackState == Player.STATE_READY }
         assertEquals(1, decoders.size)
@@ -88,11 +89,133 @@ class RoomSurfaceTest {
         assertTrue("past the only key frame", decoders[0].fed.size > 1)
     }
 
-    /** As the player screen takes it over ([PlayerActivity.acceptRoomFile]). */
+    /** As the lobby lets go of it, ready again, and the player screen takes it over. */
     private fun takenOver() {
-        player.clearVideoSurface()
-        player.seekTo(player.currentPosition + 1)
+        player.leaveLobbySurface()
+        until("ready again") { player.playbackState == Player.STATE_READY }
+        val before = opened
         player.setVideoSurface(screen)
+        until("the screen's first picture") { firstFrames == 2 && player.playbackState == Player.STATE_READY }
+        assertEquals("nothing is opened again once the screen has it", before, opened)
+    }
+
+    /** Media3 opens a file again when its picture or sound starts after the place it goes back to: in the lobby, not at the start. */
+    @Test fun aFilmWhosePictureStartsLateIsOpenedAgainInTheLobby() {
+        prepared(offScreen = true, film = LATE_CLIP)
+        val before = opened
+        takenOver()
+        assertEquals("the reason the lobby does it", before + 1, opened)
+        assertEquals(2, decoders.size)
+        assertEquals("starts on the film's key frame", 5, decoders[1].fed[0])
+        player.play()
+        until("the film goes on") { player.currentPosition > 1000 }
+        assertEquals(before + 1, opened)
+    }
+
+    /** The countdown: nothing shows the film for a while. */
+    @Test fun theFilmWaitsForTheScreenOnItsKeyFrame() {
+        for ((name, film) in listOf("from 0" to CLIP, "from 80 ms" to LATE_CLIP)) {
+            decoders.clear(); firstFrames = 0; opened = 0
+            prepared(offScreen = true, film = film)
+            player.leaveLobbySurface()
+            until("ready again") { player.playbackState == Player.STATE_READY }
+            val before = opened
+            repeat(400) { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(10)); Thread.sleep(1) }
+            assertEquals("$name: ready all along", Player.STATE_READY, player.playbackState)
+            assertEquals("$name: no decoder without a screen", 1, decoders.size)
+            player.setVideoSurface(screen)
+            until("$name: the screen's first picture") { firstFrames == 2 }
+            assertEquals(name, 2, decoders.size)
+            assertEquals("$name: starts on the key frame", 5, decoders[1].fed[0])
+            assertEquals("$name: not opened again", before, opened)
+            player.release()
+        }
+    }
+
+    /** The lobby's whole preparation on a player that only notes what it is asked. */
+    private class Lobby(app: Application) {
+        val asked = mutableListOf<String>()
+        var state = Player.STATE_IDLE
+        var file: RoomFile? = null
+        var finished = false
+        lateinit var listener: Player.Listener
+        private val audio: RoomAudio
+        private val film = java.lang.reflect.Proxy.newProxyInstance(javaClass.classLoader, arrayOf(ExoPlayer::class.java)) { _, method, args ->
+            when (method.name) {
+                "addListener" -> { listener = args[0] as Player.Listener; null }
+                "getPlaybackState" -> state
+                "getDuration" -> 7_200_000L
+                "getCurrentPosition" -> 0L
+                "isCurrentMediaItemSeekable" -> true
+                "isCurrentMediaItemLive", "getPlayWhenReady" -> false
+                "getVideoFormat" -> androidx.media3.common.Format.Builder().setFrameRate(25f).build()
+                "seekTo", "clearVideoSurface", "prepare" -> { asked += method.name; if (method.name != "clearVideoSurface") state = Player.STATE_BUFFERING; null }
+                "hashCode" -> 1
+                "equals" -> false
+                else -> null
+            }
+        } as ExoPlayer
+        init {
+            val row = Stream("First", "", "https://fixture.invalid/film.mp4", emptyMap(), 0, null, null)
+            val check = RoomPreparation(app, RoomMovie("tt1234567", "Film", null, emptyList(), null, null), row, null, null, null, {}) { finished = true; file = it }
+            fun field(name: String) = RoomPreparation::class.java.getDeclaredField(name).apply { isAccessible = true }
+            field("decoder").set(check, film)
+            audio = field("audio").get(check) as RoomAudio
+            check.begin()
+            wait("the film is opened") { "prepare" in asked }
+        }
+        fun wait(what: String, done: () -> Boolean) {
+            val end = System.nanoTime() + 20_000_000_000
+            while (!done()) {
+                if (System.nanoTime() > end) fail("$what: $asked, finished $finished")
+                shadowOf(Looper.getMainLooper()).idle()
+                Thread.sleep(2)
+            }
+        }
+        fun ready() { state = Player.STATE_READY; listener.onPlaybackStateChanged(state) }
+        fun picture() = listener.onRenderedFirstFrame()
+        fun soundFails() {
+            state = Player.STATE_IDLE
+            listener.onPlayerError(androidx.media3.common.PlaybackException("", null, androidx.media3.common.PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED))
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        fun handedOver(pcm: Boolean) {
+            wait("the lobby finishes") { finished }
+            assertNotNull("the film is handed over: $asked", file)
+            assertEquals("its sound is decoded here", pcm, audio.pcm)
+            assertEquals("one seek: $asked", 1, asked.count { it == "seekTo" })
+        }
+    }
+
+    @Test fun theLobbyHandsOverOnlyAFilmThatIsReadyAgain() {
+        val lobby = Lobby(app)
+        lobby.picture()
+        assertEquals("not before it is ready", listOf("prepare"), lobby.asked)
+        lobby.ready()
+        assertEquals(listOf("prepare", "clearVideoSurface", "seekTo"), lobby.asked)
+        repeat(20) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(5) }
+        assertFalse("still reading", lobby.finished)
+        lobby.ready()
+        lobby.handedOver(pcm = false)
+    }
+
+    @Test fun soundThatFailsBeforeTheFirstPictureWaitsForThatPicture() {
+        val lobby = Lobby(app)
+        lobby.soundFails()
+        lobby.ready()
+        assertEquals("no seek yet", listOf("prepare", "prepare"), lobby.asked)
+        lobby.picture()
+        lobby.ready()
+        lobby.handedOver(pcm = true)
+    }
+
+    @Test fun soundThatFailsAfterTheSeekWaitsForNoPicture() {
+        val lobby = Lobby(app)
+        lobby.picture()
+        lobby.ready()
+        lobby.soundFails()
+        lobby.ready()
+        lobby.handedOver(pcm = true)
     }
 
     @Test fun theScreenGetsAFreshDecoderThatStartsOnTheKeyFrame() {
@@ -165,3 +288,30 @@ private const val CLIP =
     "6ZKY/ztUAAAAAFQZtwblgAAAASQZuAbk8MFVcX5Rcun+ZGEn74AAAACkGbkCO/BJdcBtUAAAAFQZugI5YAAAAKQZuwI786dzavqAAAAAhBm8Ajk9YgIwAAAAVBm9AjlgAAAAVBm+ArlgAAAAVBm/Ar" +
     "lgAAAApBmgArvpZh9SiwAAAABUGaECuWAAAAC0GaIDO/PwZfuaKgAAAABUGaMDOWAAAABUGaQDOWAAAABUGaUDOWAAAABUGaYDOWAAAABUGacDOWAAAABUGagDOWAAAABUGakDOWAAAAB0GaoDO/Vq" +
     "g="
+
+/** The same, its first picture at 80 ms. */
+private const val LATE_CLIP =
+    "AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAAIZnJlZQAABoRtZGF0AAACcwYF//9v3EXpvebZSLeWLNgg2SPu73gyNjQgLSBjb3JlIDE2NSByMzIyMiBiMzU2MDVhIC0gSC4yNjQvTVBFRy00IEFW" +
+    "QyBjb2RlYyAtIENvcHlsZWZ0IDIwMDMtMjAyNSAtIGh0dHA6Ly93d3cudmlkZW9sYW4ub3JnL3gyNjQuaHRtbCAtIG9wdGlvbnM6IGNhYmFjPTAgcmVmPTE2IGRlYmxvY2s9MTowOjAgYW5hbHlzZT0weDE6MHgx" +
+    "MzEgbWU9dW1oIHN1Ym1lPTEwIHBzeT0xIHBzeV9yZD0xLjAwOjAuMDAgbWl4ZWRfcmVmPTEgbWVfcmFuZ2U9MjQgY2hyb21hX21lPTEgdHJlbGxpcz0yIDh4OGRjdD0wIGNxbT0wIGRlYWR6b25lPTIxLDExIGZh" +
+    "c3RfcHNraXA9MSBjaHJvbWFfcXBfb2Zmc2V0PS0yIHRocmVhZHM9MSBsb29rYWhlYWRfdGhyZWFkcz0xIHNsaWNlZF90aHJlYWRzPTAgbnI9MCBkZWNpbWF0ZT0xIGludGVybGFjZWQ9MCBibHVyYXlfY29tcGF0" +
+    "PTAgY29uc3RyYWluZWRfaW50cmE9MCBiZnJhbWVzPTAgd2VpZ2h0cD0wIGtleWludD0yNTAga2V5aW50X21pbj0yNSBzY2VuZWN1dD00MCBpbnRyYV9yZWZyZXNoPTAgcmNfbG9va2FoZWFkPTYwIHJjPWNyZiBt" +
+    "YnRyZWU9MSBjcmY9NDUuMCBxY29tcD0wLjYwIHFwbWluPTAgcXBtYXg9NjkgcXBzdGVwPTQgaXBfcmF0aW89MS40MCBhcT0xOjEuMDAAgAAAAI1liIIvyfyAPxphRi6JVGfPYdRIX8NDEhlDZajU3RdgScbL1scd" +
+    "qSfCw+Fjh1P+McRd7nF3RQ49sOGAFhTHlK6NK3ccaUlFxmvWvhYfCxCX+ogYsfxV3V13LgOAToIAGiRgxSigujgbR6gQZvuP+AIsXFhATwSPdi95+F/gkHjFWF0K6CQ9wBsPoiliPzIAAAANQZocX8290tIESvfq" +
+    "gAAAAAVBmioXLAAAAAVBmjsXLAAAAAtBmkkF34I6yXSpQAAAAAhBmllFyF/zfAAAAAVBmmmFywAAAAhBmnnF36lGCgAAAAhBmoiBcnrgygAAAAZBmpiRcsAAAAAIQZqooXJ6XxAAAAAGQZq4sXLAAAAAD0GayMF3" +
+    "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"
