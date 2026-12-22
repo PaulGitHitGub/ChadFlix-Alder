@@ -4915,11 +4915,9 @@ class MainActivity : Screen() {
                 append(newCountLabel(news))
                 setSpan(android.text.style.ForegroundColorSpan(HomeStyle.LIST_RED), from, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
-            val updated = at.takeIf { it > 0 }?.let(::updatedLine).orEmpty()
-            val meta = android.text.SpannableStringBuilder(counted).apply { if (updated.isNotEmpty()) append(MyListsView.DOT).append(updated) }
             // In the Index, under Letterboxd, a leading "Letterboxd" is dropped ("Watchlist"); elsewhere the full name.
             val short = name.removePrefix(getString(R.string.tab_letterboxd)).trim().ifEmpty { name }
-            return ListEntry(id, ListSource.LETTERBOXD, name, short, titles, counted, "", meta, news = news, updatedAt = at, syncs = true,
+            return ListEntry(id, ListSource.LETTERBOXD, name, short, titles, counted, "", counted, news = news, updatedAt = at, syncs = true,
                 emptyLine = getString(R.string.mylists_add_on_lbx))
         }
         val (friends, own) = lists.partition { LetterboxdLanding.group(it.first.id) == R.string.lbx_friends_watchlists }
