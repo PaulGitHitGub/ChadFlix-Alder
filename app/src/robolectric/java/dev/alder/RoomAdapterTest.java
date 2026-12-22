@@ -652,6 +652,8 @@ public class RoomAdapterTest extends RoomActivityFixture {
     private androidx.media3.common.Tracks copyTracks;
     private final List<androidx.media3.common.Player.Listener> copyListeners = new java.util.ArrayList<>();
 
+    private final List<Long> copySeeks = new java.util.ArrayList<>();
+
     /** A guest's own paused copy: a real decoder but for what a file would give it, its length and these tracks. */
     private ExoPlayer copy(List<String> audio, List<String> subtitles) {
         real = new ExoPlayer.Builder(app).build();
@@ -669,6 +671,7 @@ public class RoomAdapterTest extends RoomActivityFixture {
                     case "isCurrentMediaItemLive": return false;
                     case "addListener": copyListeners.add((androidx.media3.common.Player.Listener) args[0]); break;
                     case "removeListener": copyListeners.remove(args[0]); break;
+                    case "seekTo": copySeeks.add((Long) args[args.length - 1]); break;
                 }
                 try { return method.invoke(real, args); }
                 catch (java.lang.reflect.InvocationTargetException e) { throw e.getCause(); }
@@ -695,6 +698,17 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertEquals(audioTrack, chosen(androidx.media3.common.C.TRACK_TYPE_AUDIO));
         assertEquals(subtitleTrack, chosen(androidx.media3.common.C.TRACK_TYPE_TEXT));
         return player;
+    }
+
+    /** The screen's new video decoder ([LobbyVideoRenderer]) needs the film's first key frame, once: the player goes back for it. */
+    @Test public void theFilmFromTheLobbyIsReadAgainFromItsKeyFrameOnce() {
+        guestStarts("", List.of("fr"), List.of());
+        watching.start().resume();
+        assertNotNull(session.getPlayback());
+        assertEquals("before any move the room asks for", 1L, (long) copySeeks.get(0));
+        watching.pause().resume();
+        tick(2000);
+        assertEquals("not again on the way back to it", 1, java.util.Collections.frequency(copySeeks, 1L));
     }
 
     /** The countdown runs out on a start by [host]; [languages] is what the service adds to STATE for a TV that takes it. */
