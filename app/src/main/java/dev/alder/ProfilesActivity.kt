@@ -472,7 +472,7 @@ class ProfilesActivity : Screen() {
             text(R.string.profiles_name_colour, BODY, color = TEXT_2).marginTop(4),
             name.apply { layoutParams = LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(16) } },
             keyboard.apply { layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) } },
-            caps(R.string.profiles_portrait_colour, TUNGSTEN).marginTop(13),
+            text(R.string.profiles_portrait_colour, SMALL, bold = true, color = TEXT_2).marginTop(13),
             swatches.marginTop(7),
             error.marginTop(5),
             next.marginTop(7),

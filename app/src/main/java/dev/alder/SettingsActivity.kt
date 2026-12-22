@@ -1414,10 +1414,7 @@ class SettingsActivity : Screen() {
             clipChildren = false // a picked-up row grows a little past its column
             listOf(onScroll, offScroll).forEachIndexed { i, sc ->
                 addView(column(Gravity.START,
-                    text(sc.tag as String, SMALL, bold = true, color = TEXT).apply {
-                        gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(12), 0, dp(12), dp(4))
-                        layoutParams = LinearLayout.LayoutParams(-1, -2) // the column's full width, so the header centres over it
-                    },
+                    text(sc.tag as String, SMALL, bold = true, color = TEXT_2).apply { setPadding(dp(12), 0, dp(12), dp(4)) },
                 ).apply { addView(sc, LinearLayout.LayoutParams(-1, colH)) },
                     LinearLayout.LayoutParams(0, -2, 1f).apply { if (i == 1) marginStart = dp(8) })
             }

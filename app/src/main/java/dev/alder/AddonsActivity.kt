@@ -35,7 +35,7 @@ class AddonsActivity : Screen() {
         val height = (metrics.heightPixels / metrics.density).toInt()
         val panelWidth = (width * PANEL_W).toInt()
         list = column(Gravity.START).apply { setPadding(dp(16), dp(8), dp(16), dp(20)) }
-        helpName = caps("", TUNGSTEN).onArt()
+        helpName = text("", SMALL, bold = true, color = TEXT_2).onArt()
         helpBody = text("", BODY, color = TEXT_2).onArt()
         // A shaded pane so the note stays readable over bright art.
         help = column(Gravity.START, helpName, helpBody.marginTop(8)).apply {
@@ -162,7 +162,7 @@ class AddonsActivity : Screen() {
             move?.visibility = if (has) View.VISIBLE else View.GONE
             if (has) {
                 help.visibility = if (addon != null) View.VISIBLE else View.INVISIBLE
-                if (addon != null) { helpName.text = name.uppercase(); helpBody.text = help(addon, index) }
+                if (addon != null) { helpName.text = name; helpBody.text = help(addon, index) }
             }
         })
         contentDescription = if (addon == null) name else getString(R.string.addons_row_description, index + 1, name, role, host)
