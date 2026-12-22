@@ -439,6 +439,16 @@ public class CalendarTvTest {
      * Scenes s3, s8 and top-2…top-4: Shows I'm Watching, three shows (large, text beside); the pills on two lines with Blur Spoilers
      * (owner, 2026-12-17) with its focus order; cast A for a show; no Notify Me pill; Filters' TV rows.
      */
+    @Test public void designPicturesAtLarge() throws Exception {
+        app.getSharedPreferences("settings",0).edit().putInt("uiScale",115).commit();
+        imdbNext = "tt11280740";
+        watching();
+        movies(new JSONArray());
+        launch(true);
+        toTv();
+        shot("design-calendar-tv-large");
+    }
+
     @Test public void watchingWeek() throws Exception {
         imdbNext = "tt11280740";
         watching();

@@ -57,6 +57,14 @@ public class CwTimeTest {
         return e;
     }
 
+    @Test public void designPicturesAtLarge() throws Exception {
+        org.robolectric.RuntimeEnvironment.getApplication().getSharedPreferences("settings", 0).edit().putInt("uiScale", 115).commit();
+        String was = System.getProperty("cwFrame");
+        System.setProperty("cwFrame", "cw-row-large.png");
+        try { restingPostersShowNoTimeAndTheWidenedCardKeepsIt(); }
+        finally { if (was == null) System.clearProperty("cwFrame"); else System.setProperty("cwFrame", was); }
+    }
+
     @Test public void restingPostersShowNoTimeAndTheWidenedCardKeepsIt() throws Exception {
         MainActivity home = Robolectric.buildActivity(MainActivity.class).get();
         setField(home, "profile", new Profile("1", "Alice", 0, "fixture", null));

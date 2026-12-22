@@ -385,6 +385,63 @@ class OpenedListTest {
         assertTrue(set.maxOf { it.first } - set.minOf { it.first } > set.maxOf { it.second } - set.minOf { it.second })
     }
 
+    private fun draw(v: View, name: String) {
+        if (dir == null) return
+        val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
+        Canvas(b).apply { drawColor(Screen.BASE); v.draw(this) }
+        dir.mkdirs()
+        File(dir, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun menuPicture(name: String) { val d = menu(); idle(400); draw(d.window!!.decorView, name); d.dismiss(); idle(300) }
+
+    private fun heading(row: Any): View = callInstanceMethod<View>(row, "getView").let { texts(it).first { t -> t.text.isNotBlank() } }
+
+    private fun design(large: Boolean) {
+        val s = if (large) "large" else "normal"
+        myLists(large)
+        shot("design-mylists-$s")
+        openFrom("notify")
+        shot("design-notify-$s")
+        hold()
+        menuPicture("design-notify-hold-$s")
+        key(KeyEvent.KEYCODE_BACK); home()
+        openFrom("lbx:letterboxd-watchlist")
+        shot("design-letterboxd-$s")
+        key(KeyEvent.KEYCODE_BACK); home()
+        openFrom("wl:Weekend Picks")
+        shot("design-mixed-$s")
+        key(KeyEvent.KEYCODE_BACK); home()
+        openFrom("liked:seasons")
+        shot("design-seasons-$s")
+        key(KeyEvent.KEYCODE_BACK); home()
+        // Home's own pieces, drawn by the code Home uses: its two headings with a detail, a Hold OK menu and the Showing tile.
+        val width = home.window.decorView.width
+        val density = home.resources.displayMetrics.density
+        val board = LinearLayout(home).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Screen.BASE); setPadding(0, 16, 0, 16) }
+        setField(home, "page", getStaticField<Any>(Class.forName("dev.alder.MainActivity\$Page"), "HOME"))
+        val host = android.widget.FrameLayout(home)
+        setField(home, "content", LinearLayout(home).apply { addView(host) })
+        setField(home, "notifyHome", host)
+        callInstanceMethod<Any?>(home, "drawNotifyHome")
+        board.addView(host)
+        board.addView(callInstanceMethod<View>(callInstanceMethod<Any>(home, "calendarRow"), "getView"))
+        val tile = MediaCardView(home, "", null, null, (152 * density).toInt(), (248 * density).toInt(), home = true)
+        HomeStyle.dressTile(home, tile, "All", "All Activity", activityTile = true)
+        board.addView(tile, LinearLayout.LayoutParams((152 * density).toInt(), (248 * density).toInt()).apply { leftMargin = 66 })
+        repeat(2) {
+            board.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            board.layout(0, 0, width, board.measuredHeight)
+            idle(300)
+        }
+        draw(board, "design-home-$s")
+        home.holdMenu(WatchTitle(filmId(4), "movie", films[4].name, null, null, "2008", null, listOf("Action"), null, null))
+        menuPicture("design-home-hold-$s")
+    }
+
+    @Test fun designPictures() = design(false)
+    @Test fun designPicturesAtLarge() = design(true)
+
     @Test fun controlsAndSortLabel() = controls(false)
     @Test fun controlsAndSortLabelAtLarge() = controls(true)
 

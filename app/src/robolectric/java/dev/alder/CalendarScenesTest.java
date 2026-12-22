@@ -269,6 +269,13 @@ public class CalendarScenesTest {
     private String hero(String field) { return ((TextView)getField(activity,field)).getText().toString(); }
 
     /** Scenes s1, s5 and s6: the busy week, three lines of six; Right follows Saturday over the break; Down by column. */
+    @Test public void designPicturesAtLarge() throws Exception {
+        app.getSharedPreferences("settings",0).edit().putInt("uiScale",115).commit();
+        busy();
+        launch();
+        shot("design-calendar-large");
+    }
+
     @Test public void busyWeek() throws Exception {
         busy();
         launch();
