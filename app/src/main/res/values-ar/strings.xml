@@ -915,6 +915,7 @@
     <string name="customize_general">عام</string>
     <string name="hint_customize">اختر الصفوف التي تظهر في هذه الصفحة وترتيبها لهذا الملف الشخصي.</string>
     <string name="showing_default">(افتراضي)</string>
+    <string name="ai_row_order">ترتيب الذكاء الاصطناعي (افتراضي)</string>
     <string name="showing_trending">الرائج</string>
     <string name="showing_new_releases">الإصدارات الجديدة</string>
     <string name="showing_new_series">مسلسلات جديدة</string>

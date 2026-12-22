@@ -859,6 +859,7 @@
     <string name="customize_general">General</string>
     <string name="hint_customize">Elige qué filas aparecen en esta página y su orden para este perfil.</string>
     <string name="showing_default">(Predeterminado)</string>
+    <string name="ai_row_order">Orden de IA (predeterminado)</string>
     <string name="showing_trending">Tendencias</string>
     <string name="showing_new_releases">Novedades</string>
     <string name="showing_new_series">Series nuevas</string>
