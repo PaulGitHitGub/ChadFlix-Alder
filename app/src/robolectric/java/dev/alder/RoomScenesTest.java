@@ -1556,7 +1556,7 @@ public class RoomScenesTest {
     }
 
     @Test public void backAsksToLeaveAndEndsOnlyWhenAsked() throws Exception {
-        // A host with guests: Stay is first, then Leave, Keep It Going and End for Everyone.
+        // A host with guests: Stay is first, then Leave Room and End for Everyone.
         LobbyActivity a = lobby(host(0, false, "sam:READY", "priya:READY", "jordan:CHECKING"), null);
         press(a, KeyEvent.KEYCODE_BACK);
         Dialog leave = ShadowDialog.getLatestDialog();
@@ -1568,7 +1568,7 @@ public class RoomScenesTest {
         assertTrue("Stay stays", calls.isEmpty());
         assertFalse(leave.isShowing());
         press(a, KeyEvent.KEYCODE_BACK);
-        tap(ShadowDialog.getLatestDialog(), "Leave, Keep It Going");
+        tap(ShadowDialog.getLatestDialog(), "Leave Room");
         assertEquals(List.of("leaveRoom"), calls);
         calls.clear();
         assertNull("End Room is in Leave Room?", tagged(a.getWindow().getDecorView(), "end"));

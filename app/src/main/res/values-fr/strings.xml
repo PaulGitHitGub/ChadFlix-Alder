@@ -1013,7 +1013,6 @@
     <string name="room_start_all">Lancer pour Tous</string>
     <string name="room_choose_another">Choisir une Autre Source</string>
     <string name="room_leave">Quitter la Salle</string>
-    <string name="room_leave_keep_going">Partir, Laisser Continuer</string>
     <string name="room_end_everyone">Fermer pour Tous</string>
     <string name="room_ready">Prêt</string>
     <string name="room_not_ready">Pas Prêt</string>
