@@ -202,22 +202,16 @@ internal class MyListsView(private val s: Screen, val host: Host, topPx: Int, he
 
     // ---------- data ----------
 
-    /**
-     * The library could not load: the screen's error card ([Screen.failed]) heads the catalogue above Filter, and what
-     * might be untrue without the library (the empty cards, "Nothing Here Yet") waits. Null once it has loaded.
-     */
-    var notice: ViewGroup? = null
+    /** The library could not load (the pop-up says so): what might be untrue without it, the empty cards and "Nothing Here Yet", waits. */
+    var failed = false
         set(v) {
-            if (v === field) return
-            val had = field?.hasFocus() == true
+            if (v == field) return
             field = v
-            v?.getChildAt(1)?.tag = RETRY
             update(groups, force = true)
-            if (had && v == null) enter()
         }
 
-    /** The card's Try Again, while it is on screen (an opened list is drawn without the card). */
-    private fun retry() = notice?.getChildAt(1)?.takeIf { it.isAttachedToWindow }
+    /** Filter and Sort, the page's first stop under the top bar. */
+    fun atTop(f: View) = f in pills
 
     /** What the page shows, as one string: an update that would draw the same page is skipped (review-a SHOULD 1). */
     private var shownSig: String? = null
@@ -278,7 +272,7 @@ internal class MyListsView(private val s: Screen, val host: Host, topPx: Int, he
             val pinned = g.source == ListSource.PINNED
             val visible = sorted(g.entries.filter { e ->
                 (if (pinned) e.titles.isNotEmpty() else e.id !in pins) && (filter == 0 || e.news > 0) &&
-                    !(notice != null && e.inert && e.source != ListSource.LETTERBOXD)
+                    !(failed && e.inert && e.source != ListSource.LETTERBOXD)
             })
             if (visible.isEmpty()) return@mapNotNull null
             val count = visible.count { it.isList }
@@ -352,7 +346,7 @@ internal class MyListsView(private val s: Screen, val host: Host, topPx: Int, he
         val shownGroupsUnfiltered = shownGroups(filter = 0)
         val total = shownGroupsUnfiltered.sumOf { g -> g.entries.count { it.isList } }
         val updates = shownGroupsUnfiltered.sumOf { g -> g.entries.count { it.isList && it.news > 0 } }
-        val summary = if (total == 0) SpannableStringBuilder(if (notice == null) s.getString(R.string.mylists_nothing_here) else "")
+        val summary = if (total == 0) SpannableStringBuilder(if (!failed) s.getString(R.string.mylists_nothing_here) else "")
             else SpannableStringBuilder(s.resources.getQuantityString(R.plurals.watchlist_count, total, total)).apply {
                 if (updates > 0) {
                     append(DOT)
@@ -362,7 +356,6 @@ internal class MyListsView(private val s: Screen, val host: Host, topPx: Int, he
                 }
             }
         val defaults = s.getString(R.string.mylists_default)
-        notice?.let { column.addView(it, LinearLayout.LayoutParams(-2, -2)) }
         bar(listOf(
             Triple(s.getString(R.string.mylists_filter), s.getString(if (catFilter == 0) R.string.mylists_all_lists else R.string.mylists_with_updates_option), catFilter != 0),
             Triple(s.getString(R.string.list_sort), sortNames()[catSort].takeIf { catSort != 0 } ?: defaults, catSort != 0),
@@ -536,7 +529,11 @@ internal class MyListsView(private val s: Screen, val host: Host, topPx: Int, he
             row.addView(p, LinearLayout.LayoutParams(-2, u(56)).apply { if (i > 0) marginStart = u(16) })
         }
         row.addView(View(s), LinearLayout.LayoutParams(0, 1, 1f))
-        row.addView(text(right, 28, 600, Screen.TEXT).apply { setSingleLine(); gravity = Gravity.END or Gravity.CENTER_VERTICAL },
+        row.addView(text(right, 28, 600, Screen.TEXT).apply {
+            setSingleLine(); gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            tag = "list-summary"
+            if (NotifyMe.errorUp) visibility = View.INVISIBLE
+        },
             LinearLayout.LayoutParams(-2, u(56)))
         column.addView(row, LinearLayout.LayoutParams(-1, u(56)).apply { if (column.childCount > 0) topMargin = u(33) })
     }
@@ -652,7 +649,6 @@ internal class MyListsView(private val s: Screen, val host: Host, topPx: Int, he
         val f = findFocus() ?: return false
         val ok = event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || event.keyCode == KeyEvent.KEYCODE_ENTER
         if (ok) {
-            if (f === retry()) return false // an ordinary button: Android presses it
             if (down && event.repeatCount == 0) okDown = true
             else if (down && event.repeatCount == 1 && okDown) { okDown = false; hold(f) }
             else if (!down && okDown) { okDown = false; click(f) }
@@ -673,8 +669,8 @@ internal class MyListsView(private val s: Screen, val host: Host, topPx: Int, he
         }
     }
 
-    /** Down from the top bar: Try Again while the card is up, else the bar's pill you left (then Down again, the card you left). */
-    fun enter() { (retry() ?: pills.getOrNull(lastPill) ?: pills.firstOrNull() ?: navRows.firstOrNull()?.views?.firstOrNull())?.requestFocus() }
+    /** Down from the top bar: the bar's pill you left (then Down again, the card you left). */
+    fun enter() { (pills.getOrNull(lastPill) ?: pills.firstOrNull() ?: navRows.firstOrNull()?.views?.firstOrNull())?.requestFocus() }
 
     private fun move(f: View, dx: Int, dy: Int): Boolean {
         val idx = indexRows.indexOfFirst { it.view === f }
@@ -686,21 +682,12 @@ internal class MyListsView(private val s: Screen, val host: Host, topPx: Int, he
             }
             return true
         }
-        val retry = retry()
-        if (f === retry) {
-            when {
-                dx < 0 -> toIndex()
-                dy < 0 -> host.toNav()
-                dy > 0 -> pills.getOrNull(lastPill)?.requestFocus()
-            }
-            return true
-        }
         val p = pills.indexOf(f)
         if (p >= 0) {
             when {
                 dx < 0 -> if (p == 0) toIndex() else pills[p - 1].requestFocus()
                 dx > 0 -> pills.getOrNull(p + 1)?.requestFocus()
-                dy < 0 -> if (retry != null) retry.requestFocus() else host.toNav()
+                dy < 0 -> host.toNav()
                 dy > 0 -> (lastContent?.let { column.findViewWithTag<View>(it) } ?: navRows.firstOrNull()?.views?.firstOrNull())?.requestFocus()
             }
             return true
@@ -793,7 +780,7 @@ internal class MyListsView(private val s: Screen, val host: Host, topPx: Int, he
             (leftFrom?.let { column.findViewWithTag<View>(it) } ?: pills.getOrNull(lastPill) ?: navRows.firstOrNull()?.views?.firstOrNull())?.requestFocus()
             return
         }
-        lastContent = (f.tag as? String)?.takeIf { side.inside(f, column) && f !in pills && f !== retry() } ?: lastContent
+        lastContent = (f.tag as? String)?.takeIf { side.inside(f, column) && f !in pills } ?: lastContent
         host.toNav()
         scrollToY(0)
         markIndex()
@@ -845,7 +832,6 @@ internal class MyListsView(private val s: Screen, val host: Host, topPx: Int, he
 
     companion object {
         const val DOT = " · "
-        private const val RETRY = "retry" // Try Again's tag: a redraw puts the remote back on it
     }
 }
 

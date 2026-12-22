@@ -890,6 +890,15 @@
     <string name="notify_off_theaters">In theaters now — no non-cam source found from your add-ons yet.</string>
     <string name="notify_off_dated">No non-cam source found from your add-ons yet.</string>
     <string name="notify_ready_now">Ready Now</string>
+    <string name="popup_check_connection">Check your connection.</string>
+    <string name="popup_service_busy">The service is busy.</string>
+    <string name="popup_service_unavailable">The service is unavailable.</string>
+    <string name="popup_unreadable_reply">We couldn’t read the reply.</string>
+    <string name="popup_send_report">Send a report from Settings.</string>
+    <plurals name="popup_addons_failed">
+        <item quantity="one">%1$d Add-On Couldn\'t Load</item>
+        <item quantity="other">%1$d Add-Ons Couldn\'t Load</item>
+    </plurals>
     <string name="notify_tomorrow">Tomorrow</string>
     <string name="notify_when">%1$s (%2$s)</string>
     <string name="notify_non_cam">Non-Cam</string>

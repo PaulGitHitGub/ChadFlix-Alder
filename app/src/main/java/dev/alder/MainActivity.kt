@@ -621,7 +621,55 @@ class MainActivity : Screen() {
     private var discoverLoaded = false // the profile's saved choice has been read
     private val discoverChips = mutableListOf<TextView>()
     private var pageWarning: View? = null
-    private lateinit var warningHost: FrameLayout
+    private var alone: View? = null // the error of a page with nothing to browse, in the middle
+    private var retriedAlone = false // its Try Again was pressed: if it fails again, the new card takes the remote
+    private fun dropAlone() { alone?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }; alone = null; pageWarning = null }
+    private fun clearProblem() { NotifyMe.solved(this); dropAlone() }
+
+    /** The banner while the page has something to browse, else the card in the middle; a row arriving later moves it. */
+    private fun problemOnPage(message: String, failed: Int = 1, retry: () -> Unit) {
+        fun browsable() = myLists != null || rows.any { it.cards.isNotEmpty() && it.view.isAttachedToWindow && it.view.isShown }
+        val held = alone?.hasFocus() == true // the card being replaced had the remote
+        dropAlone()
+        if (browsable()) {
+            if (held) firstRow()?.focusFirst()
+            return NotifyMe.problem(this, message, failed, retry)
+        }
+        NotifyMe.solved(this)
+        val card = problemCentred(message) { retriedAlone = true; retry() }
+        alone = card
+        val go = card.getChildAt(1)
+        pageWarning = go
+        // The window's observer, both ways: a removed card's own is another one, and the listener would stay.
+        window.decorView.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                if (alone !== card) window.decorView.viewTreeObserver.removeOnPreDrawListener(this)
+                else if (browsable()) {
+                    window.decorView.viewTreeObserver.removeOnPreDrawListener(this)
+                    val had = go.hasFocus()
+                    dropAlone()
+                    if (had) firstRow()?.focusFirst()
+                    NotifyMe.problem(this@MainActivity, message, failed, retry)
+                }
+                return true
+            }
+        })
+        go.post {
+            if (go.isAttachedToWindow && (held || retriedAlone || (!focusedSomething && !header.hasFocus()))) go.requestFocus()
+            retriedAlone = false
+        }
+    }
+
+    override fun underBar(focus: View, key: Int): Boolean {
+        if (mode != Mode.BROWSE || activityCatalog != null) return false
+        if (key == KeyEvent.KEYCODE_DPAD_DOWN) return header.hasFocus()
+        if (page == Page.LIBRARY) return myLists?.atTop(focus) == true
+        if (genreStrip.hasFocus()) return true
+        val chips = pageChip()?.isShown == true
+        if (focus === heroResume) return !chips
+        if (chips || heroActions.visibility == View.VISIBLE) return false // one of those comes first on the way up
+        return firstRow()?.view?.let { isInside(focus, it) } == true
+    }
     private var mode = Mode.BROWSE
     private var libraryById: Map<String, JSONObject> = emptyMap()
     private var continuingIds: Set<String> = emptySet()
@@ -1079,10 +1127,6 @@ class MainActivity : Screen() {
             }
             addView(nextRowHint, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply {
                 rightMargin = dp(PAD); bottomMargin = dp(CAPTION_BOTTOM + 5)
-            })
-            warningHost = FrameLayout(context).apply { clipChildren = false; clipToPadding = false }
-            addView(warningHost, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply {
-                topMargin = dp(HEADER_H + 54); rightMargin = dp(PAD)
             })
             // Sits on the row band, so a larger font size grows it upwards into the art, never down into the rows.
             addView(browseInfo(), FrameLayout.LayoutParams(dp(HERO_W + 2 * FOCUS_ROOM), -2, Gravity.BOTTOM).apply {
@@ -1783,7 +1827,7 @@ class MainActivity : Screen() {
         if (page == Page.LIBRARY && mode == Mode.BROWSE) myLists?.let { if (it.key(event, header.hasFocus())) return true }
         // Back from the rows goes up, not out: to the chips on a page that has them (a genre jump left you deep in
         // the page), else to the open page's name. Back from there leaves as usual.
-        if (event.keyCode == KeyEvent.KEYCODE_BACK && mode == Mode.BROWSE && scroller.hasFocus()) {
+        if (event.keyCode == KeyEvent.KEYCODE_BACK && mode == Mode.BROWSE && (scroller.hasFocus() || alone?.hasFocus() == true)) {
             if (event.action == KeyEvent.ACTION_UP) {
                 revealLeadingNotices()
                 val chip = pageChip()
@@ -3170,8 +3214,7 @@ class MainActivity : Screen() {
             browseInfo.translationX += previousShift - sideShift
         }
         content.removeAllViews()
-        warningHost.removeAllViews()
-        pageWarning = null
+        clearProblem()
         rows.forEach { r -> if (r !in heldRows) r.cards.forEach { it.unload() } }
         rows.clear()
         plannedRailSections = null
@@ -3216,28 +3259,33 @@ class MainActivity : Screen() {
         val key = profile.authKey
 
         // Keep cached rows visible if a refresh fails.
-        var failure: View? = null
+        var failure: Any? = null // this load's failure, while it stands
+        var fromAddons = false // it was the add-ons', so their answer takes it away
+        var tellCatalogs: () -> Unit = {} // a catalog's own failure, told once the page's is gone
         fun failedToLoad(error: Throwable) {
             forgetIfSessionGone(error, "page ${p.label}")
             if (failure != null || isFinishing) return
             val reason = failureOf(error)
             FailureLog.record(FailureLog.Operation.CATALOG, reason)
-            val view = failed(failureMessage(if (p == Page.HOME || p == Page.LIBRARY || grid) R.string.library_load_failed else R.string.home_unreachable,
-                reason)) { showPage(page); myLists?.enter() } // My Lists: the highlight waits on Filter for the answer
-            failure = view
-            val lists = myLists // My Lists heads its list column with the card, so the arrows reach it
-            if (lists != null) lists.notice = view
-            else content.addView(view, 0, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(PAD) })
+            val message = failureMessage(if (p == Page.HOME || p == Page.LIBRARY || grid) R.string.library_load_failed else R.string.home_unreachable, reason)
+            val token = Any()
+            failure = token
+            myLists?.failed = true
             continueSlot?.takeIf { it.parent == null }?.let { content.addView(it, 0) }
             openingSettled(continueToo = true) // nothing more to wait for: the message shows at once
-            // On My Lists a remote already moved is left where it is.
-            view.post { if (view.isAttachedToWindow && !focusedSomething && !(lists != null && touched) && !header.hasFocus()) view.getChildAt(1).requestFocus() }
+            // Once what is kept on the TV is drawn: that decides between the banner and the card. My Lists: the highlight
+            // then waits on Filter for the answer.
+            content.post { if (failure === token && g == generation) problemOnPage(message) { showPage(page); myLists?.enter() } }
         }
         fun clearFailure() {
-            failure?.let(content::removeView)
-            myLists?.notice = null
+            val stood = failure != null
+            if (stood) clearProblem()
+            retriedAlone = false
+            myLists?.failed = false
             failure = null
+            if (stood) tellCatalogs()
         }
+        fun pageFailed() = failure != null // catalogStatus has a parameter of the same name
 
         if (p == Page.HOME || p == Page.LIBRARY || p.hasGenreShortcuts) { // ChadFlix: Continue Watching tops Movies and Shows too
             val savedLists = p == Page.LIBRARY
@@ -3344,7 +3392,7 @@ class MainActivity : Screen() {
                         clearFailure()
                         show(it, force = true)
                         if (savedLists) NotifyChecks.startEpisodes(this, profile, it.list)
-                    }) { failedToLoad(it) }
+                    }) { fromAddons = false; failedToLoad(it) }
                 }
             }
             ask()
@@ -3411,7 +3459,6 @@ class MainActivity : Screen() {
         val foreignVotes = Settings.foreignVotes(this)
         answers.keys.removeAll { k -> k.split('\u0000').getOrNull(2)?.let { turnsDaily(it) && it.substringAfterLast('@', "$today") != "$today" } == true }
         var noCatalogs: View? = null
-        var catalogWarning: View? = null
         val catalogFailures = linkedMapOf<String, Failure>()
         val failedAddons = linkedMapOf<String, String>() // row key to the add-on whose catalog failed
         var builtFrom: List<Pair<String, String>>? = null
@@ -3432,15 +3479,12 @@ class MainActivity : Screen() {
             else if (previous != null) FailureLog.record(FailureLog.Operation.CATALOG, previous, recovered = true)
             val message = catalogMessage()
             if (message == oldMessage) return
-            val restoreFocus = catalogWarning?.hasFocus() == true
-            catalogWarning?.let(warningHost::removeView)
-            catalogWarning = message?.let {
-                failed(it) { showPage(p) }.also { card ->
-                    warningHost.addView(card, FrameLayout.LayoutParams(dp(320), -2))
-                    if (restoreFocus) card.getChildAt(1).requestFocus()
-                }
-            }
-            pageWarning = catalogWarning?.let { (it as android.view.ViewGroup).getChildAt(1) }
+            if (pageFailed()) return // the page's own failure is the one message; its Try Again reloads these too
+            if (message == null) { clearProblem(); retriedAlone = false }
+            else tellCatalogs()
+        }
+        tellCatalogs = {
+            catalogMessage()?.let { problemOnPage(it, failedAddons.values.filter { name -> name.isNotBlank() }.distinct().size) { showPage(p) } }
         }
         fun build(addons: List<Addon>) {
             if (g != generation) return
@@ -3475,8 +3519,7 @@ class MainActivity : Screen() {
             catalogSlots.clear()
             noCatalogs?.let(content::removeView)
             noCatalogs = null
-            catalogWarning?.let(warningHost::removeView)
-            catalogWarning = null
+            if (catalogFailures.isNotEmpty() && !pageFailed()) clearProblem()
             catalogFailures.clear()
             failedAddons.clear()
             val featuredHome = p == Page.HOME && Settings.featuredHome(this@MainActivity)
@@ -4060,9 +4103,10 @@ class MainActivity : Screen() {
             background({ Stremio.addons(key, refresh = true) }) { r ->
                 if (g == generation && request == addonRequest) r.fold({
                     catalogStatus("add-ons", null)
+                    if (fromAddons) { fromAddons = false; clearFailure() }
                     build(it)
                 }) {
-                    if (builtFrom == null && p != Page.HOME) failedToLoad(it)
+                    if (builtFrom == null && p != Page.HOME) { if (failure == null) fromAddons = true; failedToLoad(it) }
                     else {
                         if (builtFrom == null) openingSettled()
                         forgetIfSessionGone(it, "add-ons")
@@ -4167,6 +4211,7 @@ class MainActivity : Screen() {
         rows.forEach { r -> r.cards.forEach { it.unload() } }
         rows.clear()
         content.removeAllViews()
+        clearProblem()
         val media = discover.media
         background({
             discoverLists.getOrPut(media) { Tmdb.genres(media) to runCatching { Tmdb.services(media) }.getOrDefault(emptyList()) }
@@ -4175,9 +4220,7 @@ class MainActivity : Screen() {
             r.fold({ (genres, services) -> discoverGrid(g, genres, services) }) { e ->
                 FailureLog.record(FailureLog.Operation.CATALOG, failureOf(e))
                 content.removeAllViews()
-                val retry = failed(failureMessage(R.string.catalog_incomplete, failureOf(e))) { showDiscover(++generation) }
-                content.addView(retry, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(PAD) })
-                retry.post { if (retry.isAttachedToWindow && currentFocus == null) retry.getChildAt(1).requestFocus() }
+                problemOnPage(failureMessage(R.string.catalog_incomplete, failureOf(e))) { showDiscover(++generation) }
             }
         }
     }
@@ -4245,8 +4288,7 @@ class MainActivity : Screen() {
         rows.forEach { r -> r.cards.forEach { it.unload() } }
         rows.clear()
         content.removeAllViews()
-        warningHost.removeAllViews()
-        pageWarning = null
+        clearProblem()
         scroller.scrollTo(0, 0)
         last = null
         cardUnderline.visibility = View.INVISIBLE
@@ -4296,8 +4338,7 @@ class MainActivity : Screen() {
                     FailureLog.record(FailureLog.Operation.CATALOG, reason)
                     if (rows.isEmpty()) {
                         content.removeAllViews()
-                        content.addView(failed(failureMessage(R.string.catalog_incomplete, reason)) { discoverGrid(g, genres, services) },
-                            LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(PAD) })
+                        problemOnPage(failureMessage(R.string.catalog_incomplete, reason)) { discoverGrid(g, genres, services) }
                     }
                 }
             }

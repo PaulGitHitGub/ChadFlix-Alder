@@ -443,6 +443,7 @@ class DetailsActivity : Screen() {
     private var rowWords: TextView? = null
     private var upFrom = HeroControlFocus.PLAY // the word button the icons' Down and the faces' Up go to, across rebuilds
     private var plot: TextView? = null
+    private var problemCard: View? = null // the title didn't load: the card in the middle of the page
     // ChadFlix: the column fades in once (option A); later arrivals ease in where they belong instead of rebuilding it.
     private var revealed = false
     private lateinit var heroMetadata: LinearLayout
@@ -809,6 +810,8 @@ class DetailsActivity : Screen() {
         togetherButton = null
         startOverButton = null
         hero.removeAllViews()
+        problemCard?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        problemCard = null
         (endsAt.parent as? ViewGroup)?.removeView(endsAt) // the replaced column's
         val title = text(m?.name ?: name, SERIF_HERO, serif = true).onArt().apply {
             // ChadFlix: top-pinned, so the text starts at 51 dp whether the box wrapped it or is still 68 dp.
@@ -909,9 +912,8 @@ class DetailsActivity : Screen() {
         if (m == null) {
             endsLeftMs = 0L
             showEnds()
-            val error = failed(failure?.let { failureMessage(R.string.details_load_failed, it) }
-                ?: getString(R.string.details_load_failed)) { recreate() }
-            stack.addView(error.marginTop(16))
+            val words = failure?.let { failureMessage(R.string.details_load_failed, it) } ?: getString(R.string.details_load_failed)
+            val error = problemCentred(words) { recreate() }.also { problemCard = it }
             error.post { if (!anyOverlayOpen() && error.isAttachedToWindow) error.getChildAt(1).requestFocus() }
         } else {
             // A certificate or scores arriving later change the line in place: fading the whole line again blinked it.

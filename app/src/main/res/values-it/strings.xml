@@ -1298,4 +1298,13 @@
     <string name="notif_star">%1$s stella</string>
     <string name="notif_signed_out">Disconnesso</string>
     <string name="notif_sign_in_keep">Accedi per continuare i controlli</string>
+    <string name="popup_check_connection">Controlla la connessione.</string>
+    <string name="popup_service_busy">Il servizio è occupato.</string>
+    <string name="popup_service_unavailable">Il servizio non è disponibile.</string>
+    <string name="popup_unreadable_reply">Impossibile leggere la risposta.</string>
+    <string name="popup_send_report">Invia una segnalazione dalle Impostazioni.</string>
+    <plurals name="popup_addons_failed">
+        <item quantity="one">%1$d add-on non caricato</item>
+        <item quantity="other">%1$d add-on non caricati</item>
+    </plurals>
 </resources>

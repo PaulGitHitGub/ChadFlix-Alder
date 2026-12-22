@@ -1486,22 +1486,25 @@ public class NotifyCenterScenesTest {
         feed(home, List.of(theo, maya));
         waitFor(() -> NotifyLog.INSTANCE.rows(store).size() == rows + 1);
         assertEquals("Film Two", NotifyLog.INSTANCE.read(store).get(0).getName());
-        assertNull(getField(NotifyMe.INSTANCE, "notice")); // the default level: no banner for a friend
+        assertNull(notification()); // the default level: no banner for a friend
         feed(home, List.of(theo, maya)); // the same feed again: nothing new
         idle(300);
         assertEquals(rows + 1, NotifyLog.INSTANCE.rows(store).size());
         prefs.edit().putString("popupBanner", "all").commit();
         feed(home, List.of(sam, theo, maya));
-        waitFor(() -> getField(NotifyMe.INSTANCE, "notice") != null);
+        waitFor(() -> notification() != null);
         NotifyMe.INSTANCE.hide();
         // Signed out: one row, and at All Alerts its banner (review S2); signed in again, it goes.
         feed(home, List.of(entry("letterboxd-session-expired", "Session Expired", "Sign in again")));
         waitFor(() -> find(store, "signin:letterboxd") != null);
-        waitFor(() -> getField(NotifyMe.INSTANCE, "notice") != null);
+        waitFor(() -> notification() != null);
         NotifyMe.INSTANCE.hide();
         feed(home, List.of(sam, theo, maya));
         waitFor(() -> find(store, "signin:letterboxd") == null);
     }
+
+    /** The notification in the corner; Home here is offline, and its own error card shares the place. */
+    private Object notification() { return NotifyMe.INSTANCE.getErrorUp() ? null : getField(NotifyMe.INSTANCE, "notice"); }
 
     private void feed(MainActivity home, List<Meta> metas) {
         callInstanceMethod(home, "friendCount", ClassParameter.from(List.class, metas), ClassParameter.from(boolean.class, false));
@@ -1515,24 +1518,24 @@ public class NotifyCenterScenesTest {
         int rows = NotifyLog.INSTANCE.rows(store).size();
         prefs.edit().putBoolean("showing:Notifications:notifyAlerts@p1", false).commit();
         arrive(home, store, List.of(ray));
-        assertNull(getField(NotifyMe.INSTANCE, "notice"));
+        assertNull(notification());
         assertNull(find(store, "tt9000009"));
         // Off also hides the films already in the center, and the bell follows; nothing is deleted (review S1).
         for (NotifyFilm f : NotifyLog.INSTANCE.read(store)) if (f.getEpisode() == null) assertFalse(visibleIn(store, f));
         EpisodeNotice ep = episode("tt8000005", 1005, "Shōgun", "shogun", 2, 1, "Rising Tide", now, true);
         prefs.edit().putBoolean("showing:Notifications:notifyAlerts@p1", true).putBoolean("episodeAlerts@p1", false).commit();
         arrive(home, store, List.of(ep.card()));
-        assertNull(getField(NotifyMe.INSTANCE, "notice"));
+        assertNull(notification());
         assertNull(find(store, ep.card().getId()));
         // Bell Only: the row and the count, no banner. The default level: the banner too.
         prefs.edit().putBoolean("episodeAlerts@p1", true).putString("popupBanner", "bell").commit();
         arrive(home, store, List.of(ray));
-        assertNull(getField(NotifyMe.INSTANCE, "notice"));
+        assertNull(notification());
         assertEquals("Ray Gunn", logged(store, "tt9000009").getName());
         assertEquals(rows + 1, NotifyLog.INSTANCE.rows(store).size());
         prefs.edit().putString("popupBanner", "default").commit();
         arrive(home, store, List.of(ep.card()));
-        assertNotNull(getField(NotifyMe.INSTANCE, "notice"));
+        assertNotNull(notification());
         NotifyMe.INSTANCE.hide();
     }
 

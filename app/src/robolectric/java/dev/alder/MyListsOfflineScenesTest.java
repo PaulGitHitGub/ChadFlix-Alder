@@ -42,8 +42,8 @@ import static org.robolectric.Shadows.shadowOf;
 import static org.robolectric.util.ReflectionHelpers.*;
 
 /**
- * My Lists when the Stremio library cannot load: the error card heads the list column and the arrows reach it, nothing
- * untrue shows under it, and the highlight lands well after Try Again. Stremio and Stremboxd are a loopback fixture that can
+ * My Lists when the Stremio library cannot load: the error waits under the top bar, a stop between the bar and Filter,
+ * nothing untrue shows under it, and the highlight lands well after Try Again. Stremio and Stremboxd are a loopback fixture that can
  * drop the library answer, the add-on answers, or both. With -PvoiceFrames=<dir>, the scenes are saved at 1920 x 1080.
  */
 @RunWith(RobolectricTestRunner.class)
@@ -270,19 +270,13 @@ public class MyListsOfflineScenesTest {
         return null;
     }
 
-    private ViewGroup card() {
-        TextView words = find(home.getWindow().getDecorView(), ERROR);
-        assertNotNull("The error card is on screen", words);
-        return (ViewGroup) words.getParent();
-    }
-
     private View focus() { return home.getWindow().getDecorView().findFocus(); }
 
     private String where() {
         View f = focus();
         if (f == null) return "nothing";
         if (bar().containsValue(f)) return "top bar: " + ((TextView) f).getText();
-        if (cards() > 0 && f == card().getChildAt(1)) return "Try Again";
+        if (f.getContentDescription() != null && f.getContentDescription().toString().endsWith("Try Again")) return "Try Again";
         if (f.getTag() instanceof String && !((String) f.getTag()).isEmpty()) return (String) f.getTag();
         return f.getClass().getSimpleName();
     }
@@ -309,7 +303,7 @@ public class MyListsOfflineScenesTest {
     private void up(String there) { expect(KeyEvent.KEYCODE_DPAD_UP, there); }
     private void down(String there) { expect(KeyEvent.KEYCODE_DPAD_DOWN, there); }
 
-    /** The arrows around the card: the tab, Try Again, Filter and back; Left to the Index; Back to the tab. */
+    /** The arrows around the message: the tab, Try Again, Filter and back; Left and Right stay; Back to the tab. */
     private void walkTheCard() {
         String tab = "top bar: My Lists";
         assertEquals("Arriving leaves the remote in the top bar", tab, where());
@@ -321,8 +315,7 @@ public class MyListsOfflineScenesTest {
         press(KeyEvent.KEYCODE_DPAD_RIGHT);
         assertEquals("Try Again", where());
         press(KeyEvent.KEYCODE_DPAD_LEFT);
-        assertTrue(where(), where().startsWith("src:"));
-        expect(KeyEvent.KEYCODE_BACK, "Try Again");
+        assertEquals("Try Again", where());
         expect(KeyEvent.KEYCODE_BACK, tab);
     }
 
@@ -362,14 +355,6 @@ public class MyListsOfflineScenesTest {
         return new Rect(at[0], at[1], at[0] + v.getWidth(), at[1] + v.getHeight());
     }
 
-    /** The card heads the list column: level with Filter, above it, not over it. */
-    private void assertCardHeadsTheColumn() {
-        Rect card = rect(card()), filter = rect(view().findViewWithTag("pill:1"));
-        Rect heading = rect(find(view(), "Watchlists"));
-        assertTrue(card + " above " + filter, card.bottom < filter.top);
-        assertEquals("The card starts where the column does", heading.left, card.left);
-    }
-
     private void shot(String name) throws Exception {
         idle(700);
         String dir = System.getProperty("voiceFrames");
@@ -380,9 +365,11 @@ public class MyListsOfflineScenesTest {
         try (FileOutputStream out = new FileOutputStream(new File(dir, name + ".png"))) { b.compress(Bitmap.CompressFormat.PNG, 100, out); }
     }
 
+    /** From the top bar to Try Again by remote, and press it. */
     private void ok() {
-        assertTrue(card().getChildAt(1).requestFocus());
+        assertTrue(nav().requestFocus());
         idle(400);
+        down("Try Again");
         press(KeyEvent.KEYCODE_DPAD_CENTER);
     }
 
@@ -400,7 +387,11 @@ public class MyListsOfflineScenesTest {
 
     @Test public void startPageHasTheSameArrows() throws Exception {
         openFailed(false, false);
-        assertEquals("Try Again", where());
+        // The start page leaves the remote where it does with the library loaded: the message never takes it.
+        assertNotEquals("Try Again", where());
+        assertTrue(nav().requestFocus());
+        idle(400);
+        down("Try Again");
         down("pill:0");
         up("Try Again");
         up("top bar: My Lists");
@@ -415,7 +406,6 @@ public class MyListsOfflineScenesTest {
         assertEquals(1, cards());
         assertTrue("New Watchlist works offline", shows(NEW_WATCHLIST));
         assertFalse(shows("card:notify:none"));
-        assertCardHeadsTheColumn();
         press(KeyEvent.KEYCODE_DPAD_DOWN);
         shot("nothing-saved" + (large ? "-large" : ""));
     }
@@ -433,7 +423,8 @@ public class MyListsOfflineScenesTest {
         for (String kept : List.of("card:wl:Weekend Movies", "card:lbx:letterboxd-watchlist", "card:notify", "card:liked:movie",
                 "card:liked:series", "card:lbx:letterboxd-list-horror", NEW_WATCHLIST)) assertTrue(kept, shows(kept));
         assertNotNull("The pins stay", view().findViewWithTag("head:PINNED"));
-        assertCardHeadsTheColumn();
+        assertTrue(nav().requestFocus());
+        idle(400);
         press(KeyEvent.KEYCODE_DPAD_DOWN);
         shot("saved-lists" + (large ? "-large" : ""));
         assertEquals("Try Again", where());
@@ -441,7 +432,7 @@ public class MyListsOfflineScenesTest {
         down("card:wl:Weekend Movies");
         up("pill:0");
         up("Try Again");
-        // A list opened and closed again: the card is back at the top, the remote on the list it came from.
+        // A list opened and closed again: the message is back, the remote on the list it came from.
         down("pill:0");
         down("card:wl:Weekend Movies");
         press(KeyEvent.KEYCODE_DPAD_CENTER);
@@ -472,7 +463,6 @@ public class MyListsOfflineScenesTest {
         assertNothingUntrue();
         assertEquals(1, cards());
         assertTrue(shows(NEW_WATCHLIST));
-        assertCardHeadsTheColumn();
         walkTheCard();
         assertTrue(arrowsReachTryAgain());
     }
@@ -526,7 +516,7 @@ public class MyListsOfflineScenesTest {
             await("another try", () -> server.libraryAsked > asked && cards() > 0);
             settle();
             assertEquals(1, cards());
-            assertEquals("Try Again", where());
+            assertEquals("The remote waits on Filter", "pill:0", where());
         }
         assertNothingUntrue();
     }
@@ -550,7 +540,7 @@ public class MyListsOfflineScenesTest {
 
     @Test public void successfulRetryLandsOnFilterWithSavedLists() throws Exception { retrySucceeds(true, true); }
 
-    /** Coming back from a title asks again: the card goes by itself, and the remote on it moves to Filter. */
+    /** Coming back from a title asks again: the message goes by itself, and the remote on it returns where it was. */
     @Test public void laterSuccessTakesTheCardAway() throws Exception {
         openFailed(false, true);
         press(KeyEvent.KEYCODE_DPAD_DOWN);
@@ -561,7 +551,7 @@ public class MyListsOfflineScenesTest {
         await("the library", () -> shows("card:liked:movie"));
         settle();
         assertEquals(0, cards());
-        assertEquals("pill:0", where());
+        assertEquals("top bar: My Lists", where());
     }
 
     /** A slow network: a remote already down in the lists stays there; the card arrives above, reachable by Up. */
@@ -586,6 +576,6 @@ public class MyListsOfflineScenesTest {
         again.countDown();
         await("the error card", () -> cards() > 0);
         settle();
-        assertEquals("Try Again", where());
+        assertEquals("pill:0", where());
     }
 }

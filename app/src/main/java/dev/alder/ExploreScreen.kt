@@ -162,6 +162,7 @@ abstract class ExploreScreen : Screen() {
     private lateinit var menuLayer: View
     private lateinit var pickerHost: FrameLayout
     private var menuOpen = false
+    override val boxOpen get() = menuOpen
     private var pickerBack: (() -> Unit)? = null
     private var pageToken = 0 // counts the pop-up's pages: a pick that opened none goes back to its first
     private var peopleToken = 0
@@ -1004,6 +1005,7 @@ abstract class ExploreScreen : Screen() {
         var done = false
         var loading = false
         var failure: View? = null
+        NotifyMe.solved(this) // the list or filter before this one is gone, and its message with it
         val grid = PosterGrid()
         browsed = grid to q
         val cols = grid.cols
@@ -1044,7 +1046,7 @@ abstract class ExploreScreen : Screen() {
                 result.fold({ page ->
                     val reachable = minOf(page.count, 500 * 20) // TMDb's last accessible page is 500.
                     plannedGridLines = if (reachable > 0 && !page.last) 1 + (reachable - 1) / cols else 0
-                    failure?.let(results::removeView)
+                    failure?.let { results.removeView(it); NotifyMe.solved(this) }
                     failure = null
                     if (next == 1 && page.metas == null) ExploreCatalogue.warmPeople(q.movie) // the Directors & Cast pop-up's list, built ahead
                     done = page.last
@@ -1132,17 +1134,16 @@ abstract class ExploreScreen : Screen() {
                     if (catalogueCards.isEmpty()) clearInfo()
                     // One card for a failed page, whichever page. Retry on a later page asks for that page again and
                     // keeps the viewer's place; on the first it rebuilds the results, so the remote waits in the hero.
-                    val message = if (letterboxdList) getString(R.string.lbx_unavailable, listName) else getString(R.string.search_popular_unavailable)
-                    if (failure == null) failure = failed(message) {
-                        if (next == 1) {
-                            heroButton.requestFocus()
-                            refreshCatalogue()
-                            if (letterboxdList && !heroButton.isShown) resultsScroll.requestFocus()
-                        }
-                        else { catalogueCards.lastOrNull()?.requestFocus(); more() }
+                    val message = if (letterboxdList) listUnavailable(listName) else getString(R.string.search_popular_unavailable)
+                    // Titles to browse: the banner, whose OK leaves the remote where it was. None: the card in their place.
+                    if (failure == null) failure = if (catalogueCards.isNotEmpty()) View(this).also { NotifyMe.problem(this, message) { more() } }
+                    else problemAlone(message) {
+                        heroButton.requestFocus()
+                        refreshCatalogue()
+                        if (letterboxdList && !heroButton.isShown) resultsScroll.requestFocus()
                     }.also {
-                        results.addView(it)
-                        if (letterboxdList && catalogueCards.isEmpty() && !heroButton.isShown) it.requestFocus()
+                        results.addView(it, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(48) })
+                        if (letterboxdList && !heroButton.isShown) it.requestFocus()
                     }
                 })
             }
@@ -2047,6 +2048,7 @@ abstract class ExploreScreen : Screen() {
         pickerBack = back
         if (!menuOpen) {
             menuOpen = true
+            NotifyMe.stepAside()
             menuLayer.visibility = View.VISIBLE
             menuLayer.alpha = 0f
             menuLayer.enter().alpha(1f).start()
@@ -2158,6 +2160,7 @@ abstract class ExploreScreen : Screen() {
         menuLayer.animate().cancel() // a fade-in still running
         menuLayer.visibility = View.GONE
         pickerHost.removeAllViews()
+        NotifyMe.restore()
     }
 
     /** Back (or Left on a Year page) with the pop-up open: its page before, or closed. */
