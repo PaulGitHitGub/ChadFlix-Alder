@@ -758,6 +758,7 @@
     <string name="failure_advice_timeout">Check your connection and try again.</string>
     <string name="failure_advice_address">Check your connection and try again.</string>
     <string name="failure_advice_connection">Check your connection and try again.</string>
+    <string name="failure_local_server">Stremio isn’t running on this TV. Open it, then come back.</string>
     <string name="failure_advice_secure">Check the date and time on your TV.</string>
     <string name="failure_advice_busy">The service is busy. Try again in a minute.</string>
     <string name="failure_advice_server">The service is unavailable. Try again later.</string>

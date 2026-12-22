@@ -335,8 +335,9 @@ class StreamsActivity : Screen() {
             addons.forEachIndexed { i, addon ->
                 background({ addon.streams(type, videoId, allowTorrents = supportsTorrentPlayback) }) { streams ->
                     streams.exceptionOrNull()?.let { e ->
-                        failures[i] = e
-                        FailureLog.record(FailureLog.Operation.ADD_ON, failureOf(e))
+                        val failure = if (refusedHere(addon.transportUrl, e)) LocalServerDown(e) else e
+                        failures[i] = failure
+                        FailureLog.record(FailureLog.Operation.ADD_ON, failureOf(failure))
                     }
                     torrents[i] = streams.getOrNull()?.torrents ?: 0
                     links[i] = streams.getOrNull()?.links ?: 0
@@ -692,6 +693,8 @@ class StreamsActivity : Screen() {
             return getString(if (episode) R.string.no_sources_episode else R.string.no_sources_none)
         }
         override fun reason(e: Throwable) = when (failureReason(e)) {
+            // A whole sentence in the app's one-line list: its last stop goes, as the other reasons have none.
+            "Stremio not running" -> getString(R.string.failure_local_server).trimEnd('.', '।')
             "key or sign-in refused" -> getString(R.string.failure_refused)
             "too many requests" -> getString(R.string.failure_too_many)
             "having problems" -> getString(R.string.failure_server)
@@ -830,6 +833,7 @@ internal fun Stream.fileKey() = filename?.takeIf { it.isNotBlank() }?.let { "$it
 internal fun refusedKey(e: Throwable) = e is HttpError && (e.code == 401 || e.code == 403)
 
 internal fun failureReason(e: Throwable): String = when {
+    e is LocalServerDown -> "Stremio not running"
     refusedKey(e) -> "key or sign-in refused"
     e is HttpError && e.code == 429 -> "too many requests"
     e is HttpError && e.code >= 500 -> "having problems"

@@ -732,6 +732,7 @@
     <string name="failure_advice_timeout">Vérifiez votre connexion et réessayez.</string>
     <string name="failure_advice_address">Vérifiez votre connexion et réessayez.</string>
     <string name="failure_advice_connection">Vérifiez votre connexion et réessayez.</string>
+    <string name="failure_local_server">Stremio n’est pas lancé sur ce téléviseur. Ouvrez-le, puis revenez.</string>
     <string name="failure_advice_secure">Vérifiez la date et l’heure de votre téléviseur.</string>
     <string name="failure_advice_busy">Le service est surchargé. Réessayez dans une minute.</string>
     <string name="failure_advice_server">Le service est indisponible. Réessayez plus tard.</string>

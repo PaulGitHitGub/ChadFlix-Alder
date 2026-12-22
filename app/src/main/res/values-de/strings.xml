@@ -723,6 +723,7 @@
     <string name="failure_advice_timeout">Prüfe deine Verbindung und versuche es erneut.</string>
     <string name="failure_advice_address">Prüfe deine Verbindung und versuche es erneut.</string>
     <string name="failure_advice_connection">Prüfe deine Verbindung und versuche es erneut.</string>
+    <string name="failure_local_server">Stremio läuft auf diesem Fernseher nicht. Öffne es und komm dann zurück.</string>
     <string name="failure_advice_secure">Prüfe Datum und Uhrzeit auf deinem Fernseher.</string>
     <string name="failure_advice_busy">Der Dienst ist ausgelastet. Versuche es in einer Minute erneut.</string>
     <string name="failure_advice_server">Der Dienst ist nicht verfügbar. Versuche es später erneut.</string>

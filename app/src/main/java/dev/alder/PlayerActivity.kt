@@ -1935,10 +1935,12 @@ class PlayerActivity : Screen() {
             finish()
             return
         }
+        // Stremio's own server on this TV is not running: that, not just "choose another", where the viewer lands.
+        val choose = getString(if (reason == Failure.LOCAL_SERVER) R.string.failure_local_server else R.string.player_source_failed_choose)
         if (intent.getBooleanExtra("picked", false)) {
             when (pickFailed(movedOnFromPicked, quiet, listUnder = callingActivity != null)) {
                 PickFailed.BACK_TO_SOURCES -> {
-                    setResult(RESULT_OK, Intent().putExtra("message", getString(R.string.player_source_failed_choose)))
+                    setResult(RESULT_OK, Intent().putExtra("message", choose))
                     return finish()
                 }
                 PickFailed.AUTOMATIC_SOURCES -> return moveOnFromPicked(reason, authKey ?: return finish())
@@ -1954,7 +1956,7 @@ class PlayerActivity : Screen() {
         }
         demoHandOff()
         startActivity(Intent(this, StreamsActivity::class.java).putExtras(intent).putExtra("pick", true)
-            .putExtra("message", getString(R.string.player_source_failed_choose))
+            .putExtra("message", choose)
             .putExtra("startOver", false)
             .putExtra("resumeAt", position))
         finish()
@@ -2182,7 +2184,8 @@ class PlayerActivity : Screen() {
             setPadding(dp(18), dp(18), dp(18), dp(18))
             background = videoGlass(14)
         }
-        stallPanel.addView(card, FrameLayout.LayoutParams(dp(310), -2, Gravity.BOTTOM or Gravity.END).apply {
+        // The longer line about Stremio takes the wider card, to stay two lines.
+        stallPanel.addView(card, FrameLayout.LayoutParams(dp(if (reason == Failure.LOCAL_SERVER) 460 else 310), -2, Gravity.BOTTOM or Gravity.END).apply {
             rightMargin = dp(PAD); bottomMargin = dp(48)
         })
         stallPanel.visibility = View.VISIBLE

@@ -732,6 +732,7 @@
     <string name="failure_advice_timeout">Revisa tu conexión y vuelve a intentarlo.</string>
     <string name="failure_advice_address">Revisa tu conexión y vuelve a intentarlo.</string>
     <string name="failure_advice_connection">Revisa tu conexión y vuelve a intentarlo.</string>
+    <string name="failure_local_server">Stremio no está abierto en este televisor. Ábrelo y vuelve aquí.</string>
     <string name="failure_advice_secure">Comprueba la fecha y la hora del televisor.</string>
     <string name="failure_advice_busy">El servicio está ocupado. Inténtalo en un minuto.</string>
     <string name="failure_advice_server">El servicio no está disponible. Inténtalo más tarde.</string>

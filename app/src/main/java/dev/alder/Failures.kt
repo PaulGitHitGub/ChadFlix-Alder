@@ -30,9 +30,24 @@ internal enum class Failure(val message: Int, val advice: Int) {
     NETWORK(R.string.error_network, R.string.failure_advice_network),
     WEB_PAGE(R.string.failure_web_page, R.string.failure_advice_web_page),
     OTHER(R.string.failure_error, R.string.failure_advice_other),
+    LOCAL_SERVER(R.string.failure_connection, R.string.failure_local_server),
 }
 
+/** Stremio's server on this TV (which serves Local Files) refused the connection: it isn't running. */
+internal class LocalServerDown(cause: Throwable) : IOException(cause)
+
+internal fun refusedHere(url: String, error: Throwable?): Boolean {
+    // Not java.net.URI: a local file's name may hold spaces.
+    val address = runCatching { java.net.URL(url) }.getOrNull() ?: return false
+    return address.port in STREMIO_PORTS && onThisDevice("http://${address.host}") &&
+        generateSequence(error) { it.cause }.any { it is ConnectException }
+}
+
+/** Stremio's own server, http and https: another server on this TV that refuses is not Stremio. Tests point it at a closed port. */
+internal var STREMIO_PORTS = setOf(11470, 12470)
+
 internal fun failureOf(error: Throwable): Failure = when (error) {
+    is LocalServerDown -> Failure.LOCAL_SERVER
     is WebPageAnswer -> Failure.WEB_PAGE
     is Stremio.ApiException -> if (error.code == Stremio.NO_SESSION) Failure.SIGN_IN else Failure.SERVER
     is HttpError -> when (error.code) {
@@ -141,6 +156,7 @@ internal fun retryAsHls(code: Int, asHls: Boolean, body: StreamBody) =
 internal fun playbackFailure(code: Int, cause: Throwable?, body: StreamBody = StreamBody.UNKNOWN): Failure {
     val response = cause as? HttpDataSource.InvalidResponseCodeException
     if (response != null) return failureOf(HttpError(response.responseCode))
+    if (cause is HttpDataSource.HttpDataSourceException && refusedHere(cause.dataSpec.uri.toString(), cause)) return Failure.LOCAL_SERVER
     return when (code) {
         PlaybackException.ERROR_CODE_TIMEOUT, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> Failure.TIMEOUT
         PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED -> Failure.NETWORK

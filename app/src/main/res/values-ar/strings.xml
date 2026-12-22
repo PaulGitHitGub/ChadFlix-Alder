@@ -788,6 +788,7 @@
     <string name="failure_advice_timeout">تحقّق من اتصالك وحاول مرة أخرى.</string>
     <string name="failure_advice_address">تحقّق من اتصالك وحاول مرة أخرى.</string>
     <string name="failure_advice_connection">تحقّق من اتصالك وحاول مرة أخرى.</string>
+    <string name="failure_local_server">لا يعمل Stremio على هذا التلفزيون. افتحه ثم ارجع.</string>
     <string name="failure_advice_secure">تحقّق من التاريخ والوقت على التلفزيون.</string>
     <string name="failure_advice_busy">الخدمة مشغولة. حاول بعد دقيقة.</string>
     <string name="failure_advice_server">الخدمة غير متاحة. حاول لاحقًا.</string>

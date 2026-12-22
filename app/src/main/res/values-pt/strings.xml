@@ -732,6 +732,7 @@
     <string name="failure_advice_timeout">Verifique sua conexão e tente de novo.</string>
     <string name="failure_advice_address">Verifique sua conexão e tente de novo.</string>
     <string name="failure_advice_connection">Verifique sua conexão e tente de novo.</string>
+    <string name="failure_local_server">O Stremio não está em execução nesta TV. Abra-o e depois volte.</string>
     <string name="failure_advice_secure">Verifique a data e a hora da TV.</string>
     <string name="failure_advice_busy">O serviço está ocupado. Tente de novo em um minuto.</string>
     <string name="failure_advice_server">O serviço está indisponível. Tente de novo mais tarde.</string>
