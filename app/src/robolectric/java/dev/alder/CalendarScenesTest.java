@@ -279,7 +279,7 @@ public class CalendarScenesTest {
         assertArrayEquals(new int[]{800,104},at(focus())); // under its date's head at 48
         assertArrayEquals(new int[]{96,48},at(getField(activity,"art"))); // the agenda's top: the switch went down to Filters
         assertArrayEquals(new int[]{96,440},at(getField(activity,"name")));
-        assertEquals("2024 · Science Fiction · 2h 46m · PG-13",hero("facts"));
+        assertEquals("2024  •  Science Fiction  •  2h 46m  •  PG-13",hero("facts"));
         assertEquals(3,((TextView)getField(activity,"plot")).getMaxLines()); // cast A: three lines of plot
         assertNull(text(root,"6 Movies")); // no counts per date
         assertNull(text(root,"1 Movie"));
@@ -310,7 +310,7 @@ public class CalendarScenesTest {
         assertArrayEquals(new int[]{800,768},at(focus()));
         key(KeyEvent.KEYCODE_DPAD_RIGHT);
         assertEquals("The Shawshank Redemption",focused());
-        assertEquals("1994 · Drama · 2h 22m · R",hero("facts"));
+        assertEquals("1994  •  Drama  •  2h 22m  •  R",hero("facts"));
         shot("s6");
         // Left walks back over the break; Left from a line's first that isn't the same date: Filters.
         keys(KeyEvent.KEYCODE_DPAD_LEFT,2);

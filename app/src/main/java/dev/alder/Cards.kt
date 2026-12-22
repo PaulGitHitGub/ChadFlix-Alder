@@ -665,7 +665,7 @@ internal class MediaCardView(
     private fun bindTab() {
         val time = leftLabel
         val count = if (shownNewEpisodes > 0) screen.newCountLabel(shownNewEpisodes) else null
-        fullTimeLabel = if (count != null && time != null) "$count · $time" else time
+        fullTimeLabel = if (count != null && time != null) "$count${HomeStyle.SEP}$time" else time
         if (wideMade.isInitialized()) (wideTime.getChildAt(0) as TextView).let {
             if (!TextUtils.equals(it.text, fullTimeLabel.orEmpty())) it.text = fullTimeLabel
         }

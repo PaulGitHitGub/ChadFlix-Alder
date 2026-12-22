@@ -2909,7 +2909,7 @@ class MainActivity : Screen() {
             else meta?.runtime
         val captionText = item.timeLeft
             ?: getString(R.string.player_next_episode).takeIf { item.nextEpisodePending }
-            ?: if (page == Page.HOME) null else listOfNotNull(item.name, detail).joinToString(DOT)
+            ?: if (page == Page.HOME) null else listOfNotNull(item.name, detail).joinToString(HomeStyle.SEP)
         if (captionText == null) {
             cardCaption.visibility = View.GONE
             placeCaption()

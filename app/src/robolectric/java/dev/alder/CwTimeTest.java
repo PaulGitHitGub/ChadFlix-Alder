@@ -149,7 +149,7 @@ public class CwTimeTest {
         LinearLayout wide = (LinearLayout) ((Lazy<?>) getField(card, "wideMade")).getValue();
         assertEquals(View.VISIBLE, wide.getVisibility());
         assertEquals(1f, wide.getAlpha(), 0f);
-        assertEquals("3 New · 1h 23m Left", ((TextView) wide.getChildAt(0)).getText().toString());
+        assertEquals("3 New  •  1h 23m Left", ((TextView) wide.getChildAt(0)).getText().toString());
         assertTrue(!left.isInitialized() || ((View) left.getValue()).getVisibility() != View.VISIBLE);
         assertEquals(View.INVISIBLE, count.getVisibility());
 

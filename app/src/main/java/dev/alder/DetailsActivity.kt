@@ -1032,11 +1032,11 @@ class DetailsActivity : Screen() {
         val label = getString(R.string.player_next_episode)
         val code = episodeLabel(video)
         // En spaces give the spans the timeline's 6 dp gaps at SMALL, including when text is scaled.
-        val words = SpannableStringBuilder("$label\u2002$code\u2002·\u2002$date")
-        val dot = label.length + code.length + 2
+        val words = SpannableStringBuilder("$label\u2002$code${HomeStyle.SEP}$date")
+        val dot = label.length + code.length + 3
         words.setSpan(ForegroundColorSpan(TEXT_2), 0, label.length, 0)
         words.setSpan(ForegroundColorSpan(TEXT_3), dot, dot + 1, 0)
-        words.setSpan(ForegroundColorSpan(TUNGSTEN), dot + 2, words.length, 0)
+        words.setSpan(ForegroundColorSpan(TUNGSTEN), dot + 3, words.length, 0)
         if (android.os.Build.VERSION.SDK_INT >= 28) {
             words.setSpan(TypefaceSpan(mediumFace), 0, label.length, 0)
             words.setSpan(TypefaceSpan(mediumFace), dot, dot + 1, 0)
@@ -1903,8 +1903,8 @@ class DetailsActivity : Screen() {
                 bindStory(video, spoils)
                 val aired = isEpisodeAired(video.released)
                 val airs = if (aired) null else airDay(video.released)?.let { getString(R.string.airs_on, it) }
-                shut = listOfNotNull(episodeLabel(video), airs).joinToString(DOT)
-                opened = listOfNotNull(episodeLabel(video), airs ?: airDay(video.released, year = true)).joinToString(DOT)
+                shut = listOfNotNull(episodeLabel(video), airs).joinToString(HomeStyle.SEP)
+                opened = listOfNotNull(episodeLabel(video), airs ?: airDay(video.released, year = true)).joinToString(HomeStyle.SEP)
                 savedMark(video)
                 open(position == guideRows.selectedItemPosition)
                 mark(episodeCorner(seen, if (started) timeLeft(duration, resume) else null, getString(R.string.card_watched)),
@@ -2425,7 +2425,7 @@ class DetailsActivity : Screen() {
                     dim(!has)
                     if (has) {
                         rail.scrollToCard(index)
-                        val yearStr = title.year?.take(4)?.let { "  ·  $it" } ?: ""
+                        val yearStr = title.year?.take(4)?.let { HomeStyle.SEP + it } ?: ""
                         captionPill.text = "${title.name}$yearStr"
                         captionPill.visibility = View.VISIBLE
                     }

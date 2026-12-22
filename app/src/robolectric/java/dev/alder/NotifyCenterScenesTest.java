@@ -362,9 +362,9 @@ public class NotifyCenterScenesTest {
         assertSame(rowView(0), focus());
         assertEquals("Godzilla Minus Zero", rowTitle(0));
         assertEquals("The Bear", rowTitle(1)); // three episodes the same day: one row
-        assertNotNull(text(root(), "New Episodes · S5 E1 – E3"));
-        assertNotNull(text(root(), "Now Available · 4K · Web"));
-        assertNotNull(text(root(), "New Episode · S2 E7 · Convergence"));
+        assertNotNull(text(root(), "New Episodes  •  S5 E1 – E3"));
+        assertNotNull(text(root(), "Now Available  •  4K · Web"));
+        assertNotNull(text(root(), "New Episode  •  S2 E7  •  Convergence"));
         assertNotNull(text(root(), "12m Ago"));
         assertNotNull(text(root(), "Yesterday"));
         assertNotNull(text(root(), "Today"));
@@ -1200,7 +1200,7 @@ public class NotifyCenterScenesTest {
         bell().getView().requestFocus();
         key(KeyEvent.KEYCODE_DPAD_CENTER);
         assertEquals("ChadFlix 1.4-chadflix.33", rowTitle(0));
-        assertNotNull(text(root(), "Update Available · Install from Settings"));
+        assertNotNull(text(root(), "Update Available  •  Install from Settings"));
         key(KeyEvent.KEYCODE_DPAD_CENTER);
         Intent next = shadowOf(home).getNextStartedActivity();
         assertEquals(SettingsActivity.class.getName(), next.getComponent().getClassName());
@@ -1217,7 +1217,7 @@ public class NotifyCenterScenesTest {
         changed(home);
         bell().getView().requestFocus();
         key(KeyEvent.KEYCODE_DPAD_CENTER);
-        assertNotNull(text(root(), "Update Available · Install from Settings"));
+        assertNotNull(text(root(), "Update Available  •  Install from Settings"));
     }
 
     /** Review S3: a profile that never used Notify Me still sees the bell count an update's row. */
@@ -1275,16 +1275,16 @@ public class NotifyCenterScenesTest {
         bell().getView().requestFocus();
         key(KeyEvent.KEYCODE_DPAD_CENTER);
         assertEquals("Inception", rowTitle(0));
-        assertNotNull(text(root(), "Maya Rated · 4½ Stars"));
-        assertNotNull(text(root(), "On Your Watchlist · Priya Watched It"));
-        assertNotNull(text(root(), "Theo Reviewed · “Gorgeous and bleak.”"));
+        assertNotNull(text(root(), "Maya Rated  •  4½ Stars"));
+        assertNotNull(text(root(), "On Your Watchlist  •  Priya Watched It"));
+        assertNotNull(text(root(), "Theo Reviewed  •  “Gorgeous and bleak.”"));
         shot("05-center-new-types");
         for (int i = 0; i < rows().size() - 1; i++) key(KeyEvent.KEYCODE_DPAD_DOWN);
         assertEquals("Letterboxd", rowTitle(rows().size() - 1));
         assertSame(rowView(rows().size() - 1), focus());
         assertNotNull(text(root(), "Jordan"));
-        assertNotNull(text(root(), "Rated 4 Films · Past Lives and 3 More"));
-        assertNotNull(text(root(), "Signed Out · Sign In to Keep Checking"));
+        assertNotNull(text(root(), "Rated 4 Films  •  Past Lives and 3 More"));
+        assertNotNull(text(root(), "Signed Out  •  Sign In to Keep Checking"));
         shot("05b-center-scrolled");
         // OK: the sign-in row opens Profile & Add-ons.
         key(KeyEvent.KEYCODE_DPAD_CENTER);

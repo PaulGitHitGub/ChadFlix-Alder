@@ -87,7 +87,7 @@ internal data class ReleaseMovie(val meta: Meta, val day: LocalDate, val popular
     var noted = false // its details read while it was selected: its dates noted for Notify Me ([CinemaOnly.noteDates])
     var cast: List<CastMember>? = null // the first five of its details' credits ([withDetails]), for the Calendar's faces
     /** Design B's facts: year and first genre at once, then length and US certificate from the details ([withDetails]). */
-    val facts get() = listOfNotNull(meta.year, meta.genres.firstOrNull(), length, cert).joinToString(" · ")
+    val facts get() = listOfNotNull(meta.year, meta.genres.firstOrNull(), length, cert).joinToString(HomeStyle.SEP)
     fun withDetails(d: MovieDetails) {
         cert = d.cert
         length = d.length

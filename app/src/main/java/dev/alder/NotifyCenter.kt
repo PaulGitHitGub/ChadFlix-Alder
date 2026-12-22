@@ -360,7 +360,7 @@ internal fun Screen.notifyWords(row: List<NotifyFilm>): Pair<String, String> {
     if (first.id == FriendAlerts.SIGNIN) return getString(R.string.notif_signed_out) to getString(R.string.notif_sign_in_keep)
     first.friend?.let { return friendWords(it) }
     val e = first.episode ?: return getString(R.string.notify_now) to (first.tier ?: getString(R.string.notify_non_cam))
-    if (row.size == 1) return getString(R.string.new_episode) to listOfNotNull(episodeCode(e.season, e.number), e.title).joinToString(" · ")
+    if (row.size == 1) return getString(R.string.new_episode) to listOfNotNull(episodeCode(e.season, e.number), e.title).joinToString(HomeStyle.SEP)
     return getString(R.string.new_episodes) to getString(R.string.notif_episode_range, e.season, e.number, row.last().episode!!.number)
 }
 
@@ -782,7 +782,7 @@ internal class NotifyCenter(private val s: Screen) {
         r.line.text = SpannableStringBuilder(type).apply {
             setSpan(ForegroundColorSpan(if (r.unread) Screen.TUNGSTEN else read), 0, length, 0)
             if (android.os.Build.VERSION.SDK_INT >= 28) setSpan(TypefaceSpan(s.semiBoldFace), 0, length, 0)
-            if (detail.isNotEmpty()) append(" · ").append(detail)
+            if (detail.isNotEmpty()) append(HomeStyle.SEP).append(detail)
         }
         r.title.setTextColor(if (r.unread) Screen.TEXT else Screen.TEXT_2)
         r.title.typeface = if (r.unread) s.semiBoldFace else s.mediumFace

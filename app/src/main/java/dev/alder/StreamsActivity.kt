@@ -635,7 +635,7 @@ class StreamsActivity : Screen() {
             .onArt().apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
         addView(name)
         // Every line the add-on wrote, run together: AIOStreams puts one fact per line, which fit three sources a screen.
-        addView(text(s.description.ifBlank { s.filename.orEmpty() }.lines().map(String::trim).filter(String::isNotEmpty).joinToString("  ·  "), SMALL, color = TEXT)
+        addView(text(s.description.ifBlank { s.filename.orEmpty() }.lines().map(String::trim).filter(String::isNotEmpty).joinToString(HomeStyle.SEP), SMALL, color = TEXT)
             .onArt().apply {
                 maxLines = 1; ellipsize = TextUtils.TruncateAt.END
                 // A line cut before its size words gets the size back on the right, so every row shows one (A-037); a pack's size

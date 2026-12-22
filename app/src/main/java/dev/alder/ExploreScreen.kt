@@ -1645,7 +1645,7 @@ abstract class ExploreScreen : Screen() {
             refreshFacts = null
             infoFacts.maxWidth = dp(LIST_TEXT_W)
             infoFacts.text = listOfNotNull(partLabel(part), partCaption(part),
-                if (part.episode == null) meta.year else meta.runtime).joinToString(DOT)
+                if (part.episode == null) meta.year else meta.runtime).joinToString(HomeStyle.SEP)
             listScore(null)
             partArt(meta)
             return

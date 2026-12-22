@@ -1373,7 +1373,7 @@ class ReleasesActivity : Screen() {
                 !watching -> text = getString(R.string.season_number, e.season)
                 else -> { // "+2 More" never cut
                     val room = px(tier.cardW + 10) - (more?.let { paint.measureText("  $it") } ?: 0f)
-                    text = listOfNotNull(TextUtils.ellipsize(getString(R.string.cal_episode, e.season, e.number), paint, room, TextUtils.TruncateAt.END), more).joinToString("  ")
+                    text = listOfNotNull(TextUtils.ellipsize(episodeCode(e.season, e.number), paint, room, TextUtils.TruncateAt.END), more).joinToString("  ")
                 }
             }
             agenda.addView(this, FrameLayout.LayoutParams(px(tier.cardW + 10), px(13), Gravity.START))
@@ -1383,7 +1383,7 @@ class ReleasesActivity : Screen() {
         fun add(v: TextView, h: Float) = stack.addView(v, LinearLayout.LayoutParams(-1, px(h)).apply { if (stack.childCount > 0) topMargin = px(6) })
         add(line(14.5f).apply { text = e.name; cut(600) }, 18f)
         add(line(13f, color = HomeStyle.PLOT).apply {
-            text = listOfNotNull(getString(R.string.cal_episode, e.season, e.number), s.network).joinToString(" · "); cut(500)
+            text = listOfNotNull(episodeCode(e.season, e.number), s.network).joinToString(HomeStyle.SEP); cut(500)
         }, 16f)
         if (s.title != null || more != null) add(line(11f, color = TEXT_2).apply {
             cut(450)
@@ -1575,7 +1575,7 @@ class ReleasesActivity : Screen() {
         Images.load(m?.background, art, px(320), wide = true)
     }
 
-    /** TV's preview: the series art, the show, "S2 · E5 · Trojan's Horse" then its network. */
+    /** TV's preview: the series art, the show, "S2 E5  •  Trojan's Horse" then its network. */
     private fun episodeInfo(s: CalShow?) {
         val e = s?.episode
         name.text = e?.name
@@ -1583,7 +1583,7 @@ class ReleasesActivity : Screen() {
         network.visibility = if (s?.network == null) View.GONE else View.VISIBLE
         // The network's room kept first: the episode's name gives way.
         facts.maxWidth = px(320) - (s?.network?.let { kotlin.math.ceil(network.paint.measureText(it)).toInt() + px(12) } ?: 0)
-        facts.text = e?.let { listOfNotNull(getString(R.string.cal_episode, it.season, it.number), s.title).joinToString(" · ") }
+        facts.text = e?.let { listOfNotNull(episodeCode(it.season, it.number), s.title).joinToString(HomeStyle.SEP) }
         story(s)
         art.visibility = if (s?.backdrop == null) View.INVISIBLE else View.VISIBLE
         Images.load(s?.backdrop, art, px(320), wide = true)
