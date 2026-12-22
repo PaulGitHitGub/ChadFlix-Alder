@@ -152,6 +152,9 @@ public class MyListsScenesTest {
         MainActivity home = c.get();
         screen = home;
         idle(300);
+        // The page asks for Letterboxd's lists as it opens. That answer first, or it lands on the lists set here.
+        for (int i = 0; i < 200 && (boolean) getField(home, "lbxLoading"); i++) { idle(50); Thread.sleep(20); }
+        assertFalse("Letterboxd's lists have answered", (boolean) getField(home, "lbxLoading"));
         seed(home, full);
         callInstanceMethod(home, "readNotify");
         setField(home, "library", full ? library() : List.of());
@@ -588,7 +591,7 @@ public class MyListsScenesTest {
         shot("05-customize-home");
     }
 
-    /** Customize Home's My Lists with [full] or no lists, none on: an Off column with no rows says so. */
+    /** Customize Home's My Lists with [full] or no lists, none on: a column with no rows says so. */
     private void noListOn(boolean full, String shot) throws Exception {
         myLists(full, false);
         controller.pause().stop().destroy();
@@ -600,6 +603,7 @@ public class MyListsScenesTest {
         shot(shot);
         String panel = words(screen.getWindow().getDecorView());
         assertEquals(panel, !full, panel.contains("Nothing is off."));
+        assertTrue(panel, panel.contains("Nothing is on."));
     }
 
     @Test public void customizeWithNoLists() throws Exception { noListOn(false, "24-customize-no-lists"); }

@@ -1631,9 +1631,10 @@ class SettingsActivity : Screen() {
             onList.removeAllViews(); offList.removeAllViews(); onViews.clear(); offViews.clear(); restyles.clear()
             order.shown.forEach { t -> row(t, true).also { onViews += it; onList.addView(it, LinearLayout.LayoutParams(-1, dp(34))) } }
             offRows.forEach { t -> row(t, false).also { offViews += it; offList.addView(it, LinearLayout.LayoutParams(-1, dp(34))) } }
-            if (offRows.isEmpty()) offList.addView(text(getString(R.string.nothing_off), SMALL, color = 0x99FFFFFF.toInt()).apply { // A-716
-                gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), 0, dp(14), 0)
-            }, LinearLayout.LayoutParams(-1, dp(34)))
+            for ((list, words) in listOf(onList to R.string.nothing_on, offList to R.string.nothing_off)) if (list.childCount == 0)
+                list.addView(text(getString(words), SMALL, color = 0x99FFFFFF.toInt()).apply { // A-716
+                    gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), 0, dp(14), 0)
+                }, LinearLayout.LayoutParams(-1, dp(34)))
             // Up from the top of either column goes to the open list's pill.
             offViews.firstOrNull()?.nextFocusUpId = (lastOption ?: openPill()).id // On's top row: in its restyle
             if (refocus) ((if (inOn) onViews else offViews).let { it.getOrNull(at.coerceAtMost(it.size - 1)) }

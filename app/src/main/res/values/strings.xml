@@ -830,6 +830,7 @@
     <string name="dubbed_original_hint">%1$s: dubbed releases go to the end of the list.</string>
     <string name="dubbed_mine_hint">%1$s: releases in your audio language come first. Automatic play starts only one in that language or the fallback; if there is none, the source list opens.</string>
     <string name="quick_pin_hint">%1$s  Hold OK to pin it.</string>
+    <string name="nothing_on">Nothing is on.</string>
     <string name="nothing_off">Nothing is off.</string>
     <string name="addons_options">Options</string>
     <string name="updates_checked_now">Up to Date · Checked Just Now</string>
@@ -1198,7 +1199,7 @@
     <string name="mylists_nothing_in_list">Nothing in This List Yet</string>
     <string name="mylists_nothing_here">Nothing Here Yet</string>
     <string name="mylists_nothing_to_notify">Nothing to Notify Yet</string>
-    <string name="mylists_press_bell">Press the Bell on a Title Page</string>
+    <string name="mylists_press_bell">Press Bell on a Title Page</string>
     <string name="mylists_first_one">Make Your First One</string>
     <string name="mylists_save_to_watch">Save Titles to Watch Next</string>
     <string name="mylists_start_empty">Start an Empty List</string>
@@ -1206,7 +1207,7 @@
     <string name="mylists_press_like">Press Like on a Title Page</string>
     <string name="mylists_press_save">Press Save on a Title Page</string>
     <string name="mylists_connect_lbx">Connect Letterboxd</string>
-    <string name="mylists_stremboxd_needed">Stremboxd Add-on Needed</string>
+    <string name="mylists_stremboxd_needed">Stremboxd Needed</string>
     <string name="mylists_set_up_in_customize">Add It in Stremio</string>
     <string name="side_genres_setting">Genres in the Side Menu</string>
     <string name="side_genres_grouped">Grouped</string>

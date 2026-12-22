@@ -803,6 +803,7 @@
     <string name="dubbed_original_hint">%1$s: Synchronfassungen kommen ans Ende der Liste.</string>
     <string name="dubbed_mine_hint">%1$s: Versionen in deiner Audiosprache kommen zuerst. Die automatische Wiedergabe startet nur eine in dieser Sprache oder der Ausweichsprache; gibt es keine, öffnet sich die Quellenliste.</string>
     <string name="quick_pin_hint">%1$s  Halte OK gedrückt, um sie anzuheften.</string>
+    <string name="nothing_on">Nichts ist eingeschaltet.</string>
     <string name="nothing_off">Nichts ist ausgeschaltet.</string>
     <string name="addons_options">Optionen</string>
     <string name="updates_checked_now">Aktuell · Gerade geprüft</string>
