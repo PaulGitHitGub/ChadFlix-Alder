@@ -2399,7 +2399,7 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertFalse(screen.isFinishing());
         assertTrue(layer.getOpen());
         for (String words : List.of("Leave Room?","After 30 seconds, the longest-joined guest still here will host.",
-            "Stay","Exit","Continue Alone","End for Everyone")) assertNotNull(words,find(layer,words));
+            "Stay","Leave Room","Continue Alone","End for Everyone")) assertNotNull(words,find(layer,words));
         assertNull("still nothing said of the link",playUI.getState().getLink());
         // End for Everyone cannot reach the room: Connection Lost says why, and the host is still in it.
         find(layer,"End for Everyone").performClick();
@@ -2419,7 +2419,7 @@ public class RoomAdapterTest extends RoomActivityFixture {
         press(KeyEvent.KEYCODE_BACK,false);
         assertFalse(session.getClosed());
         assertFalse(screen.isFinishing());
-        for (String words : List.of("Leave Room?","Everyone else can keep watching.","Stay","Exit","Continue Alone"))
+        for (String words : List.of("Leave Room?","Everyone else can keep watching.","Stay","Leave Room","Continue Alone"))
             assertNotNull(words,find(layer,words));
         assertNull(find(layer,"End for Everyone"));
         // Back again is Stay: still in the room, and the lost link is said when its four seconds are up.
@@ -2435,7 +2435,7 @@ public class RoomAdapterTest extends RoomActivityFixture {
     @Test public void exitOnThatLeaveRoomLeaves() {
         RoomPlayLayer layer = quietlyLost(false,1500);
         press(KeyEvent.KEYCODE_BACK,false);
-        find(layer,"Exit").performClick();
+        find(layer,"Leave Room").performClick();
         assertTrue(session.getClosed());
         assertTrue(screen.isFinishing());
     }
@@ -2484,7 +2484,7 @@ public class RoomAdapterTest extends RoomActivityFixture {
         shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(200));
         assertEquals(Link.LOST,playUI.getState().getLink());
         backOnLost(true);
-        for (String words : List.of("Leave Room?","Stay","Exit","Continue Alone")) assertNotNull(words,find(layer,words));
+        for (String words : List.of("Leave Room?","Stay","Leave Room","Continue Alone")) assertNotNull(words,find(layer,words));
         assertTrue("the remote on Stay",find(layer,"Stay").isFocused());
         assertFalse(session.getClosed());
         assertFalse(screen.isFinishing());
@@ -2497,7 +2497,7 @@ public class RoomAdapterTest extends RoomActivityFixture {
         getLink().lose();
         assertEquals("a playing film's lost link is said at once",Link.LOST,playUI.getState().getLink());
         backOnLost(true);
-        for (String words : List.of("Leave Room?","Stay","Exit","Continue Alone","End for Everyone"))
+        for (String words : List.of("Leave Room?","Stay","Leave Room","Continue Alone","End for Everyone"))
             assertNotNull(words,find(layer,words));
         assertTrue(find(layer,"Stay").isFocused());
         assertFalse(session.getClosed());
@@ -2516,7 +2516,7 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertEquals(RoomExit.Layer.CLOSED,((RoomExit)getField(screen,"roomExit")).getState().getLayer());
         press(KeyEvent.KEYCODE_BACK,false);
         shadowOf(android.os.Looper.getMainLooper()).idle();
-        for (String words : List.of("Leave Room?","Stay","Exit","Continue Alone")) assertNotNull(words,find(layer,words));
+        for (String words : List.of("Leave Room?","Stay","Leave Room","Continue Alone")) assertNotNull(words,find(layer,words));
         // Pass 14, report item 5: this TV was the host. The room may have a new host by now and nothing can be sent: no End for
         // Everyone, and no host line.
         assertTrue(((RoomPlay)playUI.getState()).getCanSeek());
@@ -2551,7 +2551,7 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertEquals(Link.FAILED,playUI.getState().getLink());
         shadowOf(android.os.Looper.getMainLooper()).idle();
         assertNotNull(find(layer,"Leave Room?"));
-        for (String words : List.of("Stay","Exit","Continue Alone")) assertNotNull(words,find(layer,words));
+        for (String words : List.of("Stay","Leave Room","Continue Alone")) assertNotNull(words,find(layer,words));
         assertNull(find(layer,"End for Everyone"));
         assertNull(find(layer,"After 30 seconds, the longest-joined guest still here will host."));
         assertFalse(screen.isFinishing());
@@ -2572,7 +2572,7 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertFalse("no card",layer.getOpen());
         assertEquals(Link.LOST,playUI.getState().getLink());
         backOnLost(false);
-        for (String words : List.of("Leave Room?","Stay","Exit","Continue Alone","End for Everyone"))
+        for (String words : List.of("Leave Room?","Stay","Leave Room","Continue Alone","End for Everyone"))
             assertNotNull(words,find(layer,words));
         assertFalse(session.getClosed());
         assertFalse(screen.isFinishing());

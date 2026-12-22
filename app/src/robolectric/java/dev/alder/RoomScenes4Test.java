@@ -481,7 +481,7 @@ public class RoomScenes4Test {
         View root = a.getWindow().getDecorView();
         assertNotNull(find(root, "Movie Finished"));
         assertNotNull(find(root, "You watched it together."));
-        assertNotNull(find(root, "Host · You"));
+        assertNotNull(find(root, "Host  You"));
         assertNotNull("the count beside Laugh's image", find(root, "14"));
         ImageView laugh = (ImageView) ((ViewGroup) find(root, "14").getParent()).getChildAt(0);
         assertEquals("Apple's artwork, not emoji text", "Laugh", laugh.getContentDescription());
@@ -976,7 +976,7 @@ public class RoomScenes4Test {
             RoomUi.INSTANCE.step(RoomStep.CHECKING);
             RoomUi.INSTANCE.step(error);
             idle(50);
-            tap(ShadowDialog.getLatestDialog(), "Retry");
+            tap(ShadowDialog.getLatestDialog(), "Try Again");
             idle(50);
             assertEquals(List.of("retryCreate"), calls);
             assertFalse("no lobby before the answer", a.isFinishing());
