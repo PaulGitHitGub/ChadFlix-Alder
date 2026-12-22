@@ -1264,6 +1264,7 @@ class MainActivity : Screen() {
     // the library's rows are redrawn, so the remote stays where it was on the rest of the page.
     override fun onRestart() {
         super.onRestart()
+        if (OpenedListActivity.landing != null) calendarOut = false // Calendar was opened from a list's Index: Back lands on its card
         Watched.hiding = Settings.hideWatched(this) // ChadFlix: before any page below is built (onResume sets it again)
         keptChecked.clear() // the title page may have kept a waiting show's runtimes meanwhile
         waitingItems.values.forEach(::refreshKeptRuntimes)
@@ -2996,6 +2997,7 @@ class MainActivity : Screen() {
      */
     private fun openCalendar() {
         calendarOut = true
+        if (resumedNow) OpenedListActivity.landing = null // left from this page, not from a list over it
         jump = false // OK on its name: Calendar takes the remote, not a row of this page later
         releasePreview()
         startActivity(calendarIntent().withBarCounts().putExtra("tab", true))

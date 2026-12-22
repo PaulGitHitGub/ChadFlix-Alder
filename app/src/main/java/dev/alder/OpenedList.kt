@@ -13,6 +13,7 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -38,6 +39,7 @@ class OpenedListActivity : ExploreScreen() {
     private val titleOf = IdentityHashMap<Meta, ListTitle>()
     @Volatile private var chunk = emptyList<Meta>() // the next posters, made on the main thread for [page]
     private var given = 0 // how many of [titles] have been handed to the grid
+    private var kept: String? = null // the title the remote is on, or was on before a pill or the Index: a change keeps it
     private var drawing = false // the grid on screen is about to be replaced
     private var entering = false // the new grid's title takes the remote, wherever that is now
     private lateinit var filterPill: Pill
@@ -151,10 +153,8 @@ class OpenedListActivity : ExploreScreen() {
             heading()
             return
         }
-        val focused = titleOf[window.decorView.findFocus()?.tag as? Meta]
-        val was = titles.indexOf(focused)
-        val at = next.indexOfFirst { it.key == focused?.key }
-        draw(if (window.decorView.findFocus()?.tag == TILE) -1 else if (focused == null) null else if (at >= 0) at else was)
+        val at = next.indexOfFirst { it.key == kept }.takeIf { it >= 0 } ?: titles.indexOfFirst { it.key == kept }.coerceAtLeast(0)
+        draw(if (window.decorView.findFocus()?.tag == TILE) -1 else at)
     }
 
     /** A watchlist renamed from this page is the same list. */
@@ -208,7 +208,10 @@ class OpenedListActivity : ExploreScreen() {
         count.text = e.meta
     }
 
-    /** The list's posters again; [at] is the title that takes the remote (null: the first), or -1 for Notify Me's Showing tile. */
+    /**
+     * The list's posters again; [at] is the title that takes the remote, or that it goes back to from a pill or the Index
+     * (null: the first), or -1 for Notify Me's Showing tile.
+     */
     private fun draw(at: Int? = null) {
         val e = entry!!
         val focused = window.decorView.findFocus()
@@ -227,16 +230,31 @@ class OpenedListActivity : ExploreScreen() {
         val tile = if (notify) 1 else 0
         val focus = ((at ?: 0).coerceAtMost(titles.lastIndex) + tile).coerceAtLeast(0)
         nextChunk(maxOf(PAGE, focus + PAGE))
-        // Now, not only as the remote moves: the titles can come before the window is there to tell. On a pill the hero has the first.
-        place(if (takes) focus - tile + 1 else 1)
+        // Now, not only as the remote moves: the titles can come before the window is there to tell.
+        place(focus - tile + 1)
+        kept = titles.getOrNull(focus - tile)?.key
         invalidateCatalogue()
         drawing = true
         catalogue(e.name, focus) { _, _ ->
             if (drawing && notify && (focus == 0 || !takes)) chunk.firstOrNull()?.let(::showInfo) // the tile has no hero of its own
+            if (drawing && !takes && at != null) cards { c, t -> if (t.key == kept) keep(c) }
             drawing = false
             nextChunk(PAGE)
             main.post { entering = false }
         }
+    }
+
+    /** The remote is on a pill or in the Index: the title it goes back to stays the hero's, and its row where it was. */
+    private fun keep(c: MediaCardView) {
+        lastPoster = c
+        showInfo(c.tag as Meta)
+        results.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                results.viewTreeObserver.removeOnPreDrawListener(this)
+                if (lastPoster === c) resultsScroll.scrollTo(0, ((c.parent as View).top - dp(RING_ROOM)).coerceAtLeast(0))
+                return true
+            }
+        })
     }
 
     private fun nextChunk(size: Int) {
@@ -277,7 +295,7 @@ class OpenedListActivity : ExploreScreen() {
 
     /** "1 of 87" for the focused poster, the whole count on the Showing tile; the pills and the Index leave it as it is. */
     private fun place(now: View?) {
-        if (now?.tag == TILE) place(0) else titleOf[now?.tag as? Meta]?.let { place(titles.indexOf(it) + 1) }
+        if (now?.tag == TILE) place(0) else titleOf[now?.tag as? Meta]?.let { kept = it.key; place(titles.indexOf(it) + 1) }
     }
 
     private fun place(at: Int) {
@@ -503,7 +521,8 @@ class OpenedListActivity : ExploreScreen() {
                 val to = side.rows[at].entry
                 if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && to != null) open(to) // before the dwell is over too
                 main.removeCallbacks(flip)
-                val from = leftFrom?.takeIf { it.isAttachedToWindow && it.isShown && !(drawing && side.inside(it, results)) }
+                val from = (leftFrom?.takeIf { it.isAttachedToWindow && it.isShown } ?: lastPoster?.takeIf { it.isAttachedToWindow })
+                    ?.takeIf { !(drawing && side.inside(it, results)) }
                 if (from == null || !from.requestFocus()) enter()
             }
             KeyEvent.KEYCODE_DPAD_LEFT -> {}
