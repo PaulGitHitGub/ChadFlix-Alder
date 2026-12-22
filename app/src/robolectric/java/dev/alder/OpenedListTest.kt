@@ -1236,6 +1236,8 @@ class OpenedListTest {
         assertNotNull(active())
         pageControl.pause() // a title's page, the player, or the TV's own Home
         assertNull(active())
+        // The check hangs up from another thread. Closing before it has is a dropped connection, and Java asks those again.
+        assertEquals(-1, try { first.first.getInputStream().read() } catch (_: java.net.SocketException) { -1 })
         first.first.close()
         assertNull(asked(sources, 60))
     }
