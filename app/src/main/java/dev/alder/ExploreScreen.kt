@@ -1297,15 +1297,19 @@ abstract class ExploreScreen : Screen() {
         infoOverview.includeFontPadding = false
         infoOverview.setLineSpacing(LIST_LINE * resources.displayMetrics.density - infoOverview.paint.getFontMetricsInt(null), 1f)
         infoFaces = castFaces()
+        // The TV's Largest text is taller than the facts' 18 dp row: the row takes the room from the gaps over and under
+        // it, so nothing else on the page moves.
+        infoFacts.measure(0, 0)
+        val grow = maxOf(0, infoFacts.measuredHeight - dp(18))
         infoBody = column(Gravity.START).apply {
             addView(LinearLayout(this@ExploreScreen).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 addView(infoFacts, LinearLayout.LayoutParams(-2, -2))
                 addView(infoScores, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(14) })
-            }, LinearLayout.LayoutParams(-2, dp(18)).apply { topMargin = dp(4) })
+            }, LinearLayout.LayoutParams(-2, dp(18) + grow).apply { topMargin = dp(4) - grow / 2 })
             // Every layout's plot box ends 7 dp before the cast row.
             val plotHeight = if (aiSearch) 96 - AI_QUESTION_ROOM else 96
-            addView(infoOverview, LinearLayout.LayoutParams(textW, dp(plotHeight)).apply { topMargin = dp(6) })
+            addView(infoOverview, LinearLayout.LayoutParams(textW, dp(plotHeight)).apply { topMargin = dp(6) - (grow - grow / 2) })
             addView(infoFaces, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(7) })
             visibility = View.INVISIBLE
         }

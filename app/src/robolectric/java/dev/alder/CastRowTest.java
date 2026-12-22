@@ -496,6 +496,10 @@ public class CastRowTest {
         assertEquals(List.of("Timothée", "Chalamet"), lines(faces(), 0));
         assertNamesApart(faces());
         assertAround(activity, faces(), 16, 0, uiScale > 100);
+        TextView facts = getField(activity, "infoFacts");
+        View row = (View) facts.getParent();
+        assertTrue(facts.getLayout().getLineBottom(0) + " in " + facts.getHeight(),
+            facts.getLayout().getLineBottom(0) <= facts.getHeight() && facts.getHeight() <= row.getHeight());
     }
 
     @Test public void systemTextLarge() throws Exception { systemText(1.15f, 100); }
