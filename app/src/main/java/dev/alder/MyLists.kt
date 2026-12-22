@@ -66,7 +66,7 @@ internal fun android.content.Context.updatedLine(at: Long, now: Long = System.cu
     }
 }
 /** Every list's name and source by id, for Settings › Customize Home › My Lists (written by My Lists). */
-internal const val MY_LISTS_NAMES = "myListsNames"
+internal const val MY_LISTS_NAMES = "showing:MyLists:names" // showing: is cleared with the profile, by this version and .29
 
 /** A title in a list; [payload] is the screen's own card item, handed back on OK and hold OK. */
 internal class ListTitle(
