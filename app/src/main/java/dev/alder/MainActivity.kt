@@ -1004,6 +1004,7 @@ class MainActivity : Screen() {
         Watched.selectShows(profile.authKey)
         HomeStyle.forgetPlatformsOnMoviesAndShows(this) // ChadFlix: the platform rows moved to the Services tab
         ratingPick = Settings.ratings(this)
+        newsAt = savedInstanceState?.getInt("newsAt", -1) ?: -1
         main.postDelayed({
             if (!isFinishing) {
                 whatsNewOnce()
@@ -1212,6 +1213,7 @@ class MainActivity : Screen() {
         outState.putString("shownPage", page.label)
         outState.putBoolean("onGear", ::settingsGear.isInitialized && settingsGear.isFocused)
         outState.putBoolean("onBell", bell?.view?.isFocused == true)
+        outState.putInt("newsAt", if (news?.isShowing == true) newsCard else newsAt)
     }
 
     // Home above Calendar (its tab bar, Search): exiting Home must close the Calendar underneath too.
@@ -6676,6 +6678,9 @@ class MainActivity : Screen() {
         return y
     }
 
+    /** The card What's New was on when Android rebuilt this page under it: it opens there once more. -1: it wasn't open. */
+    private var newsAt = -1
+
     /**
      * "What's new" once after an update, on whichever profile opens Home first: never on a fresh install, and once per
      * version. Versions before this one kept no record, so an update is told from an install by the package's dates.
@@ -6689,11 +6694,15 @@ class MainActivity : Screen() {
         val prefs = getSharedPreferences("app", MODE_PRIVATE)
         val version = Updates.mine(this)
         val seen = prefs.getString("seenVersion", null)
-        if (seen == version) return
-        prefs.edit().putString("seenVersion", version).apply()
+        val again = newsAt.takeIf { seen == version } ?: -1 // closed by a rebuild, not by the viewer
+        newsAt = -1
+        if (seen == version && again < 0) return
+        val mark = { prefs.edit().putString("seenVersion", version).apply() }
         val info = packageManager.getPackageInfo(packageName, 0)
-        if (seen == null && info.firstInstallTime == info.lastUpdateTime) return // installed, not updated
-        if (NotifyKinds.updates(this)) whatsNew(version, quiet = true) // App Updates covers what changed, too
+        if (seen == null && info.firstInstallTime == info.lastUpdateTime) return mark() // installed, not updated
+        if (!NotifyKinds.updates(this)) return mark() // App Updates covers what changed, too
+        whatsNew(version, quiet = true, at = maxOf(again, 0), drawn = mark) // seen only once it is on screen
+        if (news == null) mark() // no notes for this version
     }
 
     // ChadFlix: the Hold OK tip ([HoldOkTip]), once per profile: shown, or the gesture used, and it is over for good.
