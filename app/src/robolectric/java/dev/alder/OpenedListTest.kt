@@ -373,6 +373,18 @@ class OpenedListTest {
         }
     }
 
+    /** Design rule 8: All Activity's Showing tile opens a menu, so its arrow points down. */
+    @Test fun theActivityTilesArrowPointsDown() {
+        myLists()
+        val card = MediaCardView(home, "", null, null, 300, 450, home = true)
+        HomeStyle.dressTile(home, card, "All", "All Activity", activityTile = true)
+        val arrow = texts(card).mapNotNull { it.compoundDrawablesRelative[2] }.single()
+        val ink = Bitmap.createBitmap(48, 48, Bitmap.Config.ARGB_8888)
+        arrow.setBounds(0, 0, 48, 48); arrow.draw(Canvas(ink))
+        val set = (0 until 48).flatMap { x -> (0 until 48).map { y -> x to y } }.filter { Color.alpha(ink.getPixel(it.first, it.second)) > 128 }
+        assertTrue(set.maxOf { it.first } - set.minOf { it.first } > set.maxOf { it.second } - set.minOf { it.second })
+    }
+
     @Test fun controlsAndSortLabel() = controls(false)
     @Test fun controlsAndSortLabelAtLarge() = controls(true)
 

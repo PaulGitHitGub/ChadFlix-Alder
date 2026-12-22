@@ -293,6 +293,11 @@ public class CalendarScenesTest {
         assertEquals(View.GONE,((View)getField(activity,"blur")).getVisibility()); // Blur Spoilers: TV only
         assertEquals(688,((TextView)getField(activity,"week")).getMaxWidth()); // the line's own: to 8 short of the agenda
         assertEquals("Upcoming",((TextView)getField(activity,"week")).getText().toString());
+        // Design rule 8: the Dates menu's pill has a down arrow (a square glyph); Filters opens a panel and keeps the right one.
+        android.graphics.Rect menu=((TextView)getField(activity,"week")).getCompoundDrawablesRelative()[2].getBounds();
+        android.graphics.Rect panel=((TextView)getField(activity,"filter")).getCompoundDrawablesRelative()[2].getBounds();
+        assertEquals(menu.width(),menu.height());
+        assertTrue(panel.width()<panel.height());
         assertFalse(focus().getDefaultFocusHighlightEnabled());
         shot("s1");
         shot("top-1");

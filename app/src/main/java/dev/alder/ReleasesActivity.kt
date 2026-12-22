@@ -1090,7 +1090,10 @@ class ReleasesActivity : Screen() {
         week.text = period
         fill(week, HomeStyle.WHITE)
         week.setTextColor(tone(week, HomeStyle.WHITE))
-        ends(week, week.currentTextColor) // a menu, as Filters: no ‹ ›
+        // A menu: a down arrow (design rule 8). Filters opens a panel and keeps its right arrow.
+        week.setCompoundDrawablesRelative(null, null, getDrawable(R.drawable.ic_chevron_down)!!.mutate().apply {
+            setBounds(0, 0, px(13), px(13)); setTint(week.currentTextColor)
+        }, null)
         fill(filter, HomeStyle.WHITE)
         val soft = tone(filter, TEXT_2)
         // The default (home releases) shows no word (owner): "Filters ›", or "Filters Theatrical ›".

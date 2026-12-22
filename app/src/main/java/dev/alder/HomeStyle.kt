@@ -945,7 +945,7 @@ internal object HomeStyle {
         // All Activity's tile (design 1B) is a way in, not a setting: its title and a chevron, then the grey count under it.
         val caption = if (activityTile) screen.text(label, Screen.SMALL, color = LABEL_GREY).apply { if (label.isEmpty()) visibility = View.GONE }
             else screen.text(label.uppercase(), Screen.LABEL_SP, bold = true, color = LABEL_GREY).apply { letterSpacing = Screen.LABEL_TRACK }
-        val chevron = if (!activityTile) null else screen.getDrawable(R.drawable.ic_chevron_end)?.mutate()?.apply {
+        val chevron = if (!activityTile) null else screen.getDrawable(R.drawable.ic_chevron_down)?.mutate()?.apply { // it opens a menu (design rule 8)
             px(screen, 12f).toInt().let { setBounds(0, 0, it, it) }
             setTint(PLOT)
         }
