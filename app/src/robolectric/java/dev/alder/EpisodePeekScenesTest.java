@@ -189,6 +189,18 @@ public class EpisodePeekScenesTest {
                         int pixel = drawn.getPixel(at[0] + scene.dp(5), at[1] + cue.getHeight() / 2);
                         behind.put(name, Math.max(Math.max(android.graphics.Color.red(pixel), android.graphics.Color.green(pixel)),
                             android.graphics.Color.blue(pixel)));
+                        // Around the chip the picture is the same with and without the hint: no shadow spills onto the still.
+                        cue.setVisibility(View.INVISIBLE);
+                        Bitmap still = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888);
+                        scene.activity.getWindow().getDecorView().draw(new Canvas(still));
+                        int left = at[0] + scene.dp(4), top = at[1] + scene.dp(8);
+                        int right = at[0] + cue.getWidth() - scene.dp(4), bottom = at[1] + cue.getHeight() - scene.dp(8);
+                        for (int y = at[1]; y < at[1] + cue.getHeight(); y++) {
+                            for (int x = at[0]; x < at[0] + cue.getWidth(); x++) {
+                                if (x >= left && x < right && y >= top && y < bottom) continue;
+                                assertEquals(name + " outside the chip at " + x + "," + y, still.getPixel(x, y), drawn.getPixel(x, y));
+                            }
+                        }
                     }
                 }
             }
