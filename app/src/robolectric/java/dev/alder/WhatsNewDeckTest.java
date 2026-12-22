@@ -147,7 +147,7 @@ public class WhatsNewDeckTest {
         open("1.4-chadflix.28");
         assertEquals("deck", focusName());
         assertEquals("1 of 9", count());
-        assertNotEquals("card 1 glows with its picture, not the neutral brown", 0xFF34271F, ambient());
+        assertEquals("the pictures of .28 have left the app: no glow", 0xFF34271F, ambient());
         assertTrue(on("Watch Party"));
         assertTrue(on("New · 5 Parts"));
         assertEquals("1 Part", activity.getResources().getQuantityString(R.plurals.whats_new_parts, 1, 1));
@@ -181,22 +181,12 @@ public class WhatsNewDeckTest {
         for (int i = 0; i < 5; i++) press(KeyEvent.KEYCODE_DPAD_RIGHT);
         assertEquals("6 of 9", count());
         assertTrue(on("Part 5 of 5 · Watch Party"));
-        ImageView picture = pictureView();
-        // The lobby picture was the next card's at card 5, so it is already decoded: no pool wait here.
-        assertNotNull("Good to Know keeps the story's picture", picture.getDrawable());
-        shot("ref-3c-goodtoknow");
-        android.graphics.Bitmap shownArt = ((android.graphics.drawable.BitmapDrawable) picture.getDrawable()).getBitmap();
-        assertEquals(1f, picture.getAlpha(), 0f);
-        assertFalse(shownArt.isRecycled());
         press(KeyEvent.KEYCODE_DPAD_LEFT);
-        // The card before is kept too: Left shows its picture at once, never an empty frame.
-        assertNotSame(shownArt, ((android.graphics.drawable.BitmapDrawable) picture.getDrawable()).getBitmap());
         assertEquals("5 of 9", count());
         press(KeyEvent.KEYCODE_DPAD_DOWN);
         press(KeyEvent.KEYCODE_DPAD_DOWN);
         assertEquals("8 of 9", count());
         assertTrue(on("New Profile Colors"));
-        assertFalse("a card with no picture hides the frame", ((View) picture.getParent()).isShown());
         shot("ref-4-textonly");
         press(KeyEvent.KEYCODE_DPAD_RIGHT);
         assertEquals("9 of 9", count());
@@ -276,6 +266,32 @@ public class WhatsNewDeckTest {
         assertFalse(dialog.isShowing());
     }
 
+    /** The newest version's cards and their pictures; its one card without a picture. */
+    @Test public void picturesFollowTheDeck() throws Exception {
+        open("1.4-chadflix.30");
+        assertEquals("1 of 15", count());
+        assertTrue(on("My Lists"));
+        assertNotEquals("card 1 glows with its picture, not the neutral brown", 0xFF34271F, ambient());
+        shot("ref-9-30");
+        press(KeyEvent.KEYCODE_DPAD_RIGHT);
+        idle();
+        assertTrue(on("Part 1 of 2 · My Lists"));
+        ImageView picture = pictureView();
+        Bitmap shownArt = art(picture);
+        assertEquals(1f, picture.getAlpha(), 0f);
+        assertFalse(shownArt.isRecycled());
+        press(KeyEvent.KEYCODE_DPAD_LEFT);
+        // The card before is kept too: Left shows its picture at once, never an empty frame.
+        assertNotSame(shownArt, art(picture));
+        for (int i = 2; i <= 15; i++) {
+            press(KeyEvent.KEYCODE_DPAD_RIGHT);
+            idle();
+            assertEquals(i + " of 15", count());
+            assertEquals(i + ": only Stop has no picture", !on("Stop Leaves Playback"), ((View) picture.getParent()).isShown());
+            shot("ref-9-30-" + i);
+        }
+    }
+
     ImageView pictureView() {
         List<ImageView> found = new ArrayList<>();
         images(dialog.getWindow().getDecorView(), found);
@@ -296,7 +312,7 @@ public class WhatsNewDeckTest {
     @Test public void crossfadeBothWays() throws Exception {
         java.lang.reflect.Method scale = android.animation.ValueAnimator.class.getDeclaredMethod("setDurationScale", float.class);
         scale.setAccessible(true);
-        open("1.4-chadflix.28");
+        open("1.4-chadflix.30");
         scale.invoke(null, 1f);
         assertTrue(android.animation.ValueAnimator.areAnimatorsEnabled());
         ImageView top = pictureView(), under = (ImageView) ((ViewGroup) top.getParent()).getChildAt(0);
@@ -382,7 +398,7 @@ public class WhatsNewDeckTest {
     /** Paging quickly: whole screenshots are decoded one after the other, never several in memory at once. */
     @Test @Config(shadows=FullScreenshot.class) public void quickPagingDecodesOneAtATime() {
         FullScreenshot.most.set(0);
-        open("1.4-chadflix.28"); // pages: six pictures
+        open("1.4-chadflix.30");
         for (int i = 0; i < 5; i++) press(KeyEvent.KEYCODE_DPAD_RIGHT);
         art(pictureView());
         idle();
@@ -390,13 +406,13 @@ public class WhatsNewDeckTest {
     }
 
     @Test @Config(shadows=Decoder.class) public void failedJumpClearsBothLayers() {
-        open("1.4-chadflix.28");
+        open("1.4-chadflix.30");
         ImageView top = pictureView();
         assertNotNull(top.getDrawable());
         Decoder.fail = true;
         press(KeyEvent.KEYCODE_DPAD_DOWN);
         idle();
-        assertEquals("7 of 9", count());
+        assertTrue(on("Notifications"));
         assertNull(top.getDrawable());
         assertNull(((ImageView) ((ViewGroup) top.getParent()).getChildAt(0)).getDrawable());
     }
@@ -473,7 +489,7 @@ public class WhatsNewDeckTest {
         dialog.dismiss();
     }
 
-    /** Every English card of .28 and .29 keeps its words above the limit (none cut); writes where each column ends. */
+    /** Every English card of .30 and .29 keeps its words above the limit (none cut); writes where each column ends. */
     void fits(String label) throws Exception {
         for (String cut : ends(label)) fail("words cut at the limit: " + cut);
     }
@@ -482,7 +498,7 @@ public class WhatsNewDeckTest {
     List<String> ends(String label) throws Exception {
         StringBuilder out = new StringBuilder(label + "\n");
         List<String> cut = new ArrayList<>();
-        for (String version : new String[] {"1.4-chadflix.28", "1.4-chadflix.29"}) {
+        for (String version : new String[] {"1.4-chadflix.30", "1.4-chadflix.29"}) {
             open(version);
             String total = count().replaceAll(".* of ", "");
             for (int n = 1; n <= Integer.parseInt(total); n++) {

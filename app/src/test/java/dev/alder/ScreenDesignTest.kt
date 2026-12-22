@@ -194,18 +194,18 @@ class ScreenDesignTest {
     }
 
     @Test fun whatsNewPicturesShipForTheLastTwoReleases() {
-        // Every picture the .29 and .28 notes name is in the app, in all 8 languages, and each translation has English's shape.
+        // Every picture the .30 and .29 notes name is in the app, in all 8 languages, and each translation has English's shape.
         val root = listOf(java.io.File("."), java.io.File("..")).first { java.io.File(it, "CHANGELOG.md").isFile }
         val log = java.io.File(root, "CHANGELOG.md").readText()
         val assets = java.io.File(root, "app/src/main/assets/whats-new").list()!!.map { "whats-new/$it" }
-        for (version in listOf("1.4-chadflix.29", "1.4-chadflix.28")) {
+        for (version in listOf("1.4-chadflix.30", "1.4-chadflix.29")) {
             fun shape(notes: String) = changesFor(notes, version).map { c ->
                 listOf(c.spotlight, c.image, c.detailImage, c.parts.map { listOf(it.detailImage, it.image) })
             }
             val english = shape(log)
             val named = changesFor(log, version).flatMap { c -> listOf(c.image, c.detailImage) + c.parts.map { it.detailImage } }.filterNotNull()
             if (version == "1.4-chadflix.29") assertEquals(listOf("whats-new/29-home.webp"), named)
-            else assertEquals(version, 6, named.size)
+            else assertEquals(version, 14, named.size)
             named.forEach { assertTrue("$version names a missing $it", it in assets) }
             for (language in listOf("ar", "de", "es", "fr", "hi", "it", "pt")) {
                 val notes = java.io.File(root, "app/src/main/assets/release-notes/$language.md").readText()
@@ -225,6 +225,18 @@ class ScreenDesignTest {
             .replace(Regex("""(chadflix\.\d+)\.\d+$"""), "$1") // a hotfix (1.4-chadflix.17.1) of its release
         val spotlights = changesFor(log, version).filter { it.spotlight }
         assertTrue("$version has no Spotlight", spotlights.isNotEmpty())
+        if (version == "1.4-chadflix.30") {
+            assertEquals(listOf("My Lists", "Notifications", "Page Navigation", "AI Search"), spotlights.map { it.title })
+            for (language in listOf("en", "ar", "de", "es", "fr", "hi", "it", "pt")) {
+                val notes = if (language == "en") log else java.io.File(root, "app/src/main/assets/release-notes/$language.md").readText()
+                val entries = changesFor(notes, build)
+                assertEquals(language, changesFor(notes, version).map { it.text }, entries.map { it.text })
+                assertEquals(language, 11, entries.size)
+                assertEquals(language, listOf(0, 1, 2, 3), entries.indices.filter { entries[it].spotlight })
+                assertEquals(language, listOf(2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0), entries.map { it.parts.size })
+                assertTrue(language, (entries + entries.flatMap { it.parts }).all { it.title.isNotBlank() && it.summary.isNotBlank() })
+            }
+        }
         if (version == "1.4-chadflix.28") {
             // Watch Party is one Spotlight with five parts (B, 2026-12-19); Back in the Room stays on GitHub.
             assertEquals(listOf("Watch Party", "Player Buttons Sit Lower"), spotlights.map { it.title })
