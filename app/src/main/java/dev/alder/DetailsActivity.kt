@@ -1792,7 +1792,7 @@ class DetailsActivity : Screen() {
                 hidden.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
                 // Said only if the remote is still on this row once the key is done (Down on the last one): another row reads itself.
                 post {
-                    if (!peeked && guideRows.isFocused && guideRows.hasWindowFocus() && guideRows.selectedView === this) {
+                    if (hidePlot && !peeked && guideRows.isFocused && guideRows.hasWindowFocus() && guideRows.selectedView === this) {
                         announceForAccessibility(getString(R.string.story_hidden))
                     }
                 }

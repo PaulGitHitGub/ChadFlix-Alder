@@ -248,6 +248,17 @@ public class EpisodePeekScenesTest {
                 assertEquals("way " + way, List.of(), said(manager, before));
                 if (way == 2) scene.controller.windowFocusChanged(true);
             }
+
+            // Watched elsewhere while shown: the row is filled in anew with its story in the open, so nothing is "hidden".
+            row = (View) scene.select(3);
+            scene.key(RIGHT);
+            before = manager.getSentAccessibilityEvents().size();
+            Meta meta = getField(scene.activity, "meta");
+            callInstanceMethod(row, "bindStory", ClassParameter.from(Video.class, meta.getVideos().get(3)),
+                ClassParameter.from(boolean.class, false));
+            scene.layout();
+            assertEquals(List.of(), said(manager, before));
+            assertTrue(words(row), words(row).contains("In the old observatory, the courier discovers"));
         }
     }
 
