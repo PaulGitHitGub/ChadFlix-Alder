@@ -388,7 +388,7 @@ class MainActivity : Screen() {
             rows[clear].visibility = shown
             clearEdge?.visibility = shown
         }
-        choose("${getString(R.string.lbx_friends_activity)} · ${getString(R.string.showing)}", names, stay = true, maxHeightFraction = 0.85f,
+        choose(HomeStyle.detailTitle(getString(R.string.lbx_friends_activity), getString(R.string.showing), TEXT_3), names, stay = true, maxHeightFraction = 0.85f,
             checkedRows = names.indices.filter(::picked).toSet(), focus = if (focus >= 0) focus else names.indices.firstOrNull(::picked) ?: 1,
             right = { i -> if (i == 0) ({ activityFriendsMenu() }) else null }, boxed = 1 until clear,
             shown = { r ->
@@ -427,7 +427,7 @@ class MainActivity : Screen() {
     }
 
     /** The Showing menu's Friends list ([friendsMenu]): Left or Back comes back to the Showing menu, on its Friends line. */
-    private fun activityFriendsMenu() = friendsMenu("${getString(R.string.lbx_friends_activity)} · ${getString(R.string.lbx_friends)}",
+    private fun activityFriendsMenu() = friendsMenu(HomeStyle.detailTitle(getString(R.string.lbx_friends_activity), getString(R.string.lbx_friends), TEXT_3),
         "${getString(R.string.filter_all)} ${getString(R.string.showing_default)}", feedFriends, pickedFriends,
         left = { activityMenu(0) }, back = { activityMenu(0) }, changed = ::filtersChanged)
 
@@ -5395,7 +5395,7 @@ class MainActivity : Screen() {
         val genreName = genres.firstOrNull { it.first == genre }?.second ?: genres[0].second
         val lists = HomeStyle.listsFor(movie, "a")
         val current = HomeStyle.showing(this, page.label, "a")
-        fun genreMenu() = choose("${HomeStyle.ANIME} · ${getString(R.string.discover_genre)}", genres.map { it.second },
+        fun genreMenu() = choose(HomeStyle.detailTitle(HomeStyle.ANIME, getString(R.string.discover_genre), TEXT_3), genres.map { it.second },
             checked = genres.indexOfFirst { it.first == genre }.coerceAtLeast(0), boxed = genres.indices,
             left = { animeMenu(row, 0) }, back = { animeMenu(row, 0) }) { g ->
             // A genre applies at once with the row's sort (an empty answer puts the old one back); the menu stays, on its line.
@@ -5411,7 +5411,7 @@ class MainActivity : Screen() {
         val checked = 1 + lists.indexOfFirst { it.first == current }.coerceAtLeast(0)
         val at = if (focus >= 0) focus else if (focus == GENRE_LINE) 0 else checked
         showingFor = changing
-        choose("${HomeStyle.ANIME} · ${getString(R.string.showing)}", names, checked = checked, focus = at,
+        choose(HomeStyle.detailTitle(HomeStyle.ANIME, getString(R.string.showing), TEXT_3), names, checked = checked, focus = at,
             right = { i -> if (i == 0) ({ genreMenu() }) else null }, boxed = 1 until names.size,
             shown = { r -> r[0].opens() }) { i ->
             if (i == 0) return@choose genreMenu() // the Genre line: its own list, then back here on it
@@ -5441,7 +5441,7 @@ class MainActivity : Screen() {
         val genres = listOf(0 to getString(R.string.filter_all)) + HomeStyle.genres(false).map { (id, name) -> id to HomeStyle.genreName(this, name) }
         val genreName = genres.firstOrNull { it.first == genre }?.second ?: genres[0].second
         val genreLine = service?.let { listOf("${getString(R.string.discover_genre)}   $genreName") }.orEmpty()
-        fun genreMenu() = choose("${HomeStyle.rowName(this, row.title)} · ${getString(R.string.discover_genre)}", genres.map { it.second },
+        fun genreMenu() = choose(HomeStyle.detailTitle(HomeStyle.rowName(this, row.title), getString(R.string.discover_genre), TEXT_3), genres.map { it.second },
             checked = genres.indexOfFirst { it.first == genre }.coerceAtLeast(0), boxed = genres.indices,
             left = { showingMenu(row, 0) }, back = { showingMenu(row, 0) }) { g ->
             if (service != null && genres[g].first != genreNow) { // applies at once; an empty answer puts the old one back
@@ -5455,7 +5455,7 @@ class MainActivity : Screen() {
         val checked = genreLine.size + lists.indexOfFirst { it.first == current }.coerceAtLeast(0)
         val at = if (focus >= 0) focus else if (focus == GENRE_LINE) 0 else checked
         showingFor = changing
-        choose("${HomeStyle.rowName(this, row.title)} · ${getString(R.string.showing)}", names, checked = checked, focus = at,
+        choose(HomeStyle.detailTitle(HomeStyle.rowName(this, row.title), getString(R.string.showing), TEXT_3), names, checked = checked, focus = at,
             right = { i -> if (service != null && i == 0) ({ genreMenu() }) else null }, boxed = genreLine.size until names.size,
             shown = { r -> if (service != null) r[0].opens() }) { picked ->
             val shown = showingChanged[changing]?.second ?: HomeStyle.choiceOf(this, page.label, key, movie)

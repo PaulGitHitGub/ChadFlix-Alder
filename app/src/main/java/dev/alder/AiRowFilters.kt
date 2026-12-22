@@ -11,7 +11,7 @@ import kotlin.math.ceil
 /** The Showing choice for one AI result rail, applied only to its loaded provider results. */
 internal class AiRowFilters {
     enum class Order(val label: Int) {
-        AI(R.string.ai_row_order), NEWEST(R.string.ai_row_newest), IMDB(R.string.ai_row_imdb),
+        AI(R.string.ai_row_order), NEWEST(R.string.discover_sort_new), IMDB(R.string.discover_sort_top),
     }
 
     data class Choice(val genre: String? = null, val year: String? = null, val order: Order = Order.AI)
@@ -68,8 +68,8 @@ internal class AiRowFilters {
                 val facet = facets[line]
                 val options = listOf(null) + facet.options
                 val back = { menu(line) }
-                screen.choose("$kind · ${screen.getString(facet.label)}", options.map { it?.let(facet.display) ?: all },
-                    header = false, checked = options.indexOf(facet.selected).coerceAtLeast(0), boxed = options.indices,
+                screen.choose(HomeStyle.detailTitle(kind, screen.getString(facet.label), Screen.TEXT_3), options.map { it?.let(facet.display) ?: all },
+                    checked = options.indexOf(facet.selected).coerceAtLeast(0), boxed = options.indices,
                     left = back, back = back,
                     shown = { rows -> rows.forEach { it.minimumWidth = screen.dp(MENU_WIDTH) } }) { i ->
                     update(facet.select(options[i]))
@@ -83,7 +83,7 @@ internal class AiRowFilters {
                 sorts.map { screen.getString(it.label) } +
                 listOfNotNull(screen.getString(R.string.action_reset).takeIf { active })
             val checked = facets.size + choice.order.ordinal
-            screen.choose("$kind · ${screen.getString(R.string.showing)}", labels, header = false,
+            screen.choose(HomeStyle.detailTitle(kind, screen.getString(R.string.showing), Screen.TEXT_3), labels,
                 checked = checked, focus = focus ?: checked, boxed = sortRows, left = {},
                 right = { i -> if (i in facets.indices) ({ submenu(i) }) else null },
                 shown = { rows ->

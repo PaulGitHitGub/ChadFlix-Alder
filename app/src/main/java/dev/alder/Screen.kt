@@ -1546,7 +1546,7 @@ abstract class Screen : Activity() {
         if (window.decorView.isAttachedToWindow) window.setLocalFocus(false, window.decorView.isInTouchMode)
     }
 
-    internal fun choose(title: String, items: List<String>, message: String? = null, checked: Int = -1,
+    internal fun choose(title: CharSequence, items: List<String>, message: String? = null, checked: Int = -1,
                          focus: Int = maxOf(checked, 0),
                          // ChadFlix, for a two-level list: [right] gives what Right does on a row (null: nothing), [left]
                          // what Left does, [back] what Back does instead of only closing.
@@ -1580,7 +1580,7 @@ abstract class Screen : Activity() {
             else if (compact) setPadding(dp(8), 0, dp(8), dp(8)) else setPadding(dp(12), dp(22), dp(12), dp(12))
         }
         val headingSp = if (compact || header) PICKER_HEADING_SP else PICKER_TITLE_SP
-        val heading = text(title, headingSp, bold = true)
+        val heading = text("", headingSp, bold = true).apply { text = title }
         val words = column(if (header) Gravity.CENTER_HORIZONTAL else Gravity.START, heading.apply {
             includeFontPadding = false
             maxWidth = dp(MESSAGE_W) // a long film name wraps, as the message does: the rows set the list's width
@@ -1759,7 +1759,7 @@ abstract class Screen : Activity() {
      * unticks [all], unticking the last ticks it again, [all] clears them; [ticked] changes and [changed] follows each tick.
      * Home's Showing › Friends and Settings › Notifications' Which Friends.
      */
-    internal fun friendsMenu(title: String, all: String, names: List<String>, ticked: MutableSet<String>,
+    internal fun friendsMenu(title: CharSequence, all: String, names: List<String>, ticked: MutableSet<String>,
                              left: (() -> Unit)? = null, back: (() -> Unit)? = null, changed: () -> Unit) {
         val items = listOf(all) + names
         fun picked(r: Int) = if (r == 0) ticked.isEmpty() else names[r - 1] in ticked

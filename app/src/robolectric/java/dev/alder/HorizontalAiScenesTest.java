@@ -122,7 +122,7 @@ public class HorizontalAiScenesTest {
         shot(prefix + "-02-movies-card");
 
         ok();
-        assertMenuFocus("AI order");
+        assertMenuFocus("AI Order");
         shot(prefix + "-03-showing");
         press(KEYCODE_DPAD_UP);
         assertMenuFocus("Year");
@@ -147,7 +147,7 @@ public class HorizontalAiScenesTest {
         assertSame(tile("Movies"), focus());
         shot(prefix + "-06-filtered");
         ok();
-        assertMenuFocus("AI order");
+        assertMenuFocus("AI Order");
         moveMenuDown("Reset");
         ok();
         assertSame(tile("Movies"), focus());
@@ -223,7 +223,7 @@ public class HorizontalAiScenesTest {
         press(KEYCODE_BACK);
         assertSame(tile("Shows"), focus());
         ok();
-        moveMenuDown("Newest first");
+        moveMenuDown("Newest");
         ok();
         assertSame(tile("Shows"), focus());
         for (int i = 0; i < SHOWS.size(); i++) press(KEYCODE_DPAD_RIGHT);
@@ -251,7 +251,7 @@ public class HorizontalAiScenesTest {
         press(KEYCODE_BACK);
         assertSame(tile("Movies"), focus());
         ok();
-        moveMenuDown("Newest first");
+        moveMenuDown("Newest");
         ok();
         for (int i = 0; i < 3; i++) press(KEYCODE_DPAD_RIGHT);
         assertEquals("Parasite", focusedTitle());

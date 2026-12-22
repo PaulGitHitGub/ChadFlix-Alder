@@ -246,9 +246,7 @@
     <string name="customize_general">General</string>
     <string name="hint_customize">Choose which rows appear on this page and set their order for this profile.</string>
     <string name="showing_default">(Default)</string>
-    <string name="ai_row_order">AI order (Default)</string>
-    <string name="ai_row_newest">Newest first</string>
-    <string name="ai_row_imdb">IMDb rating</string>
+    <string name="ai_row_order">AI Order (Default)</string>
     <string name="showing_trending">Trending</string>
     <string name="showing_new_releases">New Releases</string>
     <string name="showing_new_series">New Series</string>
