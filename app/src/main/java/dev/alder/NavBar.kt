@@ -4,6 +4,7 @@ import android.content.Context
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
+import java.util.WeakHashMap
 
 /**
  * ChadFlix: the top bar's capsule of tabs. It stays centred while it leaves the bell's place free. Tabs that would run
@@ -11,19 +12,15 @@ import android.widget.TextView
  * between tabs close up, all by the same share.
  */
 internal class NavBar(context: Context) : LinearLayout(context) {
-    private val spaced = HashMap<View, Pair<Int, Int>>() // each tab's own side padding and gap
+    // Each tab's own side padding and gap, from its first time in the bar: moving a tab takes it out and puts it back squeezed.
+    private val spaced = WeakHashMap<View, Pair<Int, Int>>()
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     private val bellPlace get() = dp(44 + 14 + 44) // the gear, the gap and the bell ([Bell])
 
     override fun onViewAdded(child: View) {
         super.onViewAdded(child)
-        spaced[child] = child.paddingLeft to (child.layoutParams as MarginLayoutParams).marginStart
-    }
-
-    override fun onViewRemoved(child: View) {
-        super.onViewRemoved(child)
-        spaced.remove(child)
+        spaced.getOrPut(child) { child.paddingLeft to (child.layoutParams as MarginLayoutParams).marginStart }
     }
 
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
