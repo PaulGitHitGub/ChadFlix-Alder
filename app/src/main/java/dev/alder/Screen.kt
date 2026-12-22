@@ -2004,6 +2004,7 @@ abstract class Screen : Activity() {
         val pictures = HashMap<String, Bitmap>()
         val glows = HashMap<String, Int>()
         val loading = HashSet<String>()
+        val wanted = java.util.concurrent.atomic.AtomicReference(emptyList<String>()) // trimPictures()'s, for the pool
         var open = true
         var shown: String? = null
         var behind: String? = null
@@ -2060,19 +2061,25 @@ abstract class Screen : Activity() {
                 cards.getOrNull(current - 1)?.still()).take(3)
             pictures.keys.retainAll(paths)
             glows.keys.retainAll(paths)
+            wanted.set(paths)
             return paths
         }
         fun load(path: String) {
             if (path in pictures || !loading.add(path)) return
             val of = reading
             pool.execute {
-                val bitmap = synchronized(pictures) { decode(path) } // one whole screenshot (8 MB) in memory at a time
+                var passed = false // its card went by while it waited
+                val bitmap = synchronized(pictures) { // one whole screenshot (8 MB) in memory at a time
+                    passed = path !in wanted.get()
+                    if (passed) null else decode(path)
+                }
                 val color = bitmap?.let(::glow) ?: neutral // before toGpu(), which recycles the decoded bitmap
                 val gpu = bitmap?.toGpu()
                 main.post {
                     if (!open || of != reading) return@post
                     loading.remove(path)
                     if (path !in trimPictures()) return@post
+                    if (passed) return@post load(path) // back on it since
                     if (gpu == null) {
                         if (path == cards[current].still()) paint(null)
                         return@post
