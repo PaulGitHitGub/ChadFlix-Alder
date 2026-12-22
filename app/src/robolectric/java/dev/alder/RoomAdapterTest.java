@@ -1368,6 +1368,32 @@ public class RoomAdapterTest extends RoomActivityFixture {
         assertSame("a check that never ends holds nobody for good", longer, switching());
     }
 
+    /** The first guest without the room's cut waits 40 s in all: a later report must not start the hold again. */
+    @Test public void aLaterReportDoesNotStartTheHoldAgain() throws Exception {
+        hostWithTwoCuts();
+        guests(5, "checking", "checking", "checking");
+        cuts(2, "[[90000,25000,1]]");
+        alive(14000);
+        cuts(3, "[[90000,25000,1]]");
+        alive(4900);
+        assertNull("TVs joining together still cause one switch", switching());
+        alive(200);
+        assertSame(longer, switching());
+    }
+
+    @Test public void aReportOfTheRoomsCutDoesNotStartTheHoldAgain() throws Exception {
+        hostWithTwoCuts();
+        guests(5, "checking", "checking", "loading");
+        cuts(2, "[[90000,25000,1]]");
+        cuts(3, "[[90000,25000,1]]");
+        alive(12000);
+        cuts(4, "[[80000,23976,1]]");
+        alive(4900);
+        assertNull(switching());
+        alive(200);
+        assertSame(longer, switching());
+    }
+
     @Test public void aGuestThatTurnsReadyWhileTheOthersWaitIsNotDropped() throws Exception {
         hostWithTwoCuts();
         guests(5, "checking", "checking", "checking");
