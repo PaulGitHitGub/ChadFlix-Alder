@@ -203,6 +203,28 @@ class ErrorPopupTest {
         assertEquals("banner", shown(s))
     }
 
+    @Test fun aHeldUpDoesNotEndOnTryAgain() {
+        val s = screen().get()
+        post(s)
+        press(s, KeyEvent.KEYCODE_DPAD_UP, held = 1)
+        assertSame(page(s), focus(s))
+    }
+
+    @Test fun theRemoteStaysOnTryAgainWhenTheWordsChangeOrANotificationComes() {
+        val s = screen().get()
+        post(s)
+        press(s, KeyEvent.KEYCODE_DPAD_UP)
+        post(s, "2 Add-Ons Couldn't Load\nCheck your connection and try again.")
+        assertTrue("another failure", reached(s))
+        NotifyMe.show(s, View(s).apply { minimumHeight = 100; tag = "news" })
+        idle(100)
+        assertTrue("a notification", reached(s))
+        assertNull(s.window.decorView.findViewWithTag<View>("news"))
+        press(s, KeyEvent.KEYCODE_DPAD_DOWN)
+        assertSame(page(s), focus(s))
+        assertNotNull("its turn", s.window.decorView.findViewWithTag<View>("news"))
+    }
+
     @Test fun solvedTakesItAway() {
         val s = screen().get()
         post(s)
@@ -237,6 +259,10 @@ class ErrorPopupTest {
         assertTrue(page(s).requestFocus())
         press(s, KeyEvent.KEYCODE_DPAD_UP, held = 1)
         assertSame("a held arrow runs past", bar(s), focus(s))
+        press(s, KeyEvent.KEYCODE_DPAD_UP)
+        assertSame("the error is under the bar, not above it", bar(s), focus(s))
+        press(s, KeyEvent.KEYCODE_DPAD_UP, held = 1)
+        assertSame(bar(s), focus(s))
         assertEquals(0, retries)
     }
 

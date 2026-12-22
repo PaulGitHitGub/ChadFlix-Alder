@@ -37,6 +37,8 @@ internal object NotifyMe {
     private var problemFrame: View? = null
     /** The arrow that took the remote to the error from where it was: pressed again it carries on past. 0: none does. */
     private var onward = 0
+    /** A notification that came while the remote was on the error's button: shown once it leaves. */
+    private var waiting: Pair<Screen, View>? = null
 
     /** The one standing error of [s]; [failed] add-ons behind it. The same words again only renew the retry. */
     fun problem(s: Screen, message: String, failed: Int = 1, retry: () -> Unit) {
@@ -75,6 +77,9 @@ internal object NotifyMe {
 
     private fun showProblem(s: Screen) {
         val p = s.problem ?: return
+        // Other words while the remote is on Try Again: it stays on the button, not on what is under it.
+        val from = back.takeIf { notice === problemFrame && notice?.isFocused == true }
+        val arrow = onward
         clear()
         val open = s.problemOpen(p.message)
         val folded = s.problemFolded(p.message, p.failed)
@@ -105,8 +110,14 @@ internal object NotifyMe {
             for (face in listOf(open, folded)) litProblem(face, has)
             if (has) fold(true)
             else if (notice === v) { v.isFocusable = false; fold(!p.told) }
+            if (!has && waiting != null) s.window.decorView.post {
+                val next = waiting
+                waiting = null
+                if (next != null && screen === next.first) show(next.first, next.second)
+            }
         }
         if (!p.told) frame.postDelayed(later, 6_000)
+        if (from != null) take(frame, from, arrow)
     }
 
     /** The remote goes to the card in the corner from [from]. */
@@ -133,6 +144,7 @@ internal object NotifyMe {
 
     fun leave(s: Screen) {
         if (screen !== s) return
+        waiting = null
         clear()
         if (turning) return
         screen = null
@@ -173,6 +185,8 @@ internal object NotifyMe {
      * screen gives it the remote ([key]) and the white poster border, 6 px out; its time waits while it has the remote.
      */
     fun show(s: Screen, card: View) {
+        // The remote is on Try Again: taking its place would leave the next OK on whatever is under it.
+        if (errorUp && notice?.isFocused == true) { waiting = s to card; return }
         clear()
         val frame = place(s, card, s.dp(278) + 4 * HomeStyle.ringOut(s))
         val gone = Runnable { if (notice === frame) hide() }
@@ -272,6 +286,8 @@ internal object NotifyMe {
             return true
         }
         if (e.keyCode != KeyEvent.KEYCODE_DPAD_UP || focus.focusSearch(View.FOCUS_UP) != null) return false
+        // The error is under the bar, so Up in the bar does not go down to it, and a held Up runs past it.
+        if (error && (e.repeatCount > 0 || s.underBar(focus, KeyEvent.KEYCODE_DPAD_DOWN))) return false
         upFrom = focus
         n.removeCallbacks(takeUp)
         n.post(takeUp)

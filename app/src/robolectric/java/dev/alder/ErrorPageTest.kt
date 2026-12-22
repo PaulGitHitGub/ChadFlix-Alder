@@ -364,6 +364,39 @@ class ErrorPageTest {
         assertFalse(words(deco()), says("Try Again Later"))
     }
 
+    /** Back to the app, as from a title: the page asks for its library and add-ons again. */
+    private fun comeBack() {
+        @Suppress("UNCHECKED_CAST")
+        (opened.last() as ActivityController<MainActivity>).pause().stop().restart().start().resume()
+        settle(40)
+    }
+
+    @Test fun aCatalogStillDownIsToldOnceTheLibraryIsBack() {
+        cache()
+        HomeStyle.genreRows(true).forEach { HomeStyle.setRowOn(app, "Movies", it.second, false) }
+        listOf(HomeStyle.ALL_GENRES, HomeStyle.ANIME, HomeStyle.CALENDAR).forEach { HomeStyle.setRowOn(app, "Movies", it, false) }
+        listOf("Popular", "MDBList Picks").forEach { HomeStyle.setRowOn(app, "Movies", it, true) }
+        server.libraryDown = true
+        server.holdBroken = CountDownLatch(1)
+        main("Movies")
+        await("the library's failure") { says("Stremio Library") }
+        server.holdBroken!!.countDown()
+        settle(30)
+        server.libraryDown = false
+        comeBack()
+        await("the catalog's failure") { says("MDBList Couldn't Load") }
+        assertFalse(says("Stremio Library"))
+    }
+
+    @Test fun aPageWithNoLibraryRowDropsTheMessageOnceTheAddonsAnswer() {
+        server.addonsDown = true
+        main("Services")
+        await("the failure") { says("Reach Stremio") }
+        server.addonsDown = false
+        comeBack()
+        await("it gone") { !says("Reach Stremio") }
+    }
+
     @Test fun theTitlePageStartsOnTryAgain() {
         server.addonsDown = true
         val c = Robolectric.buildActivity(DetailsActivity::class.java,

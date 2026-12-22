@@ -640,11 +640,12 @@ class MainActivity : Screen() {
         alone = card
         val go = card.getChildAt(1)
         pageWarning = go
-        card.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+        // The window's observer, both ways: a removed card's own is another one, and the listener would stay.
+        window.decorView.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw(): Boolean {
-                if (alone !== card) card.viewTreeObserver.removeOnPreDrawListener(this)
+                if (alone !== card) window.decorView.viewTreeObserver.removeOnPreDrawListener(this)
                 else if (browsable()) {
-                    card.viewTreeObserver.removeOnPreDrawListener(this)
+                    window.decorView.viewTreeObserver.removeOnPreDrawListener(this)
                     val had = go.hasFocus()
                     dropAlone()
                     if (had) firstRow()?.focusFirst()
@@ -3255,6 +3256,8 @@ class MainActivity : Screen() {
 
         // Keep cached rows visible if a refresh fails.
         var failure: Any? = null // this load's failure, while it stands
+        var fromAddons = false // it was the add-ons', so their answer takes it away
+        var tellCatalogs: () -> Unit = {} // a catalog's own failure, told once the page's is gone
         fun failedToLoad(error: Throwable) {
             forgetIfSessionGone(error, "page ${p.label}")
             if (failure != null || isFinishing) return
@@ -3268,13 +3271,15 @@ class MainActivity : Screen() {
             openingSettled(continueToo = true) // nothing more to wait for: the message shows at once
             // Once what is kept on the TV is drawn: that decides between the banner and the card. My Lists: the highlight
             // then waits on Filter for the answer.
-            content.post { if (failure === token) problemOnPage(message) { showPage(page); myLists?.enter() } }
+            content.post { if (failure === token && g == generation) problemOnPage(message) { showPage(page); myLists?.enter() } }
         }
         fun clearFailure() {
-            if (failure != null) clearProblem()
+            val stood = failure != null
+            if (stood) clearProblem()
             retriedAlone = false
             myLists?.failed = false
             failure = null
+            if (stood) tellCatalogs()
         }
         fun pageFailed() = failure != null // catalogStatus has a parameter of the same name
 
@@ -3383,7 +3388,7 @@ class MainActivity : Screen() {
                         clearFailure()
                         show(it, force = true)
                         if (savedLists) NotifyChecks.startEpisodes(this, profile, it.list)
-                    }) { failedToLoad(it) }
+                    }) { fromAddons = false; failedToLoad(it) }
                 }
             }
             ask()
@@ -3472,7 +3477,10 @@ class MainActivity : Screen() {
             if (message == oldMessage) return
             if (pageFailed()) return // the page's own failure is the one message; its Try Again reloads these too
             if (message == null) { clearProblem(); retriedAlone = false }
-            else problemOnPage(message, failedAddons.values.filter { it.isNotBlank() }.distinct().size) { showPage(p) }
+            else tellCatalogs()
+        }
+        tellCatalogs = {
+            catalogMessage()?.let { problemOnPage(it, failedAddons.values.filter { name -> name.isNotBlank() }.distinct().size) { showPage(p) } }
         }
         fun build(addons: List<Addon>) {
             if (g != generation) return
@@ -4091,9 +4099,10 @@ class MainActivity : Screen() {
             background({ Stremio.addons(key, refresh = true) }) { r ->
                 if (g == generation && request == addonRequest) r.fold({
                     catalogStatus("add-ons", null)
+                    if (fromAddons) { fromAddons = false; clearFailure() }
                     build(it)
                 }) {
-                    if (builtFrom == null && p != Page.HOME) failedToLoad(it)
+                    if (builtFrom == null && p != Page.HOME) { if (failure == null) fromAddons = true; failedToLoad(it) }
                     else {
                         if (builtFrom == null) openingSettled()
                         forgetIfSessionGone(it, "add-ons")
