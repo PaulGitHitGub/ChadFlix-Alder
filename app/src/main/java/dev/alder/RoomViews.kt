@@ -469,7 +469,7 @@ private fun Screen.faceMark(profile: Profile, sizeDp: Int) = object : Drawable()
 
 /**
  * The host chip's drop-down as drawn: no heading, a solid panel 182 dp wide with 12 dp corners, rows 38 dp high with the
- * profile's circle (22 dp) before the name and the check at the end; the focused row is white with dark words.
+ * profile's circle (22 dp) before the name and the check at the end; the focused row is soft grey (design choice C).
  */
 private fun Screen.dropRows(rows: List<TextView>, profiles: List<Profile>) {
     val list = rows.first().parent as LinearLayout
@@ -485,12 +485,8 @@ private fun Screen.dropRows(rows: List<TextView>, profiles: List<Profile>) {
         row.minHeight = dp(38); row.setPadding(dp(8), 0, dp(12), 0)
         row.minWidth = dp(DROP_W - 8); row.maxWidth = dp(DROP_W - 8); row.maxLines = 1; row.ellipsize = TextUtils.TruncateAt.END
         (row.layoutParams as ViewGroup.MarginLayoutParams).setMargins(0, 0, 0, 0)
-        val white = rounded(HomeStyle.WHITE, 8)
-        row.setOnFocusChangeListener { _, has ->
-            row.background = if (has) white else null
-            row.setTextColor(if (has) HomeStyle.BLACK else words)
-            check?.setTint(if (has) HomeStyle.BLACK else Screen.TUNGSTEN)
-        }
+        val lit = rounded(Screen.ROW_FOCUSED, 8)
+        row.setOnFocusChangeListener { _, has -> row.background = if (has) lit else null }
     }
 }
 
