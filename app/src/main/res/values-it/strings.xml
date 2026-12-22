@@ -901,7 +901,7 @@
     <string name="notify_play_now">Riproduci ora</string>
     <string name="notify_move">Sposta in una lista</string>
     <string name="notify_ready_note">Ora disponibile (%1$s). Esce da Avvisami da solo dopo la visione.</string>
-    <string name="notify_found">%1$s · Fonte non cam trovata</string>
+    <string name="notify_found">%1$s\u0020\u0020•\u0020\u0020Fonte non cam trovata</string>
     <string name="notify_found_any">Fonte non cam trovata</string>
     <string name="notify_last_found">Ultima trovata</string>
     <string name="notify_last_note">Ultima trovata: %1$s. Non ancora riconfermata.</string>

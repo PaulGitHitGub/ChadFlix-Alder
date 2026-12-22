@@ -323,7 +323,7 @@ internal fun Screen.nowWatchable(arrivals: List<NotifyFilm>) {
         setSpan(android.text.style.ForegroundColorSpan(HomeStyle.LIST_RED), 0, 1, 0)
     }, 8.5f, true, Screen.TUNGSTEN)
     line(f.name, 13f, true, Screen.TEXT)
-    val detail = own?.second ?: f.episode?.let { listOfNotNull(episodeCode(it.season, it.number), it.title).joinToString(" · ") }
+    val detail = own?.second ?: f.episode?.let { listOfNotNull(episodeCode(it.season, it.number), it.title).joinToString(HomeStyle.SEP) }
         ?: f.tier?.let { getString(R.string.notify_found, it) } ?: getString(R.string.notify_found_any)
     if (detail.isNotEmpty()) line(detail, 10f, false, Screen.TEXT_2)
     line(if (films.size == 1) getString(R.string.notif_link)

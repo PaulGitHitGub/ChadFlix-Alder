@@ -115,7 +115,7 @@ internal object NotifyLog {
 
     fun encode(cards: List<NotifyFilm>): String = JSONArray(cards.map { c ->
         c.episode?.let { EpisodeNotice(it, c.match, unread = c.unread).json() }
-            ?: JSONObject().put("id", c.id).put("name", c.name).putOpt("path", c.path).putOpt("tier", c.tier).put("at", c.match)
+            ?: JSONObject().put("id", c.id).put("name", c.name).putOpt("path", c.path).putOpt("tier", c.savedTier).put("at", c.match)
                 .put("unread", c.unread).putOpt("friend", c.friend?.json())
     }).toString()
 
@@ -128,7 +128,7 @@ internal object NotifyLog {
         val at = j.getLong("at")
         val path = j.text("path")
         return NotifyFilm(j.getString("id"), j.getString("name"), at, path = path, attempt = at, checked = at, match = at,
-            alerted = true, unread = j.optBoolean("unread"), tier = j.text("tier")?.takeIf { it.length <= 40 && "://" !in it },
+            alerted = true, unread = j.optBoolean("unread"), savedTier = j.text("tier")?.takeIf { it.length <= 40 && "://" !in it },
             friend = j.optJSONObject("friend")?.let(FriendNote::read)).also {
             require((NotifyFilm.validId(it.id) || it.update?.let(NotifyKinds::validVersion) == true || it.id == FriendAlerts.SIGNIN ||
                 it.friend != null && it.id.startsWith(FriendAlerts.FRIEND)) && it.name.isNotBlank() && "://" !in it.name)
@@ -220,7 +220,7 @@ internal object NotifyDemo {
     fun rows(c: android.content.Context) = if (Updates.mine(c).contains("-nc50")) NotifyLog.MAX else 8
 
     private fun film(id: String, name: String, path: String, tier: String, at: Long, unread: Boolean) = NotifyFilm(id, name, at,
-        path = path, attempt = at, checked = at, match = at, alerted = true, unread = unread, tier = tier)
+        path = path, attempt = at, checked = at, match = at, alerted = true, unread = unread, savedTier = tier)
 
     private fun episodes(show: String, tmdb: Int, name: String, path: String, season: Int, numbers: IntRange, title: String?,
         at: Long, unread: Boolean) = numbers.map {

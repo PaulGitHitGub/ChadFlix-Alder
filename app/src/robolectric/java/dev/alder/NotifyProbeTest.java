@@ -202,7 +202,7 @@ public class NotifyProbeTest {
         assertEquals("tt1", notify.getTitles().get(1).getKey());
         assertTrue(notify.getTitles().get(0).getReady());
         assertTrue(notify.getTitles().get(1).getWaiting());
-        assertTrue(String.valueOf(notify.getTitles().get(0).getLine2()).contains("4K · Web"));
+        assertTrue(String.valueOf(notify.getTitles().get(0).getLine2()).contains("4K  •  Web"));
         assertEquals("Movie One", notify.getTitles().get(1).getName());
         setField(home,"page",getStaticField(pageClass,"HOME"));
         var host = new FrameLayout(home);
@@ -392,7 +392,7 @@ public class NotifyProbeTest {
         assertTrue(String.valueOf(card.getLine2()), String.valueOf(card.getLine2()).contains("New Episode") && String.valueOf(card.getLine2()).contains("S3 E4"));
         NotifyMeKt.nowWatchable(home,List.of(entry.card()));
         String banner = words(home.findViewById(android.R.id.content));
-        assertTrue(banner,banner.contains("NEW EPISODE") && banner.contains("S3 E4 · Another Day"));
+        assertTrue(banner,banner.contains("NEW EPISODE") && banner.contains("S3 E4  •  Another Day"));
         MyListsView.Host lists = getField(home,"myListsHost");
         lists.openTitle(card, home); // OK on its poster in My Lists
         Intent details = shadowOf(home).getNextStartedActivity();
@@ -860,7 +860,7 @@ public class NotifyProbeTest {
         assertEquals("Ready Now",NotifyMeKt.notifyCorner(home,ready,false,today).getFirst());
         kotlin.Pair<String,String> corner = NotifyMeKt.notifyCorner(home,changed,false,today);
         assertEquals("Last Found",corner.getFirst());
-        assertEquals("4K · Web",corner.getSecond());
+        assertEquals("4K  •  Web",corner.getSecond());
         var a = Robolectric.buildActivity(DetailsActivity.class,new Intent().putExtra("id","tt2")).get();
         slates().put("tt2",new CinemaOnly.Slate(true,today+5,today-1));
         setField(a,"notifyFilm",ready);
@@ -872,7 +872,7 @@ public class NotifyProbeTest {
         slates().remove("tt2");
         callInstanceMethod(a,"movieLayout");
         kotlin.Pair<String,Integer> note = callInstanceMethod(a,"movieNote");
-        assertEquals("Last found 4K · Web. Not confirmed since.",note.getFirst());
+        assertEquals("Last found 4K  •  Web. Not confirmed since.",note.getFirst());
     }
 
     /**
@@ -953,7 +953,7 @@ public class NotifyProbeTest {
             () -> kotlin.Unit.INSTANCE);
         String menu = words(ShadowDialog.getLatestDialog().getWindow().getDecorView());
         assertFalse(menu,menu.contains("Play Now"));
-        assertTrue(menu,menu.contains("Last found 4K · Web. Not confirmed since."));
+        assertTrue(menu,menu.contains("Last found 4K  •  Web. Not confirmed since."));
     }
 
     /** Review must-fix 5: another film's verdict leaves this column alone; this film's own new date redraws its lines. */

@@ -19,12 +19,14 @@ internal data class NotifyFilm @JvmOverloads constructor(
     val id: String, val name: String, val added: Long, val year: String? = null, val path: String? = null,
     val tmdb: String? = null, val day: Long? = null, val attempt: Long = 0, val checked: Long = 0,
     val match: Long = 0, val alerted: Boolean = false, val unread: Boolean = false, val source: String? = null,
-    val tier: String? = null, // "4K · Web": kept, unlike [source], which names the add-on
+    val savedTier: String? = null, // "4K · Web": kept, unlike [source], which names the add-on
     val episode: TvEpisode? = null, // Only on display cards, never part of a movie subscription.
     val show: ShowAlert? = null,
     val posterAsked: Long = 0, // ChadFlix: when TMDB last answered with no poster for it ([POSTER_RETRY])
     val friend: FriendNote? = null, // Only on a Letterboxd friend's row in the center ([FriendAlerts]).
 ) {
+    /** [savedTier] as shown: the large dot, on alerts saved before it too, so the saved form stays. */
+    val tier get() = savedTier?.replace(" · ", HomeStyle.SEP)
     val ready get() = match > 0
     val incomplete get() = attempt > checked
     /** A hit the last check confirmed; else ([lastKnown]) one kept through the add-ons changing or a check that couldn't finish. */
@@ -39,13 +41,13 @@ internal data class NotifyFilm @JvmOverloads constructor(
     fun matches(key: String) = key == id || key == tmdb
     fun checked(now: Long, found: Boolean?, label: String? = null, quality: String? = null) = when (found) {
         null -> copy(attempt = now)
-        false -> copy(attempt = now, checked = now, match = 0, unread = false, source = null, tier = null)
-        true -> copy(attempt = now, checked = now, match = now, alerted = true, unread = unread || !alerted, source = label, tier = quality)
+        false -> copy(attempt = now, checked = now, match = 0, unread = false, source = null, savedTier = null)
+        true -> copy(attempt = now, checked = now, match = now, alerted = true, unread = unread || !alerted, source = label, savedTier = quality)
     }
 
     fun json() = JSONObject().put("id", id).put("name", name).put("added", added).putOpt("year", year)
         .putOpt("path", path).putOpt("tmdb", tmdb).putOpt("day", day).put("attempt", attempt)
-        .put("checked", checked).put("match", match).put("alerted", alerted).put("unread", unread).putOpt("tier", tier)
+        .put("checked", checked).put("match", match).put("alerted", alerted).put("unread", unread).putOpt("tier", savedTier)
         .apply { if (posterAsked > 0) put("asked", posterAsked) }
 
     companion object {
@@ -60,7 +62,7 @@ internal data class NotifyFilm @JvmOverloads constructor(
         fun read(j: JSONObject) = NotifyFilm(j.getString("id"), j.getString("name"), j.getLong("added"),
             j.text("year"), j.text("path"), j.text("tmdb"), if (j.has("day")) j.getLong("day") else null,
             j.getLong("attempt"), j.getLong("checked"), j.getLong("match"), j.getBoolean("alerted"), j.getBoolean("unread"),
-            tier = j.text("tier")?.takeIf { it.length <= 40 && "://" !in it }, posterAsked = j.optLong("asked")).also {
+            savedTier = j.text("tier")?.takeIf { it.length <= 40 && "://" !in it }, posterAsked = j.optLong("asked")).also {
             require(validId(it.id) && (it.tmdb == null || tmdbMovie.matches(it.tmdb)) && it.name.isNotBlank())
             require(it.path == null || posterPath.matches(it.path))
             require(it.day == null || it.day in -100000L..300000L)
