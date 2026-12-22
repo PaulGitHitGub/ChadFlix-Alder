@@ -318,7 +318,7 @@ class ErrorPopupTest {
         val app = RuntimeEnvironment.getApplication()
         val manager = shadowOf(app.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager)
         manager.setEnabled(true)
-        val retry = mapOf("en" to "try again|again later", "ar" to "حاول", "de" to "versuch", "es" to "int[eé]nt",
+        val retry = mapOf("en" to "try again|again later", "ar" to "حاول", "de" to "erneut.*versuch|versuch.*erneut", "es" to "int[eé]nt",
             "fr" to "r[ée]essay", "hi" to "कोशिश", "it" to "riprov", "pt" to "tente (de novo|novamente)")
         for ((language, said) in retry) {
             RuntimeEnvironment.setQualifiers("+$language")

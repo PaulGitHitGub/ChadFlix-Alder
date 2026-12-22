@@ -379,13 +379,13 @@ class ErrorPageTest {
         server.libraryDown = true
         server.holdBroken = CountDownLatch(1)
         main("Movies")
-        await("the library's failure") { says("Stremio Library") }
+        await("the library's failure") { says("Reach Stremio") }
         server.holdBroken!!.countDown()
         settle(30)
         server.libraryDown = false
         comeBack()
         await("the catalog's failure") { says("MDBList Couldn't Load") }
-        assertFalse(says("Stremio Library"))
+        assertFalse(says("Reach Stremio"))
     }
 
     @Test fun aPageWithNoLibraryRowDropsTheMessageOnceTheAddonsAnswer() {
