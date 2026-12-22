@@ -1021,7 +1021,6 @@
     <string name="room_start_cancelled">Start Cancelled</string>
     <string name="room_waiting_everyone">Waiting for everyone to be ready.</string>
     <!-- Watch Together: the person menu, confirmations, source list and join/create errors -->
-    <string name="room_retry">Retry</string>
     <string name="room_creating">Creating Room…</string>
     <string name="room_unavailable">Watch Party Is Unavailable</string>
     <string name="room_try_later">Try again later.</string>

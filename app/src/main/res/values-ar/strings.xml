@@ -1109,7 +1109,6 @@
     <string name="room_start_cancelled">أُلغي البدء</string>
     <string name="room_waiting_everyone">في انتظار أن يصبح الجميع جاهزين.</string>
     <!-- Watch Together: the person menu, confirmations, source list and join/create errors -->
-    <string name="room_retry">إعادة المحاولة</string>
     <string name="room_creating">جارٍ إنشاء الغرفة…</string>
     <string name="room_unavailable">حفلة المشاهدة غير متاحة</string>
     <string name="room_try_later">حاول مرة أخرى لاحقًا.</string>

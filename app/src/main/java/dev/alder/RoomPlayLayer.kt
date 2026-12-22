@@ -1466,7 +1466,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         showCard(now) {
             when {
                 now == RETRY -> screen.roomCard(screen.getString(R.string.room_file_unavailable), back = ::askLeave,
-                    buttons = arrayOf(screen.getString(R.string.room_retry) to { bridge?.retry() },
+                    buttons = arrayOf(screen.getString(R.string.action_try_again) to { bridge?.retry() },
                         screen.getString(R.string.room_leave) to ::askLeave))
                 pairing != null && now.startsWith(PAIR) -> pairCard(pairing)
                 else -> trackCard()

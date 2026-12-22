@@ -481,7 +481,7 @@ internal class RoomAdapter(
         if (!failed || player != null || retryCard?.isShowing == true) return
         val screen = lobbyScreen ?: return
         retryCard = screen.roomCard(screen.getString(R.string.room_file_unavailable), back = { screen.askLeave(::showRetry) },
-            buttons = arrayOf(screen.getString(R.string.room_retry) to ::retryMatch,
+            buttons = arrayOf(screen.getString(R.string.action_try_again) to ::retryMatch,
                 screen.getString(R.string.room_leave) to ::leaveRoom))
     }
 

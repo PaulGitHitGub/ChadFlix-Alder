@@ -1016,7 +1016,6 @@
     <string name="room_start_cancelled">Start Abgebrochen</string>
     <string name="room_waiting_everyone">Warte darauf, dass alle bereit sind.</string>
     <!-- Watch Together: the person menu, confirmations, source list and join/create errors -->
-    <string name="room_retry">Erneut Versuchen</string>
     <string name="room_creating">Raum wird erstellt…</string>
     <string name="room_unavailable">Watchparty Ist Nicht Verfügbar</string>
     <string name="room_try_later">Versuche es später erneut.</string>

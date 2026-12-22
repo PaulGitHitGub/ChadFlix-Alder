@@ -134,8 +134,8 @@ private fun words(step: RoomStep) = when (step) {
     // A failed check includes timeouts. Offer another source without diagnosing a format error.
     RoomStep.BAD_FILE -> StepWords(R.string.room_file_unavailable, R.string.failure_advice_broken_link, R.string.room_choose_another)
     RoomStep.UNAVAILABLE, RoomStep.SERVICE_DOWN ->
-        StepWords(R.string.room_unavailable, R.string.room_try_later, R.string.room_retry, R.string.action_cancel, backIsSecond = true)
-    RoomStep.BUSY -> StepWords(R.string.room_busy, R.string.room_try_later, R.string.room_retry, R.string.action_cancel, backIsSecond = true)
+        StepWords(R.string.room_unavailable, R.string.room_try_later, R.string.action_try_again, R.string.action_cancel, backIsSecond = true)
+    RoomStep.BUSY -> StepWords(R.string.room_busy, R.string.room_try_later, R.string.action_try_again, R.string.action_cancel, backIsSecond = true)
     RoomStep.UPDATE -> StepWords(R.string.room_update, R.string.room_update_body, R.string.key_exit)
     RoomStep.NO_ROOM -> StepWords(R.string.room_err_unavailable, R.string.room_err_unavailable_body, R.string.room_edit_code, R.string.action_cancel)
     RoomStep.EXPIRED -> StepWords(R.string.room_err_expired, R.string.room_err_unavailable_body, R.string.room_edit_code, R.string.action_cancel)

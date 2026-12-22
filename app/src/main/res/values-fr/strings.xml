@@ -1025,7 +1025,6 @@
     <string name="room_start_cancelled">Lancement Annulé</string>
     <string name="room_waiting_everyone">En attente que tout le monde soit prêt.</string>
     <!-- Watch Together: the person menu, confirmations, source list and join/create errors -->
-    <string name="room_retry">Réessayer</string>
     <string name="room_creating">Création de la salle…</string>
     <string name="room_unavailable">Soirée Ciné Indisponible</string>
     <string name="room_try_later">Réessayez plus tard.</string>

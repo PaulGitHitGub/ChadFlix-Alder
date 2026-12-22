@@ -1016,7 +1016,6 @@
     <string name="room_start_cancelled">शुरू रद्द हुआ</string>
     <string name="room_waiting_everyone">सबके तैयार होने का इंतज़ार है।</string>
     <!-- Watch Together: the person menu, confirmations, source list and join/create errors -->
-    <string name="room_retry">फिर कोशिश करें</string>
     <string name="room_creating">रूम बनाया जा रहा है…</string>
     <string name="room_unavailable">वॉच पार्टी उपलब्ध नहीं है</string>
     <string name="room_try_later">बाद में फिर कोशिश करें।</string>
