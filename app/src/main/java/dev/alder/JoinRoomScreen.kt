@@ -58,6 +58,8 @@ class JoinRoomActivity : Screen() {
         root.addView(cancel, at(310, 564, -2, 68))
         // The number pad: 1 to 9, then Clear, 0 and Delete.
         val labels = (1..9).map { it.toString() } + listOf(getString(R.string.action_clear), "0", getString(R.string.search_delete))
+        // Larger text pushes the drawn places past the screen: the pad moves left until it ends at the page margin.
+        val over = maxOf(0, dp(1708 / 2) + dp(48) - resources.displayMetrics.widthPixels)
         keys = labels.mapIndexed { i, label ->
             val key = text(label, if (label.length == 1) SERIF_HERO else SMALL, bold = true, color = HomeStyle.WHITE).apply {
                 gravity = Gravity.CENTER; isFocusable = true; includeFontPadding = false
@@ -68,7 +70,7 @@ class JoinRoomActivity : Screen() {
                 }
                 setOnClickListener { press(i, label) }
             }
-            root.addView(key, at(1148 + i % 3 * 192, 150 + i / 3 * 164, 176, 148))
+            root.addView(key, at(1148 + i % 3 * 192, 150 + i / 3 * 164, 176, 148).apply { leftMargin -= over })
             key.id = View.generateViewId()
             key
         }
