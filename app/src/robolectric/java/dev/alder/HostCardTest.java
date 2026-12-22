@@ -137,7 +137,7 @@ public class HostCardTest {
         TextView mine = (TextView) find(list.getWindow().getDecorView(), "Justin");
         assertNotNull(mine.getCompoundDrawablesRelative()[0]);
         assertNotNull("the host now is checked", mine.getCompoundDrawablesRelative()[2]);
-        // As drawn: no heading, 182 dp wide, rows 38 dp with a 22 dp circle; the focused row is white with dark words.
+        // As drawn: no heading, 182 dp wide, rows 38 dp with a 22 dp circle; the focused row is soft grey (design choice C).
         float dp = app.getResources().getDisplayMetrics().density;
         assertFalse("no heading", find(list.getWindow().getDecorView(), "Hosting as").isShown());
         assertEquals(Math.round(182 * dp), list.getWindow().getAttributes().width);
@@ -146,7 +146,7 @@ public class HostCardTest {
         mine.requestFocus();
         shadowOf(Looper.getMainLooper()).idle();
         assertTrue(mine.isFocused());
-        assertEquals(HomeStyle.BLACK, mine.getCurrentTextColor());
+        assertEquals("the profile in use stays gold on the grey row", Screen.TUNGSTEN, mine.getCurrentTextColor());
         View drop = ((ViewGroup) list.getWindow().getDecorView().findViewById(android.R.id.content)).getChildAt(0);
         assertTrue("the drop-down fits inside the narrower card", drop.getWidth() < wide);
         // Fix 18: the list is narrower than the button row, so the buttons go while it is open ("C" and "el" showed beside it).

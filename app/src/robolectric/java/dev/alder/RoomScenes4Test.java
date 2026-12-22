@@ -311,7 +311,8 @@ public class RoomScenes4Test {
         View card = ask.getWindow().getDecorView();
         assertNotNull(find(card, "Leave Room?"));
         assertTrue("Stay has the remote", find(card, "Stay").isFocused());
-        assertNotNull(find(card, "Leave, Keep It Going"));
+        assertNotNull(find(card, "Leave Room"));
+        assertNull("the old hand-over words are gone", find(card, "Leave, Keep It Going"));
         assertNotNull(find(card, "End for Everyone"));
         assertNotNull(find(card, "After 30 seconds, the longest-joined guest still here will host."));
         assertEquals(3, PillsWhole.check(card));
@@ -323,7 +324,7 @@ public class RoomScenes4Test {
         keep.setText("Leave, Keep It Going");
         tap(ask, "Stay");
         assertTrue(calls.isEmpty());
-        tap(pressLeave(a), "Leave, Keep It Going");
+        tap(pressLeave(a), "Leave Room");
         assertEquals(List.of("leaveRoom"), calls);
         calls.clear();
         tap(pressLeave(a), "End for Everyone");
@@ -393,7 +394,6 @@ public class RoomScenes4Test {
         assertNotNull(find(card, "Everyone else can stay in the room."));
         assertTrue(find(card, "Stay").isFocused());
         assertNull(find(card, "End for Everyone"));
-        assertNull(find(card, "Leave, Keep It Going"));
         tap(ask, "Leave Room");
         assertEquals(List.of("leaveRoom"), calls);
     }
@@ -726,7 +726,7 @@ public class RoomScenes4Test {
         assertFalse(lobby.isFinishing());
         end();
         open(LobbyActivity.class, next);
-        tap(ShadowDialog.getLatestDialog(), "Leave, Keep It Going");
+        tap(ShadowDialog.getLatestDialog(), "Leave Room");
         assertEquals(List.of("leaveRoom"), calls);
         // Answered before the movie came: nothing is asked again.
         end();

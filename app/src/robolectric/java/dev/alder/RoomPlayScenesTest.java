@@ -4547,7 +4547,7 @@ public class RoomPlayScenesTest {
         open(plain(false), false);
         press(KeyEvent.KEYCODE_BACK);
         assertNotNull(find(root, "Continue Alone"));
-        assertPillsHug(543, "Leave Room");
+        assertPillsHug(654, "Leave Room");
         shot("P8-exit-guest");
         done();
         open(plain(true), false);
@@ -4556,7 +4556,7 @@ public class RoomPlayScenesTest {
         assertNotNull(find(root, "After 30 seconds, the longest-joined guest still here will host."));
         assertNotNull("the host's Leave Room? also ends the room", find(root, "End for Everyone"));
         PillsWhole.check(root);
-        assertPillsHug(852, "Leave Room");
+        assertPillsHug(963, "Leave Room");
         shot("P8-exit-host");
         pressFocused(KeyEvent.KEYCODE_DPAD_RIGHT);
         pressFocused(KeyEvent.KEYCODE_DPAD_RIGHT);
@@ -4908,20 +4908,20 @@ public class RoomPlayScenesTest {
         open(with(people(false, W), new RoomNotice(14, NoticeKind.TRACK_MISSING, null, null), false, java.util.Set.of(), null, null, null, false), false);
         recordPlayer();
         assertNotNull(inCard("Track Unavailable"));
-        assertNotNull(inCard("Choose another track on this TV."));
+        assertNotNull(inCard("Your preferred track isn’t available. Choose another track on this TV."));
         assertTrue(inCard("Audio & Subtitles").isFocused());
-        assertEquals("the title is not wrapped", 842, cardW());
+        assertEquals("the two pills set it under the short title", 675, cardW());
         shotCard("R-track-missing");
         clickInCard("Audio & Subtitles");
         assertEquals(List.of("openAudio"), calls);
         assertNull(card());
         done();
         open(new RoomPlay(people(false, W), null, null, null, List.of(), List.of(), false, false, false, java.util.Set.of(), null, null, null,
-            false, true, true), false); // this TV's file failed: Retry or Leave Room
+            false, true, true), false); // this TV's file failed: Try Again or Leave Room
         recordPlayer();
         assertNotNull(inCard("Source Unavailable"));
-        assertTrue("Retry first", inCard("Retry").isFocused());
-        assertEquals("the title and two pills set it (the design measured 519)", 521, cardW());
+        assertTrue("Try Again first", inCard("Try Again").isFocused());
+        assertEquals("the title and two pills set it (the design measured 519 with Retry)", 559, cardW());
         shotCard("R-source-unavailable");
         done();
     }

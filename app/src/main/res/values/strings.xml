@@ -1009,7 +1009,6 @@
     <string name="room_start_all">Start for Everyone</string>
     <string name="room_choose_another">Choose Another Source</string>
     <string name="room_leave">Leave Room</string>
-    <string name="room_leave_keep_going">Leave, Keep It Going</string>
     <string name="room_end_everyone">End for Everyone</string>
     <string name="room_ready">Ready</string>
     <string name="room_not_ready">Not Ready</string>

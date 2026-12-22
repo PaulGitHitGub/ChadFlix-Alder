@@ -359,7 +359,7 @@ private val DEEP = (0xDB shl 24) or (Screen.BASE and 0xFFFFFF)
 private var sendingLeave: java.lang.ref.WeakReference<Dialog>? = null
 
 /**
- * Leave Room?, as the lobby asks it. A guest: Stay or Leave Room. The host: Stay, Leave, Keep It Going (a guest hosts) or End
+ * Leave Room?, as the lobby asks it. A guest: Stay or Leave Room. The host: Stay, Leave Room (a guest hosts) or End
  * for Everyone; on their own, Stay or Leave Room (which ends it: no one to hand it to). [stay]: what Stay and Back do besides closing it.
  */
 internal fun Screen.askLeaveRoom(stay: (() -> Unit)? = null): Dialog? {
@@ -373,7 +373,7 @@ internal fun Screen.askLeaveRoom(stay: (() -> Unit)? = null): Dialog? {
     if (s.seats.none { !it.host }) return roomCard(getString(R.string.room_leave_q), back = stay,
         buttons = arrayOf(stays, getString(R.string.room_leave) to { leaveAlone(); Unit }))
     return roomCard(getString(R.string.room_leave_q), getString(R.string.room_leave_host_body), back = stay, buttons = arrayOf(
-        stays, getString(R.string.room_leave_keep_going) to { RoomUi.actions?.leaveRoom(); Unit }, getString(R.string.room_end_everyone) to end))
+        stays, getString(R.string.room_leave) to { RoomUi.actions?.leaveRoom(); Unit }, getString(R.string.room_end_everyone) to end))
 }
 
 /** The movie is over: Movie Finished over the screen that saw it, which goes (the lobby or the player). */

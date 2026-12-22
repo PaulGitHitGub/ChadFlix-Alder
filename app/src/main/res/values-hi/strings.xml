@@ -1004,7 +1004,6 @@
     <string name="room_start_all">सबके लिए शुरू करें</string>
     <string name="room_choose_another">दूसरा स्रोत चुनें</string>
     <string name="room_leave">रूम छोड़ें</string>
-    <string name="room_leave_keep_going">छोड़ें, चलने दें</string>
     <string name="room_end_everyone">सभी के लिए बंद करें</string>
     <string name="room_ready">तैयार</string>
     <string name="room_not_ready">तैयार नहीं</string>

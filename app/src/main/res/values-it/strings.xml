@@ -1012,7 +1012,6 @@
     <string name="room_start_all">Avvia per Tutti</string>
     <string name="room_choose_another">Scegli un’Altra Fonte</string>
     <string name="room_leave">Esci dalla Stanza</string>
-    <string name="room_leave_keep_going">Esci, Lascia Continuare</string>
     <string name="room_end_everyone">Chiudi per Tutti</string>
     <string name="room_ready">Pronto</string>
     <string name="room_not_ready">Non Pronto</string>
