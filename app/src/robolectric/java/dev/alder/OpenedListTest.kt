@@ -755,6 +755,7 @@ class OpenedListTest {
         val sync = texts(menu().window!!.decorView).single { it.text.toString() == "Sync Now" }
         assertTrue((sync.compoundDrawablesRelative[2] as EndText).value.startsWith("Updated "))
         assertFalse(text(), text().contains("Updated "))
+        menuPicture("design-sync-menu")
     }
 
     /** The menus' titles start where their rows do, also for a film whose IMDb id is not known yet (OK is its menu). */
