@@ -1470,12 +1470,12 @@ class SettingsActivity : Screen() {
         fun style(v: View, name: TextView, grip: ImageView?, lit: Boolean, isOn: Boolean, up: Boolean) {
             v.background = when {
                 up -> pickedOutline(999, HomeStyle.WHITE)
-                lit -> HomeStyle.pill(HomeStyle.WHITE)
+                lit -> rounded(ROW_FOCUSED, 8) // soft grey, as every Settings row (design choice D)
                 else -> null
             }
-            name.setTextColor(if (lit || up) HomeStyle.BLACK else if (isOn) HomeStyle.WHITE else 0xB3FFFFFF.toInt())
+            name.setTextColor(if (up) HomeStyle.BLACK else if (lit) HomeStyle.WHITE else if (isOn) HomeStyle.WHITE else 0xB3FFFFFF.toInt())
             name.paint.isFakeBoldText = lit || up
-            grip?.imageTintList = ColorStateList.valueOf(if (lit || up) 0xFF3A3A3A.toInt() else 0x80FFFFFF.toInt())
+            grip?.imageTintList = ColorStateList.valueOf(if (up) 0xFF3A3A3A.toInt() else 0x80FFFFFF.toInt())
         }
         lateinit var render: (Boolean, Int, Boolean) -> Unit // (in On, at index, move the remote there)
         val restyles = mutableListOf<() -> Unit>() // every row's own restyle, for pick-up and drop without a rebuild
@@ -1560,7 +1560,7 @@ class SettingsActivity : Screen() {
                 val i = at()
                 val up = isOn && order.moving && i == order.focusedBarIndex
                 style(v, name, grip, v.isFocused, isOn, up)
-                source?.let { t -> (if (v.isFocused || up) 0x99000000.toInt() else 0x80FFFFFF.toInt()).let { c -> t.setTextColor(c); t.compoundDrawablesRelative[0]?.setTint(c) } }
+                source?.let { t -> (if (up) 0x99000000.toInt() else 0x80FFFFFF.toInt()).let { c -> t.setTextColor(c); t.compoundDrawablesRelative[0]?.setTint(c) } }
                 if (arrows != null) {
                     grip?.visibility = if (up) View.GONE else View.VISIBLE
                     arrows.visibility = if (up) View.VISIBLE else View.GONE
@@ -2478,12 +2478,7 @@ class SettingsActivity : Screen() {
         val shown = text(names[checked], BODY, color = TEXT_2).apply { opens() }
         lateinit var row: SettingView
         row = settingRow(getString(label), shown,
-            getString(tip), openOnRight = true, focus = { has ->
-                row.background = if (has) HomeStyle.pill(HomeStyle.WHITE) else null
-                row.name?.setTextColor(if (has) HomeStyle.BLACK else TEXT)
-                shown.setTextColor(if (has) HomeStyle.BLACK else TEXT_2)
-                shown.compoundDrawablesRelative[2]?.setTint(if (has) HomeStyle.BLACK else TEXT_2)
-            }) {
+            getString(tip), openOnRight = true) {
             choose(getString(label), names, message = pageName, checked = checked) { i ->
                 checked = i
                 save(i)
@@ -2507,12 +2502,7 @@ class SettingsActivity : Screen() {
         val shown = text(names[if (HomeStyle.genresEach(this, page)) 1 else 0], BODY, color = TEXT_2).apply { opens() }
         lateinit var row: SettingView
         row = settingRow(getString(R.string.side_genres_setting), shown,
-            getString(R.string.side_genres_tip), openOnRight = true, focus = { has ->
-                row.background = if (has) HomeStyle.pill(HomeStyle.WHITE) else null
-                row.name?.setTextColor(if (has) HomeStyle.BLACK else TEXT)
-                shown.setTextColor(if (has) HomeStyle.BLACK else TEXT_2)
-                shown.compoundDrawablesRelative[2]?.setTint(if (has) HomeStyle.BLACK else TEXT_2)
-            }) {
+            getString(R.string.side_genres_tip), openOnRight = true) {
             choose(getString(R.string.side_genres_setting), names, message = pageName, checked = if (HomeStyle.genresEach(this, page)) 1 else 0) { i ->
                 HomeStyle.setGenresEach(this, page, i == 1)
                 shown.text = names[i]
