@@ -961,6 +961,7 @@
     <string name="rp_chat_bottom_right">In basso a destra</string>
     <string name="rp_chat_top_left">In alto a sinistra</string>
     <string name="rp_chat_top_right">In alto a destra</string>
+    <string name="rp_people">Persone</string>
     <string name="rp_people_n">Persone (%1$d)</string>
     <string name="rp_hide_reactions">Nascondi reazioni</string>
     <string name="rp_show_reactions">Mostra reazioni</string>
@@ -1011,7 +1012,6 @@
     <string name="room_start_all">Avvia per Tutti</string>
     <string name="room_choose_another">Scegli un’Altra Fonte</string>
     <string name="room_leave">Esci dalla Stanza</string>
-    <string name="room_leave_keep_going">Esci, Lascia Continuare</string>
     <string name="room_end_everyone">Chiudi per Tutti</string>
     <string name="room_ready">Pronto</string>
     <string name="room_not_ready">Non Pronto</string>
@@ -1024,7 +1024,6 @@
     <string name="room_start_cancelled">Avvio Annullato</string>
     <string name="room_waiting_everyone">In attesa che tutti siano pronti.</string>
     <!-- Watch Together: the person menu, confirmations, source list and join/create errors -->
-    <string name="room_retry">Riprova</string>
     <string name="room_creating">Creazione della stanza…</string>
     <string name="room_unavailable">Serata Cinema Non è Disponibile</string>
     <string name="room_try_later">Riprova più tardi.</string>

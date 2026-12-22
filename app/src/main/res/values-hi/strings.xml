@@ -953,6 +953,7 @@
     <string name="rp_chat_bottom_right">नीचे दाएँ</string>
     <string name="rp_chat_top_left">ऊपर बाएँ</string>
     <string name="rp_chat_top_right">ऊपर दाएँ</string>
+    <string name="rp_people">लोग</string>
     <string name="rp_people_n">लोग (%1$d)</string>
     <string name="rp_hide_reactions">प्रतिक्रियाएँ छिपाएँ</string>
     <string name="rp_show_reactions">प्रतिक्रियाएँ दिखाएँ</string>
@@ -1003,7 +1004,6 @@
     <string name="room_start_all">सबके लिए शुरू करें</string>
     <string name="room_choose_another">दूसरा स्रोत चुनें</string>
     <string name="room_leave">रूम छोड़ें</string>
-    <string name="room_leave_keep_going">छोड़ें, चलने दें</string>
     <string name="room_end_everyone">सभी के लिए बंद करें</string>
     <string name="room_ready">तैयार</string>
     <string name="room_not_ready">तैयार नहीं</string>
@@ -1016,7 +1016,6 @@
     <string name="room_start_cancelled">शुरू रद्द हुआ</string>
     <string name="room_waiting_everyone">सबके तैयार होने का इंतज़ार है।</string>
     <!-- Watch Together: the person menu, confirmations, source list and join/create errors -->
-    <string name="room_retry">फिर कोशिश करें</string>
     <string name="room_creating">रूम बनाया जा रहा है…</string>
     <string name="room_unavailable">वॉच पार्टी उपलब्ध नहीं है</string>
     <string name="room_try_later">बाद में फिर कोशिश करें।</string>

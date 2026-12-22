@@ -1485,6 +1485,8 @@ public class RoomScenesTest {
         assertNull(find(m, "Choose Another Source"));
         assertNotNull(find(m, "Mute"));
         assertNotNull(find(m, "Remove"));
+        // Design choice C: the selected row is soft grey, not the app's white.
+        assertEquals(Screen.ROW_FOCUSED, ((android.graphics.drawable.GradientDrawable) m.findFocus().getBackground()).getColor().getDefaultColor());
         menu.dismiss();
     }
 
@@ -1554,7 +1556,7 @@ public class RoomScenesTest {
     }
 
     @Test public void backAsksToLeaveAndEndsOnlyWhenAsked() throws Exception {
-        // A host with guests: Stay is first, then Leave, Keep It Going and End for Everyone.
+        // A host with guests: Stay is first, then Leave Room and End for Everyone.
         LobbyActivity a = lobby(host(0, false, "sam:READY", "priya:READY", "jordan:CHECKING"), null);
         press(a, KeyEvent.KEYCODE_BACK);
         Dialog leave = ShadowDialog.getLatestDialog();
@@ -1566,7 +1568,7 @@ public class RoomScenesTest {
         assertTrue("Stay stays", calls.isEmpty());
         assertFalse(leave.isShowing());
         press(a, KeyEvent.KEYCODE_BACK);
-        tap(ShadowDialog.getLatestDialog(), "Leave, Keep It Going");
+        tap(ShadowDialog.getLatestDialog(), "Leave Room");
         assertEquals(List.of("leaveRoom"), calls);
         calls.clear();
         assertNull("End Room is in Leave Room?", tagged(a.getWindow().getDecorView(), "end"));
@@ -1654,7 +1656,7 @@ public class RoomScenesTest {
             LobbyActivity a = lobby((RoomState) scene[1], null);
             View root = a.getWindow().getDecorView();
             assertNull(scene[0] + ": nothing to press while the TV finds its copy", tagged(root, "leave"));
-            assertNull(find(root, "Retry"));
+            assertNull(find(root, "Try Again"));
             for (RoomSeat seat : (List<RoomSeat>) getField(a, "seats")) assertFalse(scene[0] + ": the circles are only to look at", seat.isFocusable());
             assertNull(scene[0] + ": no focus", root.findFocus());
             shot((String) scene[0], root, null);
@@ -1677,7 +1679,7 @@ public class RoomScenesTest {
         assertNotNull(find(c, "Can’t Play This Movie"));
         assertNotNull(find(c, "None of your copies match the host’s."));
         assertNull("one button only", find(c, "Cancel"));
-        assertNull(find(c, "Retry"));
+        assertNull(find(c, "Try Again"));
         shot("G5-cant-play", a.getWindow().getDecorView(), card);
         // The state arriving again keeps the same card.
         RoomUi.INSTANCE.show(matching("CHECKING", true));
@@ -1713,7 +1715,7 @@ public class RoomScenesTest {
             {"G2-error-full", RoomStep.FULL, "Room Full", "This room has six people.", "Back to Join Room", null},
             {"G2-error-removed", RoomStep.REMOVED, "You Were Removed", "The host removed you from this room.", "Back to Join Room", null},
             {"G2-error-limit", RoomStep.TOO_MANY, "Too Many Tries", "Try again in a few minutes.", "Back to Join Room", null},
-            {"G2-service-down", RoomStep.SERVICE_DOWN, "Watch Party Is Unavailable", "Try again later.", "Retry", "Cancel"},
+            {"G2-service-down", RoomStep.SERVICE_DOWN, "Watch Party Is Unavailable", "Try again later.", "Try Again", "Cancel"},
         };
         for (Object[] c : cases) {
             calls.clear();
@@ -1766,7 +1768,7 @@ public class RoomScenesTest {
         JoinRoomActivity b = joined("5163");
         RoomUi.INSTANCE.step(RoomStep.SERVICE_DOWN);
         idle(50);
-        tap(ShadowDialog.getLatestDialog(), "Retry");
+        tap(ShadowDialog.getLatestDialog(), "Try Again");
         assertEquals(List.of("join 5163", "join 5163"), calls);
         // Retry is Join Room's own press: it waits for the answer, and a second press asks nothing more.
         assertTrue("Join Room waits", ((RoomPill) tagged(b.getWindow().getDecorView(), "join")).getOff());
@@ -1917,8 +1919,8 @@ public class RoomScenesTest {
         Object[][] cases = {
             {"H4-checking", RoomStep.CHECKING, "Checking Source…", "Cancel"},
             {"H4-creating", RoomStep.CREATING, "Creating Room…", "Cancel"},
-            {"H4-unavailable", RoomStep.UNAVAILABLE, "Watch Party Is Unavailable", "Retry"},
-            {"H4-busy", RoomStep.BUSY, "Rooms Are Busy", "Retry"},
+            {"H4-unavailable", RoomStep.UNAVAILABLE, "Watch Party Is Unavailable", "Try Again"},
+            {"H4-busy", RoomStep.BUSY, "Rooms Are Busy", "Try Again"},
         };
         for (Object[] c : cases) {
             RoomUi.INSTANCE.step((RoomStep) c[1]);
@@ -1965,7 +1967,7 @@ public class RoomScenesTest {
             View words = card.getWindow().getDecorView();
             assertNotNull(find(words, "Source Unavailable"));
             assertNotNull(find(words, "Try another source."));
-            assertNull(find(words, "Retry"));
+            assertNull(find(words, "Try Again"));
             assertEquals("Choose Another Source", ((TextView) card.getCurrentFocus()).getText().toString());
             if (!back) shot("H4-bad-file", root, card);
             if (back) card.cancel(); else press(card, KeyEvent.KEYCODE_DPAD_CENTER);

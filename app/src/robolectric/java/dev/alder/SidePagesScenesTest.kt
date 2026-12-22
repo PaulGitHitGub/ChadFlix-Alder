@@ -191,6 +191,14 @@ class SidePagesScenesTest {
         val heading = (callInstanceMethod<View>(built.getValue("Action"), "getHeadingView"))
         assertEquals(index().side.contentX, heading.paddingLeft)
         assertEquals(View.INVISIBLE, getField<View>(home, "scrollRail").visibility)
+        // Design rule 9: the list's name is grey and smaller, whether or not the remote is in the row.
+        fun listName() = (heading as TextView).text as android.text.Spanned
+        fun colours() = listName().getSpans(0, listName().length, android.text.style.ForegroundColorSpan::class.java).map { it.foregroundColor }
+        assertEquals(listOf(Screen.TEXT_3), colours())
+        assertEquals(1, listName().getSpans(0, listName().length, android.text.style.RelativeSizeSpan::class.java).size)
+        first("Action").requestFocus(); idle(600)
+        assertEquals(listOf(Screen.TEXT_3), colours())
+        first("Continue Watching").requestFocus(); idle(600)
         shot("02-movies-collapsed")
 
         // A held Left never opens it; Left away from the first poster scrolls the row as before.
@@ -364,6 +372,8 @@ class SidePagesScenesTest {
         val page = words(root)
         assertTrue(page, page.contains("Each Genre gives every genre row its own icon in the side menu."))
         assertFalse(page, page.contains("Always First"))
+        // Design choice D: the selected row is soft grey, as every Settings row.
+        assertEquals(Screen.ROW_FOCUSED, (row.background as android.graphics.drawable.GradientDrawable).color!!.defaultColor)
         shot("16-settings-genres-row")
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         val panel = ShadowDialog.getLatestDialog()

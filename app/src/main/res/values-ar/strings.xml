@@ -1042,6 +1042,7 @@
     <string name="rp_chat_bottom_right">أسفل اليمين</string>
     <string name="rp_chat_top_left">أعلى اليسار</string>
     <string name="rp_chat_top_right">أعلى اليمين</string>
+    <string name="rp_people">الأشخاص</string>
     <string name="rp_people_n">الأشخاص (%1$d)</string>
     <string name="rp_hide_reactions">إخفاء التفاعلات</string>
     <string name="rp_show_reactions">إظهار التفاعلات</string>
@@ -1096,7 +1097,6 @@
     <string name="room_start_all">البدء للجميع</string>
     <string name="room_choose_another">اختيار مصدر آخر</string>
     <string name="room_leave">مغادرة الغرفة</string>
-    <string name="room_leave_keep_going">غادر واتركها مستمرة</string>
     <string name="room_end_everyone">إنهاء للجميع</string>
     <string name="room_ready">جاهز</string>
     <string name="room_not_ready">غير جاهز</string>
@@ -1109,7 +1109,6 @@
     <string name="room_start_cancelled">أُلغي البدء</string>
     <string name="room_waiting_everyone">في انتظار أن يصبح الجميع جاهزين.</string>
     <!-- Watch Together: the person menu, confirmations, source list and join/create errors -->
-    <string name="room_retry">إعادة المحاولة</string>
     <string name="room_creating">جارٍ إنشاء الغرفة…</string>
     <string name="room_unavailable">حفلة المشاهدة غير متاحة</string>
     <string name="room_try_later">حاول مرة أخرى لاحقًا.</string>

@@ -692,11 +692,11 @@
     <string name="profiles_change_pin">Change PIN</string>
     <string name="profiles_colour">Color</string>
     <string name="profiles_portrait">%1$s\'s Portrait</string>
-    <string name="colour_tungsten">Tungsten</string>
-    <string name="colour_clay">Clay</string>
-    <string name="colour_sage">Sage</string>
-    <string name="colour_lavender">Lavender</string>
-    <string name="colour_honey">Honey</string>
+    <string name="colour_tungsten">Orange</string>
+    <string name="colour_clay">Green</string>
+    <string name="colour_sage">Blue</string>
+    <string name="colour_lavender">Purple</string>
+    <string name="colour_honey">Pink</string>
     <string name="profiles_remove_pin">Remove PIN</string>
     <string name="profiles_remove">Remove Profile</string>
     <string name="profiles_enter_pin">Enter %1$s\'s PIN</string>
@@ -958,6 +958,7 @@
     <string name="rp_chat_bottom_right">Bottom Right</string>
     <string name="rp_chat_top_left">Top Left</string>
     <string name="rp_chat_top_right">Top Right</string>
+    <string name="rp_people">People</string>
     <string name="rp_people_n">People (%1$d)</string>
     <string name="rp_hide_reactions">Hide Reactions</string>
     <string name="rp_show_reactions">Show Reactions</string>
@@ -982,8 +983,8 @@
     <string name="rp_reconnecting_dots">Reconnecting…</string>
     <string name="rp_conn_failed">Couldn’t Reconnect</string>
     <string name="rp_back_in_room">You’re back in the room.</string>
-    <string name="rp_track_missing">Your preferred track isn’t available.</string>
-    <string name="rp_track_other">Choose another track on this TV.</string>
+    <string name="rp_track_missing">Track Unavailable</string>
+    <string name="rp_track_other">Your preferred track isn’t available. Choose another track on this TV.</string>
     <string name="rp_keep_current">Keep Current</string>
     <plurals name="rp_new_host_in">
         <item quantity="one">New host in %1$d second.</item>
@@ -1008,7 +1009,6 @@
     <string name="room_start_all">Start for Everyone</string>
     <string name="room_choose_another">Choose Another Source</string>
     <string name="room_leave">Leave Room</string>
-    <string name="room_leave_keep_going">Leave, Keep It Going</string>
     <string name="room_end_everyone">End for Everyone</string>
     <string name="room_ready">Ready</string>
     <string name="room_not_ready">Not Ready</string>
@@ -1021,7 +1021,6 @@
     <string name="room_start_cancelled">Start Cancelled</string>
     <string name="room_waiting_everyone">Waiting for everyone to be ready.</string>
     <!-- Watch Together: the person menu, confirmations, source list and join/create errors -->
-    <string name="room_retry">Retry</string>
     <string name="room_creating">Creating Room…</string>
     <string name="room_unavailable">Watch Party Is Unavailable</string>
     <string name="room_try_later">Try again later.</string>

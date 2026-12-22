@@ -350,14 +350,14 @@ internal class RoomPill(private val screen: Screen, label: String, private val h
 /** One of the lobby's six places: the circle, the name, where their file stands, and who they are to you. Bound in place, never rebuilt. */
 internal class RoomSeat(private val screen: Screen) : LinearLayout(screen) {
     val face = RoomFace(screen, screen.text("", Screen.SMALL, bold = true).typeface, screen.text("", Screen.SMALL).typeface)
-    private val name = screen.text("", Screen.BODY, bold = true, color = HomeStyle.WHITE).apply { setSingleLine(); includeFontPadding = false }
+    private val name = screen.text("", Screen.BODY, bold = true, color = HomeStyle.WHITE).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END; includeFontPadding = false }
     // One line, centred, 8 px inside the seat's focus plate; a word a little too wide for that ("Checking Source…" on a TV's
     // wider glyphs) is set up to a tenth smaller rather than wrapped; anything longer takes two lines, never cut.
     private val status = screen.text("", Screen.SMALL, color = HomeStyle.WHITE).apply {
         maxLines = 2; gravity = Gravity.CENTER_HORIZONTAL; includeFontPadding = false
     }
     private val statusPx = status.textSize
-    private val role = screen.text("", Screen.LABEL_SP, color = HomeStyle.WHITE).apply { setSingleLine(); includeFontPadding = false }
+    private val role = screen.text("", Screen.LABEL_SP, color = Screen.TEXT_2).apply { setSingleLine(); includeFontPadding = false } // after the name
     private val lit = screen.rounded(Screen.ROW_FOCUSED, 10)
 
     init {
@@ -365,11 +365,10 @@ internal class RoomSeat(private val screen: Screen) : LinearLayout(screen) {
         gravity = Gravity.CENTER_HORIZONTAL
         clipChildren = false
         clipToPadding = false // the focus ring stands off the circle, into the padding
-        setPadding(screen.dp(4), screen.dp(9), screen.dp(4), screen.dp(10))
+        setPadding(screen.dp(4), screen.dp(9), screen.dp(4), screen.dp(28)) // as tall as with the line Host and You had
         addView(face, LayoutParams(screen.dp(FACE_DP), screen.dp(FACE_DP)))
-        addView(name, LayoutParams(-2, -2).apply { topMargin = screen.dp(9) })
+        addView(screen.nameThenRole(name, role), LayoutParams(-2, -2).apply { topMargin = screen.dp(9) })
         addView(status, LayoutParams(-2, -2).apply { topMargin = screen.dp(3) })
-        addView(role, LayoutParams(-2, screen.dp(14)).apply { topMargin = screen.dp(4) })
         onFocusChangeListener = View.OnFocusChangeListener { _, has -> background = if (has) lit else null; face.picked = has }
     }
 
@@ -379,7 +378,7 @@ internal class RoomSeat(private val screen: Screen) : LinearLayout(screen) {
             face.ring = Ring.EMPTY; face.letter = ""
             name.text = screen.getString(R.string.room_open_seat); name.setTextColor(HomeStyle.WHITE)
             status.text = " "; status.setTextSize(TypedValue.COMPLEX_UNIT_PX, statusPx)
-            role.text = ""
+            role.showRole("")
             isFocusable = false
             return
         }
@@ -393,9 +392,7 @@ internal class RoomSeat(private val screen: Screen) : LinearLayout(screen) {
             seat.status == SeatStatus.UNAVAILABLE -> HomeStyle.LIST_RED
             else -> HomeStyle.WHITE
         })
-        role.text = listOfNotNull(
-            screen.getString(R.string.room_host).takeIf { seat.host && seat.status != SeatStatus.READY },
-            screen.getString(R.string.lbx_you).takeIf { seat.you }).joinToString(" · ")
+        role.showRole(screen.hostYou(seat.host, seat.you))
         isFocusable = !seat.you // your own seat has nothing to open
     }
 
@@ -405,11 +402,24 @@ internal class RoomSeat(private val screen: Screen) : LinearLayout(screen) {
     }
 }
 
+/** "Host", "You" or both, as they follow a name (design choice E). */
+internal fun Screen.hostYou(host: Boolean, you: Boolean) =
+    listOfNotNull(getString(R.string.room_host).takeIf { host }, getString(R.string.lbx_you).takeIf { you }).joinToString("  ")
+
+/** [role] small on [name]'s line, after it: a long name gives way, ending in "…", before the role does. */
+internal fun Screen.nameThenRole(name: TextView, role: TextView) = LinearLayout(this).apply {
+    gravity = Gravity.BOTTOM
+    addView(name, LinearLayout.LayoutParams(-2, -2, 1f))
+    addView(role, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(5) })
+}
+
+/** An empty role leaves no gap after the name, which stays centred under its circle. */
+internal fun TextView.showRole(words: String) { text = words; visibility = if (words.isEmpty()) View.GONE else View.VISIBLE }
+
 /** What a seat says under the name: where their file stands, or the reconnect clock. */
 internal fun Screen.seatWord(seat: Seat) = when {
     seat.status == SeatStatus.RECONNECTING && seat.holdSeconds != null ->
         getString(R.string.room_reconnecting_in, clockText(seat.holdSeconds))
-    seat.host && seat.status == SeatStatus.READY -> getString(R.string.room_host)
     else -> getString(when (seat.status) {
         SeatStatus.JOINED -> R.string.room_joined
         SeatStatus.CHECKING -> R.string.room_checking_file
@@ -469,7 +479,7 @@ private fun Screen.faceMark(profile: Profile, sizeDp: Int) = object : Drawable()
 
 /**
  * The host chip's drop-down as drawn: no heading, a solid panel 182 dp wide with 12 dp corners, rows 38 dp high with the
- * profile's circle (22 dp) before the name and the check at the end; the focused row is white with dark words.
+ * profile's circle (22 dp) before the name and the check at the end; the focused row is soft grey (design choice C).
  */
 private fun Screen.dropRows(rows: List<TextView>, profiles: List<Profile>) {
     val list = rows.first().parent as LinearLayout
@@ -485,12 +495,8 @@ private fun Screen.dropRows(rows: List<TextView>, profiles: List<Profile>) {
         row.minHeight = dp(38); row.setPadding(dp(8), 0, dp(12), 0)
         row.minWidth = dp(DROP_W - 8); row.maxWidth = dp(DROP_W - 8); row.maxLines = 1; row.ellipsize = TextUtils.TruncateAt.END
         (row.layoutParams as ViewGroup.MarginLayoutParams).setMargins(0, 0, 0, 0)
-        val white = rounded(HomeStyle.WHITE, 8)
-        row.setOnFocusChangeListener { _, has ->
-            row.background = if (has) white else null
-            row.setTextColor(if (has) HomeStyle.BLACK else words)
-            check?.setTint(if (has) HomeStyle.BLACK else Screen.TUNGSTEN)
-        }
+        val lit = rounded(Screen.ROW_FOCUSED, 8)
+        row.setOnFocusChangeListener { _, has -> row.background = if (has) lit else null }
     }
 }
 

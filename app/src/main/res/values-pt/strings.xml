@@ -962,6 +962,7 @@
     <string name="rp_chat_bottom_right">Inferior direito</string>
     <string name="rp_chat_top_left">Superior esquerdo</string>
     <string name="rp_chat_top_right">Superior direito</string>
+    <string name="rp_people">Pessoas</string>
     <string name="rp_people_n">Pessoas (%1$d)</string>
     <string name="rp_hide_reactions">Ocultar reações</string>
     <string name="rp_show_reactions">Mostrar reações</string>
@@ -1012,7 +1013,6 @@
     <string name="room_start_all">Começar para Todos</string>
     <string name="room_choose_another">Escolher Outra Fonte</string>
     <string name="room_leave">Sair da Sala</string>
-    <string name="room_leave_keep_going">Sair, Deixar Continuar</string>
     <string name="room_end_everyone">Encerrar para Todos</string>
     <string name="room_ready">Pronto</string>
     <string name="room_not_ready">Não Pronto</string>
@@ -1025,7 +1025,6 @@
     <string name="room_start_cancelled">Início Cancelado</string>
     <string name="room_waiting_everyone">Esperando todos ficarem prontos.</string>
     <!-- Watch Together: the person menu, confirmations, source list and join/create errors -->
-    <string name="room_retry">Tentar de Novo</string>
     <string name="room_creating">Criando sala…</string>
     <string name="room_unavailable">Sessão em Grupo Indisponível</string>
     <string name="room_try_later">Tente de novo mais tarde.</string>

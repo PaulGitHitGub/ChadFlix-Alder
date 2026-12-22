@@ -311,14 +311,15 @@ public class RoomScenes4Test {
         View card = ask.getWindow().getDecorView();
         assertNotNull(find(card, "Leave Room?"));
         assertTrue("Stay has the remote", find(card, "Stay").isFocused());
-        assertNotNull(find(card, "Leave, Keep It Going"));
+        assertNotNull(find(card, "Leave Room"));
+        assertNull("the old hand-over words are gone", find(card, "Leave, Keep It Going"));
         assertNotNull(find(card, "End for Everyone"));
         assertNotNull(find(card, "After 30 seconds, the longest-joined guest still here will host."));
         assertEquals(3, PillsWhole.check(card));
         shot("H-leave-host", root, ask);
         tap(ask, "Stay");
         assertTrue(calls.isEmpty());
-        tap(pressLeave(a), "Leave, Keep It Going");
+        tap(pressLeave(a), "Leave Room");
         assertEquals(List.of("leaveRoom"), calls);
         calls.clear();
         tap(pressLeave(a), "End for Everyone");
@@ -388,7 +389,6 @@ public class RoomScenes4Test {
         assertNotNull(find(card, "Everyone else can stay in the room."));
         assertTrue(find(card, "Stay").isFocused());
         assertNull(find(card, "End for Everyone"));
-        assertNull(find(card, "Leave, Keep It Going"));
         tap(ask, "Leave Room");
         assertEquals(List.of("leaveRoom"), calls);
     }
@@ -481,7 +481,7 @@ public class RoomScenes4Test {
         View root = a.getWindow().getDecorView();
         assertNotNull(find(root, "Movie Finished"));
         assertNotNull(find(root, "You watched it together."));
-        assertNotNull(find(root, "Host · You"));
+        assertNotNull(find(root, "Host  You"));
         assertNotNull("the count beside Laugh's image", find(root, "14"));
         ImageView laugh = (ImageView) ((ViewGroup) find(root, "14").getParent()).getChildAt(0);
         assertEquals("Apple's artwork, not emoji text", "Laugh", laugh.getContentDescription());
@@ -721,7 +721,7 @@ public class RoomScenes4Test {
         assertFalse(lobby.isFinishing());
         end();
         open(LobbyActivity.class, next);
-        tap(ShadowDialog.getLatestDialog(), "Leave, Keep It Going");
+        tap(ShadowDialog.getLatestDialog(), "Leave Room");
         assertEquals(List.of("leaveRoom"), calls);
         // Answered before the movie came: nothing is asked again.
         end();
@@ -976,7 +976,7 @@ public class RoomScenes4Test {
             RoomUi.INSTANCE.step(RoomStep.CHECKING);
             RoomUi.INSTANCE.step(error);
             idle(50);
-            tap(ShadowDialog.getLatestDialog(), "Retry");
+            tap(ShadowDialog.getLatestDialog(), "Try Again");
             idle(50);
             assertEquals(List.of("retryCreate"), calls);
             assertFalse("no lobby before the answer", a.isFinishing());

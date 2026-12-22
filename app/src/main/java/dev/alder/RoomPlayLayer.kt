@@ -1466,7 +1466,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         showCard(now) {
             when {
                 now == RETRY -> screen.roomCard(screen.getString(R.string.room_file_unavailable), back = ::askLeave,
-                    buttons = arrayOf(screen.getString(R.string.room_retry) to { bridge?.retry() },
+                    buttons = arrayOf(screen.getString(R.string.action_try_again) to { bridge?.retry() },
                         screen.getString(R.string.room_leave) to ::askLeave))
                 pairing != null && now.startsWith(PAIR) -> pairCard(pairing)
                 else -> trackCard()
@@ -1606,8 +1606,8 @@ internal class RoomPlayLayer @JvmOverloads constructor(
      *  host's too is a guest's: the room may have a new host by now, and nothing can be sent to it (no End for Everyone). */
     private fun leaveShape(s: RoomPlay) = if (!s.canSeek || s.link == Link.FAILED) 0 else if (s.viewers.size > 1) 1 else 2
 
-    /** Back over the picture, or Leave Room in People: Stay, Exit and Continue Alone, with the host's End
-     *  for Everyone; the host on their own gets only Stay and Exit. The movie plays on. */
+    /** Back over the picture, or Leave Room in People: Stay, Leave Room and Continue Alone, with the host's End
+     *  for Everyone; the host on their own gets only Stay and Leave Room. The movie plays on. */
     fun askLeave() {
         val s = drawn ?: return
         if (s.alone) return
@@ -1616,7 +1616,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
         val more = if (leaveAsked == 2) emptyList() else listOfNotNull(screen.getString(R.string.rp_continue_alone) to ::goAlone,
             (screen.getString(R.string.room_end_everyone) to { if (drawn?.canSeek == true) actions?.endRoom() }).takeIf { leaveAsked == 1 })
         ask(ASK_LEAVE, screen.getString(R.string.room_leave_q), body, {},
-            screen.getString(R.string.room_stay) to {}, screen.getString(R.string.key_exit) to ::exit, *more.toTypedArray())
+            screen.getString(R.string.room_stay) to {}, screen.getString(R.string.room_leave) to ::exit, *more.toTypedArray())
     }
 
     /** A question over the whole picture. Its first button is Stay (Leave Room?), or Exit on Room Closed. A button
@@ -1709,7 +1709,7 @@ internal class RoomPlayLayer @JvmOverloads constructor(
 
         /** Rebuilt only when who is here, or the words of a button, change; otherwise bound in place, so the remote stays put. */
         fun bind(s: RoomPlay) {
-            title.text = screen.getString(R.string.rp_people_n, s.viewers.size)
+            title.text = HomeStyle.detailTitle(screen.getString(R.string.rp_people), "${s.viewers.size}", Screen.TEXT_3)
             code.visibility = if (s.canSeek && s.code.isNotEmpty()) VISIBLE else GONE
             if (digits.text.toString() != s.code) digits.text = s.code
             val away = s.hostAway
@@ -1778,11 +1778,11 @@ internal class RoomPlayLayer @JvmOverloads constructor(
             (if (drawn?.canSeek == true) rows.firstOrNull { !it.viewer.seat.you } else null) ?: rows.firstOrNull() }
     }
 
-    /** One person: face, name with You and Host after it, what they are doing, and "In Sync" on the right. */
+    /** One person: face, name with Host and You after it, what they are doing, and "In Sync" on the right. */
     private inner class PersonRow(var viewer: Viewer) : LinearLayout(screen) {
         private val name = label("", Screen.BODY, bold = true).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END }
-        private val you = label(screen.getString(R.string.lbx_you), Screen.LABEL_SP, bold = true, color = Screen.TUNGSTEN)
-        private val host = label(screen.getString(R.string.room_host), Screen.LABEL_SP, bold = true, color = Screen.TUNGSTEN)
+        private val you = label(screen.getString(R.string.lbx_you), Screen.LABEL_SP, color = Screen.TEXT_2)
+        private val host = label(screen.getString(R.string.room_host), Screen.LABEL_SP, color = Screen.TEXT_2)
         private val doing = label("", Screen.LABEL_SP).apply { setSingleLine() }
         private val sync = label("", Screen.LABEL_SP).apply { setSingleLine(); fontFeatureSettings = "tnum" }
         private val face = face(null)
@@ -1799,8 +1799,8 @@ internal class RoomPlayLayer @JvmOverloads constructor(
                 addView(LinearLayout(screen).apply {
                     gravity = Gravity.BOTTOM
                     addView(name, LayoutParams(-2, -2, 1f)) // a long name gives way, ending in "…", before You and Host do
-                    addView(you, LayoutParams(-2, -2).apply { marginStart = screen.dp(6) })
                     addView(host, LayoutParams(-2, -2).apply { marginStart = screen.dp(6) })
+                    addView(you, LayoutParams(-2, -2).apply { marginStart = screen.dp(6) })
                 }, LayoutParams(-2, -2)) // as wide as its words: the tags stay right after the name
                 addView(doing, LayoutParams(-2, -2).apply { topMargin = screen.dp(1) })
             }, LayoutParams(0, -2, 1f).apply { marginStart = screen.dp(8) })

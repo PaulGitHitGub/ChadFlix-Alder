@@ -138,11 +138,9 @@ class MovieFinishedActivity : Screen() {
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(0, dp(9), 0, 0)
             addView(roomFace().apply { letter = p.name.take(1).uppercase(); color = p.color }, LinearLayout.LayoutParams(dp(60), dp(60)))
-            addView(text(p.name, SMALL, bold = true, color = HomeStyle.WHITE).apply { includeFontPadding = false; setSingleLine(); ellipsize = TextUtils.TruncateAt.END },
-                LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(9) })
-            val role = listOfNotNull(getString(R.string.room_host).takeIf { p.host }, getString(R.string.lbx_you).takeIf { p.you })
-            addView(text(role.joinToString(" · "), LABEL_SP, color = HomeStyle.WHITE).apply { includeFontPadding = false },
-                LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(3) })
+            val name = text(p.name, SMALL, bold = true, color = HomeStyle.WHITE).apply { includeFontPadding = false; setSingleLine(); ellipsize = TextUtils.TruncateAt.END }
+            val role = text("", LABEL_SP, color = TEXT_2).apply { includeFontPadding = false; showRole(hostYou(p.host, p.you)) }
+            addView(nameThenRole(name, role), LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(9) })
         }, LinearLayout.LayoutParams(dp(100), dp(119)).apply { if (people.childCount > 0) marginStart = dp(6) })
     }
 
@@ -361,7 +359,7 @@ private val DEEP = (0xDB shl 24) or (Screen.BASE and 0xFFFFFF)
 private var sendingLeave: java.lang.ref.WeakReference<Dialog>? = null
 
 /**
- * Leave Room?, as the lobby asks it. A guest: Stay or Leave Room. The host: Stay, Leave, Keep It Going (a guest hosts) or End
+ * Leave Room?, as the lobby asks it. A guest: Stay or Leave Room. The host: Stay, Leave Room (a guest hosts) or End
  * for Everyone; on their own, Stay or Leave Room (which ends it: no one to hand it to). [stay]: what Stay and Back do besides closing it.
  */
 internal fun Screen.askLeaveRoom(stay: (() -> Unit)? = null): Dialog? {
@@ -375,7 +373,7 @@ internal fun Screen.askLeaveRoom(stay: (() -> Unit)? = null): Dialog? {
     if (s.seats.none { !it.host }) return roomCard(getString(R.string.room_leave_q), back = stay,
         buttons = arrayOf(stays, getString(R.string.room_leave) to { leaveAlone(); Unit }))
     return roomCard(getString(R.string.room_leave_q), getString(R.string.room_leave_host_body), back = stay, buttons = arrayOf(
-        stays, getString(R.string.room_leave_keep_going) to { RoomUi.actions?.leaveRoom(); Unit }, getString(R.string.room_end_everyone) to end))
+        stays, getString(R.string.room_leave) to { RoomUi.actions?.leaveRoom(); Unit }, getString(R.string.room_end_everyone) to end))
 }
 
 /** The movie is over: Movie Finished over the screen that saw it, which goes (the lobby or the player). */

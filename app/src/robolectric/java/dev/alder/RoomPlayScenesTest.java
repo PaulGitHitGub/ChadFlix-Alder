@@ -1827,12 +1827,12 @@ public class RoomPlayScenesTest {
         assertEquals("stops at People", at.getId(), at.getNextFocusRightId());
         assertEquals("stops at Pause", pause.getId(), pause.getNextFocusLeftId());
         assertFalse("no dot on a guest's timeline", (Boolean) getField(button("bar"), "dot"));
-        // Every word pure white but the design's gold, "Host" (Ends at is the player's own: endsAtIsThePlayersOwnInARoom).
+        // Every word pure white and "Host" small grey (design choice E) (Ends at is the player's own: endsAtIsThePlayersOwnInARoom).
         for (String f : new String[]{"elapsed", "length"})
             assertEquals(f, HomeStyle.WHITE, ((TextView) getField(player, f)).getCurrentTextColor());
         for (View p : pills) if (p != pause) assertEquals(HomeStyle.WHITE, ((TextView) p).getCurrentTextColor());
         assertEquals(Screen.BASE, ((TextView) pause).getCurrentTextColor()); // focused: the white pill's dark words
-        assertEquals(Screen.TUNGSTEN, ((TextView) find(chip, "Host")).getCurrentTextColor());
+        assertEquals(Screen.TEXT_2, ((TextView) find(chip, "Host")).getCurrentTextColor());
         keyFocused(KeyEvent.KEYCODE_DPAD_UP);
         assertTrue("Up from the row: the tray", layer().getTrayUp());
         assertTrue(tile(0).isFocused());
@@ -4361,7 +4361,9 @@ public class RoomPlayScenesTest {
             assertEquals(52, panel.getTop());
             assertEquals(1868, panel.getRight());
             assertEquals(sc[0] + ": 184 + 88 a person", 184 + 88 * n + (sc[2] != null ? 35 : 0), panel.getHeight(), 3);
-            TextView title = (TextView) find(root, "People (" + n + ")");
+            TextView title = (TextView) find(root, "People  ·  " + n); // design choice F: the count smaller and grey
+            android.text.Spanned words = (android.text.Spanned) title.getText();
+            assertEquals(Screen.TEXT_3, words.getSpans(0, words.length(), android.text.style.ForegroundColorSpan.class)[0].getForegroundColor());
             View code = find(root, "5163");
             if (host) {
                 assertNotNull(sc[0] + ": the host's code is on the heading", code);
@@ -4408,9 +4410,9 @@ public class RoomPlayScenesTest {
     }
 
     /** Leave Room? and Room Closed: each pill its words and 16 dp a side, no 120 dp minimum; the row as wide as measured. */
-    private void assertPillsHug(int rowW) {
-        View exit = find(root, "Exit");
-        assertTrue("Exit is narrower than the old 240 px minimum", exit.getWidth() < 240);
+    private void assertPillsHug(int rowW, String first) {
+        View exit = find(root, first);
+        assertTrue(first + " is narrower than the old 240 px minimum", exit.getWidth() < 240);
         assertEquals("the button row", rowW, ((View) exit.getParent()).getWidth());
     }
 
@@ -4545,7 +4547,7 @@ public class RoomPlayScenesTest {
         open(plain(false), false);
         press(KeyEvent.KEYCODE_BACK);
         assertNotNull(find(root, "Continue Alone"));
-        assertPillsHug(543);
+        assertPillsHug(654, "Leave Room");
         shot("P8-exit-guest");
         done();
         open(plain(true), false);
@@ -4554,7 +4556,7 @@ public class RoomPlayScenesTest {
         assertNotNull(find(root, "After 30 seconds, the longest-joined guest still here will host."));
         assertNotNull("the host's Leave Room? also ends the room", find(root, "End for Everyone"));
         PillsWhole.check(root);
-        assertPillsHug(852);
+        assertPillsHug(963, "Leave Room");
         shot("P8-exit-host");
         pressFocused(KeyEvent.KEYCODE_DPAD_RIGHT);
         pressFocused(KeyEvent.KEYCODE_DPAD_RIGHT);
@@ -4583,7 +4585,7 @@ public class RoomPlayScenesTest {
         press(KeyEvent.KEYCODE_BACK);
         assertNotNull(find(root, "Leave Room?"));
         assertNotNull(find(root, "Stay"));
-        assertNotNull(find(root, "Exit"));
+        assertNotNull(find(root, "Leave Room"));
         assertNull(find(root, "Continue Alone"));
         assertNull(find(root, "End for Everyone"));
         assertNull("no body when alone", find(root, "After 30 seconds, the longest-joined guest still here will host."));
@@ -4713,7 +4715,7 @@ public class RoomPlayScenesTest {
         assertNotNull(find(root, "Room Closed"));
         assertNotNull(find(root, "The host ended the room."));
         assertTrue("Exit first", find(root, "Exit").isFocused());
-        assertPillsHug(399);
+        assertPillsHug(399, "Exit");
         shot("P9-room-closed");
         press(KeyEvent.KEYCODE_BACK);
         assertEquals("Back is Exit", List.of("leave", "exitPlayer"), calls);
@@ -4905,21 +4907,21 @@ public class RoomPlayScenesTest {
         done();
         open(with(people(false, W), new RoomNotice(14, NoticeKind.TRACK_MISSING, null, null), false, java.util.Set.of(), null, null, null, false), false);
         recordPlayer();
-        assertNotNull(inCard("Your preferred track isn’t available."));
-        assertNotNull(inCard("Choose another track on this TV."));
+        assertNotNull(inCard("Track Unavailable"));
+        assertNotNull(inCard("Your preferred track isn’t available. Choose another track on this TV."));
         assertTrue(inCard("Audio & Subtitles").isFocused());
-        assertEquals("the title is not wrapped", 842, cardW());
+        assertEquals("the two pills set it under the short title", 675, cardW());
         shotCard("R-track-missing");
         clickInCard("Audio & Subtitles");
         assertEquals(List.of("openAudio"), calls);
         assertNull(card());
         done();
         open(new RoomPlay(people(false, W), null, null, null, List.of(), List.of(), false, false, false, java.util.Set.of(), null, null, null,
-            false, true, true), false); // this TV's file failed: Retry or Leave Room
+            false, true, true), false); // this TV's file failed: Try Again or Leave Room
         recordPlayer();
         assertNotNull(inCard("Source Unavailable"));
-        assertTrue("Retry first", inCard("Retry").isFocused());
-        assertEquals("the title and two pills set it (the design measured 519)", 521, cardW());
+        assertTrue("Try Again first", inCard("Try Again").isFocused());
+        assertEquals("the title and two pills set it (the design measured 519 with Retry)", 559, cardW());
         shotCard("R-source-unavailable");
         done();
     }
@@ -5140,7 +5142,7 @@ public class RoomPlayScenesTest {
         RoomPlayUi.INSTANCE.show(with(people(true, W), new RoomNotice(20, NoticeKind.TRACK_MISSING, null, null), false, java.util.Set.of(), null, null, null, false));
         idle(50);
         assertEquals(1, showing());
-        assertNotNull("then the track, still owed", inCard("Your preferred track isn’t available."));
+        assertNotNull("then the track, still owed", inCard("Track Unavailable"));
         clickInCard("Keep Current");
         RoomPlayUi.INSTANCE.show(plain(true));
         idle(50);
@@ -5283,7 +5285,7 @@ public class RoomPlayScenesTest {
             with(me, track, false, java.util.Set.of(), null, null, Link.LOST, false),
             with(me, null, false, java.util.Set.of(), SCAN, null, Link.LOST, false)};
         String[] pending = {"nothing", "a track", "a pairing step"};
-        for (int k = 0; k < lost.length; k++) for (String choice : new String[]{"Continue Alone", "Exit"}) {
+        for (int k = 0; k < lost.length; k++) for (String choice : new String[]{"Continue Alone", "Leave Room"}) {
             String what = choice + " with " + pending[k] + " pending";
             calls.clear();
             open(lost[k], false);
@@ -5297,7 +5299,7 @@ public class RoomPlayScenesTest {
             RoomPlayUi.INSTANCE.show(lost[k]); // the room has not answered yet
             idle(50);
             assertEquals(what + ": nothing while the room answers", 0, showing());
-            assertEquals(choice.equals("Exit") ? List.of("leave", "exitPlayer") : List.of("continueAlone"), calls);
+            assertEquals(choice.equals("Leave Room") ? List.of("leave", "exitPlayer") : List.of("continueAlone"), calls);
             if (choice.equals("Continue Alone")) {
                 RoomPlayUi.INSTANCE.show(play(List.of(), null, new RoomNotice(41, NoticeKind.ALONE, null, null), null, List.of(), List.of(), false, false));
                 idle(50);
@@ -5315,7 +5317,7 @@ public class RoomPlayScenesTest {
         RoomPlayUi.INSTANCE.show(with(me, track, false, java.util.Set.of(), null, null, null, false));
         idle(50);
         assertEquals(1, showing());
-        assertNotNull(inCard("Your preferred track isn’t available."));
+        assertNotNull(inCard("Track Unavailable"));
         assertNull("and no row", find(root, "Reconnecting…"));
         done();
     }
@@ -5355,7 +5357,7 @@ public class RoomPlayScenesTest {
         RoomPlayUi.INSTANCE.show(play(noSam, null, track, null, List.of(), List.of(), false, false));
         idle(50);
         assertEquals(1, showing());
-        assertNotNull("Sam left: his menu went and the track card is up", inCard("Your preferred track isn’t available."));
+        assertNotNull("Sam left: his menu went and the track card is up", inCard("Track Unavailable"));
         done();
     }
 
@@ -5521,7 +5523,7 @@ public class RoomPlayScenesTest {
         recordPlayer();
         RoomPlayUi.INSTANCE.show(with(people(true, W), new RoomNotice(20, NoticeKind.TRACK_MISSING, null, null), false, java.util.Set.of(), null, null, null, false));
         idle(50);
-        assertNotNull(inCard("Your preferred track isn’t available."));
+        assertNotNull(inCard("Track Unavailable"));
         idle(7_900);
         assertEquals("still up at 7.9 s", 1, showing());
         idle(200);
@@ -5593,7 +5595,7 @@ public class RoomPlayScenesTest {
         assertEquals("Reconnecting… has the screen", 0, showing());
         RoomPlayUi.INSTANCE.show(with(people(true, W), track, false, java.util.Set.of(), null, null, null, false));
         idle(50);
-        assertNotNull("back", inCard("Your preferred track isn’t available."));
+        assertNotNull("back", inCard("Track Unavailable"));
         idle(4_800);
         assertEquals("up for what was left", 1, showing());
         idle(300);

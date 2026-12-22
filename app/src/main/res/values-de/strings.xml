@@ -953,6 +953,7 @@
     <string name="rp_chat_bottom_right">Unten rechts</string>
     <string name="rp_chat_top_left">Oben links</string>
     <string name="rp_chat_top_right">Oben rechts</string>
+    <string name="rp_people">Personen</string>
     <string name="rp_people_n">Personen (%1$d)</string>
     <string name="rp_hide_reactions">Reaktionen ausblenden</string>
     <string name="rp_show_reactions">Reaktionen einblenden</string>
@@ -1003,7 +1004,6 @@
     <string name="room_start_all">Für Alle Starten</string>
     <string name="room_choose_another">Andere Quelle Wählen</string>
     <string name="room_leave">Raum Verlassen</string>
-    <string name="room_leave_keep_going">Gehen, Weiterlaufen Lassen</string>
     <string name="room_end_everyone">Für Alle Beenden</string>
     <string name="room_ready">Bereit</string>
     <string name="room_not_ready">Nicht Bereit</string>
@@ -1016,7 +1016,6 @@
     <string name="room_start_cancelled">Start Abgebrochen</string>
     <string name="room_waiting_everyone">Warte darauf, dass alle bereit sind.</string>
     <!-- Watch Together: the person menu, confirmations, source list and join/create errors -->
-    <string name="room_retry">Erneut Versuchen</string>
     <string name="room_creating">Raum wird erstellt…</string>
     <string name="room_unavailable">Watchparty Ist Nicht Verfügbar</string>
     <string name="room_try_later">Versuche es später erneut.</string>

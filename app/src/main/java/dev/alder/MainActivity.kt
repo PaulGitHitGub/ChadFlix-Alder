@@ -5729,8 +5729,7 @@ class MainActivity : Screen() {
             setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, shownTitle.length, 0)
             setSpan(android.text.style.ForegroundColorSpan(TEXT_2), shownTitle.length, length, 0)
             setSpan(android.text.style.RelativeSizeSpan(0.76f), shownTitle.length, length, 0)
-        } else list?.let { if (subtitle != null) HomeStyle.detailTitle(shownTitle, it, TEXT_3) else HomeStyle.rowTitle(shownTitle, it, null) }
-        private val litTitle = if (subtitle != null) quietTitle else list?.let { HomeStyle.rowTitle(shownTitle, it, HomeStyle.LIST_RED) }
+        } else list?.let { HomeStyle.detailTitle(shownTitle, it, TEXT_3) } // grey and smaller, selected or not (design rule 9)
         /** The row's name as its heading reads ("All Genres · Trending"), for its hold menu's Hide (A-918). */
         val headingName = if (subtitle == null && list != null) "$shownTitle · $list" else shownTitle
         // All Activity: the next day row peeks in at full strength, so a short first row doesn't look like all there is.
@@ -5964,7 +5963,6 @@ class MainActivity : Screen() {
             }
             styleTile()
             heading.animate().alpha(if (on) 1f else quiet).setDuration(FOCUS_MS).start()
-            (if (on) litTitle else quietTitle)?.let { heading.text = it }
             cards.forEachIndexed { i, c -> c.dim(!on || (grid && i != selected)) } // ChadFlix: the whole row lights up
         }
 

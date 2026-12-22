@@ -134,8 +134,8 @@ private fun words(step: RoomStep) = when (step) {
     // A failed check includes timeouts. Offer another source without diagnosing a format error.
     RoomStep.BAD_FILE -> StepWords(R.string.room_file_unavailable, R.string.failure_advice_broken_link, R.string.room_choose_another)
     RoomStep.UNAVAILABLE, RoomStep.SERVICE_DOWN ->
-        StepWords(R.string.room_unavailable, R.string.room_try_later, R.string.room_retry, R.string.action_cancel, backIsSecond = true)
-    RoomStep.BUSY -> StepWords(R.string.room_busy, R.string.room_try_later, R.string.room_retry, R.string.action_cancel, backIsSecond = true)
+        StepWords(R.string.room_unavailable, R.string.room_try_later, R.string.action_try_again, R.string.action_cancel, backIsSecond = true)
+    RoomStep.BUSY -> StepWords(R.string.room_busy, R.string.room_try_later, R.string.action_try_again, R.string.action_cancel, backIsSecond = true)
     RoomStep.UPDATE -> StepWords(R.string.room_update, R.string.room_update_body, R.string.key_exit)
     RoomStep.NO_ROOM -> StepWords(R.string.room_err_unavailable, R.string.room_err_unavailable_body, R.string.room_edit_code, R.string.action_cancel)
     RoomStep.EXPIRED -> StepWords(R.string.room_err_expired, R.string.room_err_unavailable_body, R.string.room_edit_code, R.string.action_cancel)
@@ -165,11 +165,11 @@ internal fun Screen.noMatchCard(leave: () -> Unit): Dialog =
 /** One line of a person's menu: its words and the line under them. */
 internal class RoomOption(val label: String, val sub: String, val go: () -> Unit)
 
-/** A menu row: dark on the app's white while the remote is on it. */
+/** A menu row: soft grey while the remote is on it (design choice C). */
 private class OptionRow(private val screen: Screen, private val option: RoomOption) : LinearLayout(screen) {
     private val label = screen.text(option.label, Screen.PICKER_ROW_SP, color = HomeStyle.WHITE).apply { includeFontPadding = false }
     private val sub = screen.text(option.sub, Screen.LABEL_SP, color = HomeStyle.WHITE).apply { includeFontPadding = false }
-    private val white by lazy { screen.rounded(HomeStyle.WHITE, 8) }
+    private val lit = screen.rounded(Screen.ROW_FOCUSED, 8)
 
     init {
         orientation = VERTICAL
@@ -179,18 +179,7 @@ private class OptionRow(private val screen: Screen, private val option: RoomOpti
         setPadding(screen.dp(12), screen.dp(6), screen.dp(12), screen.dp(6)) // the card hugs the longest line: as much room after it as before
         addView(label)
         addView(sub, LayoutParams(-2, -2).apply { topMargin = screen.dp(2) })
-        onFocusChangeListener = View.OnFocusChangeListener { _, has -> look(has) }
-        look(false)
-    }
-
-    private fun look(has: Boolean) {
-        background = if (has) white else null
-        label.setTextColor(if (has) 0xFF141414.toInt() else HomeStyle.WHITE)
-        sub.setTextColor(when {
-            !has -> HomeStyle.WHITE
-            screen is PlayerActivity -> 0xAD141414.toInt()
-            else -> 0x73141414
-        })
+        onFocusChangeListener = View.OnFocusChangeListener { _, has -> background = if (has) lit else null }
     }
 }
 
