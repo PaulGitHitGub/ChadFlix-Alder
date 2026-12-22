@@ -108,6 +108,34 @@ internal class RoomSessionTest : RoomFixture() {
         link.receive("STATE", """"g":1,"rev":$rev,"mode":"$mode","at":$at,"media":$media,"until":80000,"actor":0,"cause":"$cause"""")
     }
 
+    /** Level 5 is two features' (COPIES, and The Story So Far's RECAP). A TV with one of them, sent the other's field or message,
+     *  keeps its room, as it does for one of a later release. */
+    private fun keepsItsRoomWith(field: String) {
+        join()
+        link.level = 5
+        link.grant()
+        link.receive("WELCOME", """"member":1,"resume":"${value(5)}","until":1000000,"nextId":1,$field""")
+        assertEquals(emptyList<String>(), closes)
+        link.view()
+        repeat(5) { if (it > 0) tick(150); link.pong() }
+        assertTrue(room.snapshot!!.isHost)
+    }
+    @Test fun theOtherLevelFiveFeaturesFieldDoesNotCloseTheRoom() = keepsItsRoomWith(""""recap":true""")
+    @Test fun aLaterReleasesFieldDoesNotCloseTheRoom() = keepsItsRoomWith(""""later":"soon"""")
+    @Test fun aLaterReleasesListDoesNotCloseTheRoom() = keepsItsRoomWith(""""rows":[[1,"a"],[2,"b"]]""")
+
+    @Test fun aMessageThisTvDoesNotKnowDoesNotCloseTheRoom() {
+        join()
+        link.level = 5
+        link.online()
+        val g = room.snapshot!!.g
+        link.receive("RECAP_GRANT", """"id":4,"proof":"${value(3)}","at":300000,"until":1000000""")
+        assertEquals(emptyList<String>(), closes)
+        link.receive("LATER", """"g":1,"list":[[90000,25000,2]]""")
+        assertEquals(emptyList<String>(), closes)
+        assertEquals(g, room.snapshot!!.g)
+    }
+
     @Test fun startConfirmationBindsExactSeatsAndDoesNotSilentlyExcludeAnArrival() {
         join()
         link.online()
