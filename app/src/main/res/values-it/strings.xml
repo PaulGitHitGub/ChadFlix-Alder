@@ -565,6 +565,7 @@
     <string name="streams_scan_key">Inserisci lì una nuova chiave o accedi di nuovo, e installalo di nuovo. Poi seleziona Riprova.</string>
     <string name="streams_auto">Auto</string>
     <string name="streams_best_match">Migliore corrispondenza</string>
+    <string name="streams_best_for_everyone">Migliore per tutti</string>
     <string name="streams_playing">In riproduzione</string>
     <string name="streams_full_bluray">Blu-ray completo</string>
     <string name="streams_bluray">Blu-ray</string>

@@ -181,7 +181,12 @@ internal class RoomPreparation(
     private val processor = DialogueAudioProcessor()
     private var renderer: OffsettableTextRenderer? = null
     private val audio = owner?.roomAudio ?: RoomAudio(Settings.decodeAudio(app))
-    private val deadline = Runnable { finish(null) }
+    // A guest waiting for the host's TV to switch to a cut it has (level 5) is still checking, not failed.
+    private val deadline: Runnable = object : Runnable {
+        override fun run() {
+            if (session?.awaitingCut == true) main.postDelayed(this, 1000) else finish(null)
+        }
+    }
     private val timeout = Runnable { finish(null) }
 
     fun begin() {

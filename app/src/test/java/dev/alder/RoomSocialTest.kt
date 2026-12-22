@@ -26,8 +26,9 @@ internal class RoomSocialTest : RoomPlaybackFixture() {
         assertThrows(IllegalArgumentException::class.java) { RoomWire.encode("QUICK", "id" to 1, "reply" to 1) }
         val event = """{"v":1,"type":"REACTION","seq":1,"member":2,"name":"Pat","emoji":5}"""
         assertNotNull(RoomWire.decode(event))
-        for (bad in listOf("6", "-1", "true", "1.0", "1,\"extra\":1", "\"1\""))
+        for (bad in listOf("6", "-1", "true", "1.0", "\"1\""))
             assertNull(RoomWire.decode(event.replace(":5}", ":$bad}")))
+        assertFalse("free text goes no further", RoomWire.decode(event.replace(":5}", """:5,"text":"Hi"}"""))!!.has("text"))
         assertNull(RoomWire.decode(event.replace("REACTION", "MESSAGE")))
     }
 

@@ -43,10 +43,11 @@ class RoomWireTest {
         assertEquals("pt-BR", RoomWire.decode("""$state,"audio":"pt-BR","subs":"en"}""")!!.getString("audio"))
         assertEquals("en:foreign", RoomWire.decode("""$state,"audio":"en","subs":"en:foreign"}""")!!.getString("subs"))
         assertNull(RoomWire.decode("""$state,"audio":"en","subs":":foreign"}"""))
-        for (bad in listOf(""","audio":"ja"""", ""","subs":"en"""", ""","audio":"Japanese","subs":""""", ""","audio":"ja","subs":0""",
-            ""","audio":"ja","subs":"English"""", ""","audio":"ja","subs":"","more":1"""))
+        for (bad in listOf(""","audio":"ja"""", ""","audio":"Japanese","subs":""""", ""","audio":"ja","subs":0""",
+            ""","audio":"ja","subs":"English""""))
             assertNull(bad, RoomWire.decode("$state$bad}"))
-        assertNull(RoomWire.decode("""{"v":1,"type":"ACK","id":3,"audio":"ja","subs":""}"""))
+        assertFalse("subtitles alone are no pair", RoomWire.decode("""$state,"subs":"en"}""")!!.has("subs"))
+        assertFalse("not an ACK's field", RoomWire.decode("""{"v":1,"type":"ACK","id":3,"audio":"ja","subs":""}""")!!.has("audio"))
     }
 
     /** What this TV takes, said on ATTACH (to a service that takes the word). */
@@ -68,14 +69,16 @@ class RoomWireTest {
             assertNull(RoomWire.decode(invite.replace("0000", bad)))
             assertThrows(IllegalArgumentException::class.java) { RoomWire.encode("JOIN", "code" to bad) }
         }
-        assertNull(RoomWire.decode("""{"v":1,"type":"CHAT","text":"fixture"}"""))
+        assertFalse(RoomWire.known("CHAT"))
     }
 
     @Test fun titleRequiresMilliFpsAndRejectsFileIdentifiers() {
         val title = """{"v":1,"type":"TITLE","g":1,"movie":"tt1234567","duration":7200000,"fpsMilli":23976}"""
         assertNotNull(RoomWire.decode(title))
-        for (bad in listOf("0", "1000001", "23.976", "\"23976\"", "23976,\"check\":0", "23976,\"url\":0"))
+        for (bad in listOf("0", "1000001", "23.976", "\"23976\""))
             assertNull(RoomWire.decode(title.replace("23976", bad)))
+        for (id in listOf("check", "url"))
+            assertFalse("a file identifier goes no further", RoomWire.decode(title.replace("23976", "23976,\"$id\":0"))!!.has(id))
         assertNull(RoomWire.decode(title.replace(",\"fpsMilli\":23976", "")))
     }
 
@@ -88,7 +91,7 @@ class RoomWireTest {
             val encoded = JSONObject(text)
             assertEquals(m.length(), encoded.length())
             for (key in m.keys()) assertEquals(m.get(key).toString(), encoded.get(key).toString())
-            assertNull(RoomWire.decode(text))
+            assertTrue("this TV's own command is nothing the room sends", RoomWire.decode(text) == null || !RoomWire.known(m.getString("type")))
         }
     }
 
@@ -96,7 +99,7 @@ class RoomWireTest {
         val ack = """{"v":1,"type":"ACK","id":3}"""
         assertNotNull(RoomWire.decode(ack))
         for (bad in listOf("0", "3.0", "3e0", "true", "\"3\"", "null", "03", "9007199254740991",
-            "3,\"id\":4", "3,\"\\u0069d\":4", "3,\"extra\":0", "3,", "{ }", "[".repeat(800))) {
+            "3,\"id\":4", "3,\"\\u0069d\":4", "3,", "{ }", "[".repeat(800))) {
             assertNull(RoomWire.decode(ack.replace(":3", ":" + bad)))
         }
         assertNull(RoomWire.decode(ack.replace(":1", ":2")))
@@ -105,6 +108,17 @@ class RoomWireTest {
         assertNull(RoomWire.decode(ack.replace("\"id\"", "id")))
         assertNull(RoomWire.decode("""{"type":"ERROR","reason":"private","retryMs":0,"v":1}"""))
         assertNull(RoomWire.decode("""{"type":"CLOSED","reason":"bad","v":1}"""))
+    }
+
+    /** From .31: what a later room service adds is dropped, so the next feature can't cost this TV its room. The rest stays strict. */
+    @Test fun aLaterReleasesFieldIsDroppedAndTheRestIsStillChecked() {
+        val ack = """{"v":1,"type":"ACK","id":3,MORE}"""
+        for (more in listOf(""""a2":0""", """"more":true""", """"more":"x: [y]"""", """"more":[]""", """"more":[1,"a"]""", """"more":[[1,"a",true],[]]"""))
+            assertEquals(more, setOf("v", "type", "id"), RoomWire.decode(ack.replace("MORE", more))!!.keys().asSequence().toSet())
+        for (more in listOf(""""more":1,"more":2""", """"id":4""", """"more":{"a":1}""", """"more":[[[1]]]""", """"more":1.5""", """"more":null""", "more:1"))
+            assertNull(more, RoomWire.decode(ack.replace("MORE", more)))
+        assertNull("a missing field", RoomWire.decode("""{"v":1,"type":"ACK","more":3}"""))
+        assertThrows(IllegalArgumentException::class.java) { RoomWire.encode("LEAVE", "id" to 1, "more" to 1) }
     }
 
     @Test fun rosterNamesAndClosedFields() {

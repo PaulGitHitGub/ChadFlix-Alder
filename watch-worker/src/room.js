@@ -25,6 +25,7 @@ function limited(member, field, max, now) {
 function overLimit(seat, m, now, ready, state) {
   if (m.type === "SNAPSHOT") return limited(seat, "reads", 1, now);
   if (m.type === "STATUS") return limited(seat, "status", 4, now);
+  if (m.type === "COPIES") return limited(seat, "copies", 1, now);
   if (m.type === "READY") return limited(seat, "toggles", 2, now) && (m.value || !ready);
   if (m.type === "PLAY" && state.mode === "paused" && (state.cause === "seek" || state.cause === "skip") &&
       !limited(seat, "afterSeek", 1, now)) return false;
@@ -168,6 +169,7 @@ export class Room {
     if (!r.members.length) return this.close("empty");
     if (changed) this.rosterChanged(now, null, 0, outside);
     else if (r.timeline.wakeAt && now >= r.timeline.wakeAt) this.advance(now);
+    if (next) this.handOver();
     if (r.idle && now >= r.idle) return this.close("idle");
   }
 
@@ -188,6 +190,7 @@ export class Room {
     const r = this.live;
     this.pairs.end(seat);
     r.members.splice(r.members.indexOf(seat), 1);
+    delete seat.copies;
     this.revoke(g => g.member === seat.number && !(away && g.kind === "RESUME"));
     if (away) r.away = [...r.away, seat].slice(-6);
   }
@@ -377,6 +380,7 @@ export class Room {
       ...(seat.pair?.active && { paired: true }) }));
     this.rosterChanged(now, ws, seat.included && !seat.late && seat.number, !seat.included);
     delete seat.late;
+    if (seat.number === r.host) this.handOver();
     if (invite) send(ws, invite);
   }
 
@@ -469,10 +473,39 @@ export class Room {
     r.idle = now + IDLE;
     this.outside();
     for (const m of r.members) {
+      delete m.copies;
       m.ready = m.number === r.host;
       m.phase = m.lost ? "reconnecting" : m.ready ? "fileReady" : "joined";
     }
     this.publish(null, true);
+  }
+
+  // Level 5: the cuts a guest in the lobby can play, for the host's TV alone to pick the copy most of the room
+  // can watch. Kept with the seat for this film only. Unavailable tells the guest nobody takes them.
+  copies(seat, m) {
+    const r = this.live;
+    if (seat.number === r.host || !(seat.level >= 5)) return "forbidden";
+    if (r.timeline.state.mode !== "lobby") return "stale";
+    const sent = seat.copies?.g === r.title.g ? seat.copies.sent : 0;
+    // The same cuts again (a guest's new link sends them from memory) cost nothing: the one a second still bounds them.
+    const same = sent && JSON.stringify(seat.copies.list) === JSON.stringify(m.copies);
+    if (sent >= 4 && !same) return "throttled";
+    seat.copies = { g: r.title.g, list: m.copies, sent: same ? sent : sent + 1 };
+    return this.relayCopies(seat) ? undefined : "unavailable";
+  }
+
+  relayCopies(seat) {
+    const r = this.live, host = r.members.find(p => p.number === r.host), ws = host && this.seats.get(host.number);
+    if (r.grace || !ws || !(host.level >= 5)) return false;
+    send(ws, frame("COPIES", { member: seat.number, g: r.title.g, copies: seat.copies.list }));
+    return true;
+  }
+
+  // A level 5 host that comes back or takes over hears every guest's cuts for the film in the lobby again.
+  handOver() {
+    const r = this.live;
+    if (r.timeline.state.mode !== "lobby") return;
+    for (const m of r.members) if (m.number !== r.host && m.copies?.g === r.title.g && !this.relayCopies(m)) break;
   }
 
   preparation(seat, m, now) {
@@ -637,6 +670,10 @@ export class Room {
       }
       if (m.type === "SNAPSHOT") this.snapshot(ws, true);
       else if (m.g && m.g !== r.title.g) return send(ws, error("stale", m.id));
+      else if (m.type === "COPIES") {
+        const reason = this.copies(seat, m);
+        return send(ws, reason ? error(reason, m.id) : frame("ACK", { id: m.id }));
+      }
       else if (m.type === "READY" || m.type === "STATUS" || transport.has(m.type)) {
         const reason = transport.has(m.type) || ["buffering", "buffered", "finished"].includes(m.phase)
           ? this.advance(Date.now(), seat, m) : this.preparation(seat, m, Date.now());

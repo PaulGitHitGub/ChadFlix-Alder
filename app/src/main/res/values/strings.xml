@@ -599,6 +599,7 @@
     <string name="streams_scan_key">Enter a new key or sign in again there, and install it again. Then select Try Again.</string>
     <string name="streams_auto">Auto</string>
     <string name="streams_best_match">Best Match</string>
+    <string name="streams_best_for_everyone">Best for Everyone</string>
     <string name="streams_playing">Playing</string>
     <string name="streams_full_bluray">Full Blu-ray</string>
     <string name="streams_bluray">Blu-ray</string>

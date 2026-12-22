@@ -121,6 +121,9 @@ internal interface RoomActions {
     /** The host's Cancel during the countdown. A guest's Not Ready there is [toggleReady]. */
     fun cancelStart(shown: RoomState)
     fun chooseAnotherFile()
+    /** Level 5, on the host's Choose Another Source: the link of its best copy of the cut most of the room can watch, which
+     *  shows Best for Everyone in place of Best Match. Null: Best Match as before. */
+    fun bestForEveryone(): String? = null
     /** Confirmed: the screen asked first (Leave Room?). */
     fun leaveRoom()
     /** Confirmed: the screen asked first (End for Everyone on Leave Room?). */
