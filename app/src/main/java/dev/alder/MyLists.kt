@@ -82,6 +82,10 @@ internal class ListTitle(
     val plainCover by lazy { Stremboxd.poster(this.poster)?.picture }
 }
 
+/** The title's horizontal picture, from what the list item already holds or else its IMDb id: nothing is looked up. */
+private fun landscape(t: ListTitle): String? =
+    (t.payload as? WatchTitle)?.background ?: (t.payload as? Meta)?.background ?: Images.backgroundFor(t.key)
+
 /** One list (or one of Notify Me's views, [view] 1 Ready Now and 2 Waiting): what its card, Index row and header say. */
 internal class ListEntry(
     val id: String, val source: ListSource, val name: String, val short: String, val titles: List<ListTitle>,
@@ -95,8 +99,9 @@ internal class ListEntry(
     /** What an empty opened list says. */
     val emptyLine: String = "",
 ) {
-    val coverTitles = if (source == ListSource.NOTIFY) titles.asSequence().filter { it.poster != null }.take(3).toList()
-        else titles.filter { it.poster != null || it.posterFallback == null } // a rated poster with no plain one: the next title's
+    /** The titles on the card: the first three with a picture (a list whose titles have none still shows its first). */
+    val coverTitles = titles.asSequence().filter { it.poster != null }.take(3).toList()
+        .let { if (it.isEmpty() && source != ListSource.NOTIFY) titles.take(1) else it }
     val isList get() = view == 0 && dashed == 0
 }
 
@@ -407,7 +412,10 @@ internal class MyListsView(private val s: Screen, val host: Host, topPx: Int, he
         }
     }
 
-    /** A list card (imp1): a cover of three poster slices, then its name and two lines. Focus: the house white border. */
+    /**
+     * A list card (imp1): a cover of its titles' posters, one to three, never an empty side (one title fills it with its
+     * horizontal picture), then its name and two lines. A list with no titles is one dashed card. Focus: the white border.
+     */
     private fun card(e: ListEntry): LinearLayout {
         val cover = FrameLayout(s).apply {
             tag = "card:${e.id}"
@@ -415,11 +423,13 @@ internal class MyListsView(private val s: Screen, val host: Host, topPx: Int, he
             if (android.os.Build.VERSION.SDK_INT >= 26) defaultFocusHighlightEnabled = false
             clipChildren = false
             val r = u(16).toFloat()
+            val plain = e.dashed != 0 || e.titles.isEmpty() // the dashed card: an action, an empty state or an empty list
             background = GradientDrawable().apply {
-                setColor(if (e.dashed != 0) Screen.BASE else Screen.CARD_PLACEHOLDER); cornerRadius = r
-                if (e.dashed != 0) setStroke(u(3), Screen.TEXT_3, u(10).toFloat(), u(6).toFloat())
+                setColor(if (plain) Screen.BASE else Screen.CARD_PLACEHOLDER); cornerRadius = r
+                if (plain) setStroke(u(3), Screen.TEXT_3, u(10).toFloat(), u(6).toFloat())
             }
-            val icon = if (e.source == ListSource.NOTIFY && e.coverTitles.isEmpty()) R.drawable.ic_bell else e.dashed
+            val icon = if (e.source == ListSource.NOTIFY && e.coverTitles.isEmpty()) R.drawable.ic_bell
+                else if (plain && e.dashed == 0) glyphFor(e.source) else e.dashed
             if (icon != 0) addView(ImageView(s).apply {
                 setImageResource(icon); imageTintList = android.content.res.ColorStateList.valueOf(Screen.TEXT_2)
             }, LayoutParams(u(48), u(48), Gravity.CENTER))
@@ -430,12 +440,13 @@ internal class MyListsView(private val s: Screen, val host: Host, topPx: Int, he
                     }
                     clipToOutline = true
                 }
-                for (i in 0 until 3) slices.addView(ImageView(s).apply {
+                for (i in 0 until e.coverTitles.size.coerceIn(1, 3)) slices.addView(ImageView(s).apply {
                     scaleType = ImageView.ScaleType.CENTER_CROP
                     setBackgroundColor(if (i == 1) 0xFF332D29.toInt() else Screen.CARD_PLACEHOLDER)
                 }, LinearLayout.LayoutParams(0, -1, 1f).apply { if (i > 0) marginStart = u(2) })
                 slices.tag = e // its titles, for [loadNear]
                 addView(slices, LayoutParams(-1, -1))
+                if (e.coverTitles.size == 1) addView(onPicture(e, slices.outlineProvider), LayoutParams(-1, cardH * 7 / 10, Gravity.BOTTOM))
                 if (e.news > 0) addView(text(e.news.toString(), 24, 700, HomeStyle.WHITE).apply {
                     gravity = Gravity.CENTER; minWidth = u(40)
                     background = pill(HomeStyle.LIST_RED).apply { setStroke(u(2), 0x66000000) }
@@ -453,7 +464,7 @@ internal class MyListsView(private val s: Screen, val host: Host, topPx: Int, he
             val out = HomeStyle.ringOut(s)
             addView(ring, LayoutParams(-1, -1).apply { setMargins(-out, -out, -out, -out) })
             setOnFocusChangeListener { v, has ->
-                if (e.dashed != 0) (v.background as GradientDrawable).setStroke(
+                if (plain) (v.background as GradientDrawable).setStroke(
                     if (has) 0 else u(3), Screen.TEXT_3, u(10).toFloat(), u(6).toFloat())
                 ring.visibility = if (has) View.VISIBLE else View.INVISIBLE
                 v.animate().scaleX(if (has) Screen.GRID_GROW else 1f).scaleY(if (has) Screen.GRID_GROW else 1f).setDuration(Screen.FOCUS_MS).start()
@@ -624,9 +635,73 @@ internal class MyListsView(private val s: Screen, val host: Host, topPx: Int, he
                 for (k in 0 until strip.childCount) {
                     val slice = strip.getChildAt(k) as ImageView
                     val t = e.coverTitles.getOrNull(k)
-                    if (!near || t?.poster == null) { slice.setImageDrawable(null); continue }
+                    if (near && t != null && e.coverTitles.size == 1) { loadOne(v, slice, t); continue }
+                    if (!near || t?.poster == null) { clear(v, slice); continue }
                     Images.load(t.plainCover ?: t.poster, slice, cardW / 2, orElse = if (t.plainCover != null) t.poster else t.posterFallback, look = if (host.blurs(t)) Images.blurred else null, tagByVariant = true)
                 }
+            }
+        }
+    }
+
+    /** Lets a card's picture go, an answer still on its way included. */
+    private fun clear(card: View, picture: ImageView) {
+        picture.tag = null
+        picture.setImageDrawable(null)
+        card.findViewWithTag<FrameLayout>(ON_PICTURE)?.let {
+            it.visibility = View.INVISIBLE
+            (it.getChildAt(1) as ImageView).run { tag = null; setImageDrawable(null) }
+        }
+    }
+
+    /** What lies over a lone title's horizontal picture: a shade and, bottom left, its title art or else its name. */
+    private fun onPicture(e: ListEntry, corners: android.view.ViewOutlineProvider) = FrameLayout(s).apply {
+        tag = ON_PICTURE
+        visibility = View.INVISIBLE // until that picture is in; a poster carries its own title
+        outlineProvider = corners
+        clipToOutline = true
+        background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(0xE6000000.toInt(), 0x66000000, 0))
+        val foot = if (chip(e) != null) u(12 + 36 + 10) else u(14) // above the "On My Lists" label
+        addView(text(e.coverTitles[0].name, 29, 700, HomeStyle.WHITE).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END },
+            LayoutParams(-1, -2, Gravity.BOTTOM or Gravity.START).apply { leftMargin = u(14); rightMargin = u(14); bottomMargin = foot })
+        addView(ImageView(s).apply { scaleType = ImageView.ScaleType.FIT_START; visibility = View.GONE },
+            LayoutParams(u(200), u(56), Gravity.BOTTOM or Gravity.START).apply { leftMargin = u(14); bottomMargin = foot })
+    }
+
+    /**
+     * One title fills the card: its horizontal picture with its title art, else its poster cropped to the card's width and
+     * framed toward the top. Both are decoded at the card's width.
+     */
+    private fun loadOne(card: View, picture: ImageView, t: ListTitle) {
+        val over = card.findViewWithTag<FrameLayout>(ON_PICTURE) ?: return
+        val look = if (host.blurs(t)) Images.blurred else null
+        fun poster() {
+            over.visibility = View.INVISIBLE
+            picture.scaleType = ImageView.ScaleType.MATRIX
+            Images.load(t.plainCover ?: t.poster, picture, cardW, orElse = if (t.plainCover != null) t.poster else t.posterFallback,
+                look = look, tagByVariant = true) {
+                val d = picture.drawable ?: return@load
+                val scale = maxOf(cardW.toFloat() / d.intrinsicWidth, cardH.toFloat() / d.intrinsicHeight)
+                picture.imageMatrix = android.graphics.Matrix().apply {
+                    setScale(scale, scale)
+                    postTranslate((cardW - d.intrinsicWidth * scale) / 2, (cardH - d.intrinsicHeight * scale) * 0.08f)
+                }
+            }
+        }
+        val wide = landscape(t) ?: return poster()
+        picture.scaleType = ImageView.ScaleType.CENTER_CROP
+        Images.load(wide, picture, cardW, look = look, wide = true, tagByVariant = true, failed = ::poster) {
+            over.visibility = View.VISIBLE
+            val name = over.getChildAt(0)
+            val art = over.getChildAt(1) as ImageView
+            val logo = (t.payload as? Meta)?.logo ?: Images.logoFor(t.key)
+            Images.load(logo, art, cardW, look = Images.trimmedLogo, tagByVariant = true) {
+                val b = (art.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap ?: return@load
+                if (Images.darkLogo(b)) return@load // unreadable on the shade: the name stays
+                var (w, h) = logoSizePx(b.width, b.height, cardH / 190f) // at most 34 dp tall on this card
+                if (w > cardW / 2) { h = h * (cardW / 2) / w; w = cardW / 2 } // and half as wide
+                art.layoutParams = art.layoutParams.apply { width = w; height = h.coerceAtLeast(1) }
+                art.visibility = View.VISIBLE
+                name.visibility = View.INVISIBLE
             }
         }
     }
@@ -634,7 +709,7 @@ internal class MyListsView(private val s: Screen, val host: Host, topPx: Int, he
     private fun unloadCatalogue() {
         for (i in 0 until navRows.size) if (navRows[i].loaded) { navRows[i].loaded = false; loadedAtY = Int.MIN_VALUE
             for (v in navRows[i].views) ((v as? FrameLayout)?.getChildAt(0) as? LinearLayout)?.let { strip ->
-                for (k in 0 until strip.childCount) (strip.getChildAt(k) as ImageView).setImageDrawable(null)
+                for (k in 0 until strip.childCount) clear(v, strip.getChildAt(k) as ImageView)
             }
         }
     }
@@ -844,6 +919,7 @@ internal class MyListsView(private val s: Screen, val host: Host, topPx: Int, he
     }
 
     companion object {
+        private const val ON_PICTURE = "title-on-picture" // the title art and its shade, over one picture
         const val DOT = " · "
         private const val RETRY = "retry" // Try Again's tag: a redraw puts the remote back on it
     }
