@@ -6,8 +6,9 @@ import java.time.LocalDate
 import java.util.concurrent.TimeUnit
 
 internal data class WatchingShow(val id: String, val season: Int, val episode: Int, val pending: Boolean, val last: Long) {
-    fun newToViewer(e: TvEpisode) = e.day.toEpochDay() >= localEpochDay(last) &&
-        (e.season > season || e.season == season && (e.number > episode || pending && e.number == episode))
+    fun newToViewer(e: TvEpisode) = e.day.toEpochDay() >= localEpochDay(last) && ahead(e)
+    /** Not reached yet, whenever the show was last watched. */
+    fun ahead(e: TvEpisode) = e.season > season || e.season == season && (e.number > episode || pending && e.number == episode)
 }
 
 // A completed episode with no known successor still counts on a returning show. TMDB excludes finished series.
@@ -24,8 +25,8 @@ internal fun watchingShows(library: List<JSONObject>, now: Long): List<WatchingS
     WatchingShow(id, s, e, Library.nextEpisodePending(item), last)
 }.sortedByDescending { it.last }.distinctBy { it.id }
 
-internal data class TvEpisode(val show: String, val tmdb: Int, val name: String, val path: String?,
-    val season: Int, val number: Int, val title: String?, val day: LocalDate) {
+internal data class TvEpisode @JvmOverloads constructor(val show: String, val tmdb: Int, val name: String, val path: String?,
+    val season: Int, val number: Int, val title: String?, val day: LocalDate, val runtime: Int = 0) { // TMDB's minutes, 0 unknown
     val key get() = "episode:$tmdb:$season:$number"
 }
 
@@ -70,7 +71,8 @@ internal class TvReleases(private val genre: Int = 0, private val current: () ->
             val n = if (premiere) 1 else row.optInt("episode_number")
             if (s <= 0 || n <= 0) return
             val title = if (premiere) null else row.text("name")?.takeUnless { "://" in it }?.take(240)
-            val e = TvEpisode(tv.releaseImdb() ?: show, id, name, path, s, n, title, day)
+            val runtime = row.optInt("runtime").takeIf { it > 0 } ?: tv.optJSONArray("episode_run_time")?.optInt(0) ?: 0
+            val e = TvEpisode(tv.releaseImdb() ?: show, id, name, path, s, n, title, day, runtime)
             events[e.key] = e
         }
         val seasons = tv.optJSONArray("seasons").objects().filter { it.optInt("season_number") > 0 }

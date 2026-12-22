@@ -73,7 +73,9 @@ internal data class NotifyFilm @JvmOverloads constructor(
 
 internal data class NotifyList @JvmOverloads constructor(val films: List<NotifyFilm> = emptyList(), val batch: Long = 0, val cooldown: Long = 0,
                                val rotation: Int = 0, val retries: Map<Int, Long> = emptyMap(),
-                               val episodes: List<EpisodeNotice> = emptyList(), val shows: List<ShowAlert> = emptyList()) {
+                               val episodes: List<EpisodeNotice> = emptyList(), val shows: List<ShowAlert> = emptyList(),
+                               /** Aired episodes no add-on has yet; [EpisodeNotice.at] is when one was last asked (0: never). */
+                               val pending: List<EpisodeNotice> = emptyList()) {
     val unread = films.count { it.news } + episodes.count { it.unread && !it.removed }
     fun find(id: String): NotifyFilm? {
         for (i in films.indices) if (films[i].matches(id)) return films[i]
@@ -106,7 +108,8 @@ internal data class NotifyList @JvmOverloads constructor(val films: List<NotifyF
         .put("retry", JSONObject().apply { retries.forEach { (slot, until) -> put(slot.toString(), until) } })
         .put("rotation", rotation).put("films", JSONArray(films.map { it.json() }))
         .putOpt("episodes", episodes.takeIf { it.isNotEmpty() }?.let { JSONArray(it.map(EpisodeNotice::json)) })
-        .putOpt("shows", shows.takeIf { it.isNotEmpty() }?.let { JSONArray(it.map(ShowAlert::json)) }).toString()
+        .putOpt("shows", shows.takeIf { it.isNotEmpty() }?.let { JSONArray(it.map(ShowAlert::json)) })
+        .putOpt("pending", pending.takeIf { it.isNotEmpty() }?.let { JSONArray(it.map(EpisodeNotice::json)) }).toString()
 
     companion object {
         fun decode(raw: String?): NotifyList? {
@@ -122,7 +125,8 @@ internal data class NotifyList @JvmOverloads constructor(val films: List<NotifyF
                 NotifyList(films, j.getLong("batch"), j.getLong("cooldown"), rotation,
                     j.optJSONObject("retry")?.let { r -> r.keys().asSequence().associate { it.toInt() to r.getLong(it) } }.orEmpty(),
                     j.optJSONArray("episodes").objects().map(EpisodeNotice::read),
-                    j.optJSONArray("shows").objects().map(ShowAlert::read))
+                    j.optJSONArray("shows").objects().map(ShowAlert::read),
+                    j.optJSONArray("pending").objects().map(EpisodeNotice::read))
             }.getOrNull()
         }
     }

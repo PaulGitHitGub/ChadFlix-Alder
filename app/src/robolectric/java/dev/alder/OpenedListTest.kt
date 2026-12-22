@@ -1208,6 +1208,8 @@ class OpenedListTest {
             JSONObject().put("id", 2).put("name", "Series").put("adult", false).put("last_episode_to_air", aired).toString())
         Http.keep(Tmdb.seasonUrl(2, 3), null, JSONObject().put("season_number", 3).put("episodes", JSONArray().put(aired)).toString())
         app.getSharedPreferences("settings", 0).edit().putBoolean("episodeAlerts@p1", true).remove("showing:Releases:notify:batch@p1").commit()
+        // No add-on: the alert goes by the air date.
+        getField<MutableMap<String, List<Addon>>>(Stremio, "addonsCache")["ml-fixture"] = emptyList()
         val go = java.util.concurrent.CountDownLatch(1)
         NotifyChecks.startEpisodes(home, Profiles.active(home)!!, object : AbstractList<JSONObject>() {
             override val size = 1

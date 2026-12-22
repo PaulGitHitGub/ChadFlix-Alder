@@ -11,8 +11,8 @@ private val file = Regex("""(?im)\S\.(?:mkv|mp4|avi|webm|mov|m4v|ts|m2ts|mpe?g|w
 private val noPeers = Regex("""(?i)(?:\b(?:seeds?|seeders?|peers?)\s*[:=]?\s*0\b|\b0\s+(?:seeds?|seeders?|peers?)\b)""")
 private val providerName = Regex("""[\p{L}\d ._-]{1,30}""")
 
-internal fun Addon.notifyEligible(imdb: String): Boolean {
-    if (official || !providesStreams || !serves("stream", "movie", imdb)) return false
+internal fun Addon.notifyEligible(id: String, type: String = "movie"): Boolean {
+    if (official || !providesStreams || !serves("stream", type, id)) return false
     val address = runCatching { URI(transportUrl) }.getOrNull() ?: return false
     val host = address.host?.lowercase()?.trimEnd('.') ?: return false
     return address.scheme in listOf("http", "https") && !onThisDevice(transportUrl) &&

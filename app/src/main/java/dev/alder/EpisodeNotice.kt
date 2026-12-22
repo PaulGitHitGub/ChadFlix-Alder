@@ -18,13 +18,14 @@ internal data class EpisodeNotice(val episode: TvEpisode, val at: Long, val unre
     fun json() = with(episode) {
         JSONObject().put("show", show).put("tmdb", tmdb).put("name", name).putOpt("path", path)
             .put("season", season).put("number", number).putOpt("title", title).put("day", day.toEpochDay())
+            .putOpt("runtime", runtime.takeIf { it > 0 })
             .put("at", at).put("unread", unread).put("removed", removed)
     }
 
     companion object {
         fun read(j: JSONObject): EpisodeNotice {
             val e = TvEpisode(j.getString("show"), j.getInt("tmdb"), j.getString("name"), j.text("path"),
-                j.getInt("season"), j.getInt("number"), j.text("title"), LocalDate.ofEpochDay(j.getLong("day")))
+                j.getInt("season"), j.getInt("number"), j.text("title"), LocalDate.ofEpochDay(j.getLong("day")), j.optInt("runtime"))
             require(NotifyFilm.validId(e.show) && e.tmdb > 0 && e.season > 0 && e.number > 0)
             require(e.path == null || notifyPoster("https://image.tmdb.org/t/p/w342" + e.path) != null)
             return EpisodeNotice(e, j.getLong("at"), j.getBoolean("unread"), j.getBoolean("removed"))
