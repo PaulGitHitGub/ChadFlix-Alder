@@ -57,6 +57,7 @@ class ProgramCacheStartTest {
         for (field in listOf("watch", "trial", "setAside")) setField(ProgramCache, field, null)
         setField(ProgramCache, "started", false)
     }
+    private var compiled = 0
     private fun launch() { process(); ProgramCache.start(app) }
     private fun save(programs: String) {
         live.delete()
@@ -85,11 +86,37 @@ class ProgramCacheStartTest {
         await { !tried.exists() && !kept.exists() }
     }
 
-    @Before fun fresh() = clear()
+    @Before fun fresh() { clear(); ProgramCache.compiler = { compiled++ } }
     @After fun clear() {
         process()
+        ProgramCache.compiler = { GpuCompiler.start(it) }
         listOf(live, kept, tried).forEach { it.delete() }
     }
+
+    /** Only a start whose programs were put back builds nothing while it opens. */
+    @Test fun theCompilerStartsOnlyWhereACopyWentBack() {
+        launch()
+        assertEquals("no copy: it builds its programs anyway", 0, compiled)
+        save("the programs")
+        end()
+        launch()
+        assertEquals("an ordinary start", 0, compiled)
+        update()
+        launch()
+        assertEquals("the first start after an update", 1, compiled)
+        ProgramCache.start(app)
+        assertEquals("once in a process", 1, compiled)
+    }
+
+    /** The copy's trial does not hang on the compiler. */
+    @Test fun aCompilerThatFailsLeavesTheTrialAsItWas() {
+        ProgramCache.compiler = { error("no compiler") }
+        restored()
+        draw()
+    }
+
+    /** The copy holds what earlier versions drew, so the next hundred versions each need their own. */
+    @Test fun everyVersionDrawsAnotherMix() = assertEquals(100, (40 until 140).map(GpuCompiler::mix).toSet().size)
 
     @Test fun aNormalLaunchKeepsTheCopyForTheNextUpdate() {
         restored()

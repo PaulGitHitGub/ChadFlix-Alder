@@ -32,6 +32,7 @@ internal object ProgramCache {
     private var watch: FileObserver? = null // Android drops a watch nobody holds
     private var trial: File? = null // this launch put the copy back
     private var setAside: Thread? = null // until the first frame
+    internal var compiler: (Context) -> Unit = { GpuCompiler.start(it) } // not a reference: that would load it here, and it needs Android 10
 
     /** From the first screen's onCreate, before anything draws. A process with no screen puts nothing on trial. */
     fun start(c: Context) {
@@ -49,6 +50,7 @@ internal object ProgramCache {
             } else if (restore(copy, live)) {
                 trial = tried
                 setAside = thread { if (!(if (copy == tried) tried.setWritable(true) else kept.renameTo(tried))) copy.delete() }
+                compiler(c.applicationContext) // this start may still lack a program, and the first one built is the dear one
             } else thread { copy.delete() }
             // Android halves the file at 1 MB, and builds again what it lost: nothing else shows its size on a viewer's TV.
             val restored = trial != null
