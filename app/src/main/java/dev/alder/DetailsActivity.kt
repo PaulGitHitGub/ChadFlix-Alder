@@ -1744,7 +1744,7 @@ class DetailsActivity : Screen() {
         /** The hint's dark label, only where the hidden still is too bright behind the words. A late still asks again. */
         fun labelHint() {
             val cue = hint ?: return
-            if (peeked) return
+            if (peeked || peekVideo == null || guideHover !== this) return
             val width = dp(EPISODE_WIDTH)
             cue.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.AT_MOST), View.MeasureSpec.UNSPECIFIED)
             val left = (width - cue.measuredWidth) / 2 // centred, in either direction

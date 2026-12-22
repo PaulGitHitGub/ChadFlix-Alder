@@ -287,6 +287,19 @@ public class EpisodePeekScenesTest {
         }
     }
 
+    @Test public void aRowRecycledToAWatchedEpisodeReadsNothingForTheHintNobodySees() throws Exception {
+        try (Scene scene = new Scene(false, true)) {
+            View row = (View) scene.select(3);
+            assertTrue(hintVisible(row));
+            scene.select(4); // the remote moves on; the row keeps its hint, unseen
+            Map<Bitmap, Object> glares = getStaticField(EpisodePeekCueKt.class, "glares");
+            assertFalse(glares.containsKey(scene.sharp[2]));
+            scene.rows.getAdapter().getView(2, row, scene.rows); // recycled to a watched episode: its still is clear
+            assertSame(scene.sharp[2], picture(row));
+            assertFalse("the clear still's pixels were read", glares.containsKey(scene.sharp[2]));
+        }
+    }
+
     @Test public void theDecodeThreadReadsTheGlareOfTheBlurredCopy() {
         Bitmap still = Bitmap.createBitmap(432, 242, Bitmap.Config.ARGB_8888);
         still.eraseColor(0xfffaf7f0);
