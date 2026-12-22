@@ -5433,6 +5433,7 @@ class MainActivity : Screen() {
         Row(title, items, more, wide, grid, continueRow, subtitle, tileLabel, tileSub).also {
         rows += it
         railRowsChanged = true
+        if (browseIndex?.side?.isOpen == true) it.headingView.clipBounds = android.graphics.Rect() // arrived under the open Index
         if (page.hasGenreShortcuts && header.hasFocus()) it.view.addOnLayoutChangeListener(bindAfterRowLayout)
         else main.post(::updateImages)
         if (!focusedSomething && mode == Mode.BROWSE) {

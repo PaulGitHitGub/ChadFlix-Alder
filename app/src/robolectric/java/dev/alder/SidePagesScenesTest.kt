@@ -369,6 +369,17 @@ class SidePagesScenesTest {
         key(KeyEvent.KEYCODE_DPAD_LEFT)
         assertTrue(open())
         assertEquals(setOf(true), headings())
+        // A row that arrives while the Index is open (or replaces one) has its name clipped too.
+        built["Comedy"] = callInstanceMethod(home, "row", ClassParameter.from(String::class.java, "Comedy"),
+            ClassParameter.from(List::class.java, listOf(callInstanceMethod<Any>(home, "metaItem", ClassParameter.from(Meta::class.java, film(999)),
+                ClassParameter.from(Set::class.java, emptySet<String>()), ClassParameter.from(Boolean::class.javaPrimitiveType, false)))),
+            ClassParameter.from(Function1::class.java, null), ClassParameter.from(Boolean::class.javaPrimitiveType, false),
+            ClassParameter.from(Boolean::class.javaPrimitiveType, false), ClassParameter.from(Boolean::class.javaPrimitiveType, false),
+            ClassParameter.from(String::class.java, null), ClassParameter.from(String::class.java, null), ClassParameter.from(String::class.java, null))
+        getField<LinearLayout>(home, "content").addView(callInstanceMethod<View>(built.getValue("Comedy"), "getView"))
+        idle()
+        assertTrue(open())
+        assertEquals(setOf(true), headings())
         key(KeyEvent.KEYCODE_BACK)
         assertFalse(open())
         assertEquals(setOf(false), headings())
