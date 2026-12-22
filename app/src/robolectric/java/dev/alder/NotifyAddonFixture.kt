@@ -45,6 +45,8 @@ abstract class NotifyAddonFixture {
     /** How many add-ons each account has, and the one that alone has copies of a path (null: all do). */
     internal var installed = 1
     internal var holder: (String) -> Int? = { null }
+    /** The add-ons (from 1) that answer too late to be heard. */
+    internal var slow = emptySet<Int>()
     /** Accounts whose only add-on gives no streams. */
     internal val noStreams = HashSet<String>()
     internal lateinit var api: HttpServer
@@ -63,6 +65,7 @@ abstract class NotifyAddonFixture {
                 x.sendResponseHeaders(code, bytes.size.toLong())
                 x.responseBody.use { it.write(bytes) }
             }
+            executor = java.util.concurrent.Executors.newCachedThreadPool() // a slow answer holds nobody else up
             start()
         }
 
@@ -72,6 +75,7 @@ abstract class NotifyAddonFixture {
             val path = x.requestURI.path
             asked += path
             val key = path.split("/")[1]
+            if (path.split("/")[2].toIntOrNull() in slow) Thread.sleep(4_000)
             val only = holder(path)
             val list = groups[key]?.takeIf { only == null || path.split("/")[2] == only.toString() } ?: groups[key]?.let { emptyList<String>() }
             if (list == null) 500 to "{}" else {

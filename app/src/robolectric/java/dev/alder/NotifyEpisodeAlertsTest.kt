@@ -286,4 +286,16 @@ class NotifyEpisodeAlertsTest : NotifyAddonFixture() {
         check(library)
         assertEquals(2, asked.size)
     }
+
+    @Test fun slowAddOnsThatUseUpACheckDoNotHideTheLaterOnes() {
+        val library = listOf(show())
+        installed = 8
+        holder = { 8 }
+        slow = setOf(1, 2, 3, 4) // eight seconds each to be given up on: the check's thirty run out in the fourth
+        groups["ka"] = listOf("FLUX")
+        check(library)
+        assertEquals(emptyList<String>(), alerts())
+        check(library)
+        assertEquals(listOf("tt1001:3:4"), alerts())
+    }
 }

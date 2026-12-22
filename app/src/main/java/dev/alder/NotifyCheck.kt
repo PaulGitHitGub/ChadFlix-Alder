@@ -200,6 +200,10 @@ internal object NotifyChecks {
                 if (!budget.take()) break
                 passed++
                 asked = true
+                // Saved before the answer: the 30 s limit can cut here, and the next check must go on past the slow ones.
+                store.list!!.let { l -> save(l.copy(pending = l.pending.map {
+                    if (it.episode.key == e.key) p.copy(at = System.currentTimeMillis(), next = (first + passed) % eligible.size) else it
+                })) }
                 try {
                     val answer = request(addon.id.hashCode()) { notifyAnswer(Http.probe(addon.streamUrl("series", video), null, it), tv,
                         supportsTorrentPlayback, e.runtime.takeIf { r -> r > 0 } ?: EPISODE_MIN, any = age >= ANY_COPY_DAYS) }
